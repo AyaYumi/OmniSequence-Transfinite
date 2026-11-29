@@ -223,9 +223,10 @@ constant when absent. A missing field without a default skips the recipe. System
 fields `#t` and `#` cannot be overridden. `extreme_high_voltage` retains its native
 lightning identity; no wrapped generic stack item is created.
 
-These rules decode existing AE types; new AEKey and JEI ingredient types must still
-be registered by the resource's mod. Without a native JEI converter, the well does
-not disguise a resource as a wrapped item.
+The resource's mod registers the AEKey type. In JEI, the well uses the resource's
+registered ingredient type or its converter from AE2 JEI Integration. Star Signal
+Flow has its own JEI ingredient. Slot labels abbreviate large amounts. Hover over
+a slot to see the exact amount.
 
 ### Reload and precedence
 

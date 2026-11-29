@@ -45,9 +45,7 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
     @Override
     public void registerIngredients(IModIngredientRegistration registration) {
         StarSignalJeiIngredient.register(registration);
-        if (net.neoforged.fml.ModList.get().isLoaded("ae2jeiintegration")) {
-            MatterFabricationJeiIngredients.registerStarSignalConverter();
-        }
+        MatterFabricationJeiIngredients.registerStarSignalConverter();
     }
 
     @Override
@@ -65,8 +63,7 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
         registration.addRecipeCategories(new SingularityStructureJeiCategory(registration.getJeiHelpers().getGuiHelper()));
         registration.addRecipeCategories(new MolecularCenterJeiCategory(
                 registration.getJeiHelpers().getGuiHelper()));
-        registration.addRecipeCategories(new MatterFabricationJeiCategory(
-                registration.getJeiHelpers().getGuiHelper()));
+        registration.addRecipeCategories(new MatterFabricationJeiCategory(registration.getJeiHelpers()));
         registration.addRecipeCategories(new MatterFabricationStructureJeiCategory(
                 registration.getJeiHelpers().getGuiHelper()));
         registration.addRecipeCategories(new StarOrreryStructureJeiCategory(
@@ -140,7 +137,7 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
         registration.addGuiScreenHandler(MatterFabricationPatternAssemblyScreen.class,
                 ResponsiveScreenJeiProperties.screenHandler());
         registration.addGuiContainerHandler(ResponsiveContainerScreen.class,
-                ResponsiveScreenJeiProperties.containerHandler());
+                ResponsiveScreenJeiProperties.containerHandler(registration.getJeiHelpers().getIngredientManager()));
     }
 
     @Override

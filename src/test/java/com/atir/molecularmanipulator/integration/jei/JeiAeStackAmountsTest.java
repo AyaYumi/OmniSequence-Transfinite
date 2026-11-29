@@ -48,7 +48,8 @@ class JeiAeStackAmountsTest {
                             }
                             return proxy;
                         });
-                assertTrue(MatterFabricationJeiIngredients.addWithConverter(slotBuilder, new GenericStack(key, amount), converter));
+                assertTrue(MatterFabricationJeiIngredients.Ae2Integration.addWithConverter(
+                        slotBuilder, new GenericStack(key, amount), converter));
                 assertSame(key, ingredient[0]);
                 var slot = slot(name[0]);
                 var converted = converter.getStackFromIngredient((AEKey) ingredient[0]);
@@ -77,12 +78,14 @@ class JeiAeStackAmountsTest {
         var named=new net.minecraft.world.item.ItemStack(Items.DIAMOND);
         named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("Research sample"));
         var item=AEItemKey.of(named);
-        MatterFabricationJeiIngredients.clickable(factory,new appeng.client.gui.StackWithBounds(new GenericStack(item,Long.MAX_VALUE),area));
+        MatterFabricationJeiIngredients.clickable(factory,
+                new appeng.client.gui.StackWithBounds(new GenericStack(item, Long.MAX_VALUE), area), null);
         assertEquals(1,received[0].length);
         var stack=(net.minecraft.world.item.ItemStack)received[0][0];
         assertEquals(1,stack.getCount());assertEquals(item,AEItemKey.of(stack),"Keep the item's components when bookmarking");
         var fluid=appeng.api.stacks.AEFluidKey.of(net.minecraft.world.level.material.Fluids.WATER);
-        MatterFabricationJeiIngredients.clickable(factory,new appeng.client.gui.StackWithBounds(new GenericStack(fluid,Long.MAX_VALUE),area));
+        MatterFabricationJeiIngredients.clickable(factory,
+                new appeng.client.gui.StackWithBounds(new GenericStack(fluid, Long.MAX_VALUE), area), null);
         assertSame(mezz.jei.api.neoforge.NeoForgeTypes.FLUID_STACK,received[0][0]);
         var fluidStack=(net.neoforged.neoforge.fluids.FluidStack)received[0][1];
         assertEquals(fluid,appeng.api.stacks.AEFluidKey.of(fluidStack));assertEquals(1000,fluidStack.getAmount());

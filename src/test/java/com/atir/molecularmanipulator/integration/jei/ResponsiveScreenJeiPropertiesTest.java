@@ -50,7 +50,7 @@ class ResponsiveScreenJeiPropertiesTest {
                     assertSame(stack, args[0]);
                     return builder;
                 });
-        var handler = ResponsiveScreenJeiProperties.<ResponsiveContainerScreen<?>>containerHandler();
+        var handler = ResponsiveScreenJeiProperties.<ResponsiveContainerScreen<?>>containerHandler(null);
         handler.getClickableIngredientUnderMouse(factory, screen, area.getX() + 4, area.getY() + 4);
         assertNotNull(captured[0]);
         assertEquals(area.getX(), captured[0].getX());
@@ -67,7 +67,12 @@ class ResponsiveScreenJeiPropertiesTest {
         Map<Class<?>, IScreenHandler<?>> handlers = new HashMap<>();
         var registration = (IGuiHandlerRegistration) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] { IGuiHandlerRegistration.class }, (proxy, method, args) -> {
-                    if (method.getName().equals("addGuiScreenHandler")) handlers.put((Class<?>) args[0], (IScreenHandler<?>) args[1]);
+                    if (method.getName().equals("getJeiHelpers")) return Proxy.newProxyInstance(
+                            getClass().getClassLoader(), new Class<?>[] { mezz.jei.api.helpers.IJeiHelpers.class },
+                            (helpers, call, values) -> null);
+                    if (method.getName().equals("addGuiScreenHandler")) {
+                        handlers.put((Class<?>) args[0], (IScreenHandler<?>) args[1]);
+                    }
                     return null;
                 });
         new MolecularCenterJeiPlugin().registerGuiHandlers(registration);

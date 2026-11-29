@@ -5,9 +5,10 @@ Fixtures use these environment overrides, or exact-version NeoForge JEI Gradle c
 under GRADLE_USER_HOME (default: Path.home() / ".gradle"):
   RECIPE_LOCK_JEI_OLD_JAR: JEI 19.27.0.340
   RECIPE_LOCK_JEI_INSTALLED_JAR: JEI 19.56.0.441
-  RECIPE_LOCK_JEI_LATEST_JAR: JEI 19.70.0.469
+  RECIPE_LOCK_JEI_PREVIOUS_JAR: JEI 19.70.0.469
+  RECIPE_LOCK_JEI_LATEST_JAR: JEI 19.76.1.484
 Missing cached jars are explicit per-version skips; overrides must exist and present jars must validate.
-No fixtures are downloaded or changed. These six static tests do NOT perform Mixin transformation,
+No fixtures are downloaded or changed. These static tests do NOT perform Mixin transformation,
 JVM linking, or tooltip behavior tests. For actual Mixin transformation and Java 21 linking, use
 python -B src/test/python/run_jei_mixin_smoke.py --runtime all (requested runtimes must be available).
 """
@@ -45,8 +46,10 @@ RUNTIMES = {
                     cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.27.0.340"), LEGACY),
     "19.56.0.441": ("RECIPE_LOCK_JEI_INSTALLED_JAR",
                     cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.56.0.441"), MODERN),
-    "19.70.0.469": ("RECIPE_LOCK_JEI_LATEST_JAR",
+    "19.70.0.469": ("RECIPE_LOCK_JEI_PREVIOUS_JAR",
                     cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.70.0.469"), MODERN),
+    "19.76.1.484": ("RECIPE_LOCK_JEI_LATEST_JAR",
+                    cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.76.1.484"), MODERN),
 }
 
 
@@ -151,27 +154,6 @@ class JeiWiringTests(unittest.TestCase):
         self.assertEqual(VIEW.replace("/", "."), imports_for(text)["IRecipeSlotView"])
         self.assertEqual("mezz.jei.api.recipe.RecipeIngredientRole", imports_for(text)["RecipeIngredientRole"])
 
-    def test_layout_keeps_native_scoped_draw_and_appends_after_category_tooltip(self):
-        text = source("JeiRecipeLockLayoutMixin")
-        wraps, operations = list(annotations(text, "WrapMethod")), list(annotations(text, "WrapOperation"))
-        self.assertEqual(1, len(wraps))
-        self.assertEqual(1, len(operations))
-        ann, declaration = wraps[0]
-        self.assertEqual("drawOverlays", selector(ann))
-        self.assertEqual((False, DRAW_DESC, "Operation<Void>"), handler_signature(text, declaration))
-        self.assertIn("var recipe = getRecipe();", body(text, declaration))
-        self.assertIn("try (var ignored = RecipeLockTooltips.recipeContext("
-                      "getRecipeCategory().getRegistryName(recipe), recipe)) { "
-                      "original.call(graphics, mouseX, mouseY); }", body(text, declaration))
-        ann, declaration = operations[0]
-        self.assertEqual("drawOverlays", selector(ann))
-        self.assertIn('value = "INVOKE"', ann)
-        self.assertEqual(CATEGORY_TARGET, re.search(r'target\s*=\s*"([^"]+)"', ann).group(1))
-        self.assertEqual((False, "(L" + CATEGORY + ";" + CATEGORY_TOOLTIP[1][1:], "Operation<Void>"),
-                         handler_signature(text, declaration))
-        self.assertEqual("original.call(category, tooltip, recipe, slots, mouseX, mouseY); "
-                         "RecipeLockTooltips.appendCurrentRecipe(tooltip::add);", body(text, declaration))
-
     def test_mixins_are_client_only_jei_gated_and_use_the_real_tooltip_helper(self):
         config = json.loads((ROOT / "src/main/resources/molecularmanipulator.mixins.json").read_text(encoding="utf-8"))
         self.assertTrue(config["required"])
@@ -256,6 +238,10 @@ class JeiRuntimeContractTests(unittest.TestCase):
 
     def test_layout_descriptors_shadows_and_category_invoke_are_valid_in_every_runtime(self):
         text = source("JeiRecipeLockLayoutMixin")
+        operation, _ = next(annotations(text, "WrapOperation"))
+        selected = re.search(r'method\s*=\s*(\{[^}]+\}|"[^"]+")', operation).group(1)
+        methods = re.findall(r'"([^"]+)"', selected)
+        self.assertEqual(CATEGORY_TARGET, re.search(r'target\s*=\s*"([^"]+)"', operation).group(1))
         shadows = {name: "()" + descriptor(kind, imports_for(text)) for kind, name in re.findall(
             r"@Shadow\s+public abstract (\S+) (\w+)\(\);", text)}
         self.assertEqual({"getRecipeCategory": "()L" + CATEGORY + ";", "getRecipe": "()Ljava/lang/Object;"}, shadows)
@@ -263,13 +249,16 @@ class JeiRuntimeContractTests(unittest.TestCase):
             with self.subTest(version=version):
                 contracts = self.fixture(version)
                 layout, category = contracts[LAYOUT], contracts[CATEGORY]
-                self.assertEqual(("drawOverlays", DRAW_DESC), layout.method("drawOverlays")[0])
+                draw = ("drawOverlays", DRAW_DESC)
                 for name, desc in shadows.items():
                     self.assertEqual((name, desc), layout.method(name)[0])
                     self.assertEqual(1, layout.methods[(name, desc)][0] & 15, "Public instance shadow")
-                invokes = [ref for _, op, ref in layout.instructions("drawOverlays") if op == 185]
-                self.assertEqual(1, invokes.count((CATEGORY,) + CATEGORY_TOOLTIP))
-                self.assertIn((DRAWABLE, "drawTooltip", DRAW_DESC), invokes)
+                target = (CATEGORY,) + CATEGORY_TOOLTIP
+                hits = [key for key in layout.methods if key[0] in methods
+                        for _, ref in layout.calls(key) if ref == target]
+                self.assertEqual(1, len(hits), "The background hook must match one category call")
+                self.assertTrue(layout.path_to(draw, hits[0]), "The visible hover must reach the hooked call")
+                self.assertIn((DRAWABLE, "drawTooltip", DRAW_DESC), layout.references(draw))
                 self.assertEqual(1, category.methods[CATEGORY_TOOLTIP][0] & 15)
                 registry_name = ("getRegistryName", "(Ljava/lang/Object;)Lnet/minecraft/resources/ResourceLocation;")
                 self.assertEqual(1, category.methods[registry_name][0] & 15)

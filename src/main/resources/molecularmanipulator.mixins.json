@@ -105,6 +105,7 @@
     "CPUSelectionListMixin",
     "ProcessingPatternAmountScreenMixin",
     "JeiAeStackAmountMixin",
+    "JeiFabricationItemDecorationMixin",
     "Ae2UtilityJeiAmountMixin",
     "Ae2UtilityJeiKeyMixin",
     "JeiResponsiveRenderMixin",

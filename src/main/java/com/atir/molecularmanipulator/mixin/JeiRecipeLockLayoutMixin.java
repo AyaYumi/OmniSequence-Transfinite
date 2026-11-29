@@ -27,7 +27,8 @@ public abstract class JeiRecipeLockLayoutMixin<R> {
         }
     }
 
-    @WrapOperation(method = "drawOverlays", at = @At(value = "INVOKE", target =
+    // New JEI extracts background tooltip construction from drawOverlays into getRecipeTooltip.
+    @WrapOperation(method = {"drawOverlays", "getRecipeTooltip"}, allow = 1, at = @At(value = "INVOKE", target =
             "Lmezz/jei/api/recipe/category/IRecipeCategory;getTooltip(Lmezz/jei/api/gui/builder/ITooltipBuilder;Ljava/lang/Object;Lmezz/jei/api/gui/ingredient/IRecipeSlotsView;DD)V"))
     private void molecularmanipulator$recipeBackgroundTooltip(IRecipeCategory<R> category, ITooltipBuilder tooltip,
             R recipe, IRecipeSlotsView slots, double mouseX, double mouseY, Operation<Void> original) {

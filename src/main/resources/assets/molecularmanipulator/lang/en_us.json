@@ -745,6 +745,7 @@
   "gui.molecularmanipulator.fabrication.buffer.catalyst_types": "Shared catalyst types: %s",
   "gui.molecularmanipulator.fabrication.buffer.waiting_catalyst": "Waiting for catalysts in any assembly",
   "gui.molecularmanipulator.fabrication.state.waiting_catalyst": "Waiting for catalysts",
+  "gui.molecularmanipulator.fabrication.jei.amount": "Amount: %s",
   "gui.molecularmanipulator.fabrication.jei.catalyst": "Catalyst, not consumed. Place in any assembly's Catalysts tab in this well.",
   "gui.molecularmanipulator.fabrication.jei.catalysts": "Catalysts",
   "guide.molecularmanipulator.fabrication.catalyst": "Catalyst (not consumed): %s × %s, stored in any assembly in this well.",

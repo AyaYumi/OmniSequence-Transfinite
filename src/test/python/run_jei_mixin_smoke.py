@@ -6,7 +6,8 @@ Only the Java helpers in src/test/jei are compiled, outside Gradle's test Java s
 JAVA_HOME selects a JDK 21; otherwise the JDK containing javac on PATH is used.
 Dependencies are read from GRADLE_USER_HOME (default: ~/.gradle), never downloaded or changed.
 JEI fixtures use RECIPE_LOCK_JEI_OLD_JAR / RECIPE_LOCK_JEI_INSTALLED_JAR /
-RECIPE_LOCK_JEI_LATEST_JAR, or the exact-version Gradle cache entries. Default: --runtime old.
+RECIPE_LOCK_JEI_PREVIOUS_JAR / RECIPE_LOCK_JEI_LATEST_JAR, or exact-version Gradle cache entries.
+Default: --runtime old.
 A requested missing/invalid runtime is a failure, not a skip. All generated output is replaced
 under build/jei-mixin-smoke. This tests four production mixins, not the production plugin,
 mod discovery, tooltip behavior, or client/world startup.
@@ -32,7 +33,8 @@ MIXIN_NAMES = ['JeiRecipeLockSlotMixin', 'JeiRecipeLockLayoutMixin',
 RUNTIMES = {
     'old': ('19.27.0.340', 'RECIPE_LOCK_JEI_OLD_JAR'),
     'new': ('19.56.0.441', 'RECIPE_LOCK_JEI_INSTALLED_JAR'),
-    'latest': ('19.70.0.469', 'RECIPE_LOCK_JEI_LATEST_JAR'),
+    'previous': ('19.70.0.469', 'RECIPE_LOCK_JEI_PREVIOUS_JAR'),
+    'latest': ('19.76.1.484', 'RECIPE_LOCK_JEI_LATEST_JAR'),
 }
 
 
@@ -131,7 +133,7 @@ def runtime_libraries(versions: dict[str, str]) -> list[Path]:
         if line.strip():
             path = Path(line.strip()).expanduser()
             libraries.append(path if path.is_absolute() else PROJECT / path)
-    libraries += [PROJECT / f'build/moddev/artifacts/neoforge-{versions["neo_version"]}-merged.jar',
+    libraries += [PROJECT / f'build/moddev/artifacts/neoforge-{versions["neo_version"]}.jar',
                   cached(f'org.appliedenergistics:appliedenergistics2:{versions["ae2_version"]}')]
     libraries = unique(libraries)
     missing = [str(p) for p in libraries if not p.is_file()]
@@ -235,7 +237,7 @@ def run(runtime: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--runtime', choices=['old', 'new', 'latest', 'both', 'all'], default='old',
+    parser.add_argument('--runtime', choices=[*RUNTIMES, 'both', 'all'], default='old',
                         help='JEI runtime(s) to require and test (default: old)')
     args = parser.parse_args()
     try:

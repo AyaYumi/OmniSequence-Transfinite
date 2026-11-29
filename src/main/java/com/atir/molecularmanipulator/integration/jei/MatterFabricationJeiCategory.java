@@ -1,14 +1,9 @@
 package com.atir.molecularmanipulator.integration.jei;
 
+import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
-import appeng.api.client.AEKeyRendering;
-import com.atir.molecularmanipulator.ae2.StarSignalKey;
-import com.atir.molecularmanipulator.client.AEStackIcon;
-import mezz.jei.api.constants.VanillaTypes;
-import mezz.jei.api.ingredients.IIngredientRenderer;
-import net.minecraft.world.item.TooltipFlag;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.client.AeUiTheme;
 import com.atir.molecularmanipulator.client.DisplayNumbers;
@@ -17,34 +12,43 @@ import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import java.util.*;
+import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.helpers.IJeiHelpers;
+import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.neoforge.NeoForgeTypes;
-import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.runtime.IIngredientManager;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.ModList;
+import net.minecraft.world.item.TooltipFlag;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 /** Compact AE recipe sheet with labeled reusable catalysts in the material flow. */
 public final class MatterFabricationJeiCategory implements IRecipeCategory<MatterFabricationRecipe> {
     public static final RecipeType<MatterFabricationRecipe> TYPE = new RecipeType<>(
             MolecularManipulator.id("matter_fabrication_processing"), MatterFabricationRecipe.class);
     private final IDrawable icon, slot;
+    private final IIngredientManager ingredients;
     private final Map<MatterFabricationRecipe, StageInfo> stages = new WeakHashMap<>();
     private static final int FOOTER_TOP = 81;
 
-    public MatterFabricationJeiCategory(IGuiHelper helper) {
+    public MatterFabricationJeiCategory(IJeiHelpers helpers) {
+        this.ingredients = helpers.getIngredientManager();
+        var helper = helpers.getGuiHelper();
         icon = helper.createDrawableItemStack(new ItemStack(ModContent.MATTER_FABRICATION_CONTROLLER_ITEM.get()));
         slot = helper.createDrawable(ResourceLocation.parse("ae2:textures/guis/terminal.png"), 7, 17, 18, 18);
     }
@@ -68,11 +72,8 @@ public final class MatterFabricationJeiCategory implements IRecipeCategory<Matte
         int inputCount = recipe.ingredients().size() + recipe.aeInputs().size() + recipe.catalysts().size();
         for (int i = 0; i < recipe.ingredients().size(); i++) {
             var counted = recipe.ingredients().get(i);
-            builder.addInputSlot(inputX(inputCount, i), inputY(inputCount, i))
-                    .setSlotName("fabrication_input_" + i)
-                    .setBackground(slot, -1, -1)
-                    .addItemStacks(Arrays.stream(counted.ingredient().getItems()).map(s -> s.copyWithCount(counted.count())).toList())
-                    .setCustomRenderer(VanillaTypes.ITEM_STACK, new CountedItemRenderer(counted.count()));
+            addCountedItems(builder.addInputSlot(inputX(inputCount, i), inputY(inputCount, i))
+                    .setSlotName("fabrication_input_" + i).setBackground(slot, -1, -1), counted, false);
         }
         for (int i = 0; i < recipe.aeInputs().size(); i++) {
             int index = recipe.ingredients().size() + i;
@@ -82,24 +83,23 @@ public final class MatterFabricationJeiCategory implements IRecipeCategory<Matte
         for (int i = 0; i < recipe.catalysts().size(); i++) {
             var counted = recipe.catalysts().get(i);
             int index = recipe.ingredients().size() + recipe.aeInputs().size() + i;
-            builder.addSlot(RecipeIngredientRole.CATALYST, inputX(inputCount, index), inputY(inputCount, index))
-                    .setSlotName("fabrication_catalyst_" + i)
-                    .setBackground(slot, -1, -1)
-                    .addItemStacks(Arrays.stream(counted.ingredient().getItems()).map(s -> s.copyWithCount(counted.count())).toList())
-                    .setCustomRenderer(VanillaTypes.ITEM_STACK, new CountedItemRenderer(counted.count(), true))
-                    .addRichTooltipCallback((view, tooltip) -> tooltip.add(text("catalyst")));
+            addCountedItems(builder.addSlot(RecipeIngredientRole.CATALYST, inputX(inputCount, index), inputY(inputCount, index))
+                    .setSlotName("fabrication_catalyst_" + i).setBackground(slot, -1, -1), counted, true);
         }
-        if (!recipe.fluidInput().isEmpty()) builder.addInputSlot(inputCount == 0 ? 35 : inputCount > 9 ? 80 : 72, 42)
-                .setBackground(slot, -1, -1).addFluidStack(recipe.fluidInput().getFluid(), recipe.fluidInput().getAmount())
-                .setFluidRenderer(recipe.fluidInput().getAmount(), false, 16, 16);
+        if (!recipe.fluidInput().isEmpty()) {
+            addFluid(builder.addInputSlot(inputCount == 0 ? 35 : inputCount > 9 ? 80 : 72, 42)
+                    .setBackground(slot, -1, -1), recipe.fluidInput());
+        }
         int outputs = recipe.results().size() + (recipe.fluidResult().isEmpty() ? 0 : 1) + recipe.aeOutputs().size();
-        for (int i = 0; i < recipe.results().size(); i++) builder.addOutputSlot(outputX(outputs, i), outputY(outputs, i))
-                .setBackground(slot, -1, -1).addItemStack(recipe.results().get(i));
+        for (int i = 0; i < recipe.results().size(); i++) {
+            var result = recipe.results().get(i);
+            addItem(builder.addOutputSlot(outputX(outputs, i), outputY(outputs, i))
+                    .setBackground(slot, -1, -1).addItemStack(result), result.getCount(), false);
+        }
         int outputIndex = recipe.results().size();
         if (!recipe.fluidResult().isEmpty()) {
-            builder.addOutputSlot(outputX(outputs, outputIndex), outputY(outputs, outputIndex))
-                    .setBackground(slot, -1, -1).addFluidStack(recipe.fluidResult().getFluid(), recipe.fluidResult().getAmount())
-                    .setFluidRenderer(recipe.fluidResult().getAmount(), false, 16, 16);
+            addFluid(builder.addOutputSlot(outputX(outputs, outputIndex), outputY(outputs, outputIndex))
+                    .setBackground(slot, -1, -1), recipe.fluidResult());
             outputIndex++;
         }
         for (var output : recipe.aeOutputs()) {
@@ -109,70 +109,117 @@ public final class MatterFabricationJeiCategory implements IRecipeCategory<Matte
         }
     }
 
-    private static void addAeStack(IRecipeSlotBuilder slot, GenericStack stack) {
-        int visibleAmount = (int) Math.min(Integer.MAX_VALUE, stack.amount());
+    private void addAeStack(IRecipeSlotBuilder slot, GenericStack stack) {
+        long amount = stack.amount();
         if (stack.what() instanceof AEItemKey item) {
-            slot.addItemStack(item.toStack(visibleAmount))
-                    .setCustomRenderer(VanillaTypes.ITEM_STACK, new AeResourceRenderer<ItemStack>(stack));
+            slot.setSlotName(JeiAeStackAmounts.slotName(amount));
+            addItem(slot.addItemStack(item.toStack((int) Math.min(Integer.MAX_VALUE, amount))), amount, false);
         } else if (stack.what() instanceof AEFluidKey fluid) {
-            slot.addIngredient(NeoForgeTypes.FLUID_STACK, fluid.toStack(visibleAmount))
-                    .setFluidRenderer(visibleAmount, false, 16, 16);
-        } else if (stack.what() instanceof StarSignalKey signal) {
-            slot.setSlotName(JeiAeStackAmounts.slotName(stack.amount()))
-                    .addIngredient(StarSignalJeiIngredient.TYPE, signal)
-                    .setCustomRenderer(StarSignalJeiIngredient.TYPE, new AeResourceRenderer<>(stack));
-        } else if (!ModList.get().isLoaded("ae2jeiintegration")
-                || !MatterFabricationJeiIngredients.add(slot, stack)) {
-            RateLimitedLog.warn("No native JEI ingredient converter for AE key {}", stack.what());
+            slot.setSlotName(JeiAeStackAmounts.slotName(amount));
+            if (amount <= Integer.MAX_VALUE) {
+                addFluid(slot, fluid.toStack((int) amount));
+            } else {
+                // The typed ingredient still identifies the fluid; only the recipe metadata carries the long amount.
+                slot.addIngredient(NeoForgeTypes.FLUID_STACK, fluid.toStack(Integer.MAX_VALUE))
+                        .setCustomRenderer(NeoForgeTypes.FLUID_STACK, new LongFluidRenderer(fluid, amount));
+                addLabels(slot, amount, false);
+            }
+        } else if (MatterFabricationJeiIngredients.add(slot, stack, ingredients)) {
+            addLabels(slot, amount, false);
+            addQuantityTooltip(slot, amount);
+        } else {
+            RateLimitedLog.warn("No native JEI ingredient for AE key {}", stack.what());
         }
     }
-    /** Keep ordinary counted ingredients readable after large recipe-cost increases. */
-    private record CountedItemRenderer(long amount, boolean catalyst) implements IIngredientRenderer<ItemStack> {
-        private CountedItemRenderer(long amount) { this(amount, false); }
+
+    private static void addCountedItems(IRecipeSlotBuilder slot, MatterFabricationRecipe.CountedIngredient counted,
+            boolean catalyst) {
+        int count = counted.count();
+        for (var stack : counted.ingredient().getItems()) {
+            slot.addIngredient(VanillaTypes.ITEM_STACK, stack.getCount() == count ? stack : stack.copyWithCount(count));
+        }
+        addItem(slot, count, catalyst);
+    }
+
+    private static void addItem(IRecipeSlotBuilder slot, long amount, boolean catalyst) {
+        slot.setCustomRenderer(VanillaTypes.ITEM_STACK, ItemIconRenderer.INSTANCE);
+        addLabels(slot, amount, catalyst);
+        addQuantityTooltip(slot, amount);
+        if (catalyst) slot.addRichTooltipCallback((view, tooltip) -> tooltip.add(text("catalyst")));
+    }
+
+    private static void addFluid(IRecipeSlotBuilder slot, FluidStack fluid) {
+        slot.addIngredient(NeoForgeTypes.FLUID_STACK, fluid).setFluidRenderer(fluid.getAmount(), false, 16, 16);
+        addLabels(slot, fluid.getAmount(), false);
+    }
+
+    private static void addQuantityTooltip(IRecipeSlotBuilder slot, long amount) {
+        var quantity = text("amount", DisplayNumbers.exact(amount));
+        slot.addRichTooltipCallback((view, tooltip) -> tooltip.add(quantity));
+    }
+
+    private static void addLabels(IRecipeSlotBuilder slot, long amount, boolean catalyst) {
+        String count = amount > 1 ? DisplayNumbers.compact(amount) : "";
+        if (catalyst || !count.isEmpty()) {
+            var font = Minecraft.getInstance().font;
+            slot.setOverlay(catalyst ? new SlotLabels(SlotLabel.of(font, text("catalysts").getString(), 0.6F),
+                    count.isEmpty() ? null : SlotLabel.of(font, count, 0.75F))
+                    : new SlotLabels(SlotLabel.of(font, count, 1), null), 0, 0);
+        }
+    }
+
+    public static boolean rendersItemDecorations(IIngredientRenderer<?> renderer) {
+        return renderer == ItemIconRenderer.INSTANCE;
+    }
+
+    /** Retain the real ItemStack count for JEI lookups and transfer; the slot overlay owns the visible count. */
+    private enum ItemIconRenderer implements IIngredientRenderer<ItemStack> {
+        INSTANCE;
 
         @Override public void render(GuiGraphics graphics, ItemStack ingredient) {
-            AEStackIcon.draw(graphics, new GenericStack(AEItemKey.of(ingredient), catalyst ? 1 : amount), 0, 0);
-            if (catalyst) {
-                var font = Minecraft.getInstance().font;
-                var label = text("catalysts").getString();
-                float scale = Math.min(0.5F, 16.0F / Math.max(1, font.width(label)));
-                graphics.pose().pushPose();
-                graphics.pose().translate(16, 15, 200);
-                graphics.pose().scale(scale, scale, 1);
-                graphics.drawString(font, label, -font.width(label), -8, 0xFFFFFF, true);
-                graphics.pose().popPose();
-                if (amount > 1) {
-                    var count = DisplayNumbers.compact(amount);
-                    float countScale = Math.min(0.5F, 16.0F / Math.max(1, font.width(count)));
-                    graphics.pose().pushPose();
-                    graphics.pose().translate(16, 0, 200);
-                    graphics.pose().scale(countScale, countScale, 1);
-                    graphics.drawString(font, count, -font.width(count), 0, 0xFFFFFF, true);
-                    graphics.pose().popPose();
-                }
-            }
+            graphics.renderFakeItem(ingredient, 0, 0);
+            graphics.renderItemDecorations(Minecraft.getInstance().font, ingredient, 0, 0, "");
         }
 
         @Override public List<Component> getTooltip(ItemStack ingredient, TooltipFlag flag) {
             var mc = Minecraft.getInstance();
-            var lines = new ArrayList<>(ingredient.getTooltipLines(
-                    net.minecraft.world.item.Item.TooltipContext.of(mc.level), mc.player, flag));
-            lines.add(Component.translatable("gui.molecularmanipulator.jei_required_count", DisplayNumbers.exact(amount)));
-            return lines;
+            return ingredient.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, flag);
         }
     }
 
-    /** Uses SI labels in the recipe and retains the full long quantity in hover text. */
-    private record AeResourceRenderer<T>(GenericStack stack) implements IIngredientRenderer<T> {
-        @Override public void render(GuiGraphics graphics, T ingredient) {
-            AEStackIcon.draw(graphics, stack, 0, 0);
+    private record LongFluidRenderer(AEFluidKey key, long amount) implements IIngredientRenderer<FluidStack> {
+        @Override public void render(GuiGraphics graphics, FluidStack ingredient) {
+            AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, 0, 0, key);
         }
 
-        @Override public List<Component> getTooltip(T ingredient, TooltipFlag flag) {
-            var lines = new ArrayList<>(AEKeyRendering.getTooltip(stack.what()));
-            lines.add(Component.translatable("gui.molecularmanipulator.jei_required_count",
-                    DisplayNumbers.exact(stack.amount())));
-            return lines;
+        @Override public List<Component> getTooltip(FluidStack ingredient, TooltipFlag flag) {
+            return List.of(ingredient.getHoverName(), text("amount", DisplayNumbers.exact(amount) + " mB"));
+        }
+    }
+
+    private record SlotLabels(SlotLabel bottom, SlotLabel top) implements IDrawable {
+        @Override public int getWidth() { return 16; }
+        @Override public int getHeight() { return 16; }
+
+        @Override public void draw(GuiGraphics graphics, int x, int y) {
+            bottom.draw(graphics, x + 15, y + 15);
+            if (top != null) top.draw(graphics, x + 15, y + 7);
+        }
+    }
+
+    private record SlotLabel(String text, int width, float scale) {
+        private static SlotLabel of(Font font, String text, float maxScale) {
+            int width = font.width(text);
+            return new SlotLabel(text, width, Math.min(maxScale, 15.0F / Math.max(1, width)));
+        }
+
+        private void draw(GuiGraphics graphics, int right, int bottom) {
+            var pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(right, bottom, 0);
+            pose.scale(scale, scale, 1);
+            graphics.drawString(Minecraft.getInstance().font, text, -width, -8, 0xFFFFFF, true);
+            pose.popPose();
         }
     }
 

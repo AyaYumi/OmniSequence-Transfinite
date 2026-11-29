@@ -7,6 +7,7 @@ import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.gui.handlers.IGuiProperties;
 import mezz.jei.api.gui.handlers.IScreenHandler;
 import mezz.jei.api.runtime.IClickableIngredient;
+import mezz.jei.api.runtime.IIngredientManager;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import org.jetbrains.annotations.Nullable;
@@ -25,14 +26,14 @@ record ResponsiveScreenJeiProperties(Class<? extends Screen> screenClass, Rect2i
         return ResponsiveScreenJeiProperties::of;
     }
 
-    static <T extends ResponsiveContainerScreen<?>> IGuiContainerHandler<T> containerHandler() {
+    static <T extends ResponsiveContainerScreen<?>> IGuiContainerHandler<T> containerHandler(IIngredientManager ingredients) {
         return new IGuiContainerHandler<>() {
             @Override
             public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
                     IClickableIngredientFactory factory, T screen, double mouseX, double mouseY) {
-                if(screen instanceof com.atir.molecularmanipulator.client.MatterFabricationScreen fabrication) {
-                    var ingredient=fabrication.researchIngredientAt(mouseX,mouseY);
-                    if(ingredient!=null)return MatterFabricationJeiIngredients.clickable(factory,ingredient);
+                if (screen instanceof com.atir.molecularmanipulator.client.MatterFabricationScreen fabrication) {
+                    var ingredient = fabrication.researchIngredientAt(mouseX, mouseY);
+                    if (ingredient != null) return MatterFabricationJeiIngredients.clickable(factory, ingredient, ingredients);
                 }
                 var slot = screen.responsiveSlotAt(mouseX, mouseY);
                 if (slot == null || !slot.isActive() || slot.getItem().isEmpty()) return Optional.empty();

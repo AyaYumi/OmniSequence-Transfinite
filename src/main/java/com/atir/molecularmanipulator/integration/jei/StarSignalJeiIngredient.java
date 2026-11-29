@@ -62,6 +62,6 @@ final class StarSignalJeiIngredient implements IIngredientHelper<StarSignalKey>,
 
     @Override
     public List<Component> getTooltip(StarSignalKey ingredient, TooltipFlag flag) {
-        return AEKeyRendering.getTooltip(ingredient);
+        return List.of(ingredient.getDisplayName());
     }
 }

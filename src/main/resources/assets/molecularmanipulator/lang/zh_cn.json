@@ -745,6 +745,7 @@
   "gui.molecularmanipulator.fabrication.buffer.catalyst_types": "本井共享催化剂：%s 种",
   "gui.molecularmanipulator.fabrication.buffer.waiting_catalyst": "等待催化剂 · 请放入任一样板总成",
   "gui.molecularmanipulator.fabrication.state.waiting_catalyst": "等待催化剂",
+  "gui.molecularmanipulator.fabrication.jei.amount": "数量：%s",
   "gui.molecularmanipulator.fabrication.jei.catalyst": "催化剂，不消耗。放入本井任一样板总成的催化剂页面。",
   "gui.molecularmanipulator.fabrication.jei.catalysts": "催化剂",
   "guide.molecularmanipulator.fabrication.catalyst": "催化剂（不消耗）：%s × %s，放入本井任一样板总成。",

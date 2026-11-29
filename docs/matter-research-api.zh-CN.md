@@ -1,6 +1,6 @@
 # 物质构筑井：配方与研究 API
 
-自 OmniSequence: Transfinite **2.0.0** 起提供，当前对应 **2.0.18-forge**。
+自 OmniSequence: Transfinite **2.0.0** 起提供，当前对应 **2.0.19-forge**。
 目标环境：Minecraft **1.20.1** / Forge、Java **17**、AE2 **15.4.10**，以及必需前置
 Applied Enhancements **1.1.2-forge+**（编译 API 为 **1.1.4-forge**）。模组 ID 仍为 `molecularmanipulator`。
 

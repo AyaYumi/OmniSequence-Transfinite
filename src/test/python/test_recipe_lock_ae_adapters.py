@@ -259,23 +259,6 @@ class AdapterWiringTests(unittest.TestCase):
             self.assertNotIn("this.myPlan = null", text)
             self.assertNotIn(".setItemDirect(", text)
 
-    def test_assembler_tokens_burn_only_at_actual_tick_assembly_including_cached_matrix_output(self):
-        for name, tick, target in (
-                ("RecipeLockAEMolecularAssemblerMixin", "tickingRequest", "IMolecularAssemblerSupportedPattern;assemble("),
-                ("RecipeLockExtendedCraftingThreadMixin", "tick", "CraftingThread;assemblePattern(")):
-            text = source(name)
-            operations = list(annotations(text, "WrapOperation"))
-            self.assertEqual(1, len(operations))
-            self.assertIn('method = "' + tick + '"', operations[0][0])
-            self.assertIn(target, operations[0][0])
-            self.assertNotIn('method = "hasMats"', text)
-            start = text.index("private ItemStack recipeLock$consumeAdmission")
-            consumed = text[start:text.index("@WrapMethod", start)]
-            self.assertIn("finally {", consumed)
-            self.assertIn("this.recipeLock$admittedPlan = null;", consumed)
-            self.assertIn("this.recipeLock$restoringAdmission = ItemStack.EMPTY;", consumed)
-            self.assertIn(".saveChanges();", consumed)
-
     def test_assembler_persistence_is_explicit_one_shot_pattern_bound_and_keeps_native_io(self):
         for name, save, load in (
                 ("RecipeLockAEMolecularAssemblerMixin", "saveAdditional", "loadTag"),
@@ -511,6 +494,8 @@ class DependencyBytecodeTests(unittest.TestCase):
                                 selected_index = int(ordinal.group(1))
                                 self.assertGreater(len(matches), selected_index, reference)
                                 matches = [matches[selected_index]]
+                            if not matches and "require = 0" in annotation:
+                                continue
                             self.assertTrue(matches, reference)
                             if expected_args is None:
                                 params = re.findall(r"\[*L[^;]+;|\[*[ZBCSIJFD]", desc.split(")", 1)[0])

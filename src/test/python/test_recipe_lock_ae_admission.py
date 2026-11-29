@@ -140,23 +140,30 @@ public class AssemblyAdmissionHarness {
             }
             if (plan() == null || !awake()) return TickRateModulation.SLEEP;
             state.energy -= 25; state.progress += 25;
-            if (state.progress >= 100) {
-                state.progress = 0;
-                var output = assemble(new CraftingInput());
-                check(!admitted() && !pending(), "Burn admission before native output/remainder callbacks");
-                check(!writeTag().contains(MARKER), "An output callback save cannot copy admission to another round");
-                if (!output.isEmpty()) {
-                    state.completed++;
-                    if (!state.reusable) state.grid.setItemDirect(0, ItemStack.EMPTY);
-                    state.grid.setItemDirect(9, output);
-                    if (state.extended || state.patterns.isEmpty()) { state.forced = false; plan(null); }
-                    updateAwake(); machine().saveChanges();
-                } else if (state.extended) {
-                    // Exact EAE failure branch clears the plan and returns held ingredients, not consumes them.
-                    state.forced = false; plan(null);
-                    state.grid.setItemDirect(9, state.grid.getStackInSlot(0));
-                    state.grid.setItemDirect(0, ItemStack.EMPTY); updateAwake();
-                }
+            if (state.progress < 100) return TickRateModulation.FASTER;
+            var result = completeCraft();
+            if (state.matrix) assertAdmissionSpent();
+            return result;
+        }
+        default void assertAdmissionSpent() {
+            check(!admitted() && !pending() && !writeTag().contains(MARKER),
+                    "Completed output must not carry permission to start another craft");
+        }
+        default TickRateModulation completeCraft() {
+            var state = state(); state.progress = 0;
+            var output = assemble(new CraftingInput());
+            if (!state.matrix) assertAdmissionSpent();
+            if (!output.isEmpty()) {
+                state.completed++;
+                if (!state.reusable) state.grid.setItemDirect(0, ItemStack.EMPTY);
+                state.grid.setItemDirect(9, output);
+                if (state.extended || state.patterns.isEmpty()) { state.forced = false; plan(null); }
+                updateAwake(); machine().saveChanges();
+            } else if (state.extended) {
+                // Exact EAE failure branch clears the plan and returns held ingredients, not consumes them.
+                state.forced = false; plan(null);
+                state.grid.setItemDirect(9, state.grid.getStackInSlot(0));
+                state.grid.setItemDirect(0, ItemStack.EMPTY); updateAwake();
             }
             return TickRateModulation.FASTER;
         }
@@ -267,7 +274,11 @@ AE_BRIDGE = r"""
 EXTENDED_BRIDGE = r"""
     public TickRateModulation tick() { return recipeLock$beforeCachedExecution(0, 1, args -> nativeTick()); }
     public ItemStack assemble(CraftingInput input) {
-        return recipeLock$consumeAdmission(this, input, args -> nativeAssemble());
+        return state().matrix ? nativeAssemble() : recipeLock$consumeAdmission(this, input, args -> nativeAssemble());
+    }
+    public TickRateModulation completeCraft() {
+        return state().matrix ? recipeLock$consumeAdmissionOnCompletion(this, args -> Driver.super.completeCraft())
+                : Driver.super.completeCraft();
     }
     public CompoundTag writeTag() {
         return recipeLock$writeAdmission(REGISTRIES, args -> { var data = new CompoundTag(); nativeWrite(data); return data; });
@@ -492,7 +503,7 @@ def adapter_body(name, target, extended):
     """Keep every production field/handler, not a Python reimplementation of token logic."""
     text = source(name)
     text = text[text.index("public abstract class " + name):]
-    for kind in ("WrapMethod", "WrapOperation"):
+    for kind in ("WrapMethod", "WrapOperation", "Group"):
         for annotation, _ in list(annotations(text, kind)):
             text = text.replace("@" + kind + "(" + annotation + ")", "")
     text = re.sub(r"@(Shadow|Final|Unique|Coerce)\s*", "", text)

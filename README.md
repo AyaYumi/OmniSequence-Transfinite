@@ -20,6 +20,8 @@ OmniSequence **21.3.0.5** runs on **Minecraft 1.21.1 / NeoForge** with **Java 21
 
 Put OmniSequence, the required mods and their dependencies in `mods/`. ExtendedAE needs Glodium (reference build 1.21-2.2-neoforge). Use matching builds on the client and server for multiplayer.
 
+ExtendedAE **2.2.43** changed how the Assembler Matrix finishes crafts. If an older OmniSequence build crashes when opening the Assembler Matrix guide or loading a Craft Core, use an OmniSequence build with the matrix compatibility fix. Back up the world before replacing the JAR; do not open it with ExtendedAE removed.
+
 Use **JEI** to check recipes, structures and material lists. Install **AdvancedAE** to complete the default six-tier progression, starting with Quantum Materials.
 
 Check JEI and the well's Research tab for your modpack's recipes and costs. The mod ID is `molecularmanipulator`.

@@ -20,6 +20,8 @@
 
 将本模组、表中的组件及其依赖放进 `mods/`。ExtendedAE 需要 Glodium（参考 1.21-2.2-neoforge）。联机时客户端和服务端使用相同的模组构建。
 
+ExtendedAE **2.2.43** 修改了装配矩阵的合成完成逻辑。若旧构建在打开 GuideME 的「装配矩阵」章节或加载矩阵合成核心时崩溃，请更换为包含该兼容修复的 OmniSequence 构建。替换 JAR 前先备份存档，不要卸载 ExtendedAE 后再进存档。
+
 推荐用 **JEI** 查配方、结构和材料。推进默认主线的量子材料工程及后续研究时需要 **AdvancedAE**。
 
 整合包可能调整配方和费用，实际要求可在 JEI 和研究页查看。模组 ID 为 `molecularmanipulator`。

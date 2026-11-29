@@ -22,11 +22,9 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Group;
 
-/**
- * ExtendedAE 1.21-2.2.32: shared executor for TileExMolecularAssembler and TileAssemblerMatrixCrafter.
- * CraftingMatrixThread overrides assemblePattern to return a cached output, but still calls this tick.
- */
+/** Shared executor for ExtendedAE's extended molecular assembler and matrix craft core. */
 @Mixin(targets = "com.glodblock.github.extendedae.common.me.CraftingThread", remap = false)
 public abstract class RecipeLockExtendedCraftingThreadMixin {
     @Shadow @Final private AEBaseBlockEntity host;
@@ -87,17 +85,38 @@ public abstract class RecipeLockExtendedCraftingThreadMixin {
         }
     }
 
+    // ExtendedAE 2.2.43 dispatches completion through onCraftingDone instead of calling assemblePattern here.
+    // Intercept the virtual call in tick, including matrix completions that use cached output.
+    @Group(name = "recipeLock$completion", min = 1, max = 1)
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",
-            target = "Lcom/glodblock/github/extendedae/common/me/CraftingThread;assemblePattern(Lnet/minecraft/world/item/crafting/CraftingInput;)Lnet/minecraft/world/item/ItemStack;"))
+            target = "Lcom/glodblock/github/extendedae/common/me/CraftingThread;assemblePattern(Lnet/minecraft/world/item/crafting/CraftingInput;)Lnet/minecraft/world/item/ItemStack;"),
+            require = 0, expect = 0)
     private ItemStack recipeLock$consumeAdmission(@Coerce Object thread, CraftingInput input, Operation<ItemStack> original) {
         try {
-            // Wrap the virtual call in tick, so CraftingMatrixThread's cached-output override is covered too.
             return original.call(thread, input);
         } finally {
-            this.recipeLock$admittedPlan = null;
-            this.recipeLock$restoringAdmission = ItemStack.EMPTY;
-            this.host.saveChanges();
+            this.recipeLock$clearConsumedAdmission();
         }
+    }
+
+    @Group(name = "recipeLock$completion", min = 1, max = 1)
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE",
+            target = "Lcom/glodblock/github/extendedae/common/me/CraftingThread;onCraftingDone()Lappeng/api/networking/ticking/TickRateModulation;"),
+            require = 0, expect = 0)
+    private TickRateModulation recipeLock$consumeAdmissionOnCompletion(@Coerce Object thread,
+            Operation<TickRateModulation> original) {
+        try {
+            return original.call(thread);
+        } finally {
+            this.recipeLock$clearConsumedAdmission();
+        }
+    }
+
+    @Unique
+    private void recipeLock$clearConsumedAdmission() {
+        this.recipeLock$admittedPlan = null;
+        this.recipeLock$restoringAdmission = ItemStack.EMPTY;
+        this.host.saveChanges();
     }
 
     @WrapMethod(method = "writeNBT")

@@ -79,6 +79,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     private boolean needsStateSync = true;
     private int tickCounter;
     private boolean overclocked;
+    private boolean overclockRestorePending;
     private long paidTick = Long.MIN_VALUE;
     private long pendingInformationRefund;
     private UUID boundTeam;
@@ -278,6 +279,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         if (result == StarComputationUpgradeProgress.Result.COMPLETE) {
             // Never carry this tick's old-level overclock payment into a newly certified level.
             overclocked = false;
+            overclockRestorePending = false;
             paidTick = Long.MIN_VALUE;
             syncVisualState();
         }
@@ -360,7 +362,8 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         return Set.copyOf(members);
     }
 
-    public boolean isOverclocked() { return overclocked; }
+    /** The switch remains on while a saved overclock waits for the Orrery and ME to start. */
+    public boolean isOverclocked() { return overclocked || overclockRestorePending; }
 
     public long getInfoConsumption() {
         return getMainNode().isActive() && StarComputationNetwork.best(getMainNode().getGrid()) == this
@@ -375,16 +378,22 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
 
     public void toggleOverclock() {
         if (level == null || level.isClientSide()) return;
-        if (overclocked) overclocked = false;
-        else if (isFormed() && getMainNode().isActive() && getBenefits().level() > 0
-                && getInfoBalance() >= new StarComputationBenefits(getBenefits().level(), true).infoPerTick()) overclocked = true;
+        if (isOverclocked()) {
+            overclocked = false;
+            overclockRestorePending = false;
+        } else if (isFormed() && getMainNode().isActive() && getBenefits().level() > 0
+                && getInfoBalance() >= new StarComputationBenefits(getBenefits().level(), true).infoPerTick()) {
+            overclocked = true;
+        }
         saveChanges();
-        if (StarComputationNetwork.best(getMainNode().getGrid()) == this) payOverclockForCurrentTick();
+        if (overclocked && StarComputationNetwork.best(getMainNode().getGrid()) == this) payOverclockForCurrentTick();
     }
 
     /** Called both by consumers and the ticker, so tick order cannot grant unpaid overclock. */
     public void payOverclockForCurrentTick() {
-        if (level == null || level.isClientSide() || !overclocked || paidTick == level.getGameTime()) return;
+        if (level == null || level.isClientSide() || paidTick == level.getGameTime()) return;
+        if (overclockRestorePending) restoreOverclockIfReady();
+        if (!overclocked) return;
         if (!isFormed() || !getMainNode().isActive() || getBenefits().level() == 0
                 || !extractInformation(getBenefits().infoPerTick(), new MachineSource(this))) {
             overclocked = false;
@@ -392,6 +401,17 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
             return;
         }
         paidTick = level.getGameTime();
+    }
+
+    private void restoreOverclockIfReady() {
+        if (!starOrreryValidated) return;
+        if (getEffectiveLevel() == 0) {
+            overclockRestorePending = false;
+            saveChanges();
+        } else if (getMainNode().isActive()) {
+            overclockRestorePending = false;
+            overclocked = true;
+        }
     }
 
     private boolean extractInformation(long amount, appeng.api.networking.security.IActionSource source) {
@@ -574,6 +594,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         if (BuildingTransfer.restoring(this)) return;
         if (level.getGameTime() % 20 == 0) refreshRemoteConnection();
         refundInformation();
+        if (overclockRestorePending) restoreOverclockIfReady();
         if (overclocked && StarComputationNetwork.best(getMainNode().getGrid()) == this) payOverclockForCurrentTick();
         if (overclocked && (!isFormed() || !getMainNode().isActive())) {
             overclocked = false;
@@ -613,6 +634,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
             starOrreryValidated = false;
             structureValidated = false;
             overclocked = false;
+            overclockRestorePending = false;
             needsStateSync = true;
             resetManagedAnchors(level);
             StarOrreryOwnership.release(level, getBlockPos());
@@ -1036,7 +1058,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         super.saveAdditional(tag, registries);
         wirelessLink.save(tag);
         tag.putBoolean("formed", formed);
-        tag.putBoolean("entropy_overclocked", overclocked);
+        tag.putBoolean("entropy_overclocked", isOverclocked());
         tag.putInt("entropy_unlocks", legacyUnlockMask);
         tag.putLong("entropy_refund", pendingInformationRefund);
         tag.putInt("entropy_visual_tier", visualTier);
@@ -1079,7 +1101,9 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         formed = tag.getBoolean("formed");
         upgrade.load(tag);
         upgradeStatus = upgrade.running() ? "restoring" : upgrade.targetLevel() != 0 ? "paused" : "idle";
-        overclocked = tag.getBoolean("entropy_overclocked");
+        overclocked = false;
+        overclockRestorePending = tag.getBoolean("entropy_overclocked");
+        paidTick = Long.MIN_VALUE;
         legacyUnlockMask = tag.getInt("entropy_unlocks") & StarComputationRecipes.ALL_UNLOCKS;
         pendingInformationRefund = Math.max(0, tag.getLong("entropy_refund"));
         visualTier = 0;

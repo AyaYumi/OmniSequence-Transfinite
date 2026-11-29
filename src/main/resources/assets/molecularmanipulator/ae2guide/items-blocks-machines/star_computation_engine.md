@@ -146,6 +146,7 @@ Produce Star Signal Flow with a [Star Sea Calculation Mainframe](star_sea_calcul
 - L1 to L9 consume **2 / 4 / 8 / 16 / 32 / 64 / 128 / 256 / 512 bit per tick**. At normal speed, a second is about 20 ticks.
 - L1 to L8 overclocking doubles assembler parallelism, CPU storage and well speed. At L1 to L6 it also doubles the native AE2 operation allowance.
 - Sustained **L9 overclock** removes the fixed limits on assembler parallelism and CPU crafting storage and reduces well production to **1 tick**.
+- The overclock switch is saved. After reloading the world, overclocking resumes once the Orrery passes its structure check, the ME network comes online, and the first tick's signal cost is paid.
 - Insufficient signal switches overclock off, returning to normal benefits. Disconnection or broken structure removes benefits. Permanent research is retained.
 
 ## Troubleshooting

@@ -62,7 +62,6 @@
     "CraftingStatusMenuMixin",
     "CraftingCpuLogicMixin",
     "MatterCpuJobContextMixin",
-    "DataEnergisticsCpuIdentityMixin",
     "EcoOmniParentOrderMixin",
     "EcoOmniCpuPlanMixin",
     "EcoOmniPlanJobAccessor",

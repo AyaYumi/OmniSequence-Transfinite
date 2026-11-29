@@ -206,9 +206,7 @@ ServerEvents.recipes(event => {
 `fields` 中的同名默认值，没有默认值则跳过配方。`#t` 和 `#` 由系统生成，不能通过这两张表覆盖。
 极高压配方读取到 `extreme_high_voltage` 后保留该类型；不会生成包裹通用堆栈。
 
-如资源 ID 写在普通字段中，也可用 `ae_keys` 构造数据资源：设置
-`key_type: 'data_energistics:digitalization'`，`fields: {resource: 'data_energistics:data_flow'}`，
-以及对应的 `amount_path`。规则只解析已存在的 AE 类型；新的 AEKey 类型及 JEI 原料类型
+规则只解析已存在的 AE 类型；新的 AEKey 类型及 JEI 原料类型
 仍由提供资源的模组注册。没有原生 JEI 转换器时，构筑井不会将资源显示为包裹物品。
 
 ### 重载与覆盖

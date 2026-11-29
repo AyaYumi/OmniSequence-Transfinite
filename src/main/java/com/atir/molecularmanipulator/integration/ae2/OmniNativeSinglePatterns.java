@@ -1,7 +1,6 @@
 package com.atir.molecularmanipulator.integration.ae2;
 
 import appeng.api.crafting.IPatternDetails;
-import com.fish_dan_.data_energistics.common.crafting.virtual.VirtualCraftingOutputAdapters;
 import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
 import com.moakiee.thunderbolt.core.crafting.pattern.IProviderLookupPattern;
 import java.lang.invoke.MethodHandle;
@@ -13,14 +12,12 @@ import org.jetbrains.annotations.Nullable;
 /** Patterns whose optional native hooks must accompany a bounded single-copy push. */
 public final class OmniNativeSinglePatterns {
     private static final boolean HAS_LIGHTNING = loaded("ae2lt");
-    private static final boolean HAS_DATA_ENERGISTICS = loaded("data_energistics");
 
     private OmniNativeSinglePatterns() {
     }
 
     public static boolean requiresNative(Object cpu, IPatternDetails pattern) {
-        return (HAS_LIGHTNING && Lightning.requiresNative(cpu, pattern))
-                || (HAS_DATA_ENERGISTICS && DataEnergistics.requiresNative(pattern));
+        return HAS_LIGHTNING && Lightning.requiresNative(cpu, pattern);
     }
 
     private static boolean loaded(String modId) {
@@ -75,12 +72,6 @@ public final class OmniNativeSinglePatterns {
                 }
             }
             return null;
-        }
-    }
-
-    private static final class DataEnergistics {
-        private static boolean requiresNative(IPatternDetails pattern) {
-            return VirtualCraftingOutputAdapters.project(pattern).hasVirtualOutputs();
         }
     }
 }

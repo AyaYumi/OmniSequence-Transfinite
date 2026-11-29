@@ -23,12 +23,9 @@ for the optional CPU integrations you use.
 | --- | --- |
 | `neoecoae-21.3.0.jar` | `ECOExternalCrafting`, registered providers, and the 21.3.0 external scheduler API |
 | `thunderbolt-batch-api.jar` | `IBatchCraftingProvider` (2.0.0-beta.4 through 2.0.3-beta) |
-| `data_energistics-3.3.0-api.jar` | `CountedCraftingProviderAdapter` and its registration methods |
 
 Run `python .github/scripts/prepare_cpu_apis.py` from the repository root to fetch
 the pinned releases, or copy matching mod JARs under the names in the table.
-For Data Energistics, the public 3.3.0 release and snapshot `51b5e56` of 3.3.0
-provide the same APIs.
 
 In `gradle.properties`, `neoeco_api_build=21.3.0` selects the ECO build JAR.
 The same value sets the minimum when you install ECO. The optional

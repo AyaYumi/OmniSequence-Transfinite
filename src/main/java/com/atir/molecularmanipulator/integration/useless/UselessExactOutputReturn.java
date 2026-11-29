@@ -92,10 +92,7 @@ public final class UselessExactOutputReturn {
     @SuppressWarnings("unchecked")
     private static BigInteger flush(Object manager, boolean afterAccounting) {
         if (!ModConfig.OMNI_DIRECT_NATIVE_OUTPUT_RETURN.get()) return BigInteger.ZERO;
-        // UselessMod also owns ordinary Data Energistics output queues. Those
-        // queues carry foreign CPU tokens and must be left to Useless itself;
-        // scanning them every tick only adds latency and log noise. A manager
-        // becomes a candidate when Omni successfully admits a bound batch.
+        // Inspect a manager's queue only after it admits an Omni-bound batch.
         synchronized (CANDIDATES) {
             if (!CANDIDATES.contains(manager)) return BigInteger.ZERO;
         }
@@ -129,9 +126,6 @@ public final class UselessExactOutputReturn {
                 if ((!afterAccounting && layout.queuedTick.getLong(pending) >= level.getGameTime()) || layout.notified.getBoolean(pending)) continue;
                 Object context = layout.context.get(pending);
                 if (context == null || !(layout.token.invoke(context) instanceof OmniBigIntegerOutputReceiver receiver)) {
-                    // This is a normal Useless/Data Energistics entry. It is
-                    // owned by Useless and must remain on its ordinary return
-                    // path; it is not an Omni failure.
                     continue;
                 }
                 if (inspected++ >= 256) break;

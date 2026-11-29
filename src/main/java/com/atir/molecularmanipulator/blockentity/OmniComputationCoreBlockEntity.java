@@ -1916,18 +1916,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         return assigned;
     }
 
-    /**
-     * Persistent lane identity used by diagnostics and Data Energistics CPU selection.
-     */
-    public String laneStableId(CraftingCPUCluster cpu) {
-        long id = laneId(cpu);
-        if (id < 0L) {
-            return "omnisequence:unknown";
-        }
-        String dimension = level == null ? "unknown" : level.dimension().location().toString();
-        return "omnisequence:" + dimension + ":" + worldPosition.asLong() + ":" + id;
-    }
-
     public String laneName(CraftingCPUCluster cpu) {
         long id = laneId(cpu);
         if (id < 0L) {

@@ -29,7 +29,6 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     private static final String CONTROLLER_TAG = "fabrication_controller";
     private BlockPos controllerPos;
     private IGridConnection controllerConnection;
-    private Runnable dataCpuRegistration;
     private final MatterPatternBuffer buffer = new MatterPatternBuffer(this);
     private final AppEngInternalInventory catalystInventory = new AppEngInternalInventory(this, CATALYST_SLOTS);
 
@@ -180,9 +179,6 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     public void onReady() {
         if (com.atir.molecularmanipulator.building.BuildingTransfer.restoring(this)) return;
         super.onReady();
-        if (level != null && !level.isClientSide() && dataCpuRegistration == null) {
-            dataCpuRegistration = com.atir.molecularmanipulator.integration.cpu.MatterFabricationCpuCompat.registerDataProvider(getLogic());
-        }
         MatterFabricationPatternUpload.register(this);
         ensureControllerConnection();
     }
@@ -190,7 +186,6 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     @Override
     public void setRemoved() {
         invalidateControllerCatalysts();
-        unregisterDataCpu();
         MatterFabricationPatternUpload.unregister(this);
         destroyControllerConnection();
         super.setRemoved();
@@ -199,17 +194,9 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     @Override
     public void onChunkUnloaded() {
         invalidateControllerCatalysts();
-        unregisterDataCpu();
         MatterFabricationPatternUpload.unregister(this);
         destroyControllerConnection();
         super.onChunkUnloaded();
-    }
-
-    private void unregisterDataCpu() {
-        if (dataCpuRegistration != null) {
-            dataCpuRegistration.run();
-            dataCpuRegistration = null;
-        }
     }
 
     private void ensureControllerConnection() {

@@ -61,9 +61,6 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (mixinClassName.endsWith(".ThunderboltMatterPatternBatchMixin")) {
             return loadingModList != null && loadingModList.getModFileById("thunderbolt") != null;
         }
-        if (mixinClassName.endsWith(".DataEnergisticsCpuIdentityMixin")) {
-            return loadingModList != null && loadingModList.getModFileById("data_energistics") != null;
-        }
         if (mixinClassName.endsWith(".UselessExactOutputReturnMixin")) {
             return loadingModList != null && loadingModList.getModFileById("useless_mod") != null;
         }

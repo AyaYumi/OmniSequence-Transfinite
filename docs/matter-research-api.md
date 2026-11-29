@@ -223,8 +223,6 @@ constant when absent. A missing field without a default skips the recipe. System
 fields `#t` and `#` cannot be overridden. `extreme_high_voltage` retains its native
 lightning identity; no wrapped generic stack item is created.
 
-For data resources, use `key_type: 'data_energistics:digitalization'`,
-`fields: {resource: 'data_energistics:data_flow'}`, and the appropriate `amount_path`.
 These rules decode existing AE types; new AEKey and JEI ingredient types must still
 be registered by the resource's mod. Without a native JEI converter, the well does
 not disguise a resource as a wrapped item.

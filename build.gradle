@@ -147,8 +147,7 @@ var extractEcoEmbeddedLibs = tasks.register('extractEcoEmbeddedLibs', Sync) {
 
 dependencies {
     // Optional CPU contracts are compile-only; their mods are never bundled.
-    compileOnly files("libs/neoecoae-${neoeco_api_build}.jar", 'libs/thunderbolt-batch-api.jar',
-            'libs/data_energistics-3.3.0-api.jar')
+    compileOnly files("libs/neoecoae-${neoeco_api_build}.jar", 'libs/thunderbolt-batch-api.jar')
     compileOnly files("libs/appliedenhancements-${applied_enhancements_api_build}.jar")
     localRuntime files("libs/appliedenhancements-${applied_enhancements_api_build}.jar")
     testRuntimeOnly files(ecoComputatioJar) {

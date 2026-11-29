@@ -94,9 +94,7 @@ Return inputs sends back work that has not started; active work keeps its materi
 | Job finishes but ME does not receive it | Free ME storage; inspect the assembly's **Output** page. |
 | Production is slow | [Deeper well research](matter_fabrication_research.md) raises the number processed together; a [Star Computation Engine](star_computation_engine.md) on the controller's ME network supplies production speed. |
 
-Compatible Neo ECO, Data Energistics Trinity and Lightning Tech CPUs can submit batch work. The [Transfinite Compute Nexus](transfinite_compute_nexus.md) can deliver a large available ingredient batch at once; processing draws power as it runs, not as a full-batch advance payment.
-
-Canceling a Trinity CPU job leaves ingredients already accepted by the assembly in its buffer. Use **Return inputs** to recover work that has not started.
+Compatible Neo ECO and Lightning Tech CPUs can submit batch work. The [Transfinite Compute Nexus](transfinite_compute_nexus.md) can deliver a large available ingredient batch at once; processing draws power as it runs, not as a full-batch advance payment.
 
 ## Next steps
 

@@ -17,10 +17,6 @@ ARTIFACTS = (
      "https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download/2.0.3-beta/thunderbolt-2.0.3-beta.jar",
      "23c01714582514b37329d674539e0805095aefd9fc56a9bfa84de2f45c331890",
      "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider.class"),
-    ("data_energistics-3.3.0-api.jar", "DATA_ENERGISTICS_API_JAR_URL",
-     "https://github.com/ModularMCLib/DataEnergistics/releases/download/v3.3.0-1.21/data_energistics-1.21.1-3.3.0.jar",
-     "ec5e729f0562dc939301d8ddf52374604f50456b3e526b9332286f849e01a6e1",
-     "com/fish_dan_/data_energistics/api/crafting/dispatch/CountedCraftingProviderAdapter.class"),
 )
 
 

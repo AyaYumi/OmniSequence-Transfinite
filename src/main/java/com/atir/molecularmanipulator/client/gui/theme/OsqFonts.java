@@ -12,7 +12,6 @@ public final class OsqFonts {
 
     /** Vanilla glyph providers use a seven-pixel baseline in the native nine-pixel line. */
     public static float baselineFromTop(ResourceLocation fontId) { return 7; }
-    @Deprecated public static float baselineFromTop(float size) { return 7; }
 
     private static boolean usesModernText(Font font) {
         // Check the active splitter, not merely the installed mod: users may disable its text engine.

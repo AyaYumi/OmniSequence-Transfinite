@@ -4,7 +4,7 @@ For modpack and mod authors: add well recipes, choose which research unlocks the
 or import another machine's supported recipes. For building and operating a well,
 see the [player guide](../README.md) or press G on its controller in game.
 
-Available since OmniSequence: Transfinite 2.0.0. Current for 21.3.0.6.
+Available since OmniSequence: Transfinite 2.0.0. Current for 21.3.0.7.
 Target: Minecraft 1.21.1 / NeoForge, Java 21, AE2 19.2.18, and the
 required Applied Enhancements 1.1.2+ (compile API 1.1.4). The Mod ID stays
 `molecularmanipulator`.

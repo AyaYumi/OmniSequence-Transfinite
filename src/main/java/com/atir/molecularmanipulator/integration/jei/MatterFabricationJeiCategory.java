@@ -8,7 +8,6 @@ import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.client.AeUiTheme;
 import com.atir.molecularmanipulator.client.DisplayNumbers;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
-import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import java.util.*;
@@ -127,8 +126,6 @@ public final class MatterFabricationJeiCategory implements IRecipeCategory<Matte
         } else if (MatterFabricationJeiIngredients.add(slot, stack, ingredients)) {
             addLabels(slot, amount, false);
             addQuantityTooltip(slot, amount);
-        } else {
-            RateLimitedLog.warn("No native JEI ingredient for AE key {}", stack.what());
         }
     }
 

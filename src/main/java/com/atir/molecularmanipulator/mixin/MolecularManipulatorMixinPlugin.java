@@ -51,6 +51,9 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
                 || mixinClassName.endsWith(".EcoOmniParentOrderMixin")) {
             return loadingModList != null && loadingModList.getModFileById("neoecoae") != null;
         }
+        if (mixinClassName.endsWith(".DataEnergisticsCpuIdentityMixin")) {
+            return loadingModList != null && loadingModList.getModFileById("data_energistics") != null;
+        }
         if (mixinClassName.endsWith(".ThunderboltOmniCpuDispatchMixin")) {
             // Use the pinned Thunderbolt release as the minimum job-aware batch API.
             var thunderbolt = loadingModList == null ? null : loadingModList.getModFileById("thunderbolt");

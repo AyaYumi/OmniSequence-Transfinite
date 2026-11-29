@@ -28,6 +28,7 @@ Check JEI and the well's Research tab for your modpack's recipes and costs. The 
 <summary>Optional-mod compatibility</summary>
 
 - Install Neo ECO AE Extension **21.3.0 or later** with **LDLib2 2.2.40 or later** on both client and server.
+- Data Energistics identifies the physical CPU and virtual lanes of an Omni-Computation Core or Transfinite Compute Nexus individually. Tested with **3.4.0**.
 - AdvancedAE starts at **1.6.11**. Reaction Chamber and Quantum Crafter recipe permissions target **1.6.12-1.21.1** specifically.
 - ExtendedAE Plus **1.6.4.1** adds automatic provider selection and well uploads.
 - ExpandedAE **2.1.1** conflicts with OmniSequence's Pattern Provider changes.

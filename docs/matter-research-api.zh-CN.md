@@ -204,8 +204,8 @@ ServerEvents.recipes(event => {
 
 如资源 ID 写在普通字段中，也可用 `ae_keys` 构造数据资源：设置
 `key_type: 'data_energistics:digitalization'`，`fields: {resource: 'data_energistics:data_flow'}`，
-以及对应的 `amount_path`。规则只解析已存在的 AE 类型；新的 AEKey 类型及 JEI 原料类型
-仍由提供资源的模组注册。没有原生 JEI 转换器时，构筑井不会用包裹物品伪造身份。
+以及对应的 `amount_path`。规则只解析已存在的 AE 类型，资源所属模组必须先注册 AEKey 类型。
+JEI 的显示方式见 §8。
 
 ### 重载与覆盖
 
@@ -536,6 +536,10 @@ tick 功耗乘本批份数计收。
 JEI 配方顶部标注负责开放此配方的研究阶段与名称；鼠标悬停可查看完整研究条件，多个研究授予
 同一配方时会全部列出。没有研究限制的配方显示“基础配方 · 无需研究”，研究条件未配置的配方
 显示“研究条件未配置”。底部的时间和功耗为基础参数；深度研究加成由控制器实际应用。
+
+AE 输入与输出悬浮提示显示完整的配方数量，流体保留 NBT。Applied Mekanistics 的化学品和
+Soulplied Energistics Backport 的 Warden Soul 等资源使用原生 JEI 条目，可通过 R/U 查询配方和用途。
+没有原生 JEI 条目的资源以 AE 堆栈显示在配方槽中。
 
 | 接口 | 控制方式 |
 | --- | --- |

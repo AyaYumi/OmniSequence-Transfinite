@@ -543,6 +543,7 @@
   "gui.molecularmanipulator.fabrication.jei.no_research": "基础配方 · 无需研究",
   "gui.molecularmanipulator.fabrication.jei.time": "耗时 %s 秒",
   "gui.molecularmanipulator.fabrication.jei.base_stats": "显示基础耗时和功耗；深度研究的速度、并行加成在构筑井中生效。",
+  "gui.molecularmanipulator.fabrication.jei.amount": "数量：%s",
   "gui.molecularmanipulator.fabrication.jei.unlock_heading": "配方开放条件（完成任意一项）：",
   "gui.molecularmanipulator.fabrication.jei.stage_detail": "%s 阶 · %s",
   "gui.molecularmanipulator.fabrication.jei.initial_unlock": "首次完成任一所列研究后解锁此配方。",

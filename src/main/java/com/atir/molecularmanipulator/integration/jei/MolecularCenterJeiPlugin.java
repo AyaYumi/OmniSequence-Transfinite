@@ -1,8 +1,10 @@
 package com.atir.molecularmanipulator.integration.jei;
 
+import appeng.api.integrations.jei.IngredientConverters;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterStructure;
 import com.atir.molecularmanipulator.blockentity.OmniComputationStructure;
+import com.atir.molecularmanipulator.crafting.MatterRecipeIndex;
 import com.atir.molecularmanipulator.integration.AdvancedAEIntegration;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.registry.ModFluids;
@@ -16,6 +18,7 @@ import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IAdvancedRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
+import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.runtime.IJeiRuntime;
@@ -25,6 +28,7 @@ import com.atir.molecularmanipulator.client.MatterFabricationScreen;
 import com.atir.molecularmanipulator.client.MolecularCenterScreen;
 import com.atir.molecularmanipulator.client.OmniComputationScreen;
 import com.atir.molecularmanipulator.client.ResponsiveContainerScreen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -34,9 +38,16 @@ import java.util.List;
 
 @JeiPlugin
 public final class MolecularCenterJeiPlugin implements IModPlugin {
+    private IJeiRuntime runtime;
+
     @Override
     public ResourceLocation getPluginUid() {
         return MolecularManipulator.id("jei_plugin");
+    }
+
+    @Override
+    public void registerIngredients(IModIngredientRegistration registration) {
+        AeStackJeiIngredient.register(registration);
     }
 
     @Override
@@ -44,8 +55,9 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
         registration.addRecipeCategories(new SingularityStructureJeiCategory(registration.getJeiHelpers().getGuiHelper()));
         registration.addRecipeCategories(new MolecularCenterJeiCategory(
                 registration.getJeiHelpers().getGuiHelper()));
+        var helpers = registration.getJeiHelpers();
         registration.addRecipeCategories(new MatterFabricationJeiCategory(
-                registration.getJeiHelpers().getGuiHelper()));
+                helpers.getGuiHelper(), helpers.getIngredientManager()));
         registration.addRecipeCategories(new MatterFabricationStructureJeiCategory(
                 registration.getJeiHelpers().getGuiHelper()));
         if (AdvancedAEIntegration.isLoaded()) {
@@ -63,12 +75,6 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
                 new ItemStack(com.atir.molecularmanipulator.registry.SingularityContent.CONTROLLER.get()))));
         registration.addRecipes(MolecularCenterJeiCategory.TYPE, List.of(new MolecularCenterJeiRecipe(
                 createStructureMaterials(), new ItemStack(ModContent.MOLECULAR_CENTER_CONTROLLER_ITEM.get()))));
-        var level = net.minecraft.client.Minecraft.getInstance().level;
-        if (level != null) {
-            registration.addRecipes(MatterFabricationJeiCategory.TYPE,
-                    com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(level).fabrication()
-                            .stream().map(java.util.function.Function.identity()).toList());
-        }
         registration.addRecipes(MatterFabricationStructureJeiCategory.TYPE,
                 List.of(new MatterFabricationStructureJeiRecipe(
                         createMatterFabricationStructureMaterials(),
@@ -103,6 +109,16 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
+        runtime = jeiRuntime;
+        var client = Minecraft.getInstance();
+        // Some addons add their AE converters in onRuntimeAvailable, after the initial recipe index is built.
+        client.tell(() -> {
+            if (runtime != jeiRuntime || client.level == null) return;
+            SoulJeiConverter.register(jeiRuntime.getIngredientManager());
+            IngredientConverters.register(AeStackJeiIngredient.INSTANCE);
+            jeiRuntime.getRecipeManager().addRecipes(MatterFabricationJeiCategory.TYPE,
+                    MatterRecipeIndex.get(client.level).fabrication());
+        });
         MatterFabricationUploadButton.setRuntime(jeiRuntime);
         ResearchJeiBookmarks.setRuntime(jeiRuntime);
         SequenceMatterGuide.setRuntime(jeiRuntime);
@@ -120,6 +136,7 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeUnavailable() {
+        runtime = null;
         MatterFabricationUploadButton.setRuntime(null);
     }
 

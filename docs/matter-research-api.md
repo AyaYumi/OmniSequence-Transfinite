@@ -218,9 +218,8 @@ lightning identity; no wrapped generic stack item is created.
 
 For data resources, use `key_type: 'data_energistics:digitalization'`,
 `fields: {resource: 'data_energistics:data_flow'}`, and the appropriate `amount_path`.
-These rules decode existing AE types; new AEKey and JEI ingredient types must still
-be registered by the resource's mod. Without a native JEI converter, the well does
-not disguise a resource as a wrapped item.
+These rules decode existing AE types. The resource's mod must register the AEKey
+type before it can be used. See §8 for how JEI displays it.
 
 ### Reload and precedence
 
@@ -622,6 +621,11 @@ several researches lists all of them. Recipes without research show
 "Basic recipe · No research", and recipes whose research is not configured show
 "Research not configured". The time and power shown at the bottom are base
 values; deep-research bonuses are applied by the controller.
+
+AE input and output slots show the full recipe quantity on hover and preserve
+fluid NBT. JEI uses native ingredients for recipe and use lookup when available,
+including Applied Mekanistics chemicals and Soulplied Energistics Backport's Warden
+Soul. Resources without a native JEI ingredient appear as AE stacks in the recipe.
 
 | Port | Behaviour |
 | --- | --- |

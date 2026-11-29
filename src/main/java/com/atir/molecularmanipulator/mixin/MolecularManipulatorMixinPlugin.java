@@ -96,8 +96,7 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
             return loadingModList != null && loadingModList.getModFileById("jei") != null;
         }
         if (mixinClassName.endsWith(".JeiAeStackAmountMixin")) {
-            return loadingModList != null && loadingModList.getModFileById("jei") != null
-                    && loadingModList.getModFileById("ae2jeiintegration") != null;
+            return loadingModList != null && loadingModList.getModFileById("jei") != null;
         }
         if (mixinClassName.endsWith(".Ae2UtilityJeiAmountMixin")
                 || mixinClassName.endsWith(".Ae2UtilityJeiKeyMixin")) {

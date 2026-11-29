@@ -2,15 +2,19 @@ package com.atir.molecularmanipulator.integration.jei;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
-import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
+import mezz.jei.api.forge.ForgeTypes;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
-import mezz.jei.api.ingredients.IIngredientType;
+import mezz.jei.api.runtime.IIngredientManager;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
@@ -24,36 +28,33 @@ class JeiAeStackAmountsTest {
     }
 
     @Test
-    void nativeKeyOnlyConverterKeepsTypeKeyAndRecipeQuantity() throws Exception {
-        var type = new IIngredientType<AEKey>() {
-            @Override public Class<? extends AEKey> getIngredientClass() { return AEKey.class; }
-        };
-        var converter = new TestConverter(type);
-        // This models the lightning converter: the ingredient carries the key, never the count.
-        for (var key : List.of(AEItemKey.of(Items.DIAMOND), AEItemKey.of(Items.EMERALD))) {
-            for (long amount : new long[] {1, 4, 128, 4096, Long.MAX_VALUE}) {
-                String[] name = {null};
-                Object[] ingredient = {null};
-                var slotBuilder = (IRecipeSlotBuilder) Proxy.newProxyInstance(getClass().getClassLoader(),
-                        new Class<?>[] { IRecipeSlotBuilder.class }, (proxy, method, args) -> {
-                            if (method.getName().equals("setSlotName")) name[0] = (String) args[0];
-                            if (method.getName().equals("addIngredient")) {
-                                assertSame(type, args[0]);
-                                ingredient[0] = args[1];
-                            }
-                            return proxy;
-                        });
-                assertTrue(MatterFabricationJeiIngredients.addWithConverter(slotBuilder, new GenericStack(key, amount), converter));
-                assertSame(key, ingredient[0]);
-                var slot = slot(name[0]);
-                var converted = converter.getStackFromIngredient((AEKey) ingredient[0]);
-                assertEquals(1, converted.amount());
-                var restored = JeiAeStackAmounts.restore(slot, converted);
-                assertSame(key, restored.what());
-                assertEquals(amount, restored.amount());
-                assertEquals(amount, JeiAeStackAmounts.amount(slot, 1));
-            }
-        }
+    void nativeFluidKeepsItsTagAndFullRecipeQuantity() {
+        long amount = 3_000_000_001L;
+        var tag = new CompoundTag();
+        tag.putString("variant", "well");
+        var key = AEFluidKey.of(new FluidStack(Fluids.WATER, 1, tag));
+        var ingredients = new MatterFabricationJeiIngredients((IIngredientManager) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {IIngredientManager.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getRegisteredIngredientTypes")) return List.of(ForgeTypes.FLUID_STACK);
+                    if (method.getName().equals("getIngredientRenderer")) return null;
+                    throw new UnsupportedOperationException(method.getName());
+                }));
+        String[] name = {null};
+        FluidStack[] ingredient = {null};
+        var slotBuilder = (IRecipeSlotBuilder) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {IRecipeSlotBuilder.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("setSlotName")) name[0] = (String) args[0];
+                    if (method.getName().equals("addIngredient")) {
+                        assertSame(ForgeTypes.FLUID_STACK, args[0]);
+                        ingredient[0] = (FluidStack) args[1];
+                    }
+                    return proxy;
+                });
+
+        ingredients.add(slotBuilder, new GenericStack(key, amount));
+        var restored = JeiAeStackAmounts.restore(slot(name[0]), GenericStack.fromFluidStack(ingredient[0]));
+        assertEquals(key, restored.what());
+        assertEquals(amount, restored.amount());
     }
 
     @Test
@@ -67,12 +68,6 @@ class JeiAeStackAmountsTest {
         }
         assertSame(stack, JeiAeStackAmounts.restore(slot(null), stack));
         assertNull(JeiAeStackAmounts.restore(slot(JeiAeStackAmounts.slotName(128)), null));
-    }
-
-    public record TestConverter(IIngredientType<AEKey> type) {
-        public IIngredientType<AEKey> getIngredientType() { return type; }
-        public AEKey getIngredientFromStack(GenericStack stack) { return stack.what(); }
-        public GenericStack getStackFromIngredient(AEKey key) { return new GenericStack(key, 1); }
     }
 
     private static IRecipeSlotView slot(String name) {

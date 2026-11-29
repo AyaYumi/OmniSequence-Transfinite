@@ -543,6 +543,7 @@
   "gui.molecularmanipulator.fabrication.jei.no_research": "Basic recipe · No research",
   "gui.molecularmanipulator.fabrication.jei.time": "Time %s s",
   "gui.molecularmanipulator.fabrication.jei.base_stats": "Base duration and power are shown. Deep-research speed and parallel bonuses apply in the well.",
+  "gui.molecularmanipulator.fabrication.jei.amount": "Amount: %s",
   "gui.molecularmanipulator.fabrication.jei.unlock_heading": "Unlock by completing any of:",
   "gui.molecularmanipulator.fabrication.jei.stage_detail": "Tier %s · %s",
   "gui.molecularmanipulator.fabrication.jei.initial_unlock": "Complete any listed research once to unlock this recipe.",

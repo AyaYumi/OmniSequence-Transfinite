@@ -8,7 +8,7 @@ Hover over an item in your inventory or JEI and press the AE2 guide key (**G** b
 
 ## Install
 
-OmniSequence **21.3.0.5** runs on **Minecraft 1.21.1 / NeoForge** with **Java 21**. [Download the mod JAR](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite)
+OmniSequence **21.3.0.6** runs on **Minecraft 1.21.1 / NeoForge** with **Java 21**. [Download the mod JAR](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite)
 
 | Required component | Version for this branch |
 | --- | --- |
@@ -19,8 +19,6 @@ OmniSequence **21.3.0.5** runs on **Minecraft 1.21.1 / NeoForge** with **Java 21
 | AppliedEnhancements | 1.1.2 or later |
 
 Put OmniSequence, the required mods and their dependencies in `mods/`. ExtendedAE needs Glodium (reference build 1.21-2.2-neoforge). Use matching builds on the client and server for multiplayer.
-
-ExtendedAE **2.2.43** changed how the Assembler Matrix finishes crafts. If an older OmniSequence build crashes when opening the Assembler Matrix guide or loading a Craft Core, use an OmniSequence build with the matrix compatibility fix. Back up the world before replacing the JAR; do not open it with ExtendedAE removed.
 
 Use **JEI** to check recipes, structures and material lists. Install **AdvancedAE** to complete the default six-tier progression, starting with Quantum Materials.
 
@@ -179,6 +177,6 @@ Use Java 21 and prepare the local build dependencies. [Dependency setup](libs/RE
 ./gradlew build apiJavadoc
 ```
 
-On Windows, use `gradlew.bat build apiJavadoc`. The runtime JAR is `build/libs/omnisequence-transfinite-21.3.0.5.jar`; Java API documentation is generated under `build/docs/api/`.
+On Windows, use `gradlew.bat build apiJavadoc`. The runtime JAR is `build/libs/omnisequence-transfinite-21.3.0.6.jar`. Java API documentation is generated under `build/docs/api/`.
 
 [MIT code license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

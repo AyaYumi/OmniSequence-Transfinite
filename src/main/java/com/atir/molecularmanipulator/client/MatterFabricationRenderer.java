@@ -176,19 +176,6 @@ public final class MatterFabricationRenderer
         boolean glow() { return glow; }
     }
 
-    /** Applies formed/running gating, orientation and pass selection to fabrication effects. */
-    static void renderFoundryPass(PoseStack poseStack, VertexConsumer consumer, float time,
-            float completionPulse, boolean detailed, boolean formed, boolean running, Direction facing, FoundryPass pass) {
-        renderFoundryPass(poseStack, consumer, time, completionPulse, detailed, formed, running, facing, pass, running ? 0.5F : 0);
-    }
-
-    static void renderFoundryPass(PoseStack poseStack, VertexConsumer consumer, float time,
-            float completionPulse, boolean detailed, boolean formed, boolean running, Direction facing,
-            FoundryPass pass, float progress) {
-        var frame = new MatterRasterEffects.Animation().sample(time, formed, running, progress, completionPulse);
-        renderFabricationPass(poseStack, consumer, time, detailed, formed, facing, pass, frame);
-    }
-
     static void renderFabricationPass(PoseStack poseStack, VertexConsumer consumer, float time,
             boolean detailed, boolean formed, Direction facing, FoundryPass pass, MatterRasterEffects.Frame frame) {
         renderFabricationPass(poseStack, consumer, time, detailed, formed, facing, pass, frame,

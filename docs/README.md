@@ -1,6 +1,6 @@
 # Author reference / 作者参考
 
-OmniSequence **21.3.0.5** for Minecraft **1.21.1 / NeoForge**, Java **21**.
+OmniSequence **21.3.0.6** for Minecraft **1.21.1 / NeoForge**, Java **21**.
 
 Use these references to add recipes and research, change server settings, or connect another mod's machines to OmniSequence. For installation and gameplay, start with the [English README](../README.md), [中文 README](../README.zh-CN.md) or the in-game guide, opened with **G**.
 
@@ -146,6 +146,4 @@ Array **Auto upload** receives newly encoded crafting, smithing and stonecutting
 
 Existing `item_tags`, including an empty list, take precedence over legacy ore/log tag fields. Old collection and duplication groups move from `sequence_array` to `singularity_hub`; chunk loading moves to `multiblocks`. Retired Matter Rewrite, entropy-currency and Shift-tooltip options are removed, along with `omni_profile_exact_returns` and `omni_return_profile_sample_interval`. The current star and negative-entropy systems remain. Migration backs up files before changing them. Values lost to an earlier reset need restoration from a backup or manual entry.
 
-Recurring runtime failures keep their first report and share a one-minute window per fixed message template across machines. Startup migration messages describe changes. JEI reports a missing ingredient converter once per AE resource type. Successful crafting and routine output delivery do not write trace logs.
-
-迁移会先备份配置，已有新字段优先，空列表也会保留。此前已经重置的值需要从备份恢复或重新填写。重复运行故障按固定消息模板限流，正常合成和输出回收不会持续写日志。
+迁移会先备份配置，已有新字段优先，空列表也会保留。此前已经重置的值需要从备份恢复或重新填写。

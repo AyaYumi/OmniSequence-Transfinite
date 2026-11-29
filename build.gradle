@@ -241,13 +241,6 @@ tasks.named('jar', Jar).configure {
     reproducibleFileOrder = true
     from('LICENSE')
     from('THIRD_PARTY_NOTICES.md')
-    from('docs') {
-        include 'README.md', 'matter-research-api.md', 'matter-research-api.zh-CN.md',
-                'omni-batch-provider-api.md', 'omni-batch-provider-api.zh-CN.md', 'omni-exact-provider-api.md',
-                'recipe-permissions.zh-CN.md', 'star-research-nodes.zh-CN.md',
-                'star-orrery-upgrades.md', 'star-orrery-upgrades.zh-CN.md'
-        into 'docs'
-    }
     from('licenses') {
         into 'licenses'
     }

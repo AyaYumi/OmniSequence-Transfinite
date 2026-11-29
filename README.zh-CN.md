@@ -8,7 +8,7 @@
 
 ## 安装
 
-万象构序 **21.3.0.5** 适用于 **Minecraft 1.21.1 / NeoForge**，需要 **Java 21**。[下载模组 JAR](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite)
+万象构序 **21.3.0.6** 适用于 **Minecraft 1.21.1 / NeoForge**，需要 **Java 21**。[下载模组 JAR](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite)
 
 | 必需组件 | 本分支对应版本 |
 | --- | --- |
@@ -19,8 +19,6 @@
 | AppliedEnhancements | 1.1.2 或更高 |
 
 将本模组、表中的组件及其依赖放进 `mods/`。ExtendedAE 需要 Glodium（参考 1.21-2.2-neoforge）。联机时客户端和服务端使用相同的模组构建。
-
-ExtendedAE **2.2.43** 修改了装配矩阵的合成完成逻辑。若旧构建在打开 GuideME 的「装配矩阵」章节或加载矩阵合成核心时崩溃，请更换为包含该兼容修复的 OmniSequence 构建。替换 JAR 前先备份存档，不要卸载 ExtendedAE 后再进存档。
 
 推荐用 **JEI** 查配方、结构和材料。推进默认主线的量子材料工程及后续研究时需要 **AdvancedAE**。
 
@@ -179,6 +177,6 @@ L0 就需要完整的中央主体和基座。
 ./gradlew build apiJavadoc
 ```
 
-Windows 使用 `gradlew.bat build apiJavadoc`。运行产物为 `build/libs/omnisequence-transfinite-21.3.0.5.jar`，Java API 文档位于 `build/docs/api/`。
+Windows 使用 `gradlew.bat build apiJavadoc`。运行产物为 `build/libs/omnisequence-transfinite-21.3.0.6.jar`，Java API 文档位于 `build/docs/api/`。
 
 [MIT 代码许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

@@ -682,7 +682,7 @@ class OmniCpuDispatchHostTest {
     }
     private OmniCpuDispatchReceipt receipt(BigInteger count) {
         return new OmniCpuDispatchReceipt(cpu.link.getCraftingID(), pattern, count,
-                Map.of(MATERIAL, count), Map.of(OUTPUT, count), Map.of(RETURNED, count), false);
+                Map.of(MATERIAL, count), Map.of(OUTPUT, count), Map.of(RETURNED, count), false, false);
     }
     private Object get(String name) throws Exception {
         var field = CraftingCpuLogicMixin.class.getDeclaredField(name); field.setAccessible(true); return field.get(cpu);

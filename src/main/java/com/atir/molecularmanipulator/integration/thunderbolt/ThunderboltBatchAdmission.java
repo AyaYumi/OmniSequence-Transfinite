@@ -27,10 +27,17 @@ abstract class ThunderboltBatchAdmission implements OmniCapacityAdmission {
         if (remainder < 0 || remainder > requested) {
             throw new IllegalStateException("Thunderbolt returned invalid remainder " + remainder + " for " + requested);
         }
-        return BigInteger.valueOf(requested - remainder);
+        long accepted = requested - remainder;
+        if (accepted > 0) onAccepted(accepted);
+        return BigInteger.valueOf(accepted);
     }
 
     abstract long push(long requested);
+
+    /** Called only for a positive accepted count after the provider's remainder was validated. */
+    void onAccepted(long accepted) {
+        // Generic Thunderbolt providers require no extra output registration.
+    }
 
     @Override public final void close() {
         closed = true;

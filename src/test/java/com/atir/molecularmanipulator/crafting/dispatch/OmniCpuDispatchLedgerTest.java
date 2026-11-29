@@ -26,7 +26,7 @@ class OmniCpuDispatchLedgerTest {
     private static EcoMolecularTestPattern pattern() { return new EcoMolecularTestPattern(CONTAINER, key -> RETURNED); }
     private static OmniCpuDispatchReceipt receipt(BigInteger count) {
         return new OmniCpuDispatchReceipt(UUID.randomUUID(), pattern(), count,
-                Map.of(MATERIAL, count), Map.of(OUTPUT, count), Map.of(RETURNED, count), false);
+                Map.of(MATERIAL, count), Map.of(OUTPUT, count), Map.of(RETURNED, count), false, false);
     }
     private static ListCraftingInventory window() { return new ListCraftingInventory(key -> fail("Ownership mutation notified too early")); }
 
@@ -79,7 +79,7 @@ class OmniCpuDispatchLedgerTest {
         var staged = receipt(HUGE);
         var actual = new OmniCpuDispatchReceipt(staged.jobId(), staged.pattern(), BigInteger.TWO,
                 Map.of(MATERIAL, BigInteger.TWO), Map.of(OUTPUT, BigInteger.TWO),
-                Map.of(RETURNED, BigInteger.TWO), false);
+                Map.of(RETURNED, BigInteger.TWO), false, false);
         var committed = new AtomicReference<OmniCpuDispatchReceipt>();
         var stage = ledger.stage(waiting, null, staged, committed::set);
         ledger.consume(waiting, null, OUTPUT, BigInteger.ONE);
@@ -92,13 +92,37 @@ class OmniCpuDispatchLedgerTest {
         assertFalse(ledger.staging());
     }
 
+    @Test void deferredWaitingLetsOlderOutputsReturnBeforePartialAcceptance() {
+        var ledger = new OmniCpuDispatchLedger();
+        var waiting = window();
+        var offered = new OmniCpuDispatchReceipt(UUID.randomUUID(), pattern(), BigInteger.TEN,
+                Map.of(MATERIAL, BigInteger.TEN), Map.of(OUTPUT, BigInteger.TEN), Map.of(), false, true);
+        waiting.list.set(OUTPUT, 3);
+
+        var refused = ledger.stage(waiting, null, offered, actual -> fail("Rejected batch committed"));
+        assertEquals(3, waiting.list.get(OUTPUT));
+        ledger.consume(waiting, null, OUTPUT, BigInteger.TWO);
+        refused.rollback();
+        assertEquals(1, waiting.list.get(OUTPUT));
+
+        var accepted = new OmniCpuDispatchReceipt(offered.jobId(), offered.pattern(), BigInteger.TWO,
+                Map.of(MATERIAL, BigInteger.TWO), Map.of(OUTPUT, BigInteger.TWO), Map.of(), false, true);
+        var committed = new AtomicReference<OmniCpuDispatchReceipt>();
+        var partial = ledger.stage(waiting, null, offered, committed::set);
+        ledger.consume(waiting, null, OUTPUT, BigInteger.ONE);
+        partial.commit(accepted);
+        assertEquals(2, waiting.list.get(OUTPUT));
+        assertSame(accepted, committed.get());
+        assertFalse(ledger.paused());
+    }
+
     @Test void partialCommitCannotEraseCreditsAlreadySettledByProvider() {
         var ledger = new OmniCpuDispatchLedger();
         var waiting = window();
         var staged = receipt(BigInteger.TEN);
         var actual = new OmniCpuDispatchReceipt(staged.jobId(), staged.pattern(), BigInteger.ONE,
                 Map.of(MATERIAL, BigInteger.ONE), Map.of(OUTPUT, BigInteger.ONE),
-                Map.of(RETURNED, BigInteger.ONE), false);
+                Map.of(RETURNED, BigInteger.ONE), false, false);
         var stage = ledger.stage(waiting, null, staged, ignored -> fail("Invalid acceptance committed"));
         ledger.consume(waiting, null, OUTPUT, BigInteger.TWO);
         assertThrows(IllegalStateException.class, () -> stage.commit(actual));

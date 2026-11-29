@@ -42,6 +42,8 @@ Providers need a batch adapter when Omni cannot verify joint capacity. Without
 one, AE2 can send individual crafts within the server-wide fallback allowance.
 Crafts with returned items can also use native pushes. AELIS cycles share their seed stock.
 
+With AE2LT 2.1.3 and Thunderbolt 2.0.3, L7 and higher can batch through Overloaded and Extended Overloaded Pattern Providers. Enable Adaptive Doubling and turn off blocking on the provider. The provider decides how many copies it can accept in adjacent and wireless modes. The CPU settles accepted copies, and overload patterns retain AE2LT output matching. Recipes with returned items or without adaptive batch support use single-copy dispatch.
+
 The Molecular Sequence Rewrite Array, Sequence Array and Assembler Matrix Sequence Rewrite Core validate returned items when accepting a batch. A recipe consuming one filled container per craft returns one empty container per craft. For an ordinary order with a reusable catalyst or deterministic tool wear, the CPU reserves the tools physically used by the batch and checks room for completed outputs, final tools and cancellation refunds. The machine can check the recipe at different wear states across several ticks. Materials stay in the CPU until the complete batch passes. Scheduled cycles and phases retain their own input allocations.
 
 Ordinary NeoECO bus recipes can use the endpoint's quoted capacity. For endpoints with a stateful calculator, the CPU checks the craft count, material debit and returned items against the proposed batch before submitting it. An endpoint advertising exact inputs can accept a per-key input total beyond `long`. Its craft count and output vectors still follow NeoECO's numeric types.

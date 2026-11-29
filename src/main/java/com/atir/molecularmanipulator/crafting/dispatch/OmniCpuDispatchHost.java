@@ -39,8 +39,8 @@ public interface OmniCpuDispatchHost {
     default Lease omniDispatch$reserveExact(Map<AEKey, BigInteger> inputs) { throw new UnsupportedOperationException(); }
 
     /**
-     * Stage waiting outputs/returns before submit. Null means no ledger changed. On commit, advance
-     * exact task/UI progress ONCE and remove finished AE rows; do not perform AE's extra decrement.
+     * Reserve output accounting and expose expected returns before submit unless the receipt defers waiting.
+     * Null leaves the ledger untouched. Commit advances task progress once and removes finished AE rows.
      * Phase advancement belongs to the dispatcher and must not be repeated by these hooks.
      * retain() seals staging without task advancement, for later manual reconciliation.
      */

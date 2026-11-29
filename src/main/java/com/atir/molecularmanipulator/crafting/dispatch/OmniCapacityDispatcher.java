@@ -48,6 +48,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /** One bounded capacity scheduler for an Omni CPU lane. All commits share the same ownership transaction. */
 public final class OmniCapacityDispatcher {
@@ -150,7 +151,7 @@ public final class OmniCapacityDispatcher {
                 continue;
             }
 
-            if (!nativeSingle && unit == null) {
+            if (unit == null && (!nativeSingle || batching && host instanceof OmniCapacityTarget.Thunderbolt)) {
                 // The overlay gives AE2 the real allocation view without touching CPU stock.
                 if (!allowance.tryWork() || !allowance.tryWork()) return;
                 try {
@@ -158,7 +159,7 @@ public final class OmniCapacityDispatcher {
                 } catch (RuntimeException | LinkageError failure) {
                     RateLimitedLog.warn("Could not obtain an Omni dispatch prototype", failure);
                 }
-                if (unit == null) {
+                if (unit == null && !nativeSingle) {
                     leavePattern();
                     continue;
                 }
@@ -176,8 +177,10 @@ public final class OmniCapacityDispatcher {
             if (provider == null || !visitedProviders.computeIfAbsent(pattern,
                     ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(provider)) continue;
 
-            boolean accepted = nativeSingle ? tryNativeSingle(host, allowance, pattern, provider, crafting, energy, level)
-                    : attempt(host, allowance, provider, unit, batching, power, energy, level).signum() > 0;
+            var dispatched = unit == null ? null
+                    : attempt(host, allowance, provider, unit, batching, nativeSingle, power, energy, level);
+            boolean accepted = dispatched == null ? tryNativeSingle(host, allowance, pattern, provider, crafting, energy, level)
+                    : dispatched.signum() > 0;
             if (clearPending || !currentJob.equals(host.omniDispatch$jobId())) return;
             if (!accepted) continue;
 
@@ -287,17 +290,20 @@ public final class OmniCapacityDispatcher {
                 exact, cycle, runtime, reusableMaximum, guarded);
     }
 
-    private BigInteger attempt(EcoOmniPlanCpuAccess host, OmniDispatchAllowance allowance, ICraftingProvider provider,
-            Prototype unit, boolean batching, OmniCpuDispatchLedger.Energy power, IEnergyService energy, Level level) {
+    /** Null selects the native one-copy path, which preserves provider-specific accounting hooks. */
+    private @Nullable BigInteger attempt(EcoOmniPlanCpuAccess host, OmniDispatchAllowance allowance, ICraftingProvider provider,
+            Prototype unit, boolean batching, boolean nativeSingle, OmniCpuDispatchLedger.Energy power,
+            IEnergyService energy, Level level) {
         OmniCapacityAdmission admission = null;
         BigInteger count;
         boolean partial;
         try {
             if (provider.isBusy()) return BigInteger.ZERO;
             if (batching && !MolecularBatchCraftingProvider.requiresSerialDispatch(provider)) {
-                admission = host.ecoOmni$withProviderScope(() -> prepare(host, provider, unit, energy, level));
+                admission = host.ecoOmni$withProviderScope(() -> prepare(host, provider, unit, energy, level, nativeSingle));
             }
             if (admission == null) {
+                if (nativeSingle) return null;
                 if (!allowance.trySingle()) return BigInteger.ZERO;
                 count = BigInteger.ONE;
                 partial = false;
@@ -324,11 +330,15 @@ public final class OmniCapacityDispatcher {
         } finally {
             closeAdmission(admission);
         }
+        if (accepted.signum() == 0 && admission != null && admission.allowsNativeSingleAfterRejection()
+                && !host.omniDispatch$stopped() && allowance.tryWork() && allowance.tryWork()) {
+            return null;
+        }
         if (accepted.signum() == 0 && admission instanceof PublicAdmission api && api.permitsSingle()
                 && !host.omniDispatch$stopped() && allowance.tryWork() && allowance.tryWork()) {
             // The public endpoint explicitly certified that it owns nothing. One separately
             // budgeted single can preserve compatibility with its ordinary input shape.
-            accepted = attempt(host, allowance, provider, unit, false, power, energy, level);
+            accepted = attempt(host, allowance, provider, unit, false, false, power, energy, level);
         } else if (accepted.signum() > 0) {
             flushOutputs(provider);
         }
@@ -336,9 +346,11 @@ public final class OmniCapacityDispatcher {
     }
 
     private OmniCapacityAdmission prepare(EcoOmniPlanCpuAccess host, ICraftingProvider provider, Prototype unit,
-            IEnergyService energy, Level level) {
-        boolean hasInputs = !unit.inputTotals().isEmpty();
+            IEnergyService energy, Level level, boolean nativeSingle) {
         var request = unit.request(jobId, provider, unit.longMaximum(), level);
+        if (nativeSingle) return prepareThunderbolt(host, request, true);
+
+        boolean hasInputs = !unit.inputTotals().isEmpty();
         boolean consumptive = unit.remainders().isEmpty();
         boolean needsWideAmounts = unit.maximum().compareTo(unit.longMaximum()) > 0;
         boolean preferExact = !hasInputs || needsWideAmounts;
@@ -368,8 +380,13 @@ public final class OmniCapacityDispatcher {
         var ecoRequest = unit.maximum().equals(unit.longMaximum()) ? request : unit.request(jobId, provider, unit.maximum(), level);
         var eco = host.ecoOmni$prepareBatch(ecoRequest);
         if (eco != null) return eco;
+        return prepareThunderbolt(host, request, false);
+    }
+
+    private static @Nullable OmniCapacityAdmission prepareThunderbolt(EcoOmniPlanCpuAccess host,
+            OmniCapacityRequest request, boolean lightningOnly) {
         return request.maximumCrafts().signum() > 0 && host instanceof OmniCapacityTarget.Thunderbolt thunderbolt
-                ? thunderbolt.omniDispatch$prepareThunderbolt(request) : null;
+                ? thunderbolt.omniDispatch$prepareThunderbolt(request, lightningOnly) : null;
     }
 
     private static OmniCapacityAdmission prepareMolecular(OmniCapacityRequest request, Prototype unit,
@@ -457,7 +474,8 @@ public final class OmniCapacityDispatcher {
             if (extraction == null || extraction.reusablePlan() == null) break;
             long crafts = extraction.craftCount();
             var receipt = new OmniCpuDispatchReceipt(request.jobId(), unit.pattern(), BigInteger.valueOf(crafts),
-                    OmniExactInputReservation.unitInputs(extraction.inputs(), Set.of()), totals(outputs), totals(returns), unit.exact());
+                    OmniExactInputReservation.unitInputs(extraction.inputs(), Set.of()), totals(outputs), totals(returns),
+                    unit.exact(), false);
             var finished = bufferContents(receipt.waiting());
             var refund = bufferContents(receipt.inputs());
             if (finished != null && refund != null && machine.molecularmanipulator$getBatchLimit(unit.pattern(), finished) > 0
@@ -599,7 +617,8 @@ public final class OmniCapacityDispatcher {
             Prototype unit, OmniCapacityAdmission admission, BigInteger count, boolean partial,
             OmniCpuDispatchLedger.Energy power, IEnergyService energy) {
         var reusable = admission instanceof ReusableAdmission prepared ? prepared : null;
-        var receipt = reusable == null ? unit.receipt(jobId, count) : reusable.receipt();
+        boolean defersWaiting = admission != null && admission.defersWaiting();
+        var receipt = reusable == null ? unit.receipt(jobId, count, defersWaiting) : reusable.receipt();
         var finite = finite(receipt.inputs(), unit.infinite());
         OmniCpuDispatchHost.Lease materials = null;
         OmniCpuDispatchHost.Accounting accounting = null;
@@ -643,7 +662,7 @@ public final class OmniCapacityDispatcher {
                             host.ecoOmni$accepted(unit.pattern(), accepted);
                             accounting.commit();
                         } else {
-                            var actual = unit.receipt(receipt.jobId(), accepted);
+                            var actual = unit.receipt(receipt.jobId(), accepted, defersWaiting);
                             if (cycleBefore != null) shrinkCycle(unit, cycleBefore, count.subtract(accepted), accepted);
                             host.ecoOmni$accepted(unit.pattern(), accepted);
                             accounting.commit(actual);
@@ -805,9 +824,9 @@ public final class OmniCapacityDispatcher {
             return new OmniCapacityRequest(job, provider, pattern, inputs, outputs, remainders, limit, level);
         }
 
-        OmniCpuDispatchReceipt receipt(UUID job, BigInteger count) {
+        OmniCpuDispatchReceipt receipt(UUID job, BigInteger count, boolean defersWaiting) {
             return new OmniCpuDispatchReceipt(job, pattern, count, multiply(inputTotals, count),
-                    multiply(outputTotals, count), multiply(remainderTotals, count), exact);
+                    multiply(outputTotals, count), multiply(remainderTotals, count), exact, defersWaiting);
         }
     }
 

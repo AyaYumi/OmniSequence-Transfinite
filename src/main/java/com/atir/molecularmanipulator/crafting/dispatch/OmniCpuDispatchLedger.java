@@ -66,7 +66,7 @@ public final class OmniCpuDispatchLedger {
         }
     }
     public void received(AEKey key) {
-        if (active != null && active.amounts.containsKey(key)) active.received = true;
+        if (active != null && !active.receipt.defersWaiting() && active.amounts.containsKey(key)) active.received = true;
     }
     public void consume(ListCraftingInventory waiting, OmniExactCraftingState state, AEKey key, BigInteger amount) {
         if (amount.signum() <= 0 || available(waiting, state, key).compareTo(amount) < 0)
@@ -94,7 +94,7 @@ public final class OmniCpuDispatchLedger {
         if (mode == Actionable.SIMULATE) return offered;
         stock.insertWithoutNotification(window, key, offered);
         // Even an unexpected byproduct proves that the staged provider transferred ownership.
-        if (active != null) active.received = true;
+        if (active != null && !active.receipt.defersWaiting()) active.received = true;
         if (expected.signum() > 0) consume(waiting, state, key, expected);
         refillPhysical(stock, window);
         return offered;
@@ -121,7 +121,7 @@ public final class OmniCpuDispatchLedger {
         // Validate all keys before exposing any of this batch's waiting.
         amounts.keySet().forEach(key -> available(waiting, state, key));
         var stage = new Stage(waiting, state, receipt, amounts, commit);
-        amounts.forEach((key, amount) -> queueWaiting(waiting, state, key, amount));
+        if (!receipt.defersWaiting()) amounts.forEach((key, amount) -> queueWaiting(waiting, state, key, amount));
         active = stage;
         return stage;
     }
@@ -145,26 +145,33 @@ public final class OmniCpuDispatchLedger {
             if (settled) return;
             if (!actual.equals(receipt)) {
                 if (!actual.jobId().equals(receipt.jobId()) || !actual.pattern().equals(receipt.pattern())
-                        || actual.exact() != receipt.exact() || actual.crafts().compareTo(receipt.crafts()) >= 0
+                        || actual.exact() != receipt.exact() || actual.defersWaiting() != receipt.defersWaiting()
+                        || actual.crafts().compareTo(receipt.crafts()) >= 0
                         || !isPrefix(receipt.inputs(), actual.inputs(), actual.crafts())
                         || !isPrefix(receipt.outputs(), actual.outputs(), actual.crafts())
                         || !isPrefix(receipt.remainders(), actual.remainders(), actual.crafts())) {
                     throw new IllegalArgumentException("Actual dispatch is not a prefix of staged dispatch");
                 }
-                var acceptedWaiting = actual.waiting();
-                var rejectedWaiting = new LinkedHashMap<AEKey, BigInteger>();
-                amounts.forEach((key, amount) -> rejectedWaiting.put(key, amount.subtract(acceptedWaiting.get(key))));
-                undo(rejectedWaiting);
+                if (!receipt.defersWaiting()) {
+                    var acceptedWaiting = actual.waiting();
+                    var rejectedWaiting = new LinkedHashMap<AEKey, BigInteger>();
+                    amounts.forEach((key, amount) -> rejectedWaiting.put(key, amount.subtract(acceptedWaiting.get(key))));
+                    undo(rejectedWaiting);
+                }
             }
             // Never repeat a partially failed progress callback.
             settled = true;
+            if (receipt.defersWaiting()) {
+                var acceptedWaiting = actual == receipt ? amounts : actual.waiting();
+                acceptedWaiting.forEach((key, amount) -> queueWaiting(waiting, state, key, amount));
+            }
             commit.accept(actual);
             active = null;
         }
         @Override public void rollback() {
             if (settled) return;
             if (received) throw new IllegalStateException("Rejected dispatch batch already returned owned output");
-            undo(amounts);
+            if (!receipt.defersWaiting()) undo(amounts);
             settled = true;
             active = null;
         }
@@ -191,7 +198,7 @@ public final class OmniCpuDispatchLedger {
         }
         @Override public void retain() {
             settled = true; active = null;
-            pause("Uncertain dispatch submission; staged waiting retained");
+            pause("Uncertain dispatch submission");
         }
     }
 

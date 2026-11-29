@@ -11,7 +11,7 @@ import java.util.UUID;
 /** Immutable ownership intent shared with the integration-independent CPU accounting hooks. */
 public record OmniCpuDispatchReceipt(UUID jobId, IPatternDetails pattern, BigInteger crafts,
         Map<AEKey, BigInteger> inputs, Map<AEKey, BigInteger> outputs,
-        Map<AEKey, BigInteger> remainders, boolean exact) {
+        Map<AEKey, BigInteger> remainders, boolean exact, boolean defersWaiting) {
     public OmniCpuDispatchReceipt {
         Objects.requireNonNull(jobId);
         Objects.requireNonNull(pattern);

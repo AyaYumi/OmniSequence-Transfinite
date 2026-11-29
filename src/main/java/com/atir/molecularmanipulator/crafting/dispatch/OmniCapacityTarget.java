@@ -8,6 +8,6 @@ public interface OmniCapacityTarget {
 
     /** Optional Thunderbolt endpoint without a class-loading dependency on the mod. */
     interface Thunderbolt {
-        @Nullable OmniCapacityAdmission omniDispatch$prepareThunderbolt(OmniCapacityRequest request);
+        @Nullable OmniCapacityAdmission omniDispatch$prepareThunderbolt(OmniCapacityRequest request, boolean lightningOnly);
     }
 }

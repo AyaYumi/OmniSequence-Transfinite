@@ -4,10 +4,12 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityAdmission;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
+import com.atir.molecularmanipulator.mixin.ExactExecutingJobAccessor;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapters;
@@ -39,9 +41,16 @@ public final class OmniThunderboltCapacity {
     private OmniThunderboltCapacity() {
     }
 
-    public static @Nullable OmniCapacityAdmission prepare(OmniCapacityRequest request) {
+    public static @Nullable OmniCapacityAdmission prepare(OmniCapacityRequest request,
+            Object cpu, @Nullable ExecutingCraftingJob activeJob, boolean lightningOnly) {
         var provider = request.provider();
-        if (usesLightningProbes(provider)) return null;
+        if (OmniLightningCapacity.isProvider(provider)) {
+            if (activeJob == null) return OmniCapacityAdmission.UNAVAILABLE;
+            var access = (ExactExecutingJobAccessor) activeJob;
+            return OmniLightningCapacity.prepare(request, cpu, access.molecularmanipulator$getFinalOutput().what(),
+                    access.molecularmanipulator$getWaitingFor().list, lightningOnly);
+        }
+        if (lightningOnly) return null;
 
         var pattern = request.pattern();
         ProviderJob job = null;
@@ -104,17 +113,7 @@ public final class OmniThunderboltCapacity {
                 && EXPLICIT_CAPACITY.get(type));
     }
 
-    private static boolean usesLightningProbes(ICraftingProvider provider) {
-        for (Class<?> type = provider.getClass(); type != null; type = type.getSuperclass()) {
-            if (type.getName().equals("com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic")) {
-                // Its Thunderbolt capacity reports eligibility for adaptive insertion probes.
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static KeyCounter[] copyPrototype(KeyCounter[] source) {
+    static KeyCounter[] copyPrototype(KeyCounter[] source) {
         var result = new KeyCounter[source.length];
         for (int i = 0; i < source.length; i++) {
             var slot = new KeyCounter();

@@ -3,7 +3,7 @@
 整合包作者与模组开发者可为构筑井添加加工配方、用研究开放配方，或导入其他机器的受支持工艺。
 搭建与操作见[玩家指南](../README.zh-CN.md)，也可在游戏内对控制器按 G。
 
-自 OmniSequence: Transfinite 2.0.0 起提供，当前对应 21.3.0.7。
+自 OmniSequence: Transfinite 2.0.0 起提供，当前对应 21.3.0.8。
 目标环境：Minecraft 1.21.1 / NeoForge、Java 21、AE2 19.2.18，以及必需前置
 Applied Enhancements 1.1.2+（编译 API 1.1.4）。模组 ID 仍为 `molecularmanipulator`。
 

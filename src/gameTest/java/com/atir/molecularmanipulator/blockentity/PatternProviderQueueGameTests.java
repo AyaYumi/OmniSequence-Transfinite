@@ -19,6 +19,7 @@ import appeng.blockentity.storage.MEChestBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityAdmission;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityTarget;
@@ -26,6 +27,7 @@ import com.atir.molecularmanipulator.registry.ModContent;
 import com.glodblock.github.extendedae.common.EAESingletons;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.Direction;
@@ -57,6 +59,30 @@ public final class PatternProviderQueueGameTests {
     private static final String RECIPE = "molecularmanipulatorBatchRecipe";
     private static final String VERSION = "molecularmanipulatorSmartQueueVersion";
     private static final String REFUND = "molecularmanipulatorLegacyBatchRefund";
+
+    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
+    public static void customProviderHostUsesItsOwnDispatch(GameTestHelper helper) {
+        var fixture = new ServerRegressionFixture(helper);
+        var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
+                PatternProviderBlockEntity.class);
+        fixture.place(fixture.origin.west(), Blocks.CHEST.defaultBlockState(), ChestBlockEntity.class);
+        PatternProviderLogicHost customHost = new PatternProviderLogicHost() {
+            @Override public PatternProviderLogic getLogic() { return provider.getLogic(); }
+            @Override public BlockEntity getBlockEntity() { return provider; }
+            @Override public EnumSet<Direction> getTargets() { return provider.getTargets(); }
+            @Override public void saveChanges() { provider.saveChanges(); }
+            @Override public AEItemKey getTerminalIcon() { return provider.getTerminalIcon(); }
+            @Override public ItemStack getMainMenuIcon() { return provider.getMainMenuIcon(); }
+        };
+        var logic = new PatternProviderLogic(provider.getMainNode(), customHost);
+        poweredProviders(fixture, provider).thenExecute(() -> {
+            installPattern(logic, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(AEItemKey.of(Items.COAL), 1)),
+                    List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1))));
+            helper.assertTrue(prepare(request(fixture, logic, BigInteger.TEN)) == null,
+                    "A custom host must use its own dispatch even when an adjacent chest can accept inputs");
+        }).thenSucceed();
+    }
 
     @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300)
     public static void finiteCellAdmitsItsFullRoomAndReloadsTheRemainder(GameTestHelper helper) {

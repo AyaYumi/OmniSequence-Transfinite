@@ -11,12 +11,14 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
+import appeng.blockentity.crafting.PatternProviderBlockEntity;
 import appeng.blockentity.crafting.MolecularAssemblerBlockEntity;
 import appeng.blockentity.networking.CableBusBlockEntity;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import appeng.parts.crafting.PatternProviderPart;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityAdmission;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityTarget;
@@ -25,7 +27,9 @@ import com.atir.molecularmanipulator.integration.ae2.PatternProviderSendQueue;
 import com.atir.molecularmanipulator.item.RecoveredPatternInputItem;
 import com.atir.molecularmanipulator.recipelock.RecipeExecutionContext;
 import com.atir.molecularmanipulator.recipelock.RecipeLocks;
+import com.glodblock.github.extendedae.common.parts.PartExPatternProvider;
 import com.glodblock.github.extendedae.common.tileentities.TileExMolecularAssembler;
+import com.glodblock.github.extendedae.common.tileentities.TileExPatternProvider;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -94,6 +98,10 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
     public @Nullable OmniCapacityAdmission omniDispatch$prepareTarget(OmniCapacityRequest request) {
         var provider = (PatternProviderLogic) (Object) this;
         if (provider.getClass() != PatternProviderLogic.class || request.provider() != provider) return null;
+        // Other hosts can dispatch to their own machine without using adjacent inventories.
+        var hostType = host.getClass();
+        if (hostType != PatternProviderBlockEntity.class && hostType != PatternProviderPart.class
+                && hostType != TileExPatternProvider.class && hostType != PartExPatternProvider.class) return null;
         var machine = host.getBlockEntity();
         if (!(machine.getLevel() instanceof ServerLevel level) || request.level() != level || machine.isRemoved()) {
             return OmniCapacityAdmission.UNAVAILABLE;

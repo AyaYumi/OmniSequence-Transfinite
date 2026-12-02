@@ -25,6 +25,7 @@ Omni selects the eligible face with the most room and can stop as soon as one fi
 simulation. Multiple inputs need a verified storage layout. They compete for the
 same slots and can use separate storage channels when those channels are independent.
 Configured ME interfaces place inputs in filtered and shared slots in delivery order. An ME chest with a basic storage cell deducts shared bytes and the cost of each new type. Capacity-based dispatch skips cells with a void card because they report discarded materials as accepted. A Mekanism Pressurized Reaction Chamber must expose the recipe's item, fluid and chemical inputs on the selected face, and all three must match the same reaction.
+Third-party pattern hosts with their own machine dispatch use their own delivery logic. Omni's fallback delivers one craft at a time to MMCR ME Pattern Interfaces for their linked machines to process.
 
 Omni rechecks the selected face at submission. Pending sends from loaded providers
 toward the same inventory hold off new batches, including across both halves of a

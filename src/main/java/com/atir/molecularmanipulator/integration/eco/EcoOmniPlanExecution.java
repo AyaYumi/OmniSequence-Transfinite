@@ -9,7 +9,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOExecutionRuntime;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOExecutionRuntime.DispatchCandidate;

@@ -11,8 +11,6 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.classify.ECORecipeClassifier;
-import cn.dancingsnow.neoecoae.integration.ae2.ECOExternalProviderBlocking;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityAdmission;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
@@ -33,7 +31,7 @@ public final class EcoCpuDispatch {
     public static @Nullable OmniCapacityAdmission prepare(OmniCapacityRequest request) {
         var provider = request.provider();
         if (MolecularBatchCraftingProvider.requiresSerialDispatch(provider)
-                || ECOExternalProviderBlocking.isEnabled(provider)) return null;
+                || ECOFastPathFacade.isBlocked(provider)) return null;
 
         var fastPath = ECOFastPathFacade.resolveProvider(provider);
         var upper = request.maximumCrafts();
@@ -112,7 +110,7 @@ public final class EcoCpuDispatch {
 
         // ECO's own planner uses the ordinary vector for NORMAL even when its bus sets
         // statefulCalculatorRequired. Other recipe classes require a real calculator.
-        if (prepared.statefulCalculatorRequired() && context.execution().fastPathType() != ECORecipeClassifier.Type.NORMAL) {
+        if (prepared.statefulCalculatorRequired() && !context.isNormalRecipe()) {
             return null;
         }
         var count = BigInteger.valueOf(prepared.supportsExactInputs() ? limit : inputLimit);

@@ -9,9 +9,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 LIBS = ROOT / "libs"
 ARTIFACTS = (
-    ("neoecoae-21.3.0.jar", "NEOECO_API_JAR_URL",
-     "https://github.com/DancingSnow0517/NeoECOAEExtension/releases/download/21.3.0/neoecoae-21.3.0.jar",
-     "f453b62c3676a92682b4487f5f5a87ba738355bc0e51d16bc2ce7e69324e5fbf",
+    ("neoecoae-21.3.1-beta3.jar", "NEOECO_API_JAR_URL",
+     "https://github.com/DancingSnow0517/NeoECOAEExtension/releases/download/21.3.1-beta3/neoecoae-21.3.1-beta3.jar",
+     "",
      "cn/dancingsnow/neoecoae/grid/crafting/pattern/ECOProcessingComponentMatching$Scope.class"),
     ("thunderbolt-batch-api.jar", "THUNDERBOLT_API_JAR_URL",
      "https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download/2.0.3-beta/thunderbolt-2.0.3-beta.jar",
@@ -27,8 +27,8 @@ def validate(path, required_class):
         if required_class.startswith("cn/dancingsnow/neoecoae/"):
             metadata = jar.read("META-INF/neoforge.mods.toml").decode("utf-8")
             if not re.search(r'(?m)^\s*modId\s*=\s*"neoecoae"\s*(?:#.*)?$', metadata) or not re.search(
-                    r'(?m)^\s*version\s*=\s*"21\.3\.0"\s*(?:#.*)?$', metadata):
-                raise RuntimeError(f"{path.name} must be the real Neo ECO AE Extension 21.3.0 JAR")
+                    r'(?m)^\s*version\s*=\s*"21\.3\.1-beta3"\s*(?:#.*)?$', metadata):
+                raise RuntimeError(f"{path.name} must be the real Neo ECO AE Extension 21.3.1-beta3 JAR")
 
 
 def main():

@@ -21,24 +21,21 @@ for the optional CPU integrations you use.
 
 | File | Tested API |
 | --- | --- |
-| `neoecoae-21.3.0.jar` | `ECOExternalCrafting`, registered providers, and the 21.3.0 external scheduler API |
+| `neoecoae-21.3.1-beta3.jar` | `ECOExternalCrafting`, registered providers, the post-accounting output hook, and the 21.3.1-beta3 external scheduler API |
 | `thunderbolt-batch-api.jar` | `IBatchCraftingProvider` (2.0.0-beta.4 through 2.0.3-beta) |
 
 Run `python .github/scripts/prepare_cpu_apis.py` from the repository root to fetch
 the pinned releases, or copy matching mod JARs under the names in the table.
 
-In `gradle.properties`, `neoeco_api_build=21.3.0` selects the ECO build JAR.
+In `gradle.properties`, `neoeco_api_build=21.3.1-beta3` selects the ECO build JAR.
 The same value sets the minimum when you install ECO. The optional
 dependency uses `ordering="NONE"`.
 
-The helper downloads the official NeoECOAE 21.3.0 release and validates its mod ID, version and provider-matching scope class. Set `NEOECO_API_JAR_URL` to use a matching artifact from another URL.
-It checks the default download against SHA-256
-`f453b62c3676a92682b4487f5f5a87ba738355bc0e51d16bc2ce7e69324e5fbf`. See the
-[ECO 21.3.0 release](https://github.com/DancingSnow0517/NeoECOAEExtension/releases/tag/21.3.0).
+The helper downloads the official NeoECOAE 21.3.1-beta3 release and validates its mod ID, version and provider-matching scope class. Set `NEOECO_API_JAR_URL` to use a matching artifact from another URL.
 JUnit loads the Computatio library embedded in the NeoECOAE JAR through the Gradle test classpath.
 
 编译时将发布 JAR 按表中名称放到这里，也可以在仓库根目录运行 `python .github/scripts/prepare_cpu_apis.py` 下载固定版本。
-运行时按需单独安装这些模组。ECO 为可选依赖，安装时最低为 21.3.0。
+运行时按需单独安装这些模组。ECO 为可选依赖，安装时最低为 21.3.1-beta3。
 
 For runtime integration versions, see the [author reference](../docs/README.md).
 

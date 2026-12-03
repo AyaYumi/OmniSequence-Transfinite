@@ -17,7 +17,7 @@ import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderRequest;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import com.y271727uy.computatio.api.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
 import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOPlannerInventory;
@@ -103,7 +103,7 @@ public final class EcoOmniPlanMenu {
         var metadata = new ECOPlanningResult(PlanningStatus.SUCCESS, projection, confirmed.trace(),
                 confirmed.cycles(), confirmed.components(), confirmed.executionComponentOrder(),
                 confirmed.calculationNanos(), confirmed.planningId(), confirmed.provenance());
-        metadata.setTheoreticalBytes(cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount.of(confirmed.theoreticalBytes()));
+        metadata.setTheoreticalBytes(com.y271727uy.computatio.api.amount.PlannerAmount.of(confirmed.theoreticalBytes()));
         metadata.setExactPatternTimes(confirmed.exactPatternTimes());
         metadata.setExactMaterials(confirmed.exactUsedItems(), confirmed.exactEmittedItems(), confirmed.exactMissingItems());
         metadata.setFuzzyPlanningItemIds(confirmed.fuzzyPlanningItemIds());

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import org.slf4j.helpers.MessageFormatter;
 
 /** Shared across machines and CPUs; callers must use constant message templates. */
 public final class RateLimitedLog {
@@ -14,7 +15,10 @@ public final class RateLimitedLog {
 
     public static void warn(String message, Object... arguments) {
         if (MolecularManipulator.LOGGER.isWarnEnabled() && GATE.allow(message)) {
-            MolecularManipulator.LOGGER.warn(message, arguments);
+            var formatted = MessageFormatter.arrayFormat(message, arguments);
+            String detail = formatted.getMessage();
+            if (formatted.getThrowable() != null) detail += " (" + formatted.getThrowable() + ")";
+            MolecularManipulator.LOGGER.warn(detail.replace('\r', ' ').replace('\n', ' '));
         }
     }
 

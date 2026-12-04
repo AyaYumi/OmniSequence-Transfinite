@@ -12,13 +12,13 @@ Place `appliedenhancements-1.2.0.jar` in this directory before building. The bui
 must provide the 1.2.0 CPU ownership, cycle runtime, calculation admission and
 Applied scaled-task APIs, together with `AelisBatchExecutionContext` and
 `AelisExactCraftingPlanApi`. Install the same AppliedEnhancements build separately
-on the client and server. Use the 1.2.0 build that includes the Useless batch provider
+on the client and server. Use the 1.2.0 build with `AelisPlannerControlApi.registerGridProvider`, the Useless batch provider
 fix, native return reservation ownership, and `AelisCpuExecutionApi.needsNativeCompletion`.
 Git ignores JARs in `libs/`.
 
 编译前把 `appliedenhancements-1.2.0.jar` 放到这里，须包含 1.2.0 的 CPU 执行归属、
 循环运行时、计算受理状态和历史缩放任务公共 API，以及共享投料事务与精确计划接口。
-运行时客户端和服务端单独安装同一构建。所用 1.2.0 构建须同时包含 Useless 批量供应器修复、
+运行时客户端和服务端单独安装同一构建。选用含 `AelisPlannerControlApi.registerGridProvider` 的 1.2.0 构建，其中还包含 Useless 批量供应器修复、
 原生回货预登记的归属接口及 `AelisCpuExecutionApi.needsNativeCompletion`。
 
 For CI with unpublished AppliedEnhancements APIs, supply a matching artifact through

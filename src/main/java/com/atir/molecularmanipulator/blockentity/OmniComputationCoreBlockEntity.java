@@ -5,6 +5,7 @@ import appeng.api.features.Locatables;
 import appeng.api.ids.AEComponents;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.GridFlags;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
 import appeng.api.orientation.BlockOrientation;
@@ -51,6 +52,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -1062,6 +1064,16 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         structureFormed = singleBlock || nextFormed;
         changed |= machineEffects.read(data);
         return changed;
+    }
+
+    public static @Nullable OmniComputationCoreBlockEntity findPlanningController(IGrid grid) {
+        for (var node : grid.getMachineNodes(OmniComputationCoreBlockEntity.class)) {
+            if (node.getOwner() instanceof OmniComputationCoreBlockEntity controller
+                    && controller.isMaterialCalculationEnabled()) {
+                return controller;
+            }
+        }
+        return null;
     }
 
     public boolean isMaterialCalculationEnabled() {

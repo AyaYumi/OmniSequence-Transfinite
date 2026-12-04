@@ -35,6 +35,7 @@ import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvi
 import com.atir.molecularmanipulator.integration.ae2.OmniNativeSinglePatterns;
 import com.atir.molecularmanipulator.integration.ae2.PatternProviderSendQueue;
 import com.atir.molecularmanipulator.integration.eco.EcoOmniPlanCpuAccess;
+import com.atir.molecularmanipulator.integration.megacells.MegaCellsDecompression;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -367,6 +368,8 @@ public final class OmniCapacityDispatcher {
             if (consumptive && request.maximumCrafts().compareTo(BigInteger.ONE) > 0) {
                 var api = preparePublic(request, unit.outputTotals());
                 if (api != null) return api;
+                var decompression = MegaCellsDecompression.prepare(request, host);
+                if (decompression != null) return decompression;
             }
             if (provider instanceof MolecularBatchCraftingProvider molecular
                     && molecular.molecularmanipulator$supportsBatching(unit.pattern())) {

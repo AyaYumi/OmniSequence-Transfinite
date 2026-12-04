@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator;
 
+import com.appliedenhancements.api.AelisPlannerControlApi;
+import com.atir.molecularmanipulator.blockentity.OmniComputationCoreBlockEntity;
 import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import com.atir.molecularmanipulator.config.ModConfig;
 import com.atir.molecularmanipulator.network.PatternSearchIndexPayload;
@@ -96,6 +98,7 @@ public final class MolecularManipulator {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
+            AelisPlannerControlApi.registerGridProvider(grid -> OmniComputationCoreBlockEntity.findPlanningController(grid) != null);
             com.atir.molecularmanipulator.terminal.BuildingTerminalLocator.register();
             UselessBigIntegerApiBridge.register();
             if (net.neoforged.fml.ModList.get().isLoaded("neoecoae")) {

@@ -16,7 +16,7 @@ OmniSequence **21.3.0.8** runs on **Minecraft 1.21.1 / NeoForge** with **Java 21
 | AE2 | Loader minimum 19.2.17. Reference build 19.2.18. |
 | ExtendedAE | 1.21-2.2.32-neoforge or later |
 | LDLib2 | 2.2.18 or later |
-| AppliedEnhancements | 1.2.0 or later |
+| AppliedEnhancements | 1.2.0 with the per-network AELIS update |
 
 Put OmniSequence, the required mods and their dependencies in `mods/`. ExtendedAE needs Glodium (reference build 1.21-2.2-neoforge). Use matching builds on the client and server for multiplayer.
 
@@ -88,6 +88,8 @@ Turn a Primordial Crystal Core into a seed at the Twin Singularity Observation R
 | Transport dropped items or non-player creatures | **Miniature Black Hole / White Hole**: nearest same-team exit |
 | Walk on walls and ceilings or build lifts | **Gravity Crystal**; **Ghost Matter** is water-suppressed hazardous material and a retained catalyst |
 | Get Flawless Star Marrow Parent Rock | **Simulation Lantern** |
+
+A formed, online **Omni Computation Core** or **Transfinite Compute Nexus** enables AELIS for new crafting requests on its own ME network. When the last one goes offline, new requests on that network use AE2 again. The global `/aelis` setting does not override this grid rule.
 
 On a Sequence Array, **Auto upload** receives newly encoded crafting, smithing and stonecutting patterns from native AE2 terminals on the same network. It starts **off**. **Migrate patterns** is a one-click move of existing physical patterns from public slots and online storage cells. Processing patterns stay at their source; full-library leftovers stay there too. Existing pattern items and their components are preserved.
 

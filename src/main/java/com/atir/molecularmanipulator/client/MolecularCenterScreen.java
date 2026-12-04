@@ -462,6 +462,11 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (wirelessPanelOpen()) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (patternSearch != null && patternSearch.canConsumeInput()
+                && keyCode != GLFW.GLFW_KEY_ESCAPE && keyCode != GLFW.GLFW_KEY_TAB) {
+            patternSearch.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
         if (detailTab == TAB_AUTO_CRAFT
                 && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
             if (autoCraftOutputLimit.isFocused() && autoCraftOutputLimit.active) {

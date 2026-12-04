@@ -20,6 +20,10 @@ public abstract class ExtendedAEPlusPatternUploadMixin {
     private static void molecularmanipulator$uploadEncodedPatternToSequenceArray(
             ServerPlayer player, PatternEncodingTermMenu menu,
             CallbackInfoReturnable<Boolean> callback) {
+        if (menu instanceof SequenceArrayPatternUpload.EncodingMenu encoding && encoding.molecularmanipulator$isUploadSuppressed()) {
+            callback.setReturnValue(false);
+            return;
+        }
         // Native and EAEP menu paths share validation, physical transfer, duplicate
         // recycling and notifications instead of consuming the source twice.
         if (SequenceArrayPatternUpload.uploadFromEncodingMenu(player, menu)) {
@@ -32,6 +36,10 @@ public abstract class ExtendedAEPlusPatternUploadMixin {
             ServerPlayer player, ItemStack pattern, IGrid grid,
             CallbackInfoReturnable<Boolean> callback) {
         if (player == null || player.isSpectator() || !player.serverLevel().getServer().isSameThread()) return;
+        if (player.containerMenu instanceof SequenceArrayPatternUpload.EncodingMenu encoding && encoding.molecularmanipulator$isUploadSuppressed()) {
+            callback.setReturnValue(false);
+            return;
+        }
         if (SequenceArrayPatternUpload.containsPatternOnSequenceArray(pattern, grid)) {
             SequenceArrayPatternUpload.sendDuplicateMessage(player);
             callback.setReturnValue(false);

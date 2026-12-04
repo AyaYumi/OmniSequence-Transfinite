@@ -1,6 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
@@ -8,12 +9,17 @@ import appeng.api.storage.MEStorage;
 import appeng.me.helpers.MachineSource;
 import appeng.me.helpers.PlayerSource;
 import com.atir.molecularmanipulator.building.BuildingTransfer;
+import com.atir.molecularmanipulator.integration.ae2.LiveStorageListing;
+import com.google.common.base.Suppliers;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.IntToLongFunction;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -46,14 +52,34 @@ public final class StarOrreryAutoAssembly {
     /** With no player, only the core's ME storage contributes to the material preview. */
     public static Plan plan(StarComputationEngineCoreBlockEntity core, int target,
             @Nullable ServerPlayer player) {
-        if (!(core.getLevel() instanceof ServerLevel level) || target < 1 || target > StarOrreryRings.RINGS) {
-            return new Plan(List.of(), "anchor_chunks");
-        }
-        var sources = sources(core, player);
+        return preview(core, player).apply(target);
+    }
+
+    /** All levels of a single menu refresh see the same live, player-accessible anchor stock. */
+    public static IntFunction<Plan> preview(StarComputationEngineCoreBlockEntity core, @Nullable ServerPlayer player) {
+        if (!(core.getLevel() instanceof ServerLevel level)) return target -> new Plan(List.of(), "anchor_chunks");
+        var stock = previewStock(core, player);
         var facing = core.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        return inspect(slots(core.getBlockPos(), facing, target),
-                slot -> socket(core, level, player, facing, slot),
-                tier -> available(sources, anchorItem(tier))).plan();
+        var counts = new SocketCounts();
+        var plans = new ArrayList<Plan>(StarOrreryRings.RINGS);
+        return target -> {
+            if (target < 1 || target > StarOrreryRings.RINGS) return new Plan(List.of(), "anchor_chunks");
+            // Targets can be requested out of order. Each prefix belongs to this player and menu refresh.
+            for (int ring = plans.size(); ring < target; ring++) {
+                for (int index = 0; index < StarOrreryRings.slotCount(ring); index++) {
+                    var slot = new Slot(StarOrreryRings.slot(core.getBlockPos(), facing, ring, index), ring);
+                    counts.add(slot, socket(core, level, player, facing, slot));
+                }
+                plans.add(counts.plan(stock));
+            }
+            return plans.get(target - 1);
+        };
+    }
+
+    private static IntToLongFunction previewStock(StarComputationEngineCoreBlockEntity core, @Nullable ServerPlayer player) {
+        var sources = sources(core, player, true);
+        var counts = new HashMap<Integer, Long>();
+        return tier -> counts.computeIfAbsent(tier, t -> available(sources, anchorItem(t)));
     }
 
     /** Returns null only after every missing socket has been filled; the caller performs the normal ring scan. */
@@ -62,15 +88,15 @@ public final class StarOrreryAutoAssembly {
         if (!(core.getLevel() instanceof ServerLevel level) || player.level() != level
                 || target < 1 || target > StarOrreryRings.RINGS) return "anchor_failed";
         var facing = core.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var sources = sources(core, player);
         var inspection = inspect(slots(core.getBlockPos(), facing, target),
                 slot -> socket(core, level, player, facing, slot),
-                tier -> available(sources, anchorItem(tier)));
+                previewStock(core, player));
         if (inspection.plan().blocked() != null) return inspection.plan().blocked();
         for (var supply : inspection.plan().supplies()) {
             if (supply.available() < supply.required() - supply.placed()) return "anchor_materials";
         }
         var taken = new ArrayList<Withdrawal>();
+        var sources = sources(core, player, false);
         for (var supply : inspection.plan().supplies()) {
             if (!withdraw(sources, anchorItem(supply.tier()), supply.required() - supply.placed(), taken)) {
                 refund(taken, stack -> returnToPlayer(player, stack));
@@ -131,20 +157,36 @@ public final class StarOrreryAutoAssembly {
     }
 
     static Inspection inspect(List<Slot> slots, Function<Slot, Socket> reader, IntToLongFunction available) {
-        int[] placed = new int[3], required = new int[3];
+        var counts = new SocketCounts();
         var missing = new ArrayList<Slot>();
-        String failure = null;
         for (var slot : slots) {
-            required[slot.tier()]++;
             var socket = reader.apply(slot);
-            if (socket == Socket.MATCH) placed[slot.tier()]++;
-            else if (socket == Socket.AIR) missing.add(slot);
-            else if (failure == null) failure = blocked(socket);
+            counts.add(slot, socket);
+            if (socket == Socket.AIR) missing.add(slot);
         }
-        var supplies = new ArrayList<Supply>(3);
-        for (int tier = 0; tier < 3; tier++) supplies.add(new Supply(tier, placed[tier], required[tier],
-                required[tier] == 0 ? 0 : available.applyAsLong(tier)));
-        return new Inspection(new Plan(supplies, failure), missing);
+        return new Inspection(counts.plan(available), missing);
+    }
+
+    private static final class SocketCounts {
+        private final int[] placed = new int[3];
+        private final int[] required = new int[3];
+        private String firstFailure;
+
+        void add(Slot slot, Socket socket) {
+            int tier = slot.tier();
+            required[tier]++;
+            if (socket == Socket.MATCH) placed[tier]++;
+            else if (socket != Socket.AIR && firstFailure == null) firstFailure = blocked(socket);
+        }
+
+        Plan plan(IntToLongFunction available) {
+            var supplies = new ArrayList<Supply>(3);
+            for (int tier = 0; tier < required.length; tier++) {
+                supplies.add(new Supply(tier, placed[tier], required[tier],
+                        required[tier] == 0 ? 0 : available.applyAsLong(tier)));
+            }
+            return new Plan(supplies, firstFailure);
+        }
     }
 
     private static Socket socket(StarComputationEngineCoreBlockEntity core, ServerLevel level,
@@ -225,23 +267,34 @@ public final class StarOrreryAutoAssembly {
         taken.clear();
     }
 
-    private static List<MaterialSource> sources(StarComputationEngineCoreBlockEntity core, @Nullable ServerPlayer player) {
+    private static List<MaterialSource> sources(StarComputationEngineCoreBlockEntity core, @Nullable ServerPlayer player,
+            boolean preview) {
         var result = new ArrayList<MaterialSource>(2);
         if (player != null) result.add(new InventorySource(player.getInventory()));
         var grid = core.getMainNode().isActive() ? core.getMainNode().getGrid() : null;
-        if (grid != null) result.add(new NetworkSource(grid.getStorageService().getInventory(),
-                player == null ? new MachineSource(core) : new PlayerSource(player)));
+        if (grid != null) {
+            var storage = grid.getStorageService().getInventory();
+            Supplier<List<AEItemKey>> keys = preview
+                    ? Suppliers.memoize(() -> anchorKeys(LiveStorageListing.read(storage, core.getLevel().getGameTime(), null)))
+                    : () -> anchorKeys(storage.getAvailableStacks());
+            result.add(new NetworkSource(storage, player == null ? new MachineSource(core) : new PlayerSource(player), keys));
+        }
         return result;
     }
 
-    private record NetworkSource(MEStorage storage, IActionSource source) implements MaterialSource {
-        @Override public List<AEItemKey> keys() {
-            var result = new ArrayList<AEItemKey>();
-            var available = new KeyCounter();
-            storage.getAvailableStacks(available);
-            for (var entry : available) if (entry.getKey() instanceof AEItemKey key) result.add(key);
-            return result;
+    private static List<AEItemKey> anchorKeys(KeyCounter listing) {
+        var keys = new ArrayList<AEItemKey>();
+        for (int tier = 0; tier < 3; tier++) {
+            for (var entry : listing.findFuzzy(AEItemKey.of(anchorItem(tier)), FuzzyMode.IGNORE_ALL)) {
+                if (entry.getKey() instanceof AEItemKey key) keys.add(key);
+            }
         }
+        return keys;
+    }
+
+    private record NetworkSource(MEStorage storage, IActionSource source, Supplier<List<AEItemKey>> listedKeys)
+            implements MaterialSource {
+        @Override public List<AEItemKey> keys() { return listedKeys.get(); }
         @Override public long extract(AEItemKey key, long amount, Actionable mode) {
             return storage.extract(key, amount, mode, source);
         }

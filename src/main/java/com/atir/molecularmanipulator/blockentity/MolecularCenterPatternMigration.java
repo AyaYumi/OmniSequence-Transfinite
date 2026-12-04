@@ -1,17 +1,24 @@
 package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.implementations.blockentities.IChestOrDrive;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.cells.StorageCell;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.me.helpers.PlayerSource;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainers;
+import com.atir.molecularmanipulator.mixin.KeyCounterAccessor;
+import com.google.common.collect.Iterables;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -211,7 +218,7 @@ public final class MolecularCenterPatternMigration {
                     int cellSlot = slot;
                     try {
                         // The cell's own snapshot gives provenance; the network's aggregate listing does not.
-                        for (var entry : cell.getAvailableStacks()) {
+                        for (var entry : patternEntries(cell.getAvailableStacks())) {
                             if (!(entry.getKey() instanceof AEItemKey key) || entry.getLongValue() <= 0
                                     || !supported(key.toStack(1))
                                     || mounted.extract(key, 1, Actionable.SIMULATE, actionSource) != 1) continue;
@@ -238,6 +245,26 @@ public final class MolecularCenterPatternMigration {
                 interrupted = true;
                 RateLimitedLog.warn("Pattern migration stopped reading a finite storage cell", failure);
             }
+        }
+
+        private static Iterable<Object2LongMap.Entry<AEKey>> patternEntries(KeyCounter listing) {
+            var candidates = new IdentityHashMap<Object, Collection<Object2LongMap.Entry<AEKey>>>(3);
+            for (var type : MolecularCenterLogic.PATTERN_TYPES) {
+                var key = AEItemKey.of(type.asItem());
+                var variants = listing.findFuzzy(key, FuzzyMode.IGNORE_ALL);
+                if (!variants.isEmpty()) candidates.put(key.getPrimaryKey(), variants);
+            }
+            if (candidates.size() < 2) return Iterables.concat(candidates.values());
+            // KeyCounter iterates its primary-key map in this order. Preserve which physical patterns
+            // win the last free slots without traversing the component variants of unrelated items.
+            var ordered = new ArrayList<Collection<Object2LongMap.Entry<AEKey>>>(candidates.size());
+            var groups = ((KeyCounterAccessor) (Object) listing).molecularmanipulator$getVariantGroups();
+            for (var primary : groups.keySet()) {
+                var variants = candidates.remove(primary);
+                if (variants != null) ordered.add(variants);
+                if (candidates.isEmpty()) break;
+            }
+            return Iterables.concat(ordered);
         }
     }
 }

@@ -1,10 +1,15 @@
 package com.atir.molecularmanipulator.integration;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.inventories.InternalInventory;
+import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import appeng.api.storage.SupplierStorage;
+import com.atir.molecularmanipulator.integration.ae2.SupplierStorageAccess;
 import java.util.function.Consumer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -100,12 +105,23 @@ final class MatterFabricationUploadTransfer {
         }
         var plain = AEItemKey.of(blankItem);
         if (network.extract(plain, 1, Actionable.SIMULATE, actionSource) == 1) return selectedNetworkBlank = plain;
-        // Renamed/component-bearing blanks are still blank patterns. Compare item identity,
-        // not display names, and validate live extraction rather than trusting a cached count.
-        for (var entry : network.getAvailableStacks()) {
+        var node = actionSource.machine().map(IActionHost::getActionableNode).orElse(null);
+        if (node != null) {
+            var service = node.getGrid().getStorageService();
+            var backing = network instanceof SupplierStorage view ? SupplierStorageAccess.delegate(view) : network;
+            if (backing == service.getInventory()) {
+                var indexed = componentBlank(service.getCachedInventory(), plain);
+                if (indexed != null) return selectedNetworkBlank = indexed;
+            }
+        }
+        // Custom terminal views and variants deposited since the last index refresh must still work.
+        return selectedNetworkBlank = componentBlank(network.getAvailableStacks(), plain);
+    }
+
+    private AEItemKey componentBlank(KeyCounter listing, AEItemKey plain) {
+        for (var entry : listing.findFuzzy(plain, FuzzyMode.IGNORE_ALL)) {
             if (entry.getLongValue() > 0 && entry.getKey() instanceof AEItemKey key
-                    && key.getItem() == blankItem && !key.equals(plain)
-                    && network.extract(key, 1, Actionable.SIMULATE, actionSource) == 1) return selectedNetworkBlank = key;
+                    && !key.equals(plain) && network.extract(key, 1, Actionable.SIMULATE, actionSource) == 1) return key;
         }
         return null;
     }

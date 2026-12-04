@@ -6,7 +6,7 @@ see the [player guide](../README.md) or press G on its controller in game.
 
 Available since OmniSequence: Transfinite 2.0.0. Current for 21.3.0.8.
 Target: Minecraft 1.21.1 / NeoForge, Java 21, AE2 19.2.18, and the
-required Applied Enhancements 1.1.2+ (compile API 1.1.4). The Mod ID stays
+required Applied Enhancements 1.2.0+ (compile API 1.2.0). The Mod ID stays
 `molecularmanipulator`.
 
 Other languages: [中文版](matter-research-api.zh-CN.md).
@@ -458,7 +458,8 @@ own quantities. Upload helpers and payloads are internal.
   a reservation. Only items in the controller's AE network are research supplies;
   player inventories and port buffers are excluded.
 - Normal orders continuously prepare the next round. Shift orders sum the actual costs of every remaining round, including replacement ingredients, then reach the maximum in one run. Preparation snapshots its definition; maximum tasks use one research duration and its normal power per tick.
-- Every 20 ticks, exact joint allocation compares stock and owned reserves. Desired quantities replace the queue and subtract remaining CPU deliveries. Multiple preparations share one stock scan and item index; ordinary items/tags visit candidate keys, while custom ingredients retain their predicate.
+- Every 20 ticks, exact joint allocation compares stock and owned reserves. Desired quantities replace the queue and subtract remaining CPU deliveries. Preparations on the same well share candidate stock.
+- Preparation, the details page, manual starts and outstanding payments query AE2's inventory index by recipe item ID. Tags expand to their member IDs. Custom ingredients should expose candidate item IDs through `getItems()`. The well checks their predicates against component variants of those items. Newly inserted variants become visible when AE2 refreshes its index. Each withdrawal is simulated against live storage before payment.
 - Ordered output goes directly into the research cache. Other crafts consuming previously stocked base materials trigger automatic replenishment. Stopping preparation cancels only its own jobs and persists refunds. Ordered tasks reject stopping and pausing after admission.
 - Native AE CPU links and remaining deliveries persist and reconnect on world reload. Portable controllers queue unfinished needs and cancel old links before being placed again.
 - All materials must be present before a round starts. Overlapping item/tag

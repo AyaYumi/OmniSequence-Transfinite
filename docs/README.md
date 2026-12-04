@@ -23,7 +23,7 @@ Well research belongs to each well and unlocks its processes. Star research is a
 
 ## Versions and Java contracts / 版本与 Java 契约
 
-Use NeoForge **21.1.220 or later**. The loader accepts AE2 **19.2.17 or later**. Version-specific hooks target AE2 **19.2.18**. Compile against AppliedEnhancements **1.1.4** and install **1.1.2 or later** at runtime. The mod ID is `molecularmanipulator`.
+Use NeoForge **21.1.220 or later**. The loader accepts AE2 **19.2.17 or later**. Version-specific hooks target AE2 **19.2.18**. Compile against AppliedEnhancements **1.2.0** and install **1.2.0 or later** at runtime. The mod ID is `molecularmanipulator`.
 
 AppliedEnhancements provides the public APIs for AELIS planning and shared cycle transactions. For your installed build, consult the [AppliedEnhancements API integration guide](https://github.com/AyaYumi/AppliedEnhancements/blob/1.21.1-neoforge/docs/API_INTEGRATION.md).
 
@@ -31,6 +31,7 @@ AppliedEnhancements provides the public APIs for AELIS planning and shared cycle
 - Use the BigInteger capability and exact-output contracts for larger logical counts.
 - Use `MatterResearchApi` for per-well progress and recipe permissions. Global star-research locks remain an additional check.
 - Use AppliedEnhancements' `AelisBatchExecutionContext` for cycle seeds, extra material extraction and refunds in the same inventory view.
+- Omni declares CPU execution ownership through `AelisCpuExecutionOwner`. It uses `AelisCycleExecutionApi` for live controllers and provider snapshots, `AelisPlannerControlApi.isAelisAdmitted` for calculation ownership, and `AelisSmartDoublingApi.readAppliedScale` for saved tasks.
 
 Use `compileOnly` with each mod's own JAR. Keep dependency classes in those JARs and install the mods you use separately at runtime. Load optional compatibility classes only when their mod is present. Register capabilities on the original AE provider. To build OmniSequence from source, see the [local build dependencies](../libs/README.md).
 

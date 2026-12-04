@@ -16,7 +16,7 @@
 | AE2 | 加载下限 19.2.17，参考 19.2.18 |
 | ExtendedAE | 1.21-2.2.32-neoforge 或更高 |
 | LDLib2 | 2.2.18 或更高 |
-| AppliedEnhancements | 1.1.2 或更高 |
+| AppliedEnhancements | 1.2.0 或更高 |
 
 将本模组、表中的组件及其依赖放进 `mods/`。ExtendedAE 需要 Glodium（参考 1.21-2.2-neoforge）。联机时客户端和服务端使用相同的模组构建。
 

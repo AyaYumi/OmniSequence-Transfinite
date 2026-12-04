@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -91,7 +92,8 @@ public final class StarComputationUpgrades {
         if (core.getLevel() == null || core.getLevel().isClientSide()) {
             return new Evaluation(false, List.of(new Row(0, false, text("row.server_only"), List.of(text("server_only")))));
         }
-        return evaluate(rule.recipe().conditions(), new LiveResolver(core, rule.recipe().level(), rule.recipe().autoBuild(), player));
+        return evaluate(rule.recipe().conditions(), new LiveResolver(core, rule.recipe().level(), rule.recipe().autoBuild(),
+                player, target -> StarOrreryAutoAssembly.plan(core, target, player)));
     }
 
     public static StarComputationUpgradeCatalog catalog(StarComputationEngineCoreBlockEntity core) {
@@ -103,8 +105,9 @@ public final class StarComputationUpgrades {
         var level = core.getLevel();
         if (level == null || level.isClientSide()) return StarComputationUpgradeCatalog.EMPTY;
         var resolvers = new LinkedHashMap<Integer, LiveResolver>();
+        var preview = StarOrreryAutoAssembly.preview(core, player);
         var definitions = catalog(level.getRecipeManager(), rule -> {
-            var resolver = new LiveResolver(core, rule.recipe().level(), rule.recipe().autoBuild(), player);
+            var resolver = new LiveResolver(core, rule.recipe().level(), rule.recipe().autoBuild(), player, preview);
             resolvers.put(rule.recipe().level(), resolver);
             return evaluate(rule.recipe().conditions(), resolver);
         });
@@ -112,7 +115,7 @@ public final class StarComputationUpgrades {
         for (int target = 1; target <= 9; target++) {
             var entry = entries.get(target - 1);
             if (target <= 3) {
-                var resolver = new LiveResolver(core, target, true, player);
+                var resolver = new LiveResolver(core, target, true, player, preview);
                 resolvers.put(target, resolver);
                 var plan = resolver.assemblyPlan();
                 var targets = new ArrayList<Target>();
@@ -372,20 +375,22 @@ public final class StarComputationUpgrades {
         private final int targetLevel;
         private final boolean autoBuild;
         @Nullable private final ServerPlayer player;
+        private final IntFunction<StarOrreryAutoAssembly.Plan> preview;
         private StarOrreryAutoAssembly.Plan assemblyPlan;
 
         private LiveResolver(StarComputationEngineCoreBlockEntity core, int targetLevel, boolean autoBuild,
-                @Nullable ServerPlayer player) {
+                @Nullable ServerPlayer player, IntFunction<StarOrreryAutoAssembly.Plan> preview) {
             this.core = core;
             this.level = core.getLevel();
             this.grid = core.getMainNode().getGrid();
             this.targetLevel = targetLevel;
             this.autoBuild = autoBuild;
             this.player = player;
+            this.preview = preview;
         }
 
         private StarOrreryAutoAssembly.Plan assemblyPlan() {
-            if (assemblyPlan == null) assemblyPlan = StarOrreryAutoAssembly.plan(core, targetLevel, player);
+            if (assemblyPlan == null) assemblyPlan = preview.apply(targetLevel);
             return assemblyPlan;
         }
 

@@ -29,7 +29,7 @@ public final class OsqLayout {
         public String tabPanel, tabTextColor, material;
         public Entry tabSurface, tabSingleSurface, joinedTab;
         public float x, y, w, h, baseline, size, letterSpacing, opacity = 1f;
-        public boolean external, dynamic, langNew, wrap, requiresSelection;
+        public boolean external, dynamic, wrap, requiresSelection;
         public Float centerY, drawX, drawY;
         public String alignment = "left";
         public JsonArray langArgs;
@@ -109,7 +109,6 @@ public final class OsqLayout {
                 e.wrap = d.has("wrap") && d.get("wrap").getAsBoolean();
                 if (d.has("lang")) e.lang = d.get("lang").getAsString();
                 if (d.has("lang_args")) e.langArgs = d.getAsJsonArray("lang_args");
-                e.langNew = d.has("lang_new");
             }
             if ("item".equals(e.type)) { e.item = d.get("item").getAsString(); e.x = d.get("x").getAsFloat(); e.y = d.get("y").getAsFloat(); }
             if ("fill".equals(e.type)) e.color = d.get("color").getAsString();

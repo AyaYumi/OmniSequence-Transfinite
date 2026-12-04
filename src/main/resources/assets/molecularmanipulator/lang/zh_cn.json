@@ -194,7 +194,7 @@
   "gui.molecularmanipulator.quantum_remote_ring": "目标端类型：标准 AE2 量子环",
   "gui.molecularmanipulator.pattern_upload.on": "自动上传：开启",
   "gui.molecularmanipulator.pattern_upload.off": "自动上传：关闭",
-  "gui.molecularmanipulator.pattern_upload.tooltip": "自动上传同一网络终端中新编码的合成、切石和锻造样板。重复样板退回空白样板，无法上传时保留在终端。",
+  "gui.molecularmanipulator.pattern_upload.tooltip": "自动上传同一网络终端中新编码的合成、切石和锻造样板。按住 Shift 编码可将本次样板留在终端。自动上传时，重复样板退回空白样板，无法上传时保留在终端。",
   "message.molecularmanipulator.pattern_upload.duplicate": "矩阵中已有此样板，已退回空白样板。",
   "gui.molecularmanipulator.pattern_migration.button": "一键迁移样板",
   "gui.molecularmanipulator.pattern_migration.tooltip": "将同一网络中的合成、切石和锻造样板移入此矩阵。样板库满时，剩余样板保留原处。",

@@ -278,7 +278,8 @@ idea {
 
 // Validate the separately installed shared transaction API before compiling.
 var verifyAppliedEnhancementsApi = tasks.register('verifyAppliedEnhancementsApi') {
-    def dependencyJar = layout.projectDirectory.file("libs/appliedenhancements-${applied_enhancements_api_build}.jar")
+    def expectedVersion = applied_enhancements_api_build
+    def dependencyJar = layout.projectDirectory.file("libs/appliedenhancements-${expectedVersion}.jar")
     inputs.file(dependencyJar)
     doLast {
         def jarFile = dependencyJar.asFile
@@ -286,9 +287,21 @@ var verifyAppliedEnhancementsApi = tasks.register('verifyAppliedEnhancementsApi'
             throw new GradleException("Missing AppliedEnhancements dependency: " + jarFile + ". See libs/README.md")
         }
         new java.util.zip.ZipFile(jarFile).withCloseable { archive ->
-            if (archive.getEntry('com/appliedenhancements/api/AelisBatchExecutionContext.class') == null
-                    || archive.getEntry('com/appliedenhancements/api/AelisExactCraftingPlanApi.class') == null) {
-                throw new GradleException('The AppliedEnhancements JAR lacks the required transaction/exact-plan API. See libs/README.md')
+            def descriptor = archive.getEntry('META-INF/neoforge.mods.toml')
+            def metadata = descriptor == null ? '' : archive.getInputStream(descriptor).getText('UTF-8')
+            def versionMatches = metadata.split(/(?m)(?=^\h*\[)/).any { block ->
+                def version = block =~ /(?m)^\h*version\h*=\h*"([^"]+)"/
+                block.trim().startsWith('[[mods]]') && (block =~ /(?m)^\h*modId\h*=\h*"appliedenhancements"/).find() &&
+                        version.find() && version.group(1) == expectedVersion
+            }
+            if (!versionMatches) {
+                throw new GradleException("Expected AppliedEnhancements ${expectedVersion} in ${jarFile.name}. See libs/README.md")
+            }
+            def requiredApis = ['AelisBatchExecutionContext', 'AelisExactCraftingPlanApi',
+                                'AelisCpuExecutionOwner', 'AelisCpuExecutionApi', 'AelisCycleRuntimeAccess',
+                                'AelisCalculationAdmission', 'AelisSmartDoublingApi$Scale']
+            if (requiredApis.any { archive.getEntry("com/appliedenhancements/api/${it}.class") == null }) {
+                throw new GradleException("The AppliedEnhancements JAR lacks the required integration API. See libs/README.md")
             }
         }
     }

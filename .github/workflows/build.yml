@@ -69,7 +69,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: AyaYumi/AppliedEnhancements
-          ref: b992657c6ae3926c294e88c4b01babfc4a5209cc
+          ref: 1.21.1-neoforge
           path: .build-dependencies/appliedenhancements
           persist-credentials: false
 
@@ -89,7 +89,7 @@ jobs:
           actual = properties['mod_version'].strip()
           expected = os.environ['APPLIED_ENHANCEMENTS_API_BUILD']
           if actual != expected:
-              raise SystemExit(f'Pinned AppliedEnhancements source is {actual}, but this project requires {expected}. Update the prerequisite ref in build.yml.')
+              raise SystemExit(f'AppliedEnhancements source is {actual}, but this project requires {expected}. Use matching prerequisite source or provide applied_enhancements_jar_url.')
           PY
           bash .build-dependencies/appliedenhancements/gradlew -p .build-dependencies/appliedenhancements jar --no-configuration-cache
           mkdir -p libs

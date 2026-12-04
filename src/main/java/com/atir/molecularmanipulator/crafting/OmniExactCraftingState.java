@@ -68,6 +68,9 @@ public final class OmniExactCraftingState {
         return new OmniExactCraftingState(remaining, infiniteKeys);
     }
 
+    /** Exact product of the wrapper multipliers for one saved task. */
+    public record TaskScale(IPatternDetails patternDetails, BigInteger multiplier) { }
+
     /** Expand ordinary split tasks before create() merges tasks sharing an encoded definition. */
     public static OmniExactCraftingState createNormalized(
             Map<IPatternDetails, BigInteger> patternTimes,
@@ -188,6 +191,13 @@ public final class OmniExactCraftingState {
     /** Expand saved scaled tasks without losing exact counts, waiting credits, or final-output progress. */
     public OmniExactCraftingState normalizeTasks(
             Map<IPatternDetails, MolecularExternalScaledPattern.Unwrapped> patterns) {
+        var exact = new LinkedHashMap<IPatternDetails, TaskScale>();
+        patterns.forEach((pattern, scale) -> exact.put(pattern,
+                new TaskScale(scale.patternDetails(), BigInteger.valueOf(scale.multiplier()))));
+        return normalizeExactTasks(exact);
+    }
+
+    public OmniExactCraftingState normalizeExactTasks(Map<IPatternDetails, TaskScale> patterns) {
         var normalized = new LinkedHashMap<AEItemKey, BigInteger>();
         var seen = new LinkedHashSet<AEItemKey>();
         for (var entry : patterns.entrySet()) {
@@ -195,7 +205,7 @@ public final class OmniExactCraftingState {
             if (!seen.add(definition)) throw new IllegalStateException("Ambiguous exact scaled task definition");
             var count = remaining.getOrDefault(definition, BigInteger.ZERO);
             if (count.signum() > 0) normalized.merge(entry.getValue().patternDetails().getDefinition(),
-                    count.multiply(BigInteger.valueOf(entry.getValue().multiplier())), BigInteger::add);
+                    count.multiply(entry.getValue().multiplier()), BigInteger::add);
         }
         remaining.forEach((key, amount) -> { if (!seen.contains(key)) normalized.merge(key, amount, BigInteger::add); });
         var state = new OmniExactCraftingState(normalized, infiniteKeys);

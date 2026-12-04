@@ -1,6 +1,5 @@
 package com.atir.molecularmanipulator.client.render;
 
-import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -44,7 +43,7 @@ final class StarOrreryGpuModels implements AutoCloseable {
             try { initialize(); }
             catch (IOException | RuntimeException failure) {
                 unavailable = true;
-                RateLimitedLog.warn("GPU star_orrery transforms unavailable; retaining CPU submission", failure);
+                RateLimitedLog.warn("GPU Star Orrery transforms unavailable; retaining CPU submission: {}", failure.toString());
                 return false;
             }
         }
@@ -263,7 +262,7 @@ final class StarOrreryGpuModels implements AutoCloseable {
                         lookup.unreflectGetter(bufferId), lookup.unreflectGetter(trusted));
             } catch (ClassNotFoundException absent) { return null; }
             catch (ReflectiveOperationException incompatible) {
-                MolecularManipulator.LOGGER.warn("Iris resident model hooks unavailable; retaining CPU submission", incompatible);
+                RateLimitedLog.warn("Iris resident model hooks unavailable, retaining CPU submission: {}", incompatible.toString());
                 return null;
             }
         }

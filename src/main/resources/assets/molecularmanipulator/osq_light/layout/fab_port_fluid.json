@@ -167,7 +167,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s029",
-   "lang_new": true,
    "width_en": 40
   },
   {
@@ -222,7 +221,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s030",
-   "lang_new": true,
    "center_y": 78,
    "width_en": 80
   },
@@ -355,8 +353,7 @@
    "opacity": 1,
    "font_id": "minecraft:default",
    "dynamic": false,
-   "lang": "gui.molecularmanipulator.fab.s031",
-   "lang_new": true
+   "lang": "gui.molecularmanipulator.fab.s031"
   },
   {
    "z": 21,
@@ -393,8 +390,7 @@
    "opacity": 1,
    "font_id": "minecraft:default",
    "dynamic": false,
-   "lang": "gui.molecularmanipulator.fab.s031",
-   "lang_new": true
+   "lang": "gui.molecularmanipulator.fab.s031"
   },
   {
    "z": 23,
@@ -451,7 +447,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s032",
-   "lang_new": true,
    "center_y": 110.5,
    "owner": "auto",
    "draw_x": 114
@@ -491,7 +486,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s033",
-   "lang_new": true,
    "center_y": 130,
    "width_en": 162
   },

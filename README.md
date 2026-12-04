@@ -16,7 +16,7 @@ OmniSequence **21.3.0.8** runs on **Minecraft 1.21.1 / NeoForge** with **Java 21
 | AE2 | Loader minimum 19.2.17. Reference build 19.2.18. |
 | ExtendedAE | 1.21-2.2.32-neoforge or later |
 | LDLib2 | 2.2.18 or later |
-| AppliedEnhancements | 1.1.2 or later |
+| AppliedEnhancements | 1.2.0 or later |
 
 Put OmniSequence, the required mods and their dependencies in `mods/`. ExtendedAE needs Glodium (reference build 1.21-2.2-neoforge). Use matching builds on the client and server for multiplayer.
 

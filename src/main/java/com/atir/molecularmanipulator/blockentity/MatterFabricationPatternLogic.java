@@ -13,7 +13,7 @@ import appeng.util.inv.filter.IAEItemFilter;
 import com.atir.molecularmanipulator.api.crafting.*;
 import com.atir.molecularmanipulator.crafting.MolecularExternalScaledPattern;
 import com.atir.molecularmanipulator.crafting.MolecularScaledPattern;
-import com.github.appliedenhancements.integration.ae2.AelisScaledPattern;
+import com.appliedenhancements.api.AelisSmartDoublingApi;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -87,7 +87,12 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
     }
 
     public boolean pushPatternForJob(IPatternDetails patternDetails, KeyCounter[] inputHolder, java.util.UUID jobId) {
-        var normalized = normalizeSmartPattern(patternDetails);
+        SmartPattern normalized;
+        try {
+            normalized = normalizeSmartPattern(patternDetails);
+        } catch (ArithmeticException | IllegalArgumentException | IllegalStateException invalid) {
+            return false;
+        }
         var basePattern = normalized.pattern();
         var registered = registeredPattern(basePattern);
         if (isBlocking() && assembly.getBuffer().hasContents()) return false;
@@ -115,21 +120,29 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
     }
 
     private static SmartPattern normalizeSmartPattern(IPatternDetails pattern) {
-        if (pattern instanceof AelisScaledPattern scaled
-                && scaled.appliedenhancements$operationsPerPush() > 1) {
-            return new SmartPattern(scaled.appliedenhancements$originalPattern(),
-                    scaled.appliedenhancements$operationsPerPush());
+        var current = pattern;
+        long crafts = 1;
+        var visited = new java.util.IdentityHashMap<IPatternDetails, Boolean>();
+        while (visited.put(current, Boolean.TRUE) == null) {
+            IPatternDetails original;
+            long multiplier;
+            var appliedScale = AelisSmartDoublingApi.readAppliedScale(current);
+            if (appliedScale.isPresent()) {
+                original = appliedScale.get().original();
+                multiplier = appliedScale.get().multiplier();
+            } else if (current instanceof MolecularScaledPattern scaled) {
+                original = scaled.base();
+                multiplier = scaled.multiplier();
+            } else {
+                var external = MolecularExternalScaledPattern.unwrapSmartDoubling(current);
+                original = external.patternDetails();
+                multiplier = external.multiplier();
+                if (original == current) return new SmartPattern(current, crafts);
+            }
+            crafts = Math.multiplyExact(crafts, multiplier);
+            current = original;
         }
-        if (pattern instanceof MolecularScaledPattern scaled) {
-            return new SmartPattern(scaled.base(), scaled.multiplier());
-        }
-        try {
-            var external = MolecularExternalScaledPattern.unwrapSmartDoubling(pattern);
-            return new SmartPattern(external.patternDetails(), external.multiplier());
-        } catch (RuntimeException ignored) {
-            // Unknown optional wrappers remain ordinary one-craft patterns.
-            return new SmartPattern(pattern, 1);
-        }
+        throw new IllegalStateException("Cyclic smart pattern");
     }
 
     private record SmartPattern(IPatternDetails pattern, long crafts) {
@@ -230,7 +243,7 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
             long limit = Math.min(requestedCrafts, capacity);
             return limit > 0 ? new CountedBatch(registered, normalized.crafts(), Map.copyOf(unitInputs),
                     outputs, limit, assembly.getController()) : null;
-        } catch (ArithmeticException | IllegalArgumentException error) { return null; }
+        } catch (ArithmeticException | IllegalArgumentException | IllegalStateException error) { return null; }
     }
 
     public long countedBatchCapacity(IPatternDetails pattern) {

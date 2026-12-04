@@ -6,6 +6,8 @@ import appeng.api.config.Settings;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.networking.IManagedGridNode;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -31,6 +33,8 @@ import com.glodblock.github.extendedae.common.parts.PartExPatternProvider;
 import com.glodblock.github.extendedae.common.tileentities.TileExMolecularAssembler;
 import com.glodblock.github.extendedae.common.tileentities.TileExPatternProvider;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -62,6 +66,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 @Mixin(value = PatternProviderLogic.class, remap = false)
 public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, PatternProviderSendQueue {
@@ -78,6 +83,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
 
     @Unique private List<GenericStack> molecularmanipulator$legacyRefund = List.of();
     @Unique private long molecularmanipulator$sendQueueRevision;
+    @Unique private IGrid molecularmanipulator$singleGrid;
 
     @Shadow
     private PatternProviderTarget findAdapter(Direction direction) {
@@ -94,16 +100,59 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
         return sendDirection == direction && !sendList.isEmpty();
     }
 
+    @Unique
+    private boolean molecularmanipulator$usesAdjacentTargets() {
+        if (((Object) this).getClass() != PatternProviderLogic.class) return false;
+        var type = host.getClass();
+        return type == PatternProviderBlockEntity.class || type == PatternProviderPart.class
+                || type == TileExPatternProvider.class || type == PartExPatternProvider.class;
+    }
+
+    @Override
+    public boolean omniDispatch$withSingleGuard(ICraftingService source, BooleanSupplier push) {
+        if (!molecularmanipulator$usesAdjacentTargets()) return push.getAsBoolean();
+        var grid = mainNode.getGrid();
+        if (grid == null || grid.getCraftingService() != source) return false;
+        var previous = molecularmanipulator$singleGrid;
+        molecularmanipulator$singleGrid = grid;
+        try {
+            return push.getAsBoolean();
+        } finally {
+            molecularmanipulator$singleGrid = previous;
+        }
+    }
+
+    // AE2 has chosen a face and simulated one recipe. Returning false here keeps its
+    // round-robin loop running. Draining a previously owned sendList never enters this hook.
+    @ModifyExpressionValue(method = "pushPattern", at = @At(value = "INVOKE",
+            target = "Lappeng/helpers/patternprovider/PatternProviderLogic;adapterAcceptsAll(Lappeng/helpers/patternprovider/PatternProviderTarget;[Lappeng/api/stacks/KeyCounter;)Z"))
+    private boolean molecularmanipulator$singleFaceAvailable(boolean fits, @Local Direction direction,
+            @Local BlockEntity machine) {
+        if (!fits || molecularmanipulator$singleGrid == null) return fits;
+        if (machine.isRemoved() || mainNode.getGrid() != molecularmanipulator$singleGrid
+                || !(machine.getLevel() instanceof ServerLevel level)) return false;
+        var pos = machine.getBlockPos().relative(direction);
+        if (!level.hasChunkAt(pos)) return false;
+        var state = level.getBlockState(pos);
+        return !molecularmanipulator$destinationBusy(level, pos, state,
+                molecularmanipulator$chestPartner(pos, state), new BlockPos.MutableBlockPos());
+    }
+
     @Override
     public @Nullable OmniCapacityAdmission omniDispatch$prepareTarget(OmniCapacityRequest request) {
+        var grid = mainNode.getGrid();
+        return grid == null ? OmniCapacityAdmission.UNAVAILABLE : omniDispatch$prepareTarget(request, grid.getCraftingService());
+    }
+
+    @Override
+    public @Nullable OmniCapacityAdmission omniDispatch$prepareTarget(OmniCapacityRequest request, ICraftingService source) {
         var provider = (PatternProviderLogic) (Object) this;
-        if (provider.getClass() != PatternProviderLogic.class || request.provider() != provider) return null;
-        // Other hosts can dispatch to their own machine without using adjacent inventories.
-        var hostType = host.getClass();
-        if (hostType != PatternProviderBlockEntity.class && hostType != PatternProviderPart.class
-                && hostType != TileExPatternProvider.class && hostType != PartExPatternProvider.class) return null;
+        if (request.provider() != provider || !molecularmanipulator$usesAdjacentTargets()) return null;
         var machine = host.getBlockEntity();
-        if (!(machine.getLevel() instanceof ServerLevel level) || request.level() != level || machine.isRemoved()) {
+        var grid = mainNode.getGrid();
+        if (!(machine.getLevel() instanceof ServerLevel level) || !(request.level() instanceof ServerLevel cpuLevel)
+                || cpuLevel.getServer() != level.getServer() || machine.isRemoved()
+                || grid == null || grid.getCraftingService() != source) {
             return OmniCapacityAdmission.UNAVAILABLE;
         }
         if (!molecularmanipulator$ready(provider, request.pattern())) return OmniCapacityAdmission.UNAVAILABLE;
@@ -181,7 +230,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
                 if (submitted) return BigInteger.ZERO;
                 submitted = true;
                 if (crafts.signum() <= 0 || crafts.compareTo(maximum) > 0) return BigInteger.ZERO;
-                return molecularmanipulator$enqueue(provider, processing, machine, level, side, position,
+                return molecularmanipulator$enqueue(provider, processing, machine, level, grid, side, position,
                         targetState, targetEntity, unitInputs, crafts.longValue()) ? crafts : BigInteger.ZERO;
             }
         };
@@ -189,9 +238,9 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
 
     @Unique
     private boolean molecularmanipulator$enqueue(PatternProviderLogic provider, IPatternDetails pattern,
-            BlockEntity machine, ServerLevel level, Direction side, BlockPos position, BlockState targetState,
+            BlockEntity machine, ServerLevel level, IGrid grid, Direction side, BlockPos position, BlockState targetState,
             @Nullable BlockEntity targetEntity, List<GenericStack> unitInputs, long crafts) {
-        if (machine.isRemoved() || machine.getLevel() != level || !molecularmanipulator$ready(provider, pattern)
+        if (machine.isRemoved() || machine.getLevel() != level || mainNode.getGrid() != grid || !molecularmanipulator$ready(provider, pattern)
                 || !molecularmanipulator$canBatch(provider) || !molecularmanipulator$allowedPattern(machine, pattern, level)
                 || !molecularmanipulator$sameTarget(level, position, targetState, targetEntity)) return false;
 
@@ -208,7 +257,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
                     targetEntity, target, unitInputs, crafts) != crafts) return false;
         }
         // Capability callbacks can run code from other mods before the queue transfer.
-        if (!molecularmanipulator$ready(provider, pattern) || !molecularmanipulator$canBatch(provider)
+        if (machine.isRemoved() || mainNode.getGrid() != grid || !molecularmanipulator$ready(provider, pattern) || !molecularmanipulator$canBatch(provider)
                 || !molecularmanipulator$sameTarget(level, position, targetState, targetEntity)
                 || molecularmanipulator$destinationBusy(level, position, targetState, partner, cursor)) return false;
 
@@ -219,7 +268,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
         }
         sendDirection = side;
         saveChanges();
-        mainNode.ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+        mainNode.ifPresent((currentGrid, node) -> currentGrid.getTickManager().alertDevice(node));
         return true;
     }
 

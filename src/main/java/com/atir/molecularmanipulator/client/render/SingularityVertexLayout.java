@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.client.render;
 
-import com.atir.molecularmanipulator.MolecularManipulator;
+import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
@@ -96,7 +96,7 @@ final class SingularityVertexLayout {
             } catch (ClassNotFoundException absent) {
                 return null;
             } catch (ReflectiveOperationException incompatible) {
-                MolecularManipulator.LOGGER.warn("Iris native effect attributes are unavailable; using ordinary vertices", incompatible);
+                RateLimitedLog.warn("Iris native effect attributes unavailable, using ordinary vertices: {}", incompatible.toString());
                 return null;
             }
         }

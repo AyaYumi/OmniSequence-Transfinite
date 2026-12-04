@@ -3,6 +3,7 @@ package com.atir.molecularmanipulator.mixin;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingService;
 import com.appliedenhancements.api.AelisCraftingPlanner;
+import com.appliedenhancements.api.AelisPlannerControlApi;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
@@ -70,9 +71,6 @@ public abstract class OmniCraftingCalculationMixin {
             ICraftingSimulationRequester requester, GenericStack output,
             CalculationStrategy strategy, CallbackInfo callback) {
         omnisequence$craftingService = grid.getCraftingService();
-        // Match the prerequisite's per-calculation snapshot. If its automatic
-        // integration owns this calculation, do not invoke the API a second time.
-        omnisequence$automaticAelis = com.appliedenhancements.Config.ENABLE_AUTOMATIC_AELIS_PLANNER.get();
         for (var controller : grid.getMachines(OmniComputationCoreBlockEntity.class)) {
             if (controller.isMaterialCalculationEnabled()) {
                 omnisequence$omniController = controller;
@@ -86,6 +84,9 @@ public abstract class OmniCraftingCalculationMixin {
     @WrapMethod(method = "run")
     private ICraftingPlan omnisequence$trackOmniCalculation(
             Operation<ICraftingPlan> original) {
+        // Constructor injections have all finished before the calculation starts.
+        omnisequence$automaticAelis = AelisPlannerControlApi.isAelisAdmitted(
+                (CraftingCalculation) (Object) this);
         var controller = omnisequence$omniController;
         if (controller == null) {
             return original.call();
@@ -150,7 +151,7 @@ public abstract class OmniCraftingCalculationMixin {
     private void omnisequence$rememberCycleSeedBeforeIgnoringOutput(
             ChildCraftingSimulationState inventory, AEKey output, Operation<Void> original) {
         var controller = omnisequence$omniController;
-        if (!omnisequence$automaticAelis && controller != null
+        if (!omnisequence$automaticAelis && AelisPlannerControlApi.isEnabled() && controller != null
                 && controller.isMaterialCalculationEnabled()) {
             // AE2 hides existing output stock before the explicit planner API is
             // entered. Applied 1.1.0 only records that stock inside an active
@@ -169,7 +170,7 @@ public abstract class OmniCraftingCalculationMixin {
             Operation<Void> original) throws CraftBranchFailure, InterruptedException {
         omnisequence$aelisNodeCount = -1;
         var controller = omnisequence$omniController;
-        if (omnisequence$automaticAelis || controller == null
+        if (omnisequence$automaticAelis || !AelisPlannerControlApi.isEnabled() || controller == null
                 || !controller.isMaterialCalculationEnabled() || containerItems != null) {
             original.call(tree, inventory, requestedAmount, containerItems);
             return;

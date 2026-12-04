@@ -194,7 +194,7 @@
   "gui.molecularmanipulator.quantum_remote_ring": "Target type: standard AE2 quantum ring",
   "gui.molecularmanipulator.pattern_upload.on": "Auto upload:On",
   "gui.molecularmanipulator.pattern_upload.off": "Auto upload:Off",
-  "gui.molecularmanipulator.pattern_upload.tooltip": "Automatically upload newly encoded crafting, stonecutting and smithing patterns from terminals on this network. Duplicates return a blank pattern; patterns that cannot be uploaded stay in the terminal.",
+  "gui.molecularmanipulator.pattern_upload.tooltip": "Automatically upload newly encoded crafting, stonecutting and smithing patterns from terminals on this network. Hold Shift while encoding to keep that pattern in the terminal. During auto upload, duplicates return a blank pattern and patterns that cannot be uploaded stay in the terminal.",
   "message.molecularmanipulator.pattern_upload.duplicate": "This pattern already exists in the array. The blank pattern was returned.",
   "gui.molecularmanipulator.pattern_migration.button": "Move patterns",
   "gui.molecularmanipulator.pattern_migration.tooltip": "Move crafting, stonecutting and smithing patterns from this network into the array. If the library is full, remaining patterns stay at their source.",

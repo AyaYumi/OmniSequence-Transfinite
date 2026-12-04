@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.client.render;
 
-import com.atir.molecularmanipulator.MolecularManipulator;
+import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -66,7 +66,7 @@ final class SodiumVertexBatch {
         } catch (ClassNotFoundException absent) {
             return null;
         } catch (ReflectiveOperationException incompatible) {
-            MolecularManipulator.LOGGER.warn("Sodium sprite activation is unavailable; animated mainframes will use ordinary vertices", incompatible);
+            RateLimitedLog.warn("Sodium sprite activation unavailable, using ordinary vertices for animated mainframes: {}", incompatible.toString());
             return null;
         }
     }
@@ -89,7 +89,7 @@ final class SodiumVertexBatch {
             } catch (ClassNotFoundException absent) {
                 return null;
             } catch (ReflectiveOperationException incompatible) {
-                MolecularManipulator.LOGGER.warn("Sodium native vertex submission is unavailable; using ordinary vertices", incompatible);
+                RateLimitedLog.warn("Sodium native vertex submission unavailable, using ordinary vertices: {}", incompatible.toString());
                 return null;
             }
         }

@@ -54,6 +54,11 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (mixinClassName.endsWith(".DataEnergisticsCpuIdentityMixin")) {
             return loadingModList != null && loadingModList.getModFileById("data_energistics") != null;
         }
+        if (mixinClassName.endsWith(".MmcrPatternReservationMixin")) {
+            var mmcr = loadingModList == null ? null : loadingModList.getModFileById("mmcr");
+            return mmcr != null && mmcr.getMods().stream().anyMatch(mod ->
+                    mod.getModId().equals("mmcr") && mod.getVersion().toString().equals("0.2.3"));
+        }
         if (mixinClassName.endsWith(".ThunderboltOmniCpuDispatchMixin")) {
             // Use the pinned Thunderbolt release as the minimum job-aware batch API.
             var thunderbolt = loadingModList == null ? null : loadingModList.getModFileById("thunderbolt");
@@ -79,6 +84,10 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (mixinClassName.endsWith(".JeiAeStackAmountMixin")) {
             return loadingModList != null && loadingModList.getModFileById("jei") != null
                     && loadingModList.getModFileById("ae2jeiintegration") != null;
+        }
+        if (mixinClassName.endsWith(".NbtTearPatternContextMixin")
+                || mixinClassName.endsWith(".NbtTearPatternMatchHelperMixin")) {
+            return loadingModList != null && loadingModList.getModFileById("ae2utility") != null;
         }
         if (mixinClassName.endsWith(".Ae2UtilityJeiAmountMixin")
                 || mixinClassName.endsWith(".Ae2UtilityJeiKeyMixin")) {

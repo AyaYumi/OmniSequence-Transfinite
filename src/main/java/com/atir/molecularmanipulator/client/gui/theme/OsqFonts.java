@@ -31,8 +31,7 @@ public final class OsqFonts {
             try {
                 return Class.forName("icyllis.modernui.mc.text." + owner, false,
                         OsqFonts.class.getClassLoader()).getField(name);
-            } catch (ReflectiveOperationException | LinkageError ex) {
-                com.mojang.logging.LogUtils.getLogger().warn("OSQ cannot read Modern UI metric {}.{}; using default", owner, name, ex);
+            } catch (ReflectiveOperationException | LinkageError ignored) {
                 return null;
             }
         }

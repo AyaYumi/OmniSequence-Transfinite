@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.client.render;
 
-import com.atir.molecularmanipulator.MolecularManipulator;
+import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -338,7 +338,7 @@ final class StarOrreryModelCache implements AutoCloseable {
         } catch (ClassNotFoundException absent) {
             return null;
         } catch (ReflectiveOperationException incompatible) {
-            MolecularManipulator.LOGGER.warn("Iris material-aware model caching is unavailable", incompatible);
+            RateLimitedLog.warn("Iris material-aware model caching unavailable: {}", incompatible.toString());
             return null;
         }
     }

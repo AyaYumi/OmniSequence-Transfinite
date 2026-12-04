@@ -43,7 +43,7 @@ public final class GpuEffectLayers {
                 extendedUniform = GL20.glGetUniformLocation(program, "Extended");
             } catch (IOException | RuntimeException failure) {
                 unavailable = true;
-                RateLimitedLog.warn("GPU effect attributes unavailable; retaining CPU vertices", failure);
+                RateLimitedLog.warn("GPU effect attributes unavailable; retaining CPU vertices: {}", failure.toString());
                 return null;
             }
         }

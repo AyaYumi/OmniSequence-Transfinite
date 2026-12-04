@@ -10,6 +10,7 @@ import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.crafting.UnsuitableCpus;
 import appeng.crafting.CraftingLink;
+import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
@@ -21,8 +22,12 @@ import com.atir.molecularmanipulator.integration.ae2.OmniCraftingServiceBridge;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCpuDispatchRunner;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import com.appliedenhancements.api.AelisCpuExecutionApi;
 import com.appliedenhancements.api.AelisExactCraftingPlanApi;
-import com.github.appliedenhancements.integration.ae2.AelisScaledPattern;
+import com.appliedenhancements.api.AelisSmartDoublingApi;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -80,9 +85,9 @@ public abstract class OmniCraftingServiceMixin implements OmniCraftingServiceBri
             while (original != null) {
                 if (visited.put(original, Boolean.TRUE) != null) return;
                 IPatternDetails next = original;
-                if (original instanceof AelisScaledPattern scaled
-                        && scaled.appliedenhancements$operationsPerPush() > 1) {
-                    next = scaled.appliedenhancements$originalPattern();
+                var appliedScale = AelisSmartDoublingApi.readAppliedScale(original);
+                if (appliedScale.isPresent()) {
+                    next = appliedScale.get().original();
                 } else if (original instanceof MolecularScaledPattern scaled) {
                     next = scaled.base();
                 } else {
@@ -112,18 +117,44 @@ public abstract class OmniCraftingServiceMixin implements OmniCraftingServiceBri
         molecularmanipulator$refreshOmniCpus();
     }
 
+    @Unique
+    private static boolean molecularmanipulator$requiresExactExecution(ICraftingPlan plan) {
+        return plan != null && !plan.simulation() && AelisExactCraftingPlanApi.getFinalOutputAmount(plan).signum() > 0
+                && AelisExactCraftingPlanApi.executionRequirement(plan).requiresExactExecution();
+    }
+
+    @Unique
+    private static boolean molecularmanipulator$usesNativeLongLedger(CraftingCPUCluster cpu) {
+        // Independent executors validate their own plans, including addons using AE2's logic class.
+        return cpu.craftingLogic.getClass() == CraftingCpuLogic.class && !AelisCpuExecutionApi.ownsExecution(cpu);
+    }
+
+    @Inject(method = "findSuitableCraftingCPU", at = @At("HEAD"))
+    private void molecularmanipulator$readExecutionRequirement(ICraftingPlan job, boolean prioritizePower,
+            IActionSource source, MutableObject<UnsuitableCpus> unsuitable,
+            CallbackInfoReturnable<CraftingCPUCluster> callback, @Share("exactPlan") LocalBooleanRef exactPlan) {
+        exactPlan.set(molecularmanipulator$requiresExactExecution(job));
+    }
+
+    @WrapOperation(method = "findSuitableCraftingCPU", at = @At(value = "INVOKE",
+            target = "Lappeng/me/cluster/implementations/CraftingCPUCluster;canBeAutoSelectedFor(Lappeng/api/networking/security/IActionSource;)Z"))
+    private boolean molecularmanipulator$filterExactCpu(CraftingCPUCluster cpu, IActionSource source,
+            Operation<Boolean> original, @Share("exactPlan") LocalBooleanRef exactPlan) {
+        return original.call(cpu, source) && !(exactPlan.get() && molecularmanipulator$usesNativeLongLedger(cpu));
+    }
+
     @Inject(method = "findSuitableCraftingCPU", at = @At("RETURN"), cancellable = true)
     private void molecularmanipulator$preferOmniForBatchPlans(ICraftingPlan job,
             boolean prioritizePower, IActionSource source,
             MutableObject<UnsuitableCpus> unsuitable,
-            CallbackInfoReturnable<CraftingCPUCluster> callback) {
+            CallbackInfoReturnable<CraftingCPUCluster> callback, @Share("exactPlan") LocalBooleanRef exactPlan) {
         var selected = callback.getReturnValue();
         if (job == null || job.simulation()) {
             return;
         }
         if (selected != null && (OmniComputationCoreBlockEntity.ownerOf(selected) != null
                         || selected.isPreferredFor(source))
-                || !molecularmanipulator$hasBatchPlan(job)) {
+                || !exactPlan.get() && !molecularmanipulator$hasBatchPlan(job)) {
             return;
         }
 
@@ -141,9 +172,6 @@ public abstract class OmniCraftingServiceMixin implements OmniCraftingServiceBri
     @Unique
     private boolean molecularmanipulator$hasBatchPlan(ICraftingPlan job) {
         try {
-            if (AelisExactCraftingPlanApi.executionRequirement(job).requiresExactExecution()) {
-                return true;
-            }
             for (var entry : job.patternTimes().entrySet()) {
                 if (entry.getValue() == null || entry.getValue() <= 1) {
                     continue;
@@ -170,7 +198,13 @@ public abstract class OmniCraftingServiceMixin implements OmniCraftingServiceBri
             return;
         }
         var owner = OmniComputationCoreBlockEntity.ownerOf(selected);
-        if (owner == null || !owner.isStructureFormed()
+        if (owner == null) {
+            if (molecularmanipulator$usesNativeLongLedger(selected) && molecularmanipulator$requiresExactExecution(job)) {
+                callback.setReturnValue(CraftingSubmitResult.noSuitableCpu(new UnsuitableCpus(0, 0, 0, 1)));
+            }
+            return;
+        }
+        if (!owner.isStructureFormed()
                 || !selected.isBusy() && owner.canAcceptNewJob(selected)) {
             return;
         }

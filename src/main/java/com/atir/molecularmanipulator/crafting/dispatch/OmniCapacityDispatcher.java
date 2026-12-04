@@ -12,8 +12,9 @@ import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.me.service.CraftingService;
 import com.appliedenhancements.api.AelisBatchExecutionContext;
+import com.appliedenhancements.api.AelisCpuExecutionApi;
 import com.appliedenhancements.api.AelisCycleRuntimeController;
-import com.appliedenhancements.runtime.AelisCycleDispatchScope;
+import com.appliedenhancements.api.AelisCycleExecutionApi;
 import com.atir.molecularmanipulator.api.crafting.OmniBatchAdmission;
 import com.atir.molecularmanipulator.api.crafting.OmniBatchDelivery;
 import com.atir.molecularmanipulator.api.crafting.OmniBatchProbe;
@@ -32,6 +33,7 @@ import com.atir.molecularmanipulator.crafting.OmniNativeSmartDoubling;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
 import com.atir.molecularmanipulator.integration.ae2.OmniNativeSinglePatterns;
+import com.atir.molecularmanipulator.integration.ae2.PatternProviderSendQueue;
 import com.atir.molecularmanipulator.integration.eco.EcoOmniPlanCpuAccess;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -46,7 +48,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -61,7 +62,7 @@ public final class OmniCapacityDispatcher {
     private int visitedTasks;
     private int seekTasks;
     private IPatternDetails pattern;
-    private Iterator<ICraftingProvider> providerCursor;
+    private final OmniProviderCursor providers = new OmniProviderCursor();
     private boolean dispatching;
     private boolean clearPending;
 
@@ -107,6 +108,7 @@ public final class OmniCapacityDispatcher {
         boolean batching = ModConfig.OMNI_BATCH_DISPATCH_ENABLED.get();
         Prototype unit = null;
         Boolean nativeSingle = null;
+        boolean virtualCompletion = false;
         while (!clearPending && allowance.remainingCopies() > 0 && !host.omniDispatch$stopped()
                 && currentJob.equals(host.omniDispatch$jobId())) {
             if (pattern == null) {
@@ -136,9 +138,14 @@ public final class OmniCapacityDispatcher {
             // All ownership settlement and output flushing finish within that work reservation.
             if (!allowance.tryWork() || !allowance.tryWork()) return;
             try {
-                if (nativeSingle == null) nativeSingle = OmniNativeSinglePatterns.requiresNative(host, pattern);
-                if (providerCursor == null) providerCursor = providers(crafting, pattern);
-                if (!providerCursor.hasNext()) {
+                if (nativeSingle == null) {
+                    virtualCompletion = AelisCpuExecutionApi.needsNativeCompletion(pattern);
+                    nativeSingle = virtualCompletion || OmniNativeSinglePatterns.requiresNative(host, pattern);
+                    providers.refresh(crafting, pattern);
+                } else if (!providers.currentGeneration()) {
+                    providers.refresh(crafting, pattern);
+                }
+                if (!providers.hasNext()) {
                     unit = null;
                     leavePattern();
                     continue;
@@ -151,7 +158,7 @@ public final class OmniCapacityDispatcher {
                 continue;
             }
 
-            if (unit == null && (!nativeSingle || batching && host instanceof OmniCapacityTarget.Thunderbolt)) {
+            if (unit == null && !virtualCompletion && (!nativeSingle || batching && host instanceof OmniCapacityTarget.Thunderbolt)) {
                 // The overlay gives AE2 the real allocation view without touching CPU stock.
                 if (!allowance.tryWork() || !allowance.tryWork()) return;
                 try {
@@ -167,18 +174,23 @@ public final class OmniCapacityDispatcher {
 
             ICraftingProvider provider;
             try {
-                provider = providerCursor.next();
+                if (!providers.currentGeneration()) {
+                    unit = null;
+                    continue;
+                }
+                provider = providers.next();
             } catch (ConcurrentModificationException changed) {
                 // AE2's provider topology changed while this lane held its cursor.
                 unit = null;
                 leavePattern();
                 continue;
             }
-            if (provider == null || !visitedProviders.computeIfAbsent(pattern,
-                    ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(provider)) continue;
+            if (provider == null
+                    || !visitedProviders.computeIfAbsent(pattern,
+                            ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(provider)) continue;
 
             var dispatched = unit == null ? null
-                    : attempt(host, allowance, provider, unit, batching, nativeSingle, power, energy, level);
+                    : attempt(host, allowance, provider, unit, batching, nativeSingle, power, crafting, energy, level);
             boolean accepted = dispatched == null ? tryNativeSingle(host, allowance, pattern, provider, crafting, energy, level)
                     : dispatched.signum() > 0;
             if (clearPending || !currentJob.equals(host.omniDispatch$jobId())) return;
@@ -199,21 +211,13 @@ public final class OmniCapacityDispatcher {
 
     private void leavePattern() {
         pattern = null;
-        providerCursor = null;
+        providers.clear();
     }
 
     private void rebaseTasks() {
         taskCursor = null;
         visitedTasks = Math.min(visitedTasks, tasks.size());
         seekTasks = visitedTasks;
-    }
-
-    private static Iterator<ICraftingProvider> providers(CraftingService crafting, IPatternDetails pattern) {
-        // The AELIS provider view eagerly wraps the entire list for its old scaled endpoint.
-        // Keep the raw provider identity here and apply the cycle guard at allocation/commit.
-        try (var ignored = AelisCycleDispatchScope.open((Supplier<AelisCycleRuntimeController>) null)) {
-            return crafting.getProviders(pattern).iterator();
-        }
     }
 
     static boolean tryNativeSingle(OmniCpuDispatchHost host, OmniDispatchAllowance allowance, IPatternDetails pattern,
@@ -225,7 +229,8 @@ public final class OmniCapacityDispatcher {
             return false;
         }
         if (!allowance.trySingle()) return false;
-        return host.omniDispatch$executeNativeSingle(pattern, provider, crafting, energy, level) > 0;
+        return PatternProviderSendQueue.withSingleGuard(provider, crafting,
+                () -> host.omniDispatch$executeNativeSingle(pattern, provider, crafting, energy, level) > 0);
     }
 
     private static Prototype extract(EcoOmniPlanCpuAccess host, IPatternDetails pattern, long copies, boolean batching,
@@ -241,7 +246,7 @@ public final class OmniCapacityDispatcher {
         if (state != null) preview = state.wrap(preview);
         preview = host.ecoOmni$guard(pattern, preview);
         if (preview == null) return null;
-        var runtime = AelisCycleDispatchScope.currentRuntime();
+        var runtime = AelisCycleExecutionApi.currentRuntime();
         var cycle = AelisBatchExecutionContext.acquire(runtime, pattern.getDefinition(), preview);
         var guarded = cycle.inventory();
         if (guarded == null) return null;
@@ -293,14 +298,14 @@ public final class OmniCapacityDispatcher {
     /** Null selects the native one-copy path, which preserves provider-specific accounting hooks. */
     private @Nullable BigInteger attempt(EcoOmniPlanCpuAccess host, OmniDispatchAllowance allowance, ICraftingProvider provider,
             Prototype unit, boolean batching, boolean nativeSingle, OmniCpuDispatchLedger.Energy power,
-            IEnergyService energy, Level level) {
+            CraftingService crafting, IEnergyService energy, Level level) {
         OmniCapacityAdmission admission = null;
         BigInteger count;
         boolean partial;
         try {
             if (provider.isBusy()) return BigInteger.ZERO;
             if (batching && !MolecularBatchCraftingProvider.requiresSerialDispatch(provider)) {
-                admission = host.ecoOmni$withProviderScope(() -> prepare(host, provider, unit, energy, level, nativeSingle));
+                admission = host.ecoOmni$withProviderScope(() -> prepare(host, provider, unit, crafting, energy, level, nativeSingle));
             }
             if (admission == null) {
                 if (nativeSingle) return null;
@@ -326,7 +331,7 @@ public final class OmniCapacityDispatcher {
         BigInteger accepted;
         try {
             if (count.signum() == 0) return BigInteger.ZERO;
-            accepted = transact(host, allowance, provider, unit, admission, count, partial, power, energy);
+            accepted = transact(host, allowance, provider, unit, admission, count, partial, power, crafting, energy);
         } finally {
             closeAdmission(admission);
         }
@@ -338,7 +343,7 @@ public final class OmniCapacityDispatcher {
                 && !host.omniDispatch$stopped() && allowance.tryWork() && allowance.tryWork()) {
             // The public endpoint explicitly certified that it owns nothing. One separately
             // budgeted single can preserve compatibility with its ordinary input shape.
-            accepted = attempt(host, allowance, provider, unit, false, false, power, energy, level);
+            accepted = attempt(host, allowance, provider, unit, false, false, power, crafting, energy, level);
         } else if (accepted.signum() > 0) {
             flushOutputs(provider);
         }
@@ -346,7 +351,7 @@ public final class OmniCapacityDispatcher {
     }
 
     private OmniCapacityAdmission prepare(EcoOmniPlanCpuAccess host, ICraftingProvider provider, Prototype unit,
-            IEnergyService energy, Level level, boolean nativeSingle) {
+            CraftingService crafting, IEnergyService energy, Level level, boolean nativeSingle) {
         var request = unit.request(jobId, provider, unit.longMaximum(), level);
         if (nativeSingle) return prepareThunderbolt(host, request, true);
 
@@ -369,7 +374,7 @@ public final class OmniCapacityDispatcher {
                 if (prepared != null) return prepared;
             }
             if (consumptive && request.maximumCrafts().signum() > 0 && provider instanceof OmniCapacityTarget target) {
-                var prepared = target.omniDispatch$prepareTarget(request);
+                var prepared = target.omniDispatch$prepareTarget(request, crafting);
                 if (prepared != null) return prepared;
             }
         }
@@ -615,7 +620,7 @@ public final class OmniCapacityDispatcher {
 
     private BigInteger transact(EcoOmniPlanCpuAccess host, OmniDispatchAllowance allowance, ICraftingProvider provider,
             Prototype unit, OmniCapacityAdmission admission, BigInteger count, boolean partial,
-            OmniCpuDispatchLedger.Energy power, IEnergyService energy) {
+            OmniCpuDispatchLedger.Energy power, CraftingService crafting, IEnergyService energy) {
         var reusable = admission instanceof ReusableAdmission prepared ? prepared : null;
         boolean defersWaiting = admission != null && admission.defersWaiting();
         var receipt = reusable == null ? unit.receipt(jobId, count, defersWaiting) : reusable.receipt();
@@ -636,7 +641,8 @@ public final class OmniCapacityDispatcher {
                 host.omniDispatch$markDirty();
                 paid = reusable == null ? power.reserve(energy, unit.power(), count)
                         : power.reserve(energy, reusable.cost(), BigInteger.ONE);
-                if (paid != null && !host.omniDispatch$stopped() && receipt.jobId().equals(host.omniDispatch$jobId())) {
+                if (paid != null && providers.currentGeneration() && !host.omniDispatch$stopped()
+                        && receipt.jobId().equals(host.omniDispatch$jobId())) {
                     if (unit.cycle().hasCycleProtection()) {
                         if (partial && count.compareTo(BigInteger.ONE) > 0 && unit.runtime().currentStep()
                                 .filter(step -> step.patternDefinition().equals(unit.pattern().getDefinition())).isPresent()) {
@@ -647,7 +653,7 @@ public final class OmniCapacityDispatcher {
                     }
                     // From this point a provider exception may mean the transfer already happened.
                     submitted = true;
-                    var accepted = admission == null ? pushSingle(host, provider, unit)
+                    var accepted = admission == null ? pushSingle(host, provider, unit, crafting)
                             : host.ecoOmni$withProviderScope(() -> admission.submit(count));
                     if (accepted == null || accepted.signum() < 0 || accepted.compareTo(count) > 0
                             || !partial && accepted.signum() > 0 && !accepted.equals(count)) {
@@ -719,10 +725,12 @@ public final class OmniCapacityDispatcher {
         }
     }
 
-    private static BigInteger pushSingle(EcoOmniPlanCpuAccess host, ICraftingProvider provider, Prototype unit) {
+    private static BigInteger pushSingle(EcoOmniPlanCpuAccess host, ICraftingProvider provider, Prototype unit,
+            CraftingService crafting) {
         var delivery = scale(unit.inputs(), 1);
-        return host.ecoOmni$pushProvider(provider, unit.pattern(), delivery,
-                () -> provider.pushPattern(unit.pattern(), delivery)) ? BigInteger.ONE : BigInteger.ZERO;
+        return PatternProviderSendQueue.withSingleGuard(provider, crafting, () -> host.ecoOmni$pushProvider(
+                provider, unit.pattern(), delivery, () -> provider.pushPattern(unit.pattern(), delivery)))
+                ? BigInteger.ONE : BigInteger.ZERO;
     }
 
     private static void shrinkCycle(Prototype unit, AelisCycleRuntimeController.State before, BigInteger rejected,

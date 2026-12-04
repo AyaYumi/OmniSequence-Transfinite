@@ -9,7 +9,7 @@ Players can use the machines without implementing either interface; see the [pla
 普通整批接单先看[批量接口](omni-batch-provider-api.zh-CN.md)。玩家无需实现这些接口，
 搭建与操作见[玩家指南](../README.zh-CN.md)。
 
-Current for OmniSequence 21.3.0.8, Minecraft 1.21.1, Java 21, AE2 19.2.18, AppliedEnhancements 1.1.2+ (compile API 1.1.4).
+Current for OmniSequence 21.3.0.8, Minecraft 1.21.1, Java 21, AE2 19.2.18, AppliedEnhancements 1.2.0+ (compile API 1.2.0).
 [API index](README.md) · [Atomic batch SPI](omni-batch-provider-api.md)
 
 This capability tracks logical recipe/output amounts with `BigInteger`. It is
@@ -94,12 +94,15 @@ before building an exact CPU ledger. Exact pattern counts replace the complete
 ledger; do not add them to the long task map. Use the plan returned when metadata
 is attached or copied.
 
-Preserve native scaled-pattern identity, weighted batch counts and unscaled
-remainders. If an optional rewrite cannot be reconciled, continue with the
+Omni stores scaled tasks with distinct encoded definitions in their native units.
+When a known wrapper shares its base definition, the exact CPU ledger multiplies
+each batch count by its scale and adds the unscaled remainder once.
+If an optional rewrite cannot be reconciled, continue with the
 complete original work. Record every AEKey output separately, including
 byproducts, and report actual accepted output rather than planned production.
-A saturated long projection alone does not reject a plan or confer exact CPU
-execution support. Cancellation and rollback still follow material ownership.
+For plans requiring exact execution, Omni excludes ordinary AE2 CPUs from automatic
+selection and rejects explicit submission to one. Independent executors validate
+plans at submission. Cancellation and rollback still follow material ownership.
 
 The optional ECO integration requires 21.3.0 or later. Single crafts, full
 batches, final one-craft remainders and blocking fallback retain the original
@@ -133,9 +136,11 @@ action source to check access to those materials.
 
 通过 `AelisExactCraftingPlanApi.read(plan)` 与结构化能力查询读取完整计划。
 精确样板次数替换 long 任务表，不能叠加。
-保留元数据接口返回的计划、原生包装身份、整批与原样板尾数。可选改写无法换算时
-继续原始完整工作量；主产物和副产物逐 AEKey 记账，按真实接收数量报告，不能用
-计划产量代替已经交付的产量。long 投影饱和不等于拒绝，也不保证 CPU 具备精确执行能力。
+保留元数据接口返回的计划。倍率样板有独立编码定义时，Omni 按其原生单位记账。
+已知倍率样板和基础样板共用定义时，精确 CPU 账本先将各批次数乘以各自倍率，再加一次尾数。
+可选改写无法换算时继续原始完整工作量。主产物和副产物逐 AEKey 记账，按实际接收量报告。
+需要精确执行的计划会在自动选择时排除普通 AE2 CPU，显式提交到普通 AE2 CPU 也会被拒绝。
+独立执行器在接单时校验计划。
 
 可选 ECO 兼容要求 21.3.0 或更高。单份、整批、单份尾单和阻挡回退都保留原合成任务
 UUID。定向返回的副产物和超产余量留在 CPU 中，只有实际等待的数量推进预计产物进度。

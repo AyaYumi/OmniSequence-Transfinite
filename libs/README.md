@@ -8,13 +8,27 @@ Place the JARs for a source build here. For a released mod, see the [installatio
 
 Use Java 21 and AE2 19.2.18 to build OmniSequence for Minecraft 1.21.1 / NeoForge.
 
-Place `appliedenhancements-1.1.4.jar` in this directory before building. Use an
-AppliedEnhancements build that provides `AelisBatchExecutionContext` and
-`AelisExactCraftingPlanApi`. Install the same AppliedEnhancements build separately on
-the client and server, with a minimum of 1.1.2. Git ignores JARs in `libs/`.
+Place `appliedenhancements-1.2.0.jar` in this directory before building. The build
+must provide the 1.2.0 CPU ownership, cycle runtime, calculation admission and
+Applied scaled-task APIs, together with `AelisBatchExecutionContext` and
+`AelisExactCraftingPlanApi`. Install the same AppliedEnhancements build separately
+on the client and server. Use the 1.2.0 build that includes the Useless batch provider
+fix, native return reservation ownership, and `AelisCpuExecutionApi.needsNativeCompletion`.
+Git ignores JARs in `libs/`.
 
-编译前把 `appliedenhancements-1.1.4.jar` 放到这里。运行时客户端和服务端单独安装同一版本的
-AppliedEnhancements，最低为 1.1.2，须提供上面的两个接口。
+编译前把 `appliedenhancements-1.2.0.jar` 放到这里，须包含 1.2.0 的 CPU 执行归属、
+循环运行时、计算受理状态和历史缩放任务公共 API，以及共享投料事务与精确计划接口。
+运行时客户端和服务端单独安装同一构建。所用 1.2.0 构建须同时包含 Useless 批量供应器修复、
+原生回货预登记的归属接口及 `AelisCpuExecutionApi.needsNativeCompletion`。
+
+For CI with unpublished AppliedEnhancements APIs, supply a matching artifact through
+`applied_enhancements_jar_url` or the `APPLIED_ENHANCEMENTS_JAR_URL` repository variable.
+The source-build fallback uses the `1.21.1-neoforge` branch and requires the declared
+version and integration APIs to be present there.
+
+CI 使用尚未发布的 AppliedEnhancements API 时，通过 `applied_enhancements_jar_url`
+或仓库变量 `APPLIED_ENHANCEMENTS_JAR_URL` 提供匹配构建。源码构建后备路径使用
+`1.21.1-neoforge` 分支，该分支须包含声明版本与所需接入 API。
 
 Gradle uses these JARs at compile time only. Install the matching mods at runtime
 for the optional CPU integrations you use.

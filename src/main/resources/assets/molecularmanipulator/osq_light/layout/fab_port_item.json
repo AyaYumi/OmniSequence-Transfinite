@@ -167,7 +167,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s029",
-   "lang_new": true,
    "width_en": 40
   },
   {
@@ -222,7 +221,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s035",
-   "lang_new": true,
    "width_en": 34
   },
   {
@@ -259,7 +257,6 @@
    "font_id": "minecraft:default",
    "dynamic": false,
    "lang": "gui.molecularmanipulator.fab.s036",
-   "lang_new": true,
    "wrap": true,
    "center_y": 85
   },

@@ -2,12 +2,14 @@ package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.features.Locatables;
 import appeng.api.ids.AEComponents;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.storage.IStorageService;
 import appeng.api.orientation.BlockOrientation;
 import appeng.crafting.CraftingEvent;
 import appeng.api.stacks.AEItemKey;
@@ -37,6 +39,7 @@ import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainerHo
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainers;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
+import com.atir.molecularmanipulator.integration.ae2.LiveStorageListing;
 import com.atir.molecularmanipulator.menu.MolecularCenterMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -56,6 +59,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.phys.BlockHitResult;
@@ -158,6 +162,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private long craftingEventTick = Long.MIN_VALUE;
     private long bufferDirtyTick = Long.MIN_VALUE;
     private long outputReadyTick = Long.MIN_VALUE;
+    private final MolecularAutoCraftRetry bufferedOutputRetry = new MolecularAutoCraftRetry();
     private long pipelineActivityTick = Long.MIN_VALUE;
     private long pipelineCrafts;
     private long lastPipelineTransfer;
@@ -1689,7 +1694,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                 advanceWork();
                 continue;
             }
+            int previousCursor = workCursor;
             processBuildPart(player, part, pos, materialSources);
+            if (workCursor == previousCursor) break;
             if (building && workCursor >= workTotal) {
                 finishBuilding(player);
                 break;
@@ -2285,10 +2292,11 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         setChanged();
     }
 
-    private ItemStack extractBuildMaterial(ServerPlayer player, net.minecraft.world.item.Item item,
+    private ItemStack extractBuildMaterial(ServerPlayer player, Item item,
             List<NetworkMaterialSource> materialSources, boolean preferPatternedCrystal) {
         var blank = new ItemStack(item);
         if (player.getAbilities().instabuild) return blank;
+        for (var source : materialSources) source.liveListing = null;
         if (preferPatternedCrystal) {
             var patterned = extractMatchingBuildMaterial(player, materialSources, item, true);
             if (!patterned.isEmpty()) return patterned;
@@ -2297,7 +2305,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     private ItemStack extractMatchingBuildMaterial(ServerPlayer player,
-            List<NetworkMaterialSource> materialSources, net.minecraft.world.item.Item item, boolean patterned) {
+            List<NetworkMaterialSource> materialSources, Item item, boolean patterned) {
         var inventory = player.getInventory();
         for (int slot = 0; slot < inventory.items.size(); slot++) {
             var stack = inventory.items.get(slot);
@@ -2308,15 +2316,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             }
         }
         for (var source : materialSources) {
-            var available = new KeyCounter();
-            source.storage().getAvailableStacks(available);
-            for (var entry : available) {
-                if (entry.getKey() instanceof AEItemKey key && key.getItem() == item
-                        && isPatternedCrystal(key.toStack()) == patterned
-                        && source.storage().extract(key, 1, Actionable.MODULATE, source.actionSource()) == 1) {
-                    return key.toStack(1);
-                }
-            }
+            var taken = source.take(item, patterned, player.level().getGameTime());
+            if (!taken.isEmpty()) return taken;
         }
         return ItemStack.EMPTY;
     }
@@ -2339,7 +2340,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             return;
         }
         for (var source : materialSources) {
-            if (source.storage().insert(key, 1, Actionable.MODULATE, source.actionSource()) == 1) {
+            if (source.service.getInventory().insert(key, 1, Actionable.MODULATE, source.player) == 1) {
                 return;
             }
         }
@@ -2361,21 +2362,49 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             }
             var storage = linkedGrid.getStorageService().getInventory();
             if (seenStorages.add(storage)) {
-                sources.add(new NetworkMaterialSource(storage, playerSource));
+                sources.add(new NetworkMaterialSource(linkedGrid.getStorageService(), playerSource));
             }
         }
         var controllerGrid = getMainNode().isActive() ? getMainNode().getGrid() : null;
         if (controllerGrid != null) {
             var storage = controllerGrid.getStorageService().getInventory();
             if (seenStorages.add(storage)) {
-                sources.add(new NetworkMaterialSource(storage, playerSource));
+                sources.add(new NetworkMaterialSource(controllerGrid.getStorageService(), playerSource));
             }
         }
         return sources;
     }
 
-    private record NetworkMaterialSource(MEStorage storage,
-            appeng.api.networking.security.IActionSource actionSource) {
+    private static final class NetworkMaterialSource {
+        private final IStorageService service;
+        private final PlayerSource player;
+        private KeyCounter liveListing;
+
+        NetworkMaterialSource(IStorageService service, PlayerSource player) {
+            this.service = service;
+            this.player = player;
+        }
+
+        ItemStack take(Item item, boolean patterned, long gameTime) {
+            var template = AEItemKey.of(item);
+            if (liveListing == null) {
+                var taken = takeVariant(service.getCachedInventory(), template, patterned);
+                if (!taken.isEmpty()) return taken;
+                // A higher-priority source or a newly patterned crystal can precede the index refresh.
+                liveListing = LiveStorageListing.read(service.getInventory(), gameTime, template);
+            }
+            return takeVariant(liveListing, template, patterned);
+        }
+
+        private ItemStack takeVariant(KeyCounter listing, AEItemKey template, boolean patterned) {
+            for (var entry : listing.findFuzzy(template, FuzzyMode.IGNORE_ALL)) {
+                if (entry.getKey() instanceof AEItemKey key && isPatternedCrystal(key.toStack()) == patterned
+                        && service.getInventory().extract(key, 1, Actionable.MODULATE, player) == 1) {
+                    return key.toStack(1);
+                }
+            }
+            return ItemStack.EMPTY;
+        }
     }
 
     private boolean placeBlock(ServerPlayer player, BlockPos pos, ItemStack stack, BlockState expected) {
@@ -2653,6 +2682,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     private void markOutputBufferChanged(long gameTime) {
+        bufferedOutputRetry.reset();
         if (bufferDirtyTick != gameTime) {
             bufferDirtyTick = gameTime;
             saveChanges();
@@ -2668,6 +2698,12 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         if (assembling) {
             return;
         }
+        if (!hasBufferedOutputs()) {
+            pipelineBlocked = false;
+            bufferedOutputRetry.reset();
+            return;
+        }
+        if (!cpuAccountingComplete && !bufferedOutputRetry.ready(gameTime)) return;
 
         var grid = getMainNode().getGrid();
         if (grid == null) {
@@ -2705,6 +2741,11 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             }
 
             pipelineBlocked = blocked;
+            if (blocked && transferred == 0) {
+                bufferedOutputRetry.blocked(gameTime);
+            } else {
+                bufferedOutputRetry.reset();
+            }
             if (transferred > 0) {
                 lastPipelineTransfer = transferred;
             }

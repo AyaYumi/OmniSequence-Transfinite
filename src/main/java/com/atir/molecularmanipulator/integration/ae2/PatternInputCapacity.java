@@ -2,6 +2,7 @@ package com.atir.molecularmanipulator.integration.ae2;
 
 import appeng.api.AECapabilities;
 import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -48,7 +49,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -83,19 +83,14 @@ public final class PatternInputCapacity {
             }
         }
     };
-    private record CellAccess(MethodHandle delegate, MethodHandle voidUpgrade) {
-        private static final @Nullable CellAccess INSTANCE = bind();
+    private static final @Nullable MethodHandle CELL_VOID_UPGRADE = bindVoidUpgrade();
 
-        private static @Nullable CellAccess bind() {
-            try {
-                var lookup = MethodHandles.lookup();
-                return new CellAccess(MethodHandles.privateLookupIn(SupplierStorage.class, lookup)
-                        .findVirtual(SupplierStorage.class, "getDelegate", MethodType.methodType(MEStorage.class)),
-                        MethodHandles.privateLookupIn(BasicCellInventory.class, lookup)
-                                .findGetter(BasicCellInventory.class, "hasVoidUpgrade", boolean.class));
-            } catch (ReflectiveOperationException | SecurityException unavailable) {
-                return null;
-            }
+    private static @Nullable MethodHandle bindVoidUpgrade() {
+        try {
+            return MethodHandles.privateLookupIn(BasicCellInventory.class, MethodHandles.lookup())
+                    .findGetter(BasicCellInventory.class, "hasVoidUpgrade", boolean.class);
+        } catch (ReflectiveOperationException | SecurityException unavailable) {
+            return null;
         }
     }
 
@@ -136,13 +131,13 @@ public final class PatternInputCapacity {
             if (target != null && target.getClass() == MEChestBlockEntity.class
                     && ((MEChestBlockEntity) target).getCell().getItem().getClass() == BasicStorageCell.class) {
                 var chest = (MEChestBlockEntity) target;
-                if (!(storage instanceof SupplierStorage supplier) || CellAccess.INSTANCE == null) return -1;
+                if (!(storage instanceof SupplierStorage supplier) || CELL_VOID_UPGRADE == null) return -1;
                 try {
-                    var delegate = (MEStorage) CellAccess.INSTANCE.delegate.invokeExact(supplier);
+                    var delegate = SupplierStorageAccess.delegate(supplier);
                     if (delegate != null && delegate == chest.getCellInventory(0)
                             && chest.getOriginalCellInventory(0) instanceof BasicCellInventory cell) {
                         // AE2's void upgrade can acknowledge stock it discards, even for a single key.
-                        if ((boolean) CellAccess.INSTANCE.voidUpgrade.invokeExact(cell)
+                        if ((boolean) CELL_VOID_UPGRADE.invokeExact(cell)
                                 || cell.getUpgradesInventory().isInstalled(AEItems.VOID_CARD)) return -1;
                         return single == null ? limitCell(cell, adapter, unitInputs, requestedCrafts)
                                 : probe(adapter, single, requestedCrafts);
@@ -224,12 +219,11 @@ public final class PatternInputCapacity {
             total += input.amount();
             amounts.addTo(input.what(), input.amount());
         }
-        var present = cell.getAvailableStacks();
         long newTypes = 0;
         var type = inputs.getFirst().what().getType();
         for (var key : amounts.keySet()) {
             if (key.getType() != type) return 0;
-            if (present.get(key) == 0) newTypes++;
+            if (cell.extract(key, 1, Actionable.SIMULATE, IActionSource.empty()) == 0) newTypes++;
         }
         if (newTypes > 0) {
             long bytesPerType = cell.getBytesPerType();

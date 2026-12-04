@@ -3,6 +3,7 @@ package com.atir.molecularmanipulator.research;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
+import appeng.api.storage.MEStorage;
 import appeng.me.helpers.MachineSource;
 import com.atir.molecularmanipulator.blockentity.MatterFabricationBlockEntity;
 import com.google.gson.JsonArray;
@@ -77,33 +78,38 @@ public final class MatterResearchProgress {
             if (!preparations.containsKey(id)) {
                 var prep = new Preparation(holder.value(),encode(holder.value(),registries),completed+1,
                         toMaximum ? holder.value().depths().size() : completed+1);
-                preparations.put(id,prep); autoStart.add(id); cachedLive = null; machine.saveChanges();
+                preparations.put(id,prep); autoStart.add(id); cachedLive = null;
+                preparationStock = null;
+                machine.saveChanges();
             }
             replenish(machine,id);
             return true;
         } catch(ArithmeticException error) { lastError = "cost_overflow"; return false; }
     }
 
-    private void replenish(MatterFabricationBlockEntity machine, ResourceLocation id) {
-        replenish(machine,id,livePreparationStock(machine));
-    }
-    private Map<AEItemKey,Long> livePreparationStock(MatterFabricationBlockEntity machine) {
-        long tick=machine.getLevel().getGameTime();var grid=machine.getMainNode().getGrid();
-        var index=com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel());
-        if(preparationStock==null || tick!=preparationStockTick || grid!=preparationStockGrid || index!=preparationStockIndex) {
-            preparationStock=liveInventory(machine);preparationKeyIndex=ResearchIngredientIndex.indexStock(preparationStock);preparationStockTick=tick;preparationStockGrid=grid;preparationStockIndex=index;
+    private Map<AEItemKey, Long> preparationStock(MatterFabricationBlockEntity machine) {
+        long tick = machine.getLevel().getGameTime();
+        var grid = machine.getMainNode().getGrid();
+        var index = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel());
+        if (preparationStock == null || tick != preparationStockTick || grid != preparationStockGrid || index != preparationStockIndex) {
+            var matchers = preparations.values().stream().map(prep -> prep.matcher).toList();
+            preparationStock = ResearchIngredientIndex.candidateStock(grid.getStorageService().getCachedInventory(), matchers);
+            preparationKeyIndex = ResearchIngredientIndex.indexStock(preparationStock);
+            preparationStockTick = tick;
+            preparationStockGrid = grid;
+            preparationStockIndex = index;
         }
         return preparationStock;
     }
-    private void replenish(MatterFabricationBlockEntity machine, ResourceLocation id, Map<AEItemKey,Long> sharedStock) {
+    private void replenish(MatterFabricationBlockEntity machine, ResourceLocation id) {
         var prep = preparations.get(id);
         if (prep == null || !ready(machine) || hasRefunds()) return;
         var current = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel()).research(id);
         if (current == null || !prerequisitesMet(machine, current.value())) return;
+        var sharedStock = preparationStock(machine);
         var costs = prep.costs;
         var matches = prep.matcher.matches(sharedStock, preparationKeyIndex);
-        var stock = new LinkedHashMap<AEItemKey, Long>();
-        matches.keySet().forEach(key -> stock.put(key, sharedStock.get(key)));
+        var stock = amountsFor(sharedStock, matches.keySet());
         var reservedMatches = prep.matcher.matches(prep.reserved);
         reservedMatches.forEach((key, rows) -> {
             matches.put(key, rows); stock.merge(key, prep.reserved.get(key), MatterResearchProgress::saturatedAdd);
@@ -129,7 +135,7 @@ public final class MatterResearchProgress {
         failures.forEach((key,amount)->machine.getResearchOrders().reportUncraftable(id,key,amount));
         lastError=uncraftable ? "not_craftable" : "orders_submitted";
         // Pay only after all requirements can be allocated simultaneously, including reserved output.
-        if (deficits.stream().allMatch(amount -> amount == 0)) start(machine, id, sharedStock);
+        if (deficits.stream().allMatch(amount -> amount == 0)) start(machine, id, stock);
     }
 
     public long acceptOrderedMaterial(MatterFabricationBlockEntity machine, ResourceLocation id, AEItemKey key,
@@ -159,7 +165,7 @@ public final class MatterResearchProgress {
         return start(machine, id, null);
     }
 
-    private boolean start(MatterFabricationBlockEntity machine, ResourceLocation id, Map<AEItemKey, Long> sharedStock) {
+    private boolean start(MatterFabricationBlockEntity machine, ResourceLocation id, Map<AEItemKey, Long> preparedStock) {
         if (tasks.containsKey(id)) return resume(machine, id);
         if (!ready(machine) || unavailableTasks.containsKey(id) || unavailablePreparations.containsKey(id) || hasRefunds()) return false;
         var definition = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel()).research(id);
@@ -172,13 +178,13 @@ public final class MatterResearchProgress {
             var task=prep==null ? new Task(definition.value(),encode(definition.value(),registries),count+1)
                     :new Task(prep.definition,prep.terms,prep.firstRound,prep.round,true);
             task.legacyStageTerms = prep != null && prep.legacyStageTerms;
-            if (!pay(machine, task, prep, sharedStock)) return false;
+            if (!pay(machine, task, prep, preparedStock)) return false;
             tasks.put(id, task);
             autoStart.remove(id);
             preparations.remove(id);
             if(prep!=null)machine.getResearchOrders().cancel(id);
             cachedLive = null;
-            if (sharedStock == null) preparationStock = null;
+            if (preparedStock == null) preparationStock = null;
             lastError = "";
             machine.saveChanges();
             return true;
@@ -227,70 +233,87 @@ public final class MatterResearchProgress {
         lastError = "";
     }
 
-    /** Reads providers now, not IStorageService.getCachedInventory(). */
-    private static Map<AEItemKey, Long> liveInventory(MatterFabricationBlockEntity machine) {
-        var result = new LinkedHashMap<AEItemKey, Long>();
-        var grid = machine.getMainNode().getGrid();
-        if (grid != null) for (var entry : grid.getStorageService().getInventory().getAvailableStacks()) {
-            if (entry.getKey() instanceof AEItemKey item && entry.getLongValue() > 0) result.put(item, entry.getLongValue());
-        }
-        return result;
-    }
-    private static Map<AEItemKey, Long> plan(List<MatterResearchRecipe.Cost> costs, long[] paid, Map<AEItemKey, Long> stock) {
+    private static Map<AEItemKey, Long> plan(List<MatterResearchRecipe.Cost> costs, ResearchIngredientIndex matcher,
+            long[] paid, Map<AEItemKey, Long> stock) {
         var required = new java.util.ArrayList<Long>();
         for (int i = 0; i < costs.size(); i++) required.add(costs.get(i).count() - paid[i]);
-        var matches = new ResearchIngredientIndex(costs).matches(stock);
-        var relevant = new LinkedHashMap<AEItemKey, Long>();
-        matches.keySet().forEach(key -> relevant.put(key, stock.get(key)));
+        var matches = matcher.matches(stock);
+        var relevant = amountsFor(stock, matches.keySet());
         return ResearchMaterialAllocator.plan(required, relevant, (index, key) -> matches.get(key).get(index));
     }
 
+    private static Map<AEItemKey, Long> amountsFor(Map<AEItemKey, Long> stock, Set<AEItemKey> keys) {
+        var amounts = new LinkedHashMap<AEItemKey, Long>();
+        for (var key : keys) amounts.put(key, stock.get(key));
+        return amounts;
+    }
+
     private boolean pay(MatterFabricationBlockEntity machine, Task task) { return pay(machine, task, null, null); }
-    private boolean pay(MatterFabricationBlockEntity machine, Task task, Preparation prep, Map<AEItemKey, Long> sharedStock) {
+    private boolean pay(MatterFabricationBlockEntity machine, Task task, Preparation prep, Map<AEItemKey, Long> preparedStock) {
         registries = machine.getLevel().registryAccess();
-        // Preparation already read the providers this tick. Reuse its snapshot for planning;
-        // exact SIMULATE/MODULATE calls below still validate every withdrawal against live stock.
-        var stock = sharedStock == null ? liveInventory(machine) : new LinkedHashMap<>(sharedStock);
-        if(prep!=null)prep.reserved.forEach((key,amount)->stock.merge(key,amount,MatterResearchProgress::saturatedAdd));
-        var allocation = plan(task.costs, task.paid, stock);
-        var requested = allocation == null ? null : new LinkedHashMap<>(allocation);
-        if(prep!=null && requested!=null)requested.replaceAll((key,amount)->amount-Math.min(amount,prep.reserved.getOrDefault(key,0L)));
-        if (requested == null) { lastError = "insufficient"; return false; }
-        var storage = machine.getMainNode().getGrid().getStorageService().getInventory();
+        var service = machine.getMainNode().getGrid().getStorageService();
+        var storage = service.getInventory();
         var source = new MachineSource(machine);
+        var matcher = prep == null ? new ResearchIngredientIndex(task.costs) : prep.matcher;
+        var sharedStock = preparedStock == null ? null : preparationStock;
+        Payment payment;
         try {
-            // A partial extraction or callback may change stock even if admission later fails.
-            preparationStock = null;
-            for (var entry : requested.entrySet()) {
-                if (entry.getValue() == 0) continue;
-                if (storage.extract(entry.getKey(), entry.getValue(), Actionable.SIMULATE, source) != entry.getValue()) {
-                    lastError = "stock_changed"; return false;
-                }
+            var stock = preparedStock;
+            if (stock == null) {
+                var candidates = ResearchIngredientIndex.candidateStock(service.getCachedInventory(), List.of(matcher));
+                if (prep != null) prep.reserved.forEach((key, amount) -> candidates.merge(key, amount, MatterResearchProgress::saturatedAdd));
+                stock = candidates;
             }
-            for (var entry : requested.entrySet()) {
-                if (entry.getValue() == 0) continue;
+            payment = preparePayment(task, prep, matcher, stock, storage, source);
+            if (payment == null) return false;
+            preparationStock = null;
+            for (var entry : payment.withdrawals.entrySet()) {
                 long taken = storage.extract(entry.getKey(), entry.getValue(), Actionable.MODULATE, source);
                 if (taken > 0) { refunds.put(entry.getKey(), taken); machine.saveChanges(); }
                 if (taken != entry.getValue()) { lastError = "stock_changed"; refund(machine); return false; }
             }
         } catch (RuntimeException error) {
+            preparationStock = null;
             lastError = "stock_changed";
             com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn("Research inventory changed during admission at {}", machine.getBlockPos(), error);
             refund(machine); return false;
         }
         refunds.clear();
         if (sharedStock != null) {
-            requested.forEach((key, amount) -> sharedStock.computeIfPresent(key,
+            payment.withdrawals.forEach((key, amount) -> sharedStock.computeIfPresent(key,
                     (ignored, available) -> available - Math.min(available, amount)));
             // Keys stay in the index until the next live read; zero amounts no longer match.
             preparationStock = sharedStock;
         }
         if(prep!=null) {
-            prep.reserved.forEach((key,amount)-> {long extra=amount-Math.min(amount,allocation.getOrDefault(key,0L));if(extra>0)refunds.merge(key,extra,Math::addExact);});
+            var allocated = payment.allocated;
+            prep.reserved.forEach((key,amount)-> {long extra=amount-Math.min(amount,allocated.getOrDefault(key,0L));if(extra>0)refunds.merge(key,extra,Math::addExact);});
             prep.reserved.clear();
         }
         for (int i = 0; i < task.paid.length; i++) task.paid[i] = task.costs.get(i).count();
         return true;
+    }
+
+    private record Payment(Map<AEItemKey, Long> allocated, Map<AEItemKey, Long> withdrawals) {}
+
+    private Payment preparePayment(Task task, Preparation prep, ResearchIngredientIndex matcher,
+            Map<AEItemKey, Long> stock, MEStorage storage, MachineSource source) {
+        var allocated = plan(task.costs, matcher, task.paid, stock);
+        if (allocated == null) { lastError = "insufficient"; return null; }
+        var withdrawals = new LinkedHashMap<AEItemKey, Long>();
+        for (var entry : allocated.entrySet()) {
+            var key = entry.getKey();
+            long reserved = prep == null ? 0 : prep.reserved.getOrDefault(key, 0L);
+            long needed = entry.getValue() - Math.min(reserved, entry.getValue());
+            if (needed == 0) continue;
+            if (storage.extract(key, needed, Actionable.SIMULATE, source) != needed) {
+                preparationStock = null;
+                lastError = "stock_changed";
+                return null;
+            }
+            withdrawals.put(key, needed);
+        }
+        return new Payment(allocated, withdrawals);
     }
 
     private void refund(MatterFabricationBlockEntity machine) {
@@ -485,8 +508,6 @@ public final class MatterResearchProgress {
         var index = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel());
         var grid = machine.getMainNode().getGrid();
         // Progress still syncs every five ticks; the stock-only presentation is sampled once a second.
-        // Explicit admission reads providers afresh; automatic admission reuses only this tick's
-        // preparation snapshot and validates exact withdrawals against the providers.
         if (cachedLive != null && selected.equals(cachedLiveId) && cachedLiveTask == task
                 && cachedLiveRound == round && cachedLiveIndex == index && cachedLiveGrid == grid
                 && now >= cachedLiveTick && now - cachedLiveTick < 20) {
@@ -498,9 +519,29 @@ public final class MatterResearchProgress {
         try {
             var costs = task != null ? task.costs : preparation!=null ? preparation.costs : holder.value().costsFor(round);
             long[] paid = task == null ? new long[costs.size()] : task.paid;
-            var stock = preparationStock!=null && now-preparationStockTick<20 && preparationStockGrid==grid
-                    ? new LinkedHashMap<>(preparationStock) : liveInventory(machine);
-            var matching = new ResearchIngredientIndex(costs).matches(stock);
+            var matcher = preparation == null ? new ResearchIngredientIndex(costs) : preparation.matcher;
+            List<MatterResearchRecipe.Cost> batchCosts = null;
+            if (preparation == null && task == null && count < holder.value().depths().size()) {
+                try {
+                    batchCosts = ResearchBatch.costs(holder.value(), count + 1, holder.value().depths().size());
+                } catch (ArithmeticException overflow) {
+                    live.addProperty("error", "cost_overflow");
+                }
+            }
+            var batchMatcher = batchCosts == null ? null : new ResearchIngredientIndex(batchCosts);
+            Map<AEItemKey, Long> stock;
+            if (preparation != null && preparationStock != null && now - preparationStockTick < 20
+                    && preparationStockGrid == grid && preparationStockIndex == index) {
+                var keys = matcher.matches(preparationStock, preparationKeyIndex).keySet();
+                stock = amountsFor(preparationStock, keys);
+            } else if (grid == null) {
+                stock = new LinkedHashMap<>();
+            } else {
+                // The remaining-round costs include this round and all later replacement ingredients.
+                var query = batchMatcher == null ? matcher : batchMatcher;
+                stock = ResearchIngredientIndex.candidateStock(grid.getStorageService().getCachedInventory(), List.of(query));
+            }
+            var matching = matcher.matches(stock);
             var amounts = new JsonArray();
             for (int row = 0; row < costs.size(); row++) {
                 long amount = 0;
@@ -516,9 +557,8 @@ public final class MatterResearchProgress {
                 var reserved=new JsonArray();
                 for(var cost:costs) {long amount=0;for(var entry:preparation.reserved.entrySet())if(cost.ingredient().test(entry.getKey().toStack()))amount=saturatedAdd(amount,entry.getValue());reserved.add(amount);}
                 live.add("reserved",reserved);
-            } else if(task==null && count<holder.value().depths().size()) {
-                var batchCosts = ResearchBatch.costs(holder.value(), count + 1, holder.value().depths().size());
-                var batchMatches = new ResearchIngredientIndex(batchCosts).matches(stock);
+            } else if (batchMatcher != null) {
+                var batchMatches = batchMatcher.matches(stock);
                 var batchAvailable = new JsonArray();
                 for (int row = 0; row < batchCosts.size(); row++) {
                     long amount = 0;
@@ -527,7 +567,7 @@ public final class MatterResearchProgress {
                 }
                 live.add("batch_available", batchAvailable);
             }
-            live.addProperty("affordable", !hasRefunds() && plan(costs, paid, stock) != null);
+            live.addProperty("affordable", !live.has("error") && !hasRefunds() && plan(costs, matcher, paid, stock) != null);
         } catch (ArithmeticException error) { live.addProperty("affordable", false); live.addProperty("error", "cost_overflow"); }
         cachedLive = live.deepCopy(); cachedLiveId = selected; cachedLiveTask = task;
         cachedLiveRound = round; cachedLiveIndex = index; cachedLiveGrid = grid; cachedLiveTick = now;

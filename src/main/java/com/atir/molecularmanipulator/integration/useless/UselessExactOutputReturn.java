@@ -92,10 +92,7 @@ public final class UselessExactOutputReturn {
     @SuppressWarnings("unchecked")
     private static BigInteger flush(Object manager, boolean afterAccounting) {
         if (!ModConfig.OMNI_DIRECT_NATIVE_OUTPUT_RETURN.get()) return BigInteger.ZERO;
-        // UselessMod also owns ordinary Data Energistics output queues. Those
-        // queues carry foreign CPU tokens and must be left to Useless itself;
-        // scanning them every tick only adds latency and log noise. A manager
-        // becomes a candidate when Omni successfully admits a bound batch.
+        // Scan managers only after Omni has admitted a bound batch.
         synchronized (CANDIDATES) {
             if (!CANDIDATES.contains(manager)) return BigInteger.ZERO;
         }
@@ -129,9 +126,7 @@ public final class UselessExactOutputReturn {
                 if ((!afterAccounting && layout.queuedTick.getLong(pending) >= level.getGameTime()) || layout.notified.getBoolean(pending)) continue;
                 Object context = layout.context.get(pending);
                 if (context == null || !(layout.token.invoke(context) instanceof OmniBigIntegerOutputReceiver receiver)) {
-                    // This is a normal Useless/Data Energistics entry. It is
-                    // owned by Useless and must remain on its ordinary return
-                    // path; it is not an Omni failure.
+                    // UselessMod handles ordinary returns through its own queue.
                     continue;
                 }
                 if (inspected++ >= 256) break;
@@ -139,23 +134,32 @@ public final class UselessExactOutputReturn {
                 var amounts = (Map<AEKey, BigInteger>) layout.amounts.get(ledger);
                 var offered = new java.util.LinkedHashMap<AEKey, BigInteger>(amounts);
                 if (offered.isEmpty()) continue;
-                BigInteger outstanding = (BigInteger) layout.pendingAmount.get(manager);
                 var debited = new java.util.LinkedHashMap<AEKey, BigInteger>();
-                offered.forEach((key, value) -> {
-                    if (outstanding.compareTo(value) < 0) throw new IllegalStateException("Native output backlog is inconsistent");
-                });
                 Map<AEKey, BigInteger> accepted;
                 try {
-                    accepted = receiver.transferOutputs(grid, offered, amountsTaken -> {
-                        amountsTaken.forEach((key, value) -> {
-                            var debit = new SourceDebit(amounts, key, offered.getOrDefault(key, BigInteger.ZERO), manager, layout.pendingAmount);
-                            debit.accept(value);
-                            debited.put(key, debit.debited);
+                    accepted = receiver.transferOutputs(grid, offered, taken -> {
+                        if (!debited.isEmpty()) throw new IllegalStateException("Repeated native source debit");
+                        var total = BigInteger.ZERO;
+                        for (var entry : taken.entrySet()) {
+                            var original = offered.get(entry.getKey());
+                            var count = entry.getValue();
+                            if (original == null || !original.equals(amounts.get(entry.getKey()))
+                                    || count == null || count.signum() <= 0 || count.compareTo(original) > 0)
+                                throw new IllegalStateException("Invalid native source debit");
+                            total = total.add(count);
+                        }
+                        try {
+                            var backlog = (BigInteger) layout.pendingAmount.get(manager);
+                            if (total.compareTo(backlog) > 0) throw new IllegalStateException("Negative native backlog");
+                            layout.pendingAmount.set(manager, backlog.subtract(total));
+                        } catch (IllegalAccessException failure) { throw new IllegalStateException(failure); }
+                        taken.forEach((key, count) -> {
+                            var rest = offered.get(key).subtract(count);
+                            if (rest.signum() == 0) amounts.remove(key); else amounts.put(key, rest);
                         });
+                        debited.putAll(taken);
                     });
                 } finally {
-                    // Observers may throw after both inventories committed. The
-                    // source must still be saved, and must never be replayed.
                     if (!debited.isEmpty()) layout.dirty.invoke(host);
                 }
                 if (accepted == null) accepted = Map.of();
@@ -183,30 +187,6 @@ public final class UselessExactOutputReturn {
                 try { layout.addWork.invoke(null, elapsed); }
                 catch (ReflectiveOperationException failure) { throw new IllegalStateException("Native transfer budget accounting failed", failure); }
             }
-        }
-    }
-
-    private static final class SourceDebit {
-        final Map<AEKey, BigInteger> amounts;
-        final AEKey key;
-        final BigInteger offered;
-        final Object manager;
-        final Field pendingAmount;
-        BigInteger debited = BigInteger.ZERO;
-        SourceDebit(Map<AEKey, BigInteger> amounts, AEKey key, BigInteger offered, Object manager, Field pendingAmount) {
-            this.amounts = amounts; this.key = key; this.offered = offered; this.manager = manager; this.pendingAmount = pendingAmount;
-        }
-        void accept(BigInteger count) {
-            if (debited.signum() != 0 || count.signum() <= 0 || count.compareTo(offered) > 0
-                    || !offered.equals(amounts.get(key))) throw new IllegalStateException("Invalid native source debit");
-            try {
-                var backlog = (BigInteger) pendingAmount.get(manager);
-                if (backlog.compareTo(count) < 0) throw new IllegalStateException("Negative native backlog");
-                pendingAmount.set(manager, backlog.subtract(count));
-                var rest = offered.subtract(count);
-                if (rest.signum() == 0) amounts.remove(key); else amounts.put(key, rest);
-                debited = count;
-            } catch (IllegalAccessException failure) { throw new IllegalStateException(failure); }
         }
     }
 

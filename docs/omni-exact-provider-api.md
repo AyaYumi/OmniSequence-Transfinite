@@ -1,6 +1,6 @@
 # Exact-count provider API / 大数供应器接口
 
-Current source: Minecraft 1.20.1, 2.0.19-forge, Java 17, AE2 15.4.10, Applied Enhancements 1.1.2-forge+ (build API 1.1.4-forge).
+Current source: Minecraft 1.20.1, 2.1.0-forge, Java 17, AE2 15.4.10, Applied Enhancements 1.2.0-forge+ (build API 1.2.0-forge).
 [API index](README.md) · [Atomic batch SPI](omni-batch-provider-api.md)
 
 This capability tracks logical recipe/output amounts with `BigInteger`. It is
@@ -68,10 +68,9 @@ amounts, then calls `debitSource` once with that map. It permits partial accepta
 and does not promise an atomic all-key transaction. Overrides must document their
 stronger semantics; a debit callback must complete without throwing.
 
-The well's persisted counted batches use long amounts per AEKey. The presence of
-an ECO/Thunderbolt/Data Energistics integration does not turn every assembly into
-a native BigInteger provider: exact inputs beyond the durable representation are
-declined, preserving the complete original plan and material ownership. Register
+The well persists a long amount per AEKey in counted batches, including batches
+from ECO and Thunderbolt. It declines exact inputs above this limit to preserve
+the complete original plan and material ownership. Register
 an exact capability only when the implementation can honor the contracts above.
 
 No general numeric ABI negotiation is exposed by these capability types. Bind to
@@ -80,9 +79,9 @@ the current documented method signatures and isolate optional class loading.
 
 ## Complete plans and secondary outputs
 
-With the supported AES Forge runtime (1.1.2-forge or later), read
+With the supported AES Forge runtime (1.2.0-forge or later), read
 `AelisExactCraftingPlanApi.read(plan)` and its `executionRequirement()` before
-building an exact CPU ledger. The default build uses the 1.1.4-forge API.
+building an exact CPU ledger. The default build uses the 1.2.0-forge API.
 Exact pattern counts are
 a complete replacement ledger, not an additive overflow patch; do not merge them
 with the long task map. Keep the returned plan from metadata attachment/copying.
@@ -97,6 +96,9 @@ execution support. Cancellation and rollback still follow material ownership.
 With optional NeoECOAE Forge **20.5.10 or later**, the `ECOExternalCrafting`
 adapter handles Omni large-order admission, cancel and restore notifications,
 and exact output insertion for the owning job UUID.
+
+For a confirmed ordinary order, the menu checks the exact stock in the planner snapshot,
+including finite amounts above `Long.MAX_VALUE`. The storage simulation uses the submitting player's action source.
 
 ## 中文
 
@@ -115,15 +117,15 @@ and exact output insertion for the owning job UUID.
 所有资源同时提交的保证。扣减回调必须可靠完成且不能抛出异常。调用方负责权限、
 线程、数据持久化和具体第三方机器的语义。
 
-在支持的 AES Forge 运行时（1.1.2-forge 或更新版本）中，通过
+在支持的 AES Forge 运行时（1.2.0-forge 或更新版本）中，通过
 `AelisExactCraftingPlanApi.read(plan)` 与结构化能力查询读取完整计划；默认使用
-1.1.4-forge 的 API 编译。精确样板次数替换 long 任务表，不能叠加。
+1.2.0-forge 的 API 编译。精确样板次数替换 long 任务表，不能叠加。
 保留元数据接口返回的计划、原生包装身份、整批与原样板尾数。可选改写无法换算时
 继续原始完整工作量；主产物和副产物逐 AEKey 记账，按真实接收数量报告，不能用
 计划产量代替已经交付的产量。long 投影饱和不等于拒绝，也不保证 CPU 具备精确执行能力。
 
 安装可选的 NeoECOAE Forge **20.5.10 或更高版本**时，Omni 大单准入、取消与恢复通知，
-以及按任务 UUID 回投精确产物，均通过 `ECOExternalCrafting` 适配器接入。
+以及按任务 UUID 回投精确产物，均通过 `ECOExternalCrafting` 适配器接入。已确认的普通订单按规划快照中的精确库存核对用料，支持超过 `Long.MAX_VALUE` 的有限余额，并通过提交者的操作来源模拟提取。
 
 构筑井计数批次按每个 AEKey 的 long 数量保存；接入可选 CPU 接口不会自动授予
 原生 BigInteger 能力。超出持久表示范围的精确输入必须拒绝并保留完整计划及材料

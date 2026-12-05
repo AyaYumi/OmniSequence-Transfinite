@@ -5,13 +5,13 @@ Minecraft mods. Their binaries, source files, models and textures are not
 bundled in the produced mod JAR:
 
 - Applied Energistics 2, 15.4.10.
-- AppliedEnhancements, runtime 1.1.2-forge or later; build API 1.1.4-forge.
+- AppliedEnhancements, runtime 1.2.0-forge or later; build API 1.2.0-forge.
 - ExtendedAE, version 1.20-1.4.20-forge or later.
 - Glodium, version 1.20-1.5-forge or later.
 - Advanced AE, Forge version, when installed.
 - ExtendedAE Plus and JEI, when installed.
 - NeoECOAE Forge 20.5.10 or later and its LDLib dependency, when installed.
-- Radium, AE2 Lightning Tech and Data Energistics, when installed with supported APIs.
+- Radium and AE2 Lightning Tech, when installed with supported APIs.
 
 The design was informed by GTLCore's Molecular Assembler Matrix implementation.
 No GTLCore source files or assets are included in this project.

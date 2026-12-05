@@ -14,6 +14,16 @@ import net.minecraft.world.item.ItemStack;
 
 /** Uploads newly encoded patterns to an enabled Sequence Array, independently of optional EAEP. */
 public final class SequenceArrayPatternUpload {
+    public static final String ENCODE_WITHOUT_UPLOAD = "molecularmanipulator:encode_without_upload";
+
+    public interface EncodingMenu {
+        boolean molecularmanipulator$isUploadSuppressed();
+    }
+
+    public static boolean isUploadSuppressed(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+        return menu instanceof EncodingMenu encoding && encoding.molecularmanipulator$isUploadSuppressed();
+    }
+
     private SequenceArrayPatternUpload() {}
 
     /** A successful encode has already consumed its blank. Transfer, or recycle a duplicate. */

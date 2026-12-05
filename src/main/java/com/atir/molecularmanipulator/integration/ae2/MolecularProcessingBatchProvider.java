@@ -11,12 +11,15 @@ import org.jetbrains.annotations.Nullable;
 public interface MolecularProcessingBatchProvider {
     static boolean supports(ICraftingProvider provider, IPatternDetails pattern) {
         // ExtendedAE's regular block and part instantiate this exact logic class too.
-        return provider instanceof MolecularProcessingBatchProvider
+        return provider instanceof MolecularProcessingBatchProvider processing
                 && provider.getClass() == PatternProviderLogic.class
+                && processing.molecularmanipulator$usesAdjacentDispatch()
                 && !MolecularBatchCraftingProvider.requiresSerialDispatch(provider)
                 && pattern != null && pattern.getClass() == AEProcessingPattern.class
                 && pattern.supportsPushInputsToExternalInventory();
     }
+
+    boolean molecularmanipulator$usesAdjacentDispatch();
 
     @Nullable
     Target molecularmanipulator$prepareProcessingBatch(IPatternDetails pattern, KeyCounter[] oneCraft);

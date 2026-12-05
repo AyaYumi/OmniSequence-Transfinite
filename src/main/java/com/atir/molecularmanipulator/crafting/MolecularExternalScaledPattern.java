@@ -30,7 +30,11 @@ public final class MolecularExternalScaledPattern {
             "com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.ScaledProcessingPattern";
     private static final int MAX_NESTING = 16;
 
-    private static volatile Lookup lookup;
+    private static final ClassValue<Lookup> LOOKUPS = new ClassValue<>() {
+        @Override protected Lookup computeValue(Class<?> type) {
+            return inspect(type);
+        }
+    };
 
     private MolecularExternalScaledPattern() {
     }
@@ -43,7 +47,12 @@ public final class MolecularExternalScaledPattern {
 
     /** Resolves EAP/Useless smart-doubling wrappers for providers that can consume any exact scale. */
     public static Unwrapped unwrapSmartDoubling(IPatternDetails patternDetails) {
-        return unwrap(patternDetails, false);
+        if (patternDetails == null) throw new IllegalArgumentException("Missing pattern");
+        try {
+            return unwrapKnown(patternDetails, false);
+        } catch (RuntimeException | LinkageError invalid) {
+            throw new IllegalArgumentException("Invalid external scaled pattern", invalid);
+        }
     }
 
     private static Unwrapped unwrap(IPatternDetails patternDetails, boolean requireMultipleInputs) {
@@ -56,7 +65,7 @@ public final class MolecularExternalScaledPattern {
 
     private static Unwrapped unwrapKnown(IPatternDetails patternDetails, boolean requireMultipleInputs) {
 
-        var resolvedLookup = getLookup(patternDetails.getClass().getClassLoader(), patternDetails);
+        var resolvedLookup = LOOKUPS.get(patternDetails.getClass());
         if (resolvedLookup.missing()
                 || !resolvedLookup.scaledPatternClass().isInstance(patternDetails)) {
             return new Unwrapped(patternDetails, 1);
@@ -93,59 +102,43 @@ public final class MolecularExternalScaledPattern {
         return new Unwrapped(current, combinedMultiplier);
     }
 
-    private static Lookup getLookup(ClassLoader classLoader, IPatternDetails patternDetails) {
-        var current = lookup;
-        if (current != null && current.scaledPatternClass().isInstance(patternDetails)) {
-            return current;
-        }
-        synchronized (MolecularExternalScaledPattern.class) {
-            current = lookup;
-            if (current != null && current.scaledPatternClass().isInstance(patternDetails)) {
-                return current;
-            }
-            Class<?> scaledPatternClass = null;
-            for (var name : List.of(EAP_SCALED_PATTERN, USELESS_SCALED_PATTERN)) {
-                try {
-                    var candidate = Class.forName(name, false, classLoader);
-                    if (candidate.isInstance(patternDetails)) {
-                        scaledPatternClass = candidate;
-                        break;
-                    }
-                } catch (ClassNotFoundException ignored) {
-                } catch (LinkageError exception) {
-                    current = new Lookup(Object.class, null, null, false, exception);
-                    lookup = current;
-                    return current;
-                }
-            }
-            if (scaledPatternClass == null) {
-                current = Lookup.absent();
-                lookup = current;
-                return current;
-            }
-
+    private static Lookup inspect(Class<?> type) {
+        Class<?> scaledPatternClass = null;
+        for (var name : List.of(EAP_SCALED_PATTERN, USELESS_SCALED_PATTERN)) {
             try {
-                var getOriginal = scaledPatternClass.getMethod("getOriginal");
-                var multiplier = findField(scaledPatternClass, "multiplier");
-                if (multiplier != null) {
-                    try {
-                        multiplier.setAccessible(true);
-                    } catch (RuntimeException exception) {
-                        // Public input/output ratios remain sufficient to derive
-                        // and validate the multiplier.
-                        multiplier = null;
-                    }
+                var candidate = Class.forName(name, false, type.getClassLoader());
+                if (candidate.isAssignableFrom(type)) {
+                    scaledPatternClass = candidate;
+                    break;
                 }
-                current = new Lookup(
-                        scaledPatternClass, getOriginal, multiplier,
-                        false, null);
-            } catch (ReflectiveOperationException | RuntimeException
-                    | LinkageError exception) {
-                current = new Lookup(
-                        scaledPatternClass, null, null, false, exception);
+            } catch (ClassNotFoundException ignored) {
+            } catch (LinkageError exception) {
+                return new Lookup(type, null, null, false, exception);
             }
-            lookup = current;
-            return current;
+        }
+        if (scaledPatternClass == null) {
+            return Lookup.absent();
+        }
+
+        try {
+            var getOriginal = scaledPatternClass.getMethod("getOriginal");
+            var multiplier = findField(scaledPatternClass, "multiplier");
+            if (multiplier != null) {
+                try {
+                    multiplier.setAccessible(true);
+                } catch (RuntimeException exception) {
+                    // Public input/output ratios remain sufficient to derive
+                    // and validate the multiplier.
+                    multiplier = null;
+                }
+            }
+            return new Lookup(
+                    scaledPatternClass, getOriginal, multiplier,
+                    false, null);
+        } catch (ReflectiveOperationException | RuntimeException
+                | LinkageError exception) {
+            return new Lookup(
+                    scaledPatternClass, null, null, false, exception);
         }
     }
 
@@ -184,10 +177,7 @@ public final class MolecularExternalScaledPattern {
         var multiplierField = resolvedLookup.multiplier();
         if (multiplierField != null) {
             try {
-                long multiplier = multiplierField.getLong(scaledPattern);
-                if (multiplier > 0) {
-                    return multiplier;
-                }
+                return multiplierField.getLong(scaledPattern);
             } catch (IllegalAccessException | RuntimeException ignored) {
                 // Derive and validate the ratio below for API-compatible versions.
             }

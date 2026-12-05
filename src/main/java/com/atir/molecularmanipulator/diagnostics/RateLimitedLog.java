@@ -5,23 +5,35 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import org.slf4j.helpers.MessageFormatter;
 
 /** Shared across machines and CPUs; callers must use constant message templates. */
 public final class RateLimitedLog {
     private static final Gate GATE = new Gate(TimeUnit.MINUTES.toNanos(1), System::nanoTime);
+    private static final int MAX_MESSAGE_LENGTH = 1024;
 
     private RateLimitedLog() {}
 
     public static void warn(String message, Object... arguments) {
         if (MolecularManipulator.LOGGER.isWarnEnabled() && GATE.allow(message)) {
-            MolecularManipulator.LOGGER.warn(message, arguments);
+            MolecularManipulator.LOGGER.warn(formatFault(message, arguments));
         }
     }
 
     public static void error(String message, Object... arguments) {
         if (MolecularManipulator.LOGGER.isErrorEnabled() && GATE.allow(message)) {
-            MolecularManipulator.LOGGER.error(message, arguments);
+            MolecularManipulator.LOGGER.error(formatFault(message, arguments));
         }
+    }
+
+    private static String formatFault(String message, Object[] arguments) {
+        var formatted = MessageFormatter.arrayFormat(message, arguments);
+        String detail = formatted.getMessage();
+        if (formatted.getThrowable() != null) detail += " (" + formatted.getThrowable() + ")";
+        if (detail.length() > MAX_MESSAGE_LENGTH) {
+            detail = detail.substring(0, MAX_MESSAGE_LENGTH - 3) + "...";
+        }
+        return detail.replace('\r', ' ').replace('\n', ' ');
     }
 
     static final class Gate {

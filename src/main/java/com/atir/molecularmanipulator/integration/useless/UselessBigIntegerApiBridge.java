@@ -3,6 +3,7 @@ package com.atir.molecularmanipulator.integration.useless;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerBatchCallbacks;
 import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerCraftingProvider;
@@ -18,6 +19,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Optional bridge for UselessMod's public multiblock BigInteger API.
@@ -249,48 +252,47 @@ public final class UselessBigIntegerApiBridge {
                                                       KeyCounter[] prototype,
                                                       Object completionToken) {
             lastAcceptedTasks = BigInteger.ZERO;
+            Object manager;
             try {
                 Object target = targetMethod.invoke(provider);
                 if (target == null) return false;
                 Object binding = completionToken == null ? null
                         : bindingCtor.newInstance(CPU_ADAPTER_ID,
                                 new CpuBindingToken(completionToken, targetGrid(target)));
-                var shape = UselessBigIntegerBatchShape.resolve(
-                        pattern, prototype, scaledType, original, multiplier);
+                UselessBigIntegerBatchShape shape;
+                try {
+                    shape = UselessBigIntegerBatchShape.resolve(pattern, prototype, scaledType, original, multiplier);
+                } catch (IllegalArgumentException invalidPrototype) {
+                    return false;
+                }
                 BigInteger nativeCount = shape.nativeCount(craftCount);
-                Object manager = UselessExactOutputReturn.managerOf(provider);
+                manager = UselessExactOutputReturn.managerOf(provider);
                 boolean committed = OmniDirectAdmission.withSender(manager, shape.minimumOutput(), () -> {
                     if (OmniDirectAdmission.limitRequested(shape.pattern(), nativeCount).compareTo(nativeCount) < 0) {
                         return false;
                     }
                     Object batch = admitWholeTaskBatch(target, shape, nativeCount, binding);
-                    if (batch == null) {
-                        return false;
-                    }
+                    if (batch == null) return false;
                     BigInteger admitted = (BigInteger) count.invoke(batch);
-                    if (admitted.signum() <= 0 || admitted.compareTo(nativeCount) > 0) {
-                        return false;
+                    if (admitted.signum() <= 0 || admitted.compareTo(nativeCount) > 0) return false;
+                    var whole = admitted.divideAndRemainder(shape.operationsPerTask());
+                    if (whole[1].signum() != 0) return false;
+                    try {
+                        if (!(Boolean) commit.invoke(batch, (Object) shape.prototype())) return false;
+                    } catch (java.lang.reflect.InvocationTargetException uncertain) {
+                        throw new IllegalStateException("Useless batch commit did not report ownership", uncertain.getCause());
                     }
-                    BigInteger wholeTasks = admitted.divide(shape.operationsPerTask());
-                    if (wholeTasks.signum() <= 0
-                            || !wholeTasks.multiply(shape.operationsPerTask()).equals(admitted)) {
-                        // admitWholeTaskBatch only returns complete wrapper
-                        // tasks. Keep this guard as an ABI safety net in case
-                        // a future Useless build violates that contract.
-                        return false;
-                    }
-                    boolean accepted = (Boolean) commit.invoke(batch, (Object) shape.prototype());
-                    if (accepted) lastAcceptedTasks = wholeTasks;
-                    return accepted;
+                    lastAcceptedTasks = whole[0];
+                    return true;
                 });
-                if (committed) {
-                    UselessExactOutputReturn.enable(manager);
-                    for (var counter : prototype) counter.clear();
-                }
-                return committed;
-            } catch (ReflectiveOperationException | RuntimeException exception) {
+                if (!committed) return false;
+            } catch (ReflectiveOperationException unavailable) {
+                // Lookup and admission have not transferred any input. Target exceptions from commit escape above.
                 return false;
             }
+            UselessExactOutputReturn.enable(manager);
+            for (var counter : prototype) counter.clear();
+            return true;
         }
 
         /**
@@ -363,7 +365,8 @@ public final class UselessBigIntegerApiBridge {
                     deliver(args[0], null, true);
                 }
             } else if (name.equals("claimOutputs") && args != null && args.length >= 2) {
-                return claim(args[0], args[1]);
+                // The offer may combine different jobs under the same adapter ID.
+                return java.util.Map.of();
             }
             if (method.getReturnType() == boolean.class) return false;
             if (method.getReturnType() == int.class) return 0;
@@ -382,40 +385,6 @@ public final class UselessBigIntegerApiBridge {
             } catch (ReflectiveOperationException | RuntimeException exception) {
                 RateLimitedLog.warn(
                         "Could not relay UselessMod BigInteger admission callback", exception);
-            }
-        }
-
-        private static java.util.Map<appeng.api.stacks.AEKey, BigInteger> claim(
-                Object context, Object outputs) {
-            try {
-                if (context == null || !(context.getClass().getMethod("cpuToken")
-                        .invoke(context) instanceof OmniBigIntegerOutputReceiver receiver)) {
-                    return java.util.Map.of();
-                }
-                if (!(outputs instanceof Iterable<?> iterable)) {
-                    return java.util.Map.of();
-                }
-                java.util.Map<appeng.api.stacks.AEKey, BigInteger> accepted = new java.util.LinkedHashMap<>();
-                for (Object output : iterable) {
-                    Method keyMethod = output.getClass().getMethod("what");
-                    Method amountMethod = output.getClass().getMethod("amount");
-                    Object key = keyMethod.invoke(output);
-                    BigInteger amount = (BigInteger) amountMethod.invoke(output);
-                    if (!(key instanceof appeng.api.stacks.AEKey aeKey) || amount.signum() <= 0) {
-                        continue;
-                    }
-                    // UselessMod debits its own pending ledger after this method returns.
-                    // The CPU receiver therefore gets a no-op source debit callback here.
-                    BigInteger taken = receiver.transferOutput(null, aeKey, amount, ignored -> { });
-                    if (taken != null && taken.signum() > 0) {
-                        accepted.merge(aeKey, taken.min(amount), BigInteger::add);
-                    }
-                }
-                return java.util.Map.copyOf(accepted);
-            } catch (ReflectiveOperationException | RuntimeException exception) {
-                RateLimitedLog.warn(
-                        "Could not claim UselessMod BigInteger outputs for CPU", exception);
-                return java.util.Map.of();
             }
         }
 
@@ -471,15 +440,9 @@ public final class UselessBigIntegerApiBridge {
         }
     }
 
-    /**
-     * Keeps the original CPU callback token while supplying the machine grid to
-     * the exact output receiver.  The public Useless API deliberately exposes
-     * no machine object in its callback context, but both the legacy direct
-     * return path and the new claimOutputs path need the source grid for route
-     * validation.
-     */
+    /** Binds one machine queue entry and its CPU callback to their originating grid. */
     private static final class CpuBindingToken
-            implements OmniBigIntegerBatchCallbacks, com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver {
+            implements OmniBigIntegerBatchCallbacks, OmniBigIntegerOutputReceiver {
         private final Object delegate;
         private final IGrid grid;
 
@@ -489,12 +452,21 @@ public final class UselessBigIntegerApiBridge {
         }
 
         @Override
-        public BigInteger transferOutput(IGrid ignored, appeng.api.stacks.AEKey key,
-                                         BigInteger offered, java.util.function.Consumer<BigInteger> debitSource) {
-            if (delegate instanceof com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver receiver) {
-                return receiver.transferOutput(grid, key, offered, debitSource);
+        public BigInteger transferOutput(IGrid sourceGrid, AEKey key,
+                                         BigInteger offered, Consumer<BigInteger> debitSource) {
+            if (sourceGrid == grid && delegate instanceof OmniBigIntegerOutputReceiver receiver) {
+                return receiver.transferOutput(sourceGrid, key, offered, debitSource);
             }
             return BigInteger.ZERO;
+        }
+
+        @Override
+        public Map<AEKey, BigInteger> transferOutputs(IGrid sourceGrid, Map<AEKey, BigInteger> offered,
+                                                     Consumer<Map<AEKey, BigInteger>> debitSource) {
+            if (sourceGrid == grid && delegate instanceof OmniBigIntegerOutputReceiver receiver) {
+                return receiver.transferOutputs(sourceGrid, offered, debitSource);
+            }
+            return Map.of();
         }
 
         @Override

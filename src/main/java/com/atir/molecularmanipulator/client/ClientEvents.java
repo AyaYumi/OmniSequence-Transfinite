@@ -92,6 +92,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
+            com.atir.molecularmanipulator.client.render.EarlyFrameGeometry.clear();
             MolecularCenterGhostPreview.onResourceReload();
             OmniComputationGhostPreview.onResourceReload();
             MatterFabricationGhostPreview.onResourceReload();

@@ -1,9 +1,12 @@
 package com.atir.molecularmanipulator.integration;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import java.util.function.Consumer;
 import net.minecraft.world.item.Item;
@@ -16,10 +19,17 @@ final class MatterFabricationUploadTransfer {
     private final IActionSource actionSource;
     private final Item blankItem;
     private final Consumer<ItemStack> recover;
+    private final IStorageService storageService;
     private AEItemKey selectedNetworkBlank;
 
     MatterFabricationUploadTransfer(InternalInventory localBlanks, MEStorage network,
             IActionSource actionSource, Item blankItem, Consumer<ItemStack> recover) {
+        this(localBlanks, network, actionSource, blankItem, recover, null);
+    }
+
+    MatterFabricationUploadTransfer(InternalInventory localBlanks, MEStorage network,
+            IActionSource actionSource, Item blankItem, Consumer<ItemStack> recover, IStorageService storageService) {
+        this.storageService = storageService;
         this.localBlanks = localBlanks;
         this.network = network;
         this.actionSource = actionSource;
@@ -111,11 +121,18 @@ final class MatterFabricationUploadTransfer {
         }
         var plain = AEItemKey.of(blankItem);
         if (network.extract(plain, 1, Actionable.SIMULATE, actionSource) == 1) return selectedNetworkBlank = plain;
-        // Renamed/NBT-bearing blanks are still blank patterns. Never compare display names.
-        for (var entry : network.getAvailableStacks()) {
+        if (storageService != null && network == storageService.getInventory()) {
+            selectedNetworkBlank = findBlankVariant(storageService.getCachedInventory(), plain);
+            if (selectedNetworkBlank != null) return selectedNetworkBlank;
+        }
+        return selectedNetworkBlank = findBlankVariant(network.getAvailableStacks(), plain);
+    }
+
+    private AEItemKey findBlankVariant(KeyCounter listing, AEItemKey plain) {
+        for (var entry : listing.findFuzzy(plain, FuzzyMode.IGNORE_ALL)) {
             if (entry.getLongValue() > 0 && entry.getKey() instanceof AEItemKey key
                     && key.getItem() == blankItem && !key.equals(plain)
-                    && network.extract(key, 1, Actionable.SIMULATE, actionSource) == 1) return selectedNetworkBlank = key;
+                    && network.extract(key, 1, Actionable.SIMULATE, actionSource) == 1) return key;
         }
         return null;
     }

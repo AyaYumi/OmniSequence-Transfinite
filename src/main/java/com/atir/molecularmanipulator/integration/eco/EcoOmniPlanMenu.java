@@ -16,7 +16,9 @@ import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderRequest;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
 import cn.dancingsnow.neoecoae.crafting.planner.ECOPlannerInventory;
+import cn.dancingsnow.neoecoae.crafting.planner.solve.PlannerInventorySnapshot;
 import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionRequirement;
 import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionMode;
@@ -27,7 +29,6 @@ import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiFunction;
-import java.util.function.Predicate;
 
 /** Submits confirmed ECO big orders to the selected Omni CPU. */
 public final class EcoOmniPlanMenu {
@@ -89,10 +90,11 @@ public final class EcoOmniPlanMenu {
         return required;
     }
 
-    static ICraftingSubmitResult checkStored(ECOExactCraftingPlan plan, Predicate<AEKey> unbounded,
+    static ICraftingSubmitResult checkStored(ECOExactCraftingPlan plan, PlannerInventorySnapshot inventory,
             BiFunction<AEKey, Long, Long> simulate) {
         for (var entry : requiredStock(plan).entrySet()) {
-            if (!ECOBigOrderAdmission.hasStoredAmount(entry.getValue(), unbounded.test(entry.getKey()),
+            if (!ECOBigOrderAdmission.hasStoredAmount(PlannerAmount.of(entry.getValue()),
+                    inventory.amountOf(entry.getKey()), inventory.isUnbounded(entry.getKey()),
                     amount -> simulate.apply(entry.getKey(), amount))) {
                 return CraftingSubmitResult.missingIngredient(new GenericStack(entry.getKey(),
                         ECOExactCraftingPlan.bounded(entry.getValue())));
@@ -115,7 +117,7 @@ public final class EcoOmniPlanMenu {
             }
             if (!forced) {
                 var inventory = ECOPlannerInventory.capture(grid);
-                var missing = checkStored(order.exact(), inventory::isUnbounded,
+                var missing = checkStored(order.exact(), inventory,
                         (key, amount) -> grid.getStorageService().getInventory().extract(key, amount, Actionable.SIMULATE, source));
                 if (missing != null) return new Outcome("MISSING_INGREDIENT", missing);
             }

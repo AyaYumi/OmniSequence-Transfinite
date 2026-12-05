@@ -32,12 +32,6 @@ public final class MatterRecipeBridge {
             machine("ae2_charger", "ae2", "ae2:charger", "ae2:charger"),
             machine("eae_inscriber", "expatternprovider", "expatternprovider:ex_inscriber", "ae2:inscriber"),
             machine("eae_charger", "expatternprovider", "expatternprovider:ex_charger", "ae2:charger"),
-            machine("data_reassembler", "data_energistics", "data_energistics:data_reassembler",
-                    "data_energistics:data_reassembler"),
-            machine("data_charger", "data_energistics", "data_energistics:data_charger",
-                    "data_energistics:data_charger"),
-            machine("data_integrated_charger", "data_energistics", "data_energistics:data_integrated_charger",
-                    "data_energistics:data_integrated_charger", "data_energistics:data_charge_press"),
             machine("neoeco_working_station", "neoecoae", "neoecoae:integrated_working_station",
                     "neoecoae:integrated_working_station"),
             machine("lightning_crystal_catalyzer", "ae2lt", "ae2lt:crystal_catalyzer",
@@ -443,36 +437,6 @@ public final class MatterRecipeBridge {
                 return singleOutput(ItemStack.EMPTY, fluid.toStack((int) stack.amount()));
             return new Output(List.of(), List.of(), List.of(stack));
         }
-        if (type.equals("data_energistics:data_reassembler") && encoded instanceof JsonObject root) {
-            var items = new ArrayList<ItemStack>();
-            var fluids = new ArrayList<FluidStack>();
-            var resources = new ArrayList<appeng.api.stacks.GenericStack>();
-            var ops = JsonOps.INSTANCE;
-            if (root.get("outputs") instanceof JsonObject outputs) {
-                items.addAll(readItemOutputs(ops, outputs.get("items")));
-                var fluidValues = outputs.get("fluids");
-                if (fluidValues != null && fluidValues.isJsonArray()) for (var value : fluidValues.getAsJsonArray()) {
-                    var fluid = findOutputFluid(value, true);
-                    if (!fluid.isEmpty()) fluids.add(fluid);
-                }
-                if (outputs.get("resource") instanceof JsonObject resource) {
-                    var stack = resourceStack(level, resource);
-                    if (stack != null) resources.add(stack);
-                }
-            }
-            items.addAll(readItemOutputs(ops, root.get("item_outputs")));
-            var fluidValues = root.get("fluid_outputs");
-            if (fluidValues != null && fluidValues.isJsonArray()) for (var value : fluidValues.getAsJsonArray()) {
-                var fluid = findOutputFluid(value, true);
-                if (!fluid.isEmpty()) fluids.add(fluid);
-            }
-            if (root.get("resource_output") instanceof JsonObject resource) {
-                var stack = resourceStack(level, resource);
-                if (stack != null) resources.add(stack);
-            }
-            if (!items.isEmpty() || !fluids.isEmpty() || !resources.isEmpty())
-                return new Output(List.copyOf(items), List.copyOf(fluids), List.copyOf(resources));
-        }
         var fluid = findOutputFluid(encoded);
         if (encoded instanceof JsonObject object) {
             var ops = JsonOps.INSTANCE;
@@ -629,13 +593,6 @@ public final class MatterRecipeBridge {
                     if (lightning == null) return null;
                     aeInputs.add(lightning);
                 }
-                if (type.equals("data_energistics:data_charger") && encoded instanceof JsonObject object
-                        && number(object, "data_flow", 0) > 0) {
-                    var dataFlow = genericStack(level, "data_energistics:digitalization",
-                            "data_energistics:data_flow", number(object, "data_flow", 0));
-                    if (dataFlow == null) return null;
-                    aeInputs.add(dataFlow);
-                }
             }
             if (parsed.isEmpty() && mapped == null && !type.equals("ae2lt:crystal_catalyzer")) {
                 for (var ingredient : recipe.getIngredients()) if (ingredient != null && !ingredient.isEmpty()) {
@@ -659,13 +616,6 @@ public final class MatterRecipeBridge {
             // The catalyzer's fixed water cost is machine logic, absent from its recipe codec.
             if (mapped == null && type.equals("ae2lt:crystal_catalyzer") && fluids.isEmpty()) {
                 fluids = List.of(new FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000));
-            }
-            if (mapped == null && type.equals("data_energistics:data_charge_press") && encoded instanceof JsonObject object
-                    && fluids.isEmpty() && number(object, "fluid_amount", 0) > 0) {
-                var fluidId = new ResourceLocation("data_energistics:data_corrosion_liquid");
-                long amount = number(object, "fluid_amount", 0);
-                if (!BuiltInRegistries.FLUID.containsKey(fluidId) || amount > Integer.MAX_VALUE) return null;
-                fluids = List.of(new FluidStack(BuiltInRegistries.FLUID.get(fluidId), (int) amount));
             }
             var fluid = fluids.isEmpty() ? FluidStack.EMPTY : fluids.get(0);
             for (int index = 1; index < fluids.size(); index++) {
@@ -730,11 +680,10 @@ public final class MatterRecipeBridge {
 
     private static appeng.api.stacks.GenericStack resourceStack(Level level, JsonObject resource) {
         var type = text(resource, "key_type");
-        return type == null ? null : genericStack(level, type, text(resource, "resource"), number(resource, "amount", 0));
-    }
-
-    private static appeng.api.stacks.GenericStack genericStack(Level level, String type, String id, long amount) {
+        if (type == null) return null;
+        long amount = number(resource, "amount", 0);
         if (amount <= 0) return null;
+        var id = text(resource, "resource");
         try {
             var object = new JsonObject();
             object.addProperty("#t", type);

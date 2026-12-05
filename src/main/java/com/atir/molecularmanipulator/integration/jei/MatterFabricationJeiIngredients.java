@@ -78,7 +78,7 @@ final class MatterFabricationJeiIngredients {
         if (key instanceof AEFluidKey) amount += " mB";
         var quantity = Component.translatable("gui.molecularmanipulator.fabrication.jei.amount", amount);
         if (!hasKeyRenderer(stack)) return List.of(key.getDisplayName(), quantity);
-        var lines = AEKeyRendering.getTooltip(key);
+        var lines = new java.util.ArrayList<>(AEKeyRendering.getTooltip(key));
         lines.add(quantity);
         return lines;
     }

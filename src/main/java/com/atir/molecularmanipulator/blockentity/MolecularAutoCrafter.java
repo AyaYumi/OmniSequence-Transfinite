@@ -257,6 +257,11 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
                 continue;
             }
             runPattern(slot, config, gameTime);
+            if (config.state == AutoCraftState.WAITING_MATERIALS
+                    || config.state == AutoCraftState.WAITING_POWER
+                    || config.state == AutoCraftState.OUTPUT_LIMIT_REACHED) {
+                config.outputRetry.waiting(gameTime, host.getBlockPos().hashCode() + slot);
+            }
         }
         if (slots.length > 0) {
             scheduleCursor = (start + 1) % slots.length;
@@ -981,11 +986,13 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
                 return 0;
             }
             try {
-                long available = storage.extract(what, Long.MAX_VALUE,
-                        Actionable.SIMULATE, source);
                 long reserve = protectedAmount(what);
-                long extractable = available <= reserve ? 0 : available - reserve;
-                return storage.extract(what, Math.min(amount, extractable), mode, source);
+                if (reserve == 0) {
+                    return storage.extract(what, amount, mode, source);
+                }
+                long available = storage.extract(what, Long.MAX_VALUE, Actionable.SIMULATE, source);
+                if (available <= reserve) return 0;
+                return storage.extract(what, Math.min(amount, available - reserve), mode, source);
             } catch (RuntimeException exception) {
                 return 0;
             }

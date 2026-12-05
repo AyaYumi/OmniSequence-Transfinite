@@ -89,7 +89,7 @@ public final class MatterCpuBatchGameTests {
             var retained = counters(unit);
             helper.assertTrue(!stale.commitPrototype(retained, 8) && amounts(retained).equals(unit), "Removed patterns must reject without consuming the prototype");
             logic.getPatternInv().setItemDirect(0, pattern.getDefinition().toStack()); logic.updatePatterns();
-            if (ModList.get().isLoaded("neoecoae") || ModList.get().isLoaded("thunderbolt") || ModList.get().isLoaded("data_energistics"))
+            if (ModList.get().isLoaded("neoecoae") || ModList.get().isLoaded("thunderbolt"))
                 MatterNativeCpuChecks.run(helper, assembly, pattern, unit);
             helper.runAfterDelay(6, helper::succeed);
         });

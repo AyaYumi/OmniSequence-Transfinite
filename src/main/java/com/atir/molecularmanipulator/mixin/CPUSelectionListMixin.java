@@ -14,10 +14,20 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Displays unlimited Omni parallelism consistently in CPU rows and tooltips. */
+/** Compact labels for Omni CPUs in AE2's crafting status screen. */
 @Mixin(value = CPUSelectionList.class, remap = false)
 public abstract class CPUSelectionListMixin {
+    @Inject(method = "formatStorage", at = @At("HEAD"), cancellable = true)
+    private void molecularmanipulator$compactStorage(CraftingStatusMenu.CraftingCpuListEntry cpu,
+            CallbackInfoReturnable<String> callback) {
+        if (molecularmanipulator$isUnlimitedOmniCpu(cpu)) {
+            callback.setReturnValue("9.2E");
+        }
+    }
+
     @WrapOperation(method = "drawBackgroundLayer", at = @At(value = "INVOKE",
             target = "Lappeng/client/gui/widgets/CPUSelectionList;getCpuName"
                     + "(Lappeng/menu/me/crafting/CraftingStatusMenu$CraftingCpuListEntry;)"

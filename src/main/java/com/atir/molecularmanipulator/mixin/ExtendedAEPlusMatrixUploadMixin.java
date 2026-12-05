@@ -20,7 +20,8 @@ public abstract class ExtendedAEPlusMatrixUploadMixin {
             at = @At("HEAD"), cancellable = true)
     private static void molecularmanipulator$uploadEncodedPattern(ServerPlayer player,
             PatternEncodingTermMenu menu, CallbackInfo callback) {
-        if (SequenceArrayPatternUpload.uploadFromEncodingMenu(player, menu)) callback.cancel();
+        if (SequenceArrayPatternUpload.isUploadSuppressed(menu)
+                || SequenceArrayPatternUpload.uploadFromEncodingMenu(player, menu)) callback.cancel();
     }
 
     @Inject(method = "uploadPatternToMatrix(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/item/ItemStack;Lappeng/api/networking/IGrid;)Z",
@@ -39,6 +40,10 @@ public abstract class ExtendedAEPlusMatrixUploadMixin {
 
     private static void molecularmanipulator$upload(ServerPlayer player, ItemStack pattern,
             IGrid grid, boolean silent, CallbackInfoReturnable<Boolean> callback) {
+        if (player != null && SequenceArrayPatternUpload.isUploadSuppressed(player.containerMenu)) {
+            callback.setReturnValue(false);
+            return;
+        }
         if (SequenceArrayPatternUpload.containsPatternOnSequenceArray(pattern, grid)) {
             if (!silent) SequenceArrayPatternUpload.sendDuplicateMessage(player);
             callback.setReturnValue(false);

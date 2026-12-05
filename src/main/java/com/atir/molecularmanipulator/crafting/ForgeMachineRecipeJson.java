@@ -72,7 +72,7 @@ public final class ForgeMachineRecipeJson {
             capture(manager, json);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn(
-                    "Cannot read final KubeJS machine recipe JSON: {}", failure.toString());
+                    "Cannot read final KubeJS machine recipe JSON", failure);
         }
     }
 
@@ -117,7 +117,7 @@ public final class ForgeMachineRecipeJson {
             return encodeFields(recipe);
         } catch (RuntimeException | StackOverflowError exception) {
             com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn(
-                    "Cannot encode machine recipe JSON {} ({}): {}", recipe.getId(), recipe.getClass().getName(), exception.toString());
+                    "Cannot encode machine recipe JSON {} ({})", recipe.getId(), recipe.getClass().getName(), exception);
             return null;
         }
     }

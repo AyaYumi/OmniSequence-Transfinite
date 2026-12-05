@@ -1,8 +1,8 @@
 # Matter Fabrication Well: Recipes and Research API
 
-Available since OmniSequence: Transfinite **2.0.0**; current for **2.0.19-forge**.
+Available since OmniSequence: Transfinite **2.0.0**; current for **2.1.0-forge**.
 Target: Minecraft **1.20.1** / Forge, Java **17**, AE2 **15.4.10**, and the
-required prerequisite Applied Enhancements **1.1.2-forge+** (build API **1.1.4-forge**). The Mod ID stays
+required prerequisite Applied Enhancements **1.2.0-forge+** (build API **1.2.0-forge**). The Mod ID stays
 `molecularmanipulator`.
 
 Other languages: [中文版](matter-research-api.zh-CN.md).
@@ -216,8 +216,6 @@ constant when absent. A missing field without a default skips the recipe. System
 fields `#t` and `#` cannot be overridden. `extreme_high_voltage` retains its native
 lightning identity; no wrapped generic stack item is created.
 
-For data resources, use `key_type: 'data_energistics:digitalization'`,
-`fields: {resource: 'data_energistics:data_flow'}`, and the appropriate `amount_path`.
 These rules decode existing AE types. The resource's mod must register the AEKey
 type before it can be used. See §8 for how JEI displays it.
 
@@ -444,8 +442,7 @@ Upload requires an active encoding terminal and space in a loaded, formed well's
 assembly belonging to the player's team. It consumes one blank pattern from the
 terminal, or from the connected ME network when the local slot is empty; one
 extractable network blank is sufficient. Destination identity uses the well and
-team, not the assembly's display name. Forge ExtendedAE Plus 1.6.2 has no newer
-named-provider API, so its automatic selection of renamed assemblies is not promised.
+team, not the assembly's display name. Forge ExtendedAE Plus 1.6.4 can automatically select a renamed assembly.
 The server validates the current recipe, selected inputs and target; client
 quantities cannot redefine a recipe. Failed transfers retain or return the blank.
 Upload helpers/payloads are internal and are not public Java API.
@@ -518,8 +515,8 @@ each machine with supported recipes has its own research branch. The importer re
 the effective recipe manager after reload, including changes made through KubeJS
 `ServerEvents.recipes`. Distinct input branches remain separate recipes. Identical
 inputs and counts for the same output are merged, while the research panel shows one
-output row with the number of branches. Supported AE item, fluid, lightning, and data
-resources keep their native ingredient identity in JEI.
+output row with the number of branches. JEI preserves the native ingredient type for supported AE resources,
+including items, fluids, and lightning.
 
 Without AdvancedAE the Omni-Computation branch and its material recipes do not
 load, and the interface lists nothing for them. The Sequence Array branch is

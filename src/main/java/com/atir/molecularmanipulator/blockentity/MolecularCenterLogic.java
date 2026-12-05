@@ -7,6 +7,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.core.definitions.AEItems;
+import appeng.core.definitions.ItemDefinition;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.filter.IAEItemFilter;
@@ -23,6 +24,8 @@ import java.util.List;
 import java.util.Set;
 
 public final class MolecularCenterLogic extends PatternProviderLogic implements MolecularBatchCraftingProvider {
+    static final List<ItemDefinition<?>> PATTERN_TYPES = List.of(
+            AEItems.CRAFTING_PATTERN, AEItems.SMITHING_TABLE_PATTERN, AEItems.STONECUTTING_PATTERN);
     private final MolecularCenterBlockEntity machine;
     private final IManagedGridNode node;
     private final AppEngInternalInventory fullPatternInventory;
@@ -71,10 +74,8 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
     }
 
     public static boolean isSupportedPattern(ItemStack stack) {
-        return (stack.is(AEItems.CRAFTING_PATTERN.asItem())
-                || stack.is(AEItems.SMITHING_TABLE_PATTERN.asItem())
-                || stack.is(AEItems.STONECUTTING_PATTERN.asItem()))
-                && PatternDetailsHelper.isEncodedPattern(stack);
+        for (var type : PATTERN_TYPES) if (stack.is(type.asItem())) return PatternDetailsHelper.isEncodedPattern(stack);
+        return false;
     }
 
     @Override

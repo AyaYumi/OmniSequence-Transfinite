@@ -81,7 +81,7 @@ tasks.withType(Jar).configureEach {
 jarJar.enable()
 
 tasks.named('jarJar', Jar).configure {
-    archiveClassifier = project.hasProperty('ae2_uelm_version') ? 'uelm' : ''
+    archiveClassifier = ''
     from('LICENSE')
     from('THIRD_PARTY_NOTICES.md')
     from('CONFIGURATION.md')
@@ -106,12 +106,6 @@ repositories {
             url = uri(project.property('neoeco_api_repository'))
             content { includeModule 'maven.modrinth', 'neoecoae' }
         }
-    }
-
-    maven {
-        name = 'AE2UELM'
-        url = 'https://repo.expandium.net/releases'
-        content { includeGroup 'appeng' }
     }
 
     maven {
@@ -155,11 +149,7 @@ configurations {
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
-    // Use exactly one AE2 implementation on both compile and runtime classpaths.
-    // A module coordinate lets ForgeGradle remap the production UELM jar.
-    implementation fg.deobf(project.hasProperty('ae2_uelm_version')
-            ? "appeng:appliedenergistics2-forge:${project.property('ae2_uelm_version')}"
-            : "maven.modrinth:ae2:${ae2_version}")
+    implementation fg.deobf("maven.modrinth:ae2:${ae2_version}")
     implementation fg.deobf("maven.modrinth:glodium:${glodium_version}")
     // The pinned Forge 1.4.20 release is published on CurseForge, not Modrinth Maven.
     implementation fg.deobf("curse.maven:extendedae-892005:${extendedae_curse_file}")
@@ -263,7 +253,7 @@ tasks.withType(ProcessResources).configureEach {
             '**/.DS_Store', '**/Thumbs.db', '**/desktop.ini'
 }
 
-// Optional CPU contracts are Java 17 ABI declarations, never runtime implementations.
+// Thunderbolt CPU contracts are Java 17 ABI declarations, never runtime implementations.
 // Keep the declaration output off runtime classpaths and out of every distributable.
 def optionalCpuApi = sourceSets.create('optionalCpuApi') {
     java.srcDir 'src/optionalCpuApi/java'
@@ -283,8 +273,9 @@ def verifyAppliedEnhancementsApi = tasks.register('verifyAppliedEnhancementsApi'
         new java.util.zip.ZipFile(jarFile).withCloseable { archive ->
             if (archive.getEntry('com/appliedenhancements/api/AelisBatchExecutionContext.class') == null
                     || archive.getEntry('com/appliedenhancements/api/AelisSmartDoublingApi.class') == null
-                    || archive.getEntry('com/appliedenhancements/api/AelisExactCraftingPlanApi.class') == null) {
-                throw new GradleException('The AppliedEnhancements JAR lacks the required transaction/smart-doubling/exact-plan API. See libs/README.md')
+                    || archive.getEntry('com/appliedenhancements/api/AelisExactCraftingPlanApi.class') == null
+                    || archive.getEntry('com/appliedenhancements/api/AelisPlannerControlApi.class') == null) {
+                throw new GradleException('The AppliedEnhancements JAR lacks the required transaction, smart-doubling, exact-plan or grid planner API. See libs/README.md')
             }
         }
     }
@@ -326,7 +317,7 @@ def verifyReleaseMixins = tasks.register('verifyReleaseMixins') {
             if (packagedDocs.toSet() != apiDocs.toSet())
                 throw new GradleException('Release docs must contain only the complete public API documentation')
             def forbidden = ['cn/dancingsnow/neoecoae/', 'com/moakiee/thunderbolt/',
-                    'com/fish_dan_/data_energistics/', 'com/atir/molecularmanipulator/verification/']
+                    'com/atir/molecularmanipulator/verification/']
             if (archive.entries().toList().any { entry -> forbidden.any { prefix -> entry.name.startsWith(prefix) } })
                 throw new GradleException('Optional ABI declarations or test fixtures leaked into the release JAR')
             def parser = new groovy.json.JsonSlurper()

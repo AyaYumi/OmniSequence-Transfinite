@@ -11,7 +11,12 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
+import appeng.blockentity.crafting.PatternProviderBlockEntity;
+import appeng.parts.crafting.PatternProviderPart;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import appeng.helpers.patternprovider.PatternProviderLogicHost;
+import com.glodblock.github.extendedae.common.parts.PartExPatternProvider;
+import com.glodblock.github.extendedae.common.tileentities.TileExPatternProvider;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.atir.molecularmanipulator.crafting.MolecularScaledPattern;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
@@ -83,6 +88,7 @@ public abstract class PatternProviderLogicMixin
     @Shadow
     @Final
     private IActionSource actionSource;
+    @Shadow @Final private PatternProviderLogicHost host;
 
     @Shadow
     private Direction sendDirection;
@@ -170,6 +176,13 @@ public abstract class PatternProviderLogicMixin
         } catch (ArithmeticException exception) {
             molecularmanipulator$initialBatchAmounts.clear();
         }
+    }
+
+    @Override
+    public boolean molecularmanipulator$usesAdjacentDispatch() {
+        var type = host.getClass();
+        return type == PatternProviderBlockEntity.class || type == PatternProviderPart.class
+                || type == TileExPatternProvider.class || type == PartExPatternProvider.class;
     }
 
     @Override

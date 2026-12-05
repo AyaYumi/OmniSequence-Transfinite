@@ -8,14 +8,14 @@
 
 | 组件 | 当前要求 |
 | --- | --- |
-| 本模组 | 2.0.19-forge，源码分支 `1.20.1-forge-legacy` |
+| 本模组 | 2.1.0-forge，源码分支 `1.20.1-forge-legacy` |
 | Minecraft / Java | 1.20.1 / Java 17 |
 | Forge | 47.4.20 或更高 |
-| AppliedEnhancements | 1.1.2-forge 或更高，客户端和服务端都需要；编译 API 为 1.1.4-forge |
+| AppliedEnhancements | 支持按网络启用 AELIS 的 Forge 1.2.x 构建，最低 1.2.0-forge，客户端与服务端安装同一构建 |
 | AE2 | 15.4.10 |
 | ExtendedAE | 1.20-1.4.20-forge 或更高 |
 | NeoECOAE | 可选；安装时需使用 Forge 20.5.10 或更高版本 |
-| ExtendedAE Plus | 可选；Forge 集成目标为 1.6.2 |
+| ExtendedAE Plus | 可选；Forge 1.6.2 和 1.6.4 |
 | JEI / AdvancedAE | 可选；AdvancedAE 启用对应研究与兼容 |
 
 将本模组和必需依赖分别安装到客户端与服务端的 `mods/` 文件夹，两端使用相同构建。ExpandedAE 2.1.1 与本模组不兼容。
@@ -50,12 +50,16 @@
 | 引力水晶 | 沿墙面与天花板行走，或搭建推离升降通道 |
 | 幽灵物质 | 可用水抑制的危险物质，也是引力水晶的保留催化剂 |
 
+**万物演算核心**或**超限算枢**成型并上线后，同一 ME 网络的新合成请求会使用 AELIS。最后一台掉线后，该网络的新请求恢复使用 AE2。全局 `/aelis` 开关不会覆盖这条网络规则。
+
 ## 样板管理与特效
 
-- **原生自动上传：**在构序阵列总览开启「自动上传」，同一 ME 网络终端中新编码的合成、切石和锻造样板即可进入阵列，无需 ExtendedAE Plus 或上传核心。处理样板留在终端；重复样板退回空白样板。没有已开启、就绪且有空位的阵列时，编码样板保留在终端。
+- **原生自动上传：**在构序阵列总览开启「自动上传」，同一 ME 网络终端中新编码的合成、切石和锻造样板即可进入阵列，无需 ExtendedAE Plus 或上传核心。按住 Shift 编码可将本次样板留在终端。处理样板留在终端；重复样板退回空白样板。没有已开启、就绪且有空位的阵列时，编码样板保留在终端。
 - **一次点击迁移：**「一键迁移样板」将同网络公开实体样板槽和在线已挂载存储盘中的受支持样板移入主样板库，保留 NBT 与重复实体，不重新编码、不消耗空白样板。私有槽、只读配方行、存储总线代理及处理样板不参与。满库时剩余样板留在来源；中断时保留已完成的转移。大型迁移在点击后同步执行，并非持续后台收集。
-- **构筑井上传：**JEI「编码并上传至构筑井」优先使用终端中的一张空白样板，本地槽为空时从相连 ME 网络提取。目标按已加载、成型的构筑井及队伍归属识别，不依赖总成名称。Forge EAEP 1.6.2 没有新版 named-provider API，不承诺其自动选中重命名总成。
+- **构筑井上传：**JEI「编码并上传至构筑井」优先使用终端中的一张空白样板，本地槽为空时从相连 ME 网络提取。目标按已加载、成型的构筑井及队伍归属识别，不依赖总成名称。Forge EAEP 1.6.4 还可为构筑井配方自动选中已改名的总成。
 - **独立特效：**控制器界面提供关闭／精简／完整三档，阵列按钮在配色页。独立选择保存在该控制器并同步给所有观看者，不改变生产或其他机器。Shift+点击或 Shift+Enter／空格恢复跟随各客户端全局特效配置。
+
+完整特效下，构序阵列、万物演算核心、构筑井和视界奇点天枢可以在后台线程准备几何数据，渲染线程按原顺序绘制各层。
 
 新阵列默认关闭自动上传。升级时，旧槽内可识别的上传核心通过控制器输出缓存退回，并保留原先开启行为；已明确保存的开关值优先。具体限制见[配置参考](CONFIGURATION.md)。
 
@@ -75,28 +79,17 @@
 
 ## 从源码构建
 
-使用 Java 17，将 `appliedenhancements-1.1.4-forge.jar` 放入 `libs/`，然后运行：
+使用 Java 17，将 `appliedenhancements-1.2.0-forge.jar` 放入 `libs/`。`build` 中的 AELIS 接口单测在 Minecraft 世界外运行。请在项目根目录的 `defaultconfigs/appliedenhancements-common.toml` 使用已启用 AELIS 的 Forge 配置，即在 `[crafting.aelis]` 下设置 `enable_automatic_planner = true`。
 
 ```sh
 ./gradlew build apiJavadoc
 ```
 
-运行产物为 `build/libs/omnisequence-transfinite-2.0.19-forge.jar`，公开 Java API 文档位于 `build/docs/api/`。依赖安装与本地文件说明见 [libs/README.md](libs/README.md)。
+运行产物为 `build/libs/omnisequence-transfinite-2.1.0-forge.jar`，公开 Java API 文档位于 `build/docs/api/`。依赖安装与本地文件说明见 [libs/README.md](libs/README.md)。
 
 ## 运行回归
 
 测试位于 `src/gameTest`，不会进入发布 JAR。每次使用新的 `-PgameTestRunName=<name>`，输出位于 `build/<name>`；独立服务端和客户端默认目录分别为 `build/gametest-<suite>`、`build/gametest-client-<suite>`。
-
-| 入口 | 测试组与源码用例数 |
-| --- | --- |
-| 独立服务端 | `cpu`（1）、`performance`（9）、`fabrication`（12）：CPU、配方查找与批量执行、自动合成 |
-| 独立服务端 | `patterns`（基础 16）：实体样板迁移与原生上传 |
-| 独立服务端 | `singularity-quantum`（3）、`singularity-menu`（2）：量子连接、资源列表与菜单同步 |
-| 独立服务端 | `fabrication-upload`（4）：网络空白样板、旧建造者归属迁移与队伍保护 |
-| 独立服务端 | `research`、`singularity`、`singularity-unload`、`adaptive` |
-| 独立服务端 | `advancedae-dispatch`（1）：外部投料前拒绝缺料，足量时保留样板槽位顺序 |
-| 客户端内置服务端 | `eco`（27）：NeoECOAE 20.5.10 批量派发、精确计划和订单生命周期 |
-| 客户端内置服务端 | `essence`、`native-essence`、`machines`；启用集群参数的 `patterns` |
 
 ```sh
 ./gradlew --no-daemon -PgameTestSuite=<suite> -PgameTestRunName=gametest-<suite>-r1 runGameTestServer
@@ -107,7 +100,7 @@
 
 - `adaptive`：添加 `-PgameTestRecipeModsDir=/path/to/reference-pack/mods`，目录内需有 ExtendedAE Plus 1.6.2。
 - `essence`／`native-essence`：同一目录参数需提供 Cucumber、Mystical Agriculture、Mystical Agradditions 和 MATC；`native-essence` 不加载 ECO。`machines` 需要 AdvancedAE 和 GeckoLib。版本见 `build.gradle`。
-- `advancedae-dispatch`：同一目录参数需提供 `AdvancedAE-1.3.6-1.20.1.jar` 和 `geckolib-forge-1.20.1-4.8.4.jar`。添加 `-Pae2_version=15.4.11` 可使用崩溃报告中的 AE2 版本。
+- `advancedae-dispatch`：同一目录参数需提供 `AdvancedAE-1.3.6-1.20.1.jar` 和 `geckolib-forge-1.20.1-4.8.4.jar`。
 - `patterns`：`-PgameTestPatternCluster` 使用 NeoECOAE 20.5.10 与 LDLib 1.0.52.a 增加 1 个集群用例，需用客户端入口；`-PgameTestPatternStorageJar=/path/to/ae2omnicells-1.20.1-forge-1.1.6.jar` 独立增加 1 个存储盘用例，不引入集群依赖。两参数同时启用共 18 例。
 
 独立的**白洞／透镜 GPU 回归**检查 3 种特效 × 9 种相机状态，共 27 项，只打开标题画面，需要能正常渲染的客户端：

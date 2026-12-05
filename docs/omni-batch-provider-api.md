@@ -2,8 +2,8 @@
 
 Available since OmniSequence: Transfinite 1.3.9.
 
-Current for OmniSequence 2.0.19-forge on Minecraft 1.20.1 / Java 17, with AE2 15.4.10
-and Applied Enhancements 1.1.2-forge+ (build API 1.1.4-forge). The runtime ABI remains **1**.
+Current for OmniSequence 2.1.0-forge on Minecraft 1.20.1 / Java 17, with AE2 15.4.10
+and Applied Enhancements 1.2.0-forge+ (build API 1.2.0-forge). The runtime ABI remains **1**.
 Other languages: [中文版](omni-batch-provider-api.zh-CN.md).
 See the [API index](README.md) for the separate research and planner contracts.
 
@@ -265,7 +265,7 @@ provider delivery; call `accepted()` at durable ownership transfer. Closing a
 rejected dispatch restores cycle accounting, while the CPU refunds still-owned
 physical inputs. A null inventory declines this attempt; `maximumCrafts()` is a
 phase bound and does not promise materials or queue capacity. The supported AES
-Forge runtime is 1.1.2-forge or later; do not reacquire the shared context after the
+Forge runtime is 1.2.0-forge or later; do not reacquire the shared context after the
 first extraction.
 
 Retain every expected output, including item/fluid byproducts. Unsupported
@@ -292,7 +292,6 @@ delivery; they do not change Omni's batch ABI 1.
 | --- | --- |
 | ECO `ECOFastPathDispatchProvider` | Fast-path preparation validates complete inputs and outputs. Container remainders and exact input totals outside the durable long representation decline this path. |
 | Thunderbolt `IBatchCraftingProvider` | `pushBatch` receives a reusable one-craft prototype and returns the **unaccepted remainder**, not the accepted count. |
-| Data Energistics `CountedCraftingProviderAdapter` | Registered against the original provider identity; a single-use admission reports its count and marks input ownership transferred only after commit succeeds. Registration is removed when the provider disconnects. |
 
 Native counted dispatch bypasses local smart doubling. External scaled patterns
 still retain their complete input/output ratio; an accepted batch persists the
@@ -302,12 +301,9 @@ additional material multiplier.
 The optional NeoECOAE integration uses the public Forge **20.5.10+** API.
 `ECOFastPathFacade` registers the well's batch adapter and job-aware single
 dispatch against the original provider. Older NeoECOAE versions are unsupported.
-Compile-only declarations under `src/optionalCpuApi`
-supply the other optional Java 17 signatures; they are excluded from runtime
-classpaths and release JARs. Thunderbolt also requires its public batch interface;
-unavailable Data Energistics contracts leave ordinary AE dispatch available.
-The legacy Thunderbolt native executor and Trinity counted-CPU contract are absent
-from these Forge dependencies, so this port provides no corresponding executor hooks.
+Thunderbolt's Java 17 declarations under `src/optionalCpuApi` are used only at compile time.
+Its provider integration requires the public batch interface. Native CPU dispatch
+also requires the batch executor ABI provided by Thunderbolt 2.0.5 for Forge.
 Install matching Forge addons separately.
 
 ## Exact-count capabilities

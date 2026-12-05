@@ -257,9 +257,9 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         if (key == null || limit <= 0) return 0;
         Level level = getLevel();
         if (mode == MolecularAutoCrafter.OutputLimitMode.DESTINATION
-                && outputMode == OutputMode.ADJACENT && key instanceof AEItemKey
+                && outputMode == OutputMode.ADJACENT && key instanceof AEItemKey itemKey
                 && level != null) {
-            return countAdjacentOutputStock(level, key, limit);
+            return countAdjacentOutputStock(level, itemKey, limit);
         }
         var grid = getMainNode().getGrid();
         if (grid == null) return 0;
@@ -271,7 +271,7 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         }
     }
 
-    private long countAdjacentOutputStock(Level level, AEKey key, long limit) {
+    private long countAdjacentOutputStock(Level level, AEItemKey key, long limit) {
         if (outputSides == 0) return 0;
         long stored = 0;
         for (var side : Direction.values()) {
@@ -282,13 +282,13 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
                 var neighborEntity = level.getBlockEntity(neighbor);
                 var target = neighborEntity == null ? null : neighborEntity.getCapability(ForgeCapabilities.ITEM_HANDLER, side.getOpposite()).orElse(null);
                 if (target == null) continue;
-                for (int slot = 0; slot < target.getSlots(); slot++) {
+                int slots = target.getSlots();
+                for (int slot = 0; slot < slots; slot++) {
                     ItemStack stack = target.getStackInSlot(slot);
-                    stored = MolecularAutoCraftMath.addMatchingOutputAmount(
-                            stored, limit, key,
-                            stack.isEmpty() ? null : AEItemKey.of(stack),
-                            stack.getCount());
-                    if (stored >= limit) return limit;
+                    if (!stack.isEmpty() && key.matches(stack)) {
+                        if (stack.getCount() >= limit - stored) return limit;
+                        stored += stack.getCount();
+                    }
                 }
             } catch (RuntimeException exception) {
                 return limit;

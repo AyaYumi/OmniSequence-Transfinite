@@ -40,11 +40,6 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (mixinClassName.endsWith(".KubeJsMachineRecipeJsonMixin")) {
             return loadingModList != null && loadingModList.getModFileById("kubejs") != null;
         }
-        if (mixinClassName.endsWith(".LegacyAelisTaskReconciliationMixin")) {
-            var applied = loadingModList == null ? null : loadingModList.getModFileById("appliedenhancements");
-            return applied != null && applied.getMods().stream().anyMatch(mod ->
-                    mod.getModId().equals("appliedenhancements") && mod.getVersion().toString().startsWith("1.1.0"));
-        }
         if (mixinClassName.endsWith(".MatterCpuJobContextMixin")) {
             if (targetClassName.startsWith("net.pedroksl.advanced_ae."))
                 return loadingModList != null && loadingModList.getModFileById("advanced_ae") != null;
@@ -64,12 +59,6 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
             return lightning != null && lightning.getMods().stream().anyMatch(mod ->
                     mod.getModId().equals("ae2lt") && supportedVersions.contains(mod.getVersion().toString()));
         }
-        if (mixinClassName.endsWith(".DataEnergisticsDepotSimulationMixin")) {
-            var data = loadingModList == null ? null : loadingModList.getModFileById("data_energistics");
-            return data != null && data.getMods().stream().anyMatch(mod ->
-                    mod.getModId().equals("data_energistics")
-                            && Set.of("3.3.0", "3.3.5").contains(mod.getVersion().toString()));
-        }
         if (mixinClassName.endsWith(".ThunderboltOmniCpuDispatchMixin")) {
             // A Forge port must supply the executor ABI, not merely the public provider interface.
             // Missing/incompatible optional APIs leave the shared AE2/ECO dispatcher in place.
@@ -79,9 +68,6 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (mixinClassName.endsWith(".ThunderboltMatterPatternBatchMixin")) {
             return loadingModList != null && loadingModList.getModFileById("thunderbolt") != null
                     && hasOptionalApi("com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider.class");
-        }
-        if (mixinClassName.endsWith(".DataEnergisticsCpuIdentityMixin")) {
-            return loadingModList != null && loadingModList.getModFileById("data_energistics") != null;
         }
         if (mixinClassName.endsWith(".UselessExactOutputReturnMixin")) {
             return loadingModList != null && loadingModList.getModFileById("useless_mod") != null;
@@ -103,9 +89,17 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
             return loadingModList != null && loadingModList.getModFileById("jei") != null
                     && loadingModList.getModFileById("ae2utility") != null;
         }
+        if (mixinClassName.endsWith(".ExtendedAEPlusFabricationProviderCacheMixin")
+                || mixinClassName.endsWith(".ExtendedAEPlusFabricationProviderUploadMixin")) {
+            var eaep = loadingModList == null ? null : loadingModList.getModFileById("extendedae_plus");
+            return eaep != null && eaep.getMods().stream().anyMatch(mod ->
+                    mod.getModId().equals("extendedae_plus") && mod.getVersion().toString().equals("1.6.4"));
+        }
         if (EXTENDEDAE_PLUS_UPLOAD_MIXIN.equals(mixinClassName)
                 || mixinClassName.endsWith(".ExtendedAEPlusMatrixUploadMixin")) {
-            return loadingModList != null && loadingModList.getModFileById("extendedae_plus") != null;
+            // EAEP 1.6.4 uses MatrixUploadUtil; the legacy combined upload class is absent.
+            return loadingModList != null && loadingModList.getModFileById("extendedae_plus") != null
+                    && hasOptionalApi(targetClassName.replace('.', '/') + ".class");
         }
         return true;
     }

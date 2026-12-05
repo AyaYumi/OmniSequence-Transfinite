@@ -9,6 +9,7 @@ import org.joml.Vector3f;
 public final class SingularityShaderVertices implements VertexConsumer {
     private final VertexConsumer target;
     private final Vector3f[] positions = {new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f()};
+    private final Vector3f normal = new Vector3f(), side = new Vector3f();
     private final int[] colors = new int[4];
     private int count;
     private Integer defaultColor;
@@ -24,10 +25,10 @@ public final class SingularityShaderVertices implements VertexConsumer {
     }
     @Override public void endVertex() {
         if (++count != 4) return;
-        var normal = new Vector3f(positions[1]).sub(positions[0])
-                .cross(new Vector3f(positions[2]).sub(positions[0]));
+        normal.set(positions[1]).sub(positions[0])
+                .cross(side.set(positions[2]).sub(positions[0]));
         if (normal.lengthSquared() < 1e-12F)
-            normal.set(positions[2]).sub(positions[0]).cross(new Vector3f(positions[3]).sub(positions[0]));
+            normal.set(positions[2]).sub(positions[0]).cross(side.set(positions[3]).sub(positions[0]));
         if (normal.lengthSquared() < 1e-12F) normal.set(0, 1, 0);
         else normal.normalize();
         for (int i = 0; i < 4; i++) {

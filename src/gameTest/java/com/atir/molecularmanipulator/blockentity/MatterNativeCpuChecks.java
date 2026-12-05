@@ -50,19 +50,6 @@ final class MatterNativeCpuChecks {
                     MatterCpuBatchGameTests.assertQueue(helper, assembly, MatterPatternBuffer.scaled(unit, 1026), "Thunderbolt API");
                 }
             }
-            if (ModList.get().isLoaded("data_energistics")) {
-                var registry = optional("com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.provider.CountedCraftingProviderAdapters");
-                if (registry != null) {
-                    var supports = Arrays.stream(registry.getMethods()).filter(method -> method.getName().equals("supportsCountedDispatch")
-                            && method.getParameterCount() == 1 && method.getParameterTypes()[0].isInstance(logic)).findFirst().orElseThrow();
-                    helper.assertTrue((boolean) supports.invoke(null, logic), "Actual Trinity registry must discover the registered provider");
-                    // Registration/lifecycle uses the real registry; durable counted ownership is tested below the adapter.
-                    var batch = logic.prepareCountedBatch(pattern, unit, 1026);
-                    helper.assertTrue(batch != null && batch.commitPrototype(MatterCpuBatchGameTests.counters(unit), 1026),
-                            "Registered counted provider must transfer its complete batch");
-                    MatterCpuBatchGameTests.assertQueue(helper, assembly, MatterPatternBuffer.scaled(unit, 1026), "Trinity registered provider");
-                }
-            }
         } catch (ReflectiveOperationException error) { throw new AssertionError("Installed Forge CPU API does not match its declared contract", error); }
     }
 

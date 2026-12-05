@@ -1,8 +1,8 @@
 # 物质构筑井：配方与研究 API
 
-自 OmniSequence: Transfinite **2.0.0** 起提供，当前对应 **2.0.19-forge**。
+自 OmniSequence: Transfinite **2.0.0** 起提供，当前对应 **2.1.0-forge**。
 目标环境：Minecraft **1.20.1** / Forge、Java **17**、AE2 **15.4.10**，以及必需前置
-Applied Enhancements **1.1.2-forge+**（编译 API 为 **1.1.4-forge**）。模组 ID 仍为 `molecularmanipulator`。
+Applied Enhancements **1.2.0-forge+**（编译 API 为 **1.2.0-forge**）。模组 ID 仍为 `molecularmanipulator`。
 
 其他语言：[English](matter-research-api.md)。
 另见[接口索引](README.md)与独立的[批量供应器 API v1](omni-batch-provider-api.zh-CN.md)。
@@ -202,10 +202,7 @@ ServerEvents.recipes(event => {
 `fields` 中的同名默认值，没有默认值则跳过配方。`#t` 和 `#` 由系统生成，不能通过这两张表覆盖。
 极高压配方读取到 `extreme_high_voltage` 后保留该类型；不会生成包裹通用堆栈。
 
-如资源 ID 写在普通字段中，也可用 `ae_keys` 构造数据资源：设置
-`key_type: 'data_energistics:digitalization'`，`fields: {resource: 'data_energistics:data_flow'}`，
-以及对应的 `amount_path`。规则只解析已存在的 AE 类型，资源所属模组必须先注册 AEKey 类型。
-JEI 的显示方式见 §8。
+使用这些规则前，资源所属模组必须先注册对应的 AEKey 类型。JEI 的显示方式见 §8。
 
 ### 重载与覆盖
 
@@ -408,8 +405,7 @@ JEI 编码以服务端配方定义和玩家选择的合法物品替代项为准�
 流体、通用 AE 输入及全部副产物；催化剂不写入样板输入。上传需要有效的编码终端，
 以及所属队伍已加载、成型构筑井中有空位的总成。优先使用终端内的一张空白样板，
 本地槽为空时从相连 ME 网络提取，网络中只需一张可提取的空白样板。
-目标身份按构筑井和队伍识别，不依赖总成名称。Forge ExtendedAE Plus 1.6.2 没有
-新版 named-provider API，不承诺其自动选中重命名总成。服务端重新检查当前配方、
+目标身份按构筑井和队伍识别，不依赖总成名称。Forge ExtendedAE Plus 1.6.4 可自动选中已改名的总成。服务端重新检查当前配方、
 输入选择和目标，客户端数量不能改写配方；转移失败会保留或退回空白样板。
 上传辅助类和载荷属于内部实现，不是公开 Java API。
 
@@ -463,7 +459,7 @@ JEI 编码以服务端配方定义和玩家选择的合法物品替代项为准�
 `molecularmanipulator:fabrication/import/machine/<机器键>/<产物>`。有可导入配方的机器各有独立
 研究分支。构筑井在配方管理器重载后读取当前生效的配方，包括 KubeJS `ServerEvents.recipes`
 的改动。同一产物的不同原料分支保留为独立配方；原料种类与数量均相同的分支合并。研究界面
-按产物显示分支数量，JEI 中的 AE 物品、流体、闪电与数据资源保留原料类型。
+按产物显示分支数量，JEI 保留所支持 AE 资源的原料类型，包括物品、流体和闪电。
 
 无 AdvancedAE 时，万物演算分支及其材料配方不加载，界面也不列出它们。构序阵列分支由
 `required_mods: ["extendedae"]` 约束。

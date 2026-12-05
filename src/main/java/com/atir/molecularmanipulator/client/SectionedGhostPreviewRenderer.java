@@ -85,6 +85,10 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
                 pendingSections.remove(next.getKey());
                 continue;
             }
+            if (existing != null) {
+                sections.remove(next.getKey());
+                existing.close();
+            }
             if (!next.getValue().equals(pendingSections.get(next.getKey()))) {
                 pendingSections.remove(next.getKey());
                 pendingSections.put(next.getKey(), next.getValue());

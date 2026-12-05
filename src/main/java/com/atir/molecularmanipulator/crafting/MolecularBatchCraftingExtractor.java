@@ -834,11 +834,14 @@ public final class MolecularBatchCraftingExtractor {
 
             long low = 1;
             long high = maxCrafts - 1;
+            var overlay = new ReadOnlyCraftingInventory(inventory);
             ConsumableSubstitutionProbe best = null;
             while (low <= high) {
+                // No live extraction occurs between probes. Reuse only the observed base stock.
+                overlay.adjustments.clear();
                 long additionalCrafts = low + (high - low) / 2;
                 var candidate = probeConsumableSubstitution(
-                        patternDetails, inventory, energyService, level,
+                        patternDetails, overlay, energyService, level,
                         firstInputs, firstExpectedOutputs, additionalCrafts);
                 if (candidate != null) {
                     best = candidate;
@@ -903,7 +906,7 @@ public final class MolecularBatchCraftingExtractor {
 
     @Nullable
     private static ConsumableSubstitutionProbe probeConsumableSubstitution(
-            IPatternDetails patternDetails, ICraftingInventory inventory,
+            IPatternDetails patternDetails, ReadOnlyCraftingInventory overlay,
             IEnergyService energyService, Level level, KeyCounter[] firstInputs,
             KeyCounter firstExpectedOutputs, long additionalCrafts) {
         if (additionalCrafts <= 0) {
@@ -912,7 +915,6 @@ public final class MolecularBatchCraftingExtractor {
 
         var additionalExpectedOutputs = new KeyCounter();
         var additionalRemainders = new KeyCounter();
-        var overlay = new ReadOnlyCraftingInventory(inventory);
         KeyCounter[] additionalInputs;
         try {
             additionalInputs = CraftingCpuHelper.extractPatternInputs(
@@ -1349,7 +1351,8 @@ public final class MolecularBatchCraftingExtractor {
             }
 
             for (var entry : amountsPerKey.object2LongEntrySet()) {
-                long available = inventory.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE);
+                long needed = saturatedMultiply(craftCount - 1, entry.getLongValue());
+                long available = inventory.extract(entry.getKey(), needed, Actionable.SIMULATE);
                 long additionalCrafts = available / entry.getLongValue();
                 if (additionalCrafts < craftCount - 1) {
                     craftCount = additionalCrafts + 1;

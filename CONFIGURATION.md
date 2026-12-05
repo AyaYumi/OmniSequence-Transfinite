@@ -1,6 +1,6 @@
 # Configuration / 配置参考
 
-Current source: 2.0.19-forge, Minecraft 1.20.1 / Forge, Java 17. Names and help text are available in English and Chinese.
+Current source: 2.1.0-forge, Minecraft 1.20.1 / Forge, Java 17. Names and help text are available in English and Chinese.
 
 Global files live under the active instance's `config/` directory:
 
@@ -76,8 +76,7 @@ Texture-atlas item/fluid animations are independent; view bobbing can stay enabl
   interrupted runs keep completed transfers. Large migrations can take server time.
 - Well JEI upload uses one terminal blank, or one extractable blank from its
   connected ME network if the local slot is empty. The loaded, formed well and team
-  identify destinations, not assembly names. Optional Forge EAEP **1.6.2** has no
-  newer named-provider API; its automatic selection of renamed assemblies is not promised.
+  identify destinations, not assembly names. Forge EAEP **1.6.4** can automatically select renamed assemblies.
 
 ## Resource production example
 
@@ -161,7 +160,7 @@ Shift+Enter／空格恢复跟随。贴图动画独立于此档位，可保持视
 在线挂载盘提取合成、切石、锻造样板，保留 NBT 与重复实体。私有槽、只读配方行、
 存储总线代理及处理样板不参与；满库留在来源，中断保留已完成转移，大型迁移会占用服务端时间。
 构筑井上传使用终端或相连 ME 网络的一张空白样板，不依赖总成名称。
-可选 Forge EAEP 1.6.2 无新版 named-provider API，不承诺其自动选中重命名总成。
+Forge EAEP 1.6.4 可为构筑井配方自动选中已改名的总成。
 
 FE 来自控制器相邻六面的能源能力；AE 来自连接的 ME 电网。序质产量与黑洞数量
 和每黑洞产量相乘，每 mB 的 FE/AE 费用独立配置。无限磁盘解决存储容量，仍需要

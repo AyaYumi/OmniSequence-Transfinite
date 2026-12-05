@@ -1,6 +1,6 @@
 # 万物演算批量样板供应器 API v1
 
-对应 2.0.19-forge，Minecraft 1.20.1 / Java 17 / AE2 15.4.10 / Applied Enhancements 1.1.2-forge+（编译 API 为 1.1.4-forge）。
+对应 2.1.0-forge，Minecraft 1.20.1 / Java 17 / AE2 15.4.10 / Applied Enhancements 1.2.0-forge+（编译 API 为 1.2.0-forge）。
 
 [English](omni-batch-provider-api.md) · [API 索引](README.md)
 
@@ -133,7 +133,7 @@ API 中没有任何特定模组的类名或硬编码适配。第三方应把 Omn
 `beginDispatch(actualInputs, actualCrafts)`，持久所有权移交时确认 `accepted()`。
 拒绝后关闭事务会恢复循环记账；CPU 仍负责退回自己持有的实物。库存为 null 时
 本次不可发配，`maximumCrafts()` 只表示当前阶段上限，不保证材料或队列容量。
-支持的 AES Forge 运行时为 1.1.2-forge 或更新版本；不要在首次抽料后重新获取上下文。
+支持的 AES Forge 运行时为 1.2.0-forge 或更新版本；不要在首次抽料后重新获取上下文。
 
 完整记录主产物与所有物品、流体副产物。优化或外部批量包装不可识别时，保留
 原始完整任务账本并回退普通规划/发配，不能因副产物直接中断规划，也不能将
@@ -152,17 +152,15 @@ long 预览窗口当成完整订单。供应器仍须满足真实材料、容量
 | --- | --- |
 | ECO `ECOFastPathDispatchProvider` | 快速准备核验完整输入和输出；有容器余量或精确输入超出持久 long 表示范围时拒绝此路径。 |
 | Thunderbolt `IBatchCraftingProvider` | `pushBatch` 使用可复用的单份材料原型，返回**未接收的剩余次数**。 |
-| Data Energistics `CountedCraftingProviderAdapter` | 以原始供应器身份注册；一次性准入报告次数，提交成功后才确认材料所有权移交，供应器断开时取消注册。 |
 
 原生计数派发跳过本地智能翻倍。外部倍率样板仍按完整输入/输出比例处理，接收的批次
 保存完整材料向量；容量查询不移交材料，也不授权额外倍增。
 
 可选 NeoECOAE 联动使用 Forge **20.5.10+** 的公开 API。构筑井的批量适配器与按任务派发的
 单次投料通过 `ECOFastPathFacade` 注册到原供应器；不再支持更旧的 NeoECOAE。
-`src/optionalCpuApi` 为其他可选接口提供 Java 17 编译签名，不进入运行时或发布 JAR。
-Thunderbolt 还须提供公开批量接口；Data Energistics 契约不可用时保留普通 AE 派发。
-这些 Forge 依赖没有 legacy 的 Thunderbolt 原生执行器与 Trinity 计数 CPU 契约，
-因此本移植不提供对应执行器钩子。匹配的 Forge 附属需单独安装。
+`src/optionalCpuApi` 中的 Thunderbolt Java 17 接口声明仅用于编译。
+供应器联动需要公开批量接口，原生 CPU 派发还需要 Thunderbolt 2.0.5 Forge 版提供的批量执行器接口。
+匹配的 Forge 附属需单独安装。
 
 ## 大数能力
 

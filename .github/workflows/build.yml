@@ -5,14 +5,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: ae2
-            args: ''
-          - name: uelm
-            args: '-Pae2_uelm_version=15.5.4-uelm'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -24,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: AyaYumi/AppliedEnhancements
-          ref: ab7fb661d2a5d07303e0f7bd343e61a491418281
+          ref: b404798e974393fd431b30a73016498851403c3c
           path: .dependencies/appliedenhancements
       - name: Build shared prerequisite against upstream AE2
         run: |
@@ -35,27 +27,32 @@ jobs:
           expected = version('gradle.properties', 'applied_enhancements_api_build')
           actual = version('.dependencies/appliedenhancements/gradle.properties', 'mod_version')
           if actual != expected:
-              raise SystemExit(f'Pinned Forge prerequisite is {actual}, expected build API {expected}')
+              raise SystemExit(f'Pinned Forge prerequisite is {actual}, expected {expected}')
           PY
-          bash .dependencies/appliedenhancements/gradlew -p .dependencies/appliedenhancements build apiJavadoc --console=plain
+          bash .dependencies/appliedenhancements/gradlew -p .dependencies/appliedenhancements assemble --console=plain
           mkdir -p libs
-          cp .dependencies/appliedenhancements/build/libs/appliedenhancements-1.1.4-forge.jar libs/
+          version=$(sed -n 's/^applied_enhancements_api_build=//p' gradle.properties)
+          cp ".dependencies/appliedenhancements/build/libs/appliedenhancements-${version}.jar" libs/
       - name: Validate repository files and public documentation
         run: python .github/scripts/check_repository.py
       - name: Build, test and API documentation
-        run: bash gradlew ${{ matrix.args }} build apiJavadoc --console=plain
+        run: |
+          # Plain JUnit has no ME grid. Enable the prerequisite's standalone exact-plan API.
+          mkdir -p defaultconfigs
+          printf '%s\n' '[crafting.aelis]' 'enable_automatic_planner = true' > defaultconfigs/appliedenhancements-common.toml
+          bash gradlew build apiJavadoc --console=plain
       - name: Native batches, fabrication, research and Singularity regressions
         run: |
           for suite in cpu performance fabrication research singularity singularity-unload; do
-            bash gradlew ${{ matrix.args }} -PgameTestSuite=$suite runGameTestServer --console=plain | tee build/ci-$suite.log
+            bash gradlew -PgameTestSuite=$suite runGameTestServer --console=plain | tee build/ci-$suite.log
             grep -Eq 'All [1-9][0-9]* required tests passed' build/ci-$suite.log
           done
       - name: Compile actual ECO API fixtures
-        run: bash gradlew ${{ matrix.args }} -PgameTestSuite=eco compileGameTestJava --console=plain
+        run: bash gradlew -PgameTestSuite=eco compileGameTestJava --console=plain
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: omnisequence-forge-${{ matrix.name }}
+          name: omnisequence-forge-ae2
           path: |
             build/libs/*.jar
             build/docs/api/

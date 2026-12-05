@@ -78,9 +78,11 @@ public final class MatterFabricationPatternUpload {
             }
         }
         var host = (IPatternTerminalMenuHost) menu.getTarget();
+        var node = menu instanceof appeng.menu.me.common.MEStorageMenu terminal ? terminal.getNetworkNode() : null;
         var blanks = new MatterFabricationUploadTransfer(host.getLogic().getBlankPatternInv(),
                 host.getInventory(), menu.getActionSource(), AEItems.BLANK_PATTERN.asItem(),
-                stack -> player.getInventory().placeItemBackInInventory(stack, false));
+                stack -> player.getInventory().placeItemBackInInventory(stack, false),
+                node == null ? null : node.getGrid().getStorageService());
         if (!blanks.hasBlank()) {
             message(player, "no_blank");
             return;
@@ -112,7 +114,7 @@ public final class MatterFabricationPatternUpload {
     }
 
     /** Upload identity never depends on a custom name or a pattern terminal's display group. */
-    private static boolean isDestination(MatterFabricationPatternAssemblyBlockEntity assembly,
+    public static boolean isDestination(MatterFabricationPatternAssemblyBlockEntity assembly,
             MinecraftServer server, UUID team) {
         if (assembly.isRemoved() || !(assembly.getLevel() instanceof ServerLevel level)
                 || level.getServer() != server || !level.hasChunkAt(assembly.getBlockPos()) || team == null) return false;

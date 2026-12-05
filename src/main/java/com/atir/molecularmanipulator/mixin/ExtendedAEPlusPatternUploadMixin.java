@@ -20,6 +20,10 @@ public abstract class ExtendedAEPlusPatternUploadMixin {
     private static void molecularmanipulator$uploadEncodedPatternToSequenceArray(
             ServerPlayer player, PatternEncodingTermMenu menu,
             CallbackInfoReturnable<Boolean> callback) {
+        if (SequenceArrayPatternUpload.isUploadSuppressed(menu)) {
+            callback.setReturnValue(false);
+            return;
+        }
         if (SequenceArrayPatternUpload.uploadFromEncodingMenu(player, menu)) {
             callback.setReturnValue(true);
         }
@@ -29,6 +33,10 @@ public abstract class ExtendedAEPlusPatternUploadMixin {
     private static void molecularmanipulator$uploadToSequenceArray(
             ServerPlayer player, ItemStack pattern, IGrid grid,
             CallbackInfoReturnable<Boolean> callback) {
+        if (player != null && SequenceArrayPatternUpload.isUploadSuppressed(player.containerMenu)) {
+            callback.setReturnValue(false);
+            return;
+        }
         if (SequenceArrayPatternUpload.containsPatternOnSequenceArray(pattern, grid)) {
             SequenceArrayPatternUpload.sendDuplicateMessage(player);
             callback.setReturnValue(false);

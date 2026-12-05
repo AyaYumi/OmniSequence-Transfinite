@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.features.Locatables;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.GridFlags;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridNode;
 import appeng.api.orientation.BlockOrientation;
@@ -46,6 +47,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -1206,6 +1208,16 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity im
         return changed;
     }
 
+    public static @Nullable OmniComputationCoreBlockEntity findPlanningController(IGrid grid) {
+        for (var node : grid.getMachineNodes(OmniComputationCoreBlockEntity.class)) {
+            if (node.getOwner() instanceof OmniComputationCoreBlockEntity controller
+                    && controller.isMaterialCalculationEnabled()) {
+                return controller;
+            }
+        }
+        return null;
+    }
+
     public boolean isMaterialCalculationEnabled() {
         return structureFormed && !isRemoved() && getMainNode().isActive();
     }
@@ -2087,18 +2099,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity im
         cpuLaneIds.put(cpu, assigned);
         setChanged();
         return assigned;
-    }
-
-    /**
-     * Persistent lane identity used by diagnostics and Data Energistics CPU selection.
-     */
-    public String laneStableId(CraftingCPUCluster cpu) {
-        long id = laneId(cpu);
-        if (id < 0L) {
-            return "omnisequence:unknown";
-        }
-        String dimension = level == null ? "unknown" : level.dimension().location().toString();
-        return "omnisequence:" + dimension + ":" + worldPosition.asLong() + ":" + id;
     }
 
     public String laneName(CraftingCPUCluster cpu) {

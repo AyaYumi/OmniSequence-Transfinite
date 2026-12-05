@@ -32,27 +32,27 @@ import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlo
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeIntegratedWorkingStationRecipe;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
-import cn.dancingsnow.neoecoae.crafting.planner.compile.CraftingNetworkCompiler;
-import cn.dancingsnow.neoecoae.crafting.planner.cycle.CycleSolveMetrics;
-import cn.dancingsnow.neoecoae.crafting.planner.cycle.CycleSolveResult;
-import cn.dancingsnow.neoecoae.crafting.planner.cycle.CycleSolveStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.cycle.PatternRun;
-import cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan;
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialDemand;
-import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialProvenance;
-import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialSource;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionPlan;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ComponentPlanningResult;
-import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExecutionDisposition;
-import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExternalDemandStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.result.CyclePlanningStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionSchedule;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionMode;
-import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
-import cn.dancingsnow.neoecoae.crafting.planner.trace.ECOPlanTrace;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOCancellation;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CraftingNetworkCompiler;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.cycle.CycleSolveMetrics;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.cycle.CycleSolveResult;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.cycle.CycleSolveStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.cycle.PatternRun;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.provenance.MaterialDemand;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.provenance.MaterialProvenance;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.provenance.MaterialSource;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CyclePlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.trace.ECOPlanTrace;
 import com.atir.molecularmanipulator.crafting.MatterFabricationPatternEncoding;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
 import com.atir.molecularmanipulator.integration.eco.EcoCpuDispatchAccess;
@@ -222,7 +222,7 @@ public final class EcoCpuGameTests {
                 var saved = new CompoundTag();
                 f.buffer().save(saved);
                 f.buffer().load(saved);
-                cn.dancingsnow.neoecoae.crafting.execution.worker.ECOCraftingJobLifecycle.cancelAndRecover(helper.getLevel(), id);
+                cn.dancingsnow.neoecoae.grid.crafting.execution.worker.lifecycle.ECOCraftingJobLifecycle.cancelAndRecover(helper.getLevel(), id);
                 f.buffer().serverTick();
                 f.buffer().serverTick();
                 helper.assertTrue(!f.cpu().isBusy() && f.logic().getWaitingFor(OUTPUT) == 0,
@@ -361,7 +361,7 @@ public final class EcoCpuGameTests {
                 var first = publishedPattern(f, OUTPUT, firstDefinition);
                 var second = publishedPattern(f, finalKey, secondDefinition);
                 f.pattern = first;
-                final cn.dancingsnow.neoecoae.crafting.planner.compile.CompiledNetwork network;
+                final cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork network;
                 try { network = new CraftingNetworkCompiler().compile(f.service(), finalKey, ECOCancellation.NONE); }
                 catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new IllegalStateException(failure); }
                 var a = network.producersOf(OUTPUT).stream()

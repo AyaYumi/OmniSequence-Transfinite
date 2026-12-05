@@ -15,8 +15,8 @@ release is absent from Modrinth Maven. The artifact is byte-identical to the
 and the reference pack's JAR, with SHA-256
 `83bcdee0fc7120bb04e020f3ad28bf486ba9124491a717eb8d2d592d946c100f`.
 No local ExtendedAE JAR is required. Optional ECO integration compiles against
-the actual NeoECOAE Forge artifact (`neoeco_api_build`, 20.5.10), not a local stub.
-If installed, the runtime must be Forge 20.5.10 or later. For an unpublished
+the actual NeoECOAE Forge artifact (`neoeco_api_build`, 20.5.11), not a local stub.
+If installed, the runtime must be Forge 20.5.11 or later. For an unpublished
 development build, pass `-Pneoeco_api_repository=<local Maven repository>` with
 the same artifact coordinates.
 

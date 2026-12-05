@@ -93,7 +93,7 @@ byproducts, and report actual accepted output rather than planned production.
 A saturated long projection alone does not reject a plan or confer exact CPU
 execution support. Cancellation and rollback still follow material ownership.
 
-With optional NeoECOAE Forge **20.5.10 or later**, the `ECOExternalCrafting`
+With optional NeoECOAE Forge **20.5.11 or later**, the `ECOExternalCrafting`
 adapter handles Omni large-order admission, cancel and restore notifications,
 and exact output insertion for the owning job UUID.
 
@@ -124,7 +124,7 @@ including finite amounts above `Long.MAX_VALUE`. The storage simulation uses the
 继续原始完整工作量；主产物和副产物逐 AEKey 记账，按真实接收数量报告，不能用
 计划产量代替已经交付的产量。long 投影饱和不等于拒绝，也不保证 CPU 具备精确执行能力。
 
-安装可选的 NeoECOAE Forge **20.5.10 或更高版本**时，Omni 大单准入、取消与恢复通知，
+安装可选的 NeoECOAE Forge **20.5.11 或更高版本**时，Omni 大单准入、取消与恢复通知，
 以及按任务 UUID 回投精确产物，均通过 `ECOExternalCrafting` 适配器接入。已确认的普通订单按规划快照中的精确库存核对用料，支持超过 `Long.MAX_VALUE` 的有限余额，并通过提交者的操作来源模拟提取。
 
 构筑井计数批次按每个 AEKey 的 long 数量保存；接入可选 CPU 接口不会自动授予

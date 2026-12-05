@@ -298,7 +298,7 @@ still retain their complete input/output ratio; an accepted batch persists the
 entire material vector. Capacity queries do not transfer inputs or authorize an
 additional material multiplier.
 
-The optional NeoECOAE integration uses the public Forge **20.5.10+** API.
+The optional NeoECOAE integration uses the public Forge **20.5.11+** API.
 `ECOFastPathFacade` registers the well's batch adapter and job-aware single
 dispatch against the original provider. Older NeoECOAE versions are unsupported.
 Thunderbolt's Java 17 declarations under `src/optionalCpuApi` are used only at compile time.

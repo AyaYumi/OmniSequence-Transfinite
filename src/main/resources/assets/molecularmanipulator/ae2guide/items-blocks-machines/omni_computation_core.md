@@ -55,7 +55,7 @@ The core provides independent crafting capacity for multiple requests and can co
 
 Cyclic recipes need initial seed materials. If a job stalls, check missing ingredients in crafting status and whether the required machines can receive inputs and return products.
 
-Optional NeoECOAE integration for large orders and exact counts requires Forge 20.5.10 or later.
+Optional NeoECOAE integration for large orders and exact counts requires Forge 20.5.11 or later.
 
 ## Quantum connection
 

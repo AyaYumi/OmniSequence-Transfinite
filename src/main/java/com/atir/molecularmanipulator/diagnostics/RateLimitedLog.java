@@ -15,17 +15,21 @@ public final class RateLimitedLog {
 
     public static void warn(String message, Object... arguments) {
         if (MolecularManipulator.LOGGER.isWarnEnabled() && GATE.allow(message)) {
-            var formatted = MessageFormatter.arrayFormat(message, arguments);
-            String detail = formatted.getMessage();
-            if (formatted.getThrowable() != null) detail += " (" + formatted.getThrowable() + ")";
-            MolecularManipulator.LOGGER.warn(detail.replace('\r', ' ').replace('\n', ' '));
+            MolecularManipulator.LOGGER.warn(formatFault(message, arguments));
         }
     }
 
     public static void error(String message, Object... arguments) {
         if (MolecularManipulator.LOGGER.isErrorEnabled() && GATE.allow(message)) {
-            MolecularManipulator.LOGGER.error(message, arguments);
+            MolecularManipulator.LOGGER.error(formatFault(message, arguments));
         }
+    }
+
+    private static String formatFault(String message, Object[] arguments) {
+        var formatted = MessageFormatter.arrayFormat(message, arguments);
+        String detail = formatted.getMessage();
+        if (formatted.getThrowable() != null) detail += " (" + formatted.getThrowable() + ")";
+        return detail.replace('\r', ' ').replace('\n', ' ');
     }
 
     static final class Gate {

@@ -14,7 +14,7 @@ An endgame expansion for AE2 and ExtendedAE, with material research, multiblock 
 | AppliedEnhancements | Forge 1.2.x with per-network AELIS support, starting with 1.2.0-forge. Install the same build on client and server. |
 | AE2 | 15.4.10 |
 | ExtendedAE | 1.20-1.4.20-forge or later |
-| NeoECOAE | Optional; Forge 20.5.10 or later if installed |
+| NeoECOAE | Optional; Forge 20.5.11 or later if installed |
 | ExtendedAE Plus | Optional; Forge 1.6.2 and 1.6.4 |
 | JEI / AdvancedAE | Optional; AdvancedAE enables its research/integration |
 
@@ -101,7 +101,7 @@ The integrated runner creates a disposable world and writes `gametest-result.jso
 - `adaptive`: add `-PgameTestRecipeModsDir=/path/to/reference-pack/mods` containing ExtendedAE Plus 1.6.2.
 - `essence` / `native-essence`: use the same directory flag with Cucumber, Mystical Agriculture, Mystical Agradditions and MATC; `native-essence` omits ECO. `machines` needs AdvancedAE and GeckoLib. Versions are in `build.gradle`.
 - `advancedae-dispatch`: use the same directory flag with `AdvancedAE-1.3.6-1.20.1.jar` and `geckolib-forge-1.20.1-4.8.4.jar`.
-- `patterns`: `-PgameTestPatternCluster` adds one case using NeoECOAE 20.5.10 and LDLib 1.0.52.a; use the integrated runner. `-PgameTestPatternStorageJar=/path/to/ae2omnicells-1.20.1-forge-1.1.6.jar` independently adds one cell case without the cluster dependencies. Both flags give 18 cases.
+- `patterns`: `-PgameTestPatternCluster` adds one case using NeoECOAE 20.5.11 and LDLib 1.0.52.a; use the integrated runner. `-PgameTestPatternStorageJar=/path/to/ae2omnicells-1.20.1-forge-1.1.6.jar` independently adds one cell case without the cluster dependencies. Both flags give 18 cases.
 
 The separate **white-hole/lens GPU regression** checks 3 effects across 9 camera states (27 checks), opening only the title screen. It requires a graphics-capable client:
 

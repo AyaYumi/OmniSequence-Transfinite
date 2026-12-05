@@ -15,7 +15,7 @@ AppliedEnhancements mod. Use its [Forge API documentation](https://github.com/Ay
 The runtime minimum is **1.2.0-forge**; the default compile-time API is **1.2.0-forge**.
 Omni's internal planner/Mixin classes are not integration entry points.
 
-NeoECOAE is optional and requires Forge **20.5.10 or later** when installed.
+NeoECOAE is optional and requires Forge **20.5.11 or later** when installed.
 Provider registration uses `ECOFastPathFacade`. Omni CPU admission, job lifecycle,
 and UUID-directed output use `ECOExternalCrafting`.
 

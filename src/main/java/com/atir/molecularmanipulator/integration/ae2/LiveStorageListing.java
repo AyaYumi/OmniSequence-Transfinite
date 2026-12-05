@@ -4,7 +4,7 @@ import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
-import cn.dancingsnow.neoecoae.crafting.display.terminal.TerminalInventorySnapshot;
+import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.TerminalInventorySnapshot;
 import net.minecraftforge.fml.ModList;
 
 public final class LiveStorageListing {

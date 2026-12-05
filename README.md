@@ -27,7 +27,7 @@ Check JEI and the well's Research tab for your modpack's recipes and costs. The 
 <details>
 <summary>Optional-mod compatibility</summary>
 
-- For NeoECOAE batch and exact-count integration, install **NeoECOAE 20.5.10 or later** and **LDLib for Forge**.
+- For NeoECOAE batch and exact-count integration, install **NeoECOAE 20.5.11 or later** and **LDLib for Forge**.
 - AdvancedAE **1.3.6-1.20.1** supplies research materials and is the exact build for Reaction Chamber and Quantum Crafter recipe permissions.
 - ExtendedAE Plus **1.6.4** adds automatic provider selection and well uploads, including renamed assemblies.
 - The Digital Storage Depot capacity fix targets Data Energistics **3.3.0** and **3.3.5** with the required runtime methods.

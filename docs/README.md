@@ -44,7 +44,7 @@ Research mutations belong on the owning server thread. Live queries also belong 
 
 | Optional integration / 可选集成 | Supported target / 适配版本 |
 | --- | --- |
-| NeoECOAE batch and exact-count integration | NeoECOAE 20.5.10 or later with Forge LDLib. The 20.5.10 build requires LDLib `[1.0.33.b,1.1)`. |
+| NeoECOAE batch and exact-count integration | NeoECOAE 20.5.11 or later with Forge LDLib. The 20.5.11 build requires LDLib `[1.0.33.b,1.1)`. |
 | ExtendedAE Plus provider-selection and well-upload hooks | Forge 1.6.4, including renamed assemblies. Native Array upload, migration and well uploads work without it. |
 | Data Energistics Digital Storage Depot simulation | 3.3.0 or 3.3.5 with the required runtime methods. Counts free space once per slot in a read-only check using actual slot limits. |
 | Trinity / Thunderbolt private dispatch hooks | Matching Forge runtime APIs |

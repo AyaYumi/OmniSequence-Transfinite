@@ -22,12 +22,12 @@ import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOLargeIntegratedWorkingStationInterfaceBlockEntity;
-import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.crafting.planner.ECOCancellation;
-import cn.dancingsnow.neoecoae.crafting.planner.compile.CraftingNetworkCompiler;
-import cn.dancingsnow.neoecoae.crafting.planner.cycle.*;
-import cn.dancingsnow.neoecoae.crafting.planner.provenance.*;
-import cn.dancingsnow.neoecoae.crafting.planner.result.*;
+import cn.dancingsnow.neoecoae.grid.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOCancellation;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CraftingNetworkCompiler;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.cycle.*;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.provenance.*;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.*;
 import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import cn.dancingsnow.neoecoae.recipe.LargeIntegratedWorkingStationRecipe;
 import com.appliedenhancements.api.AelisExactCraftingPlanApi;
@@ -263,7 +263,7 @@ public final class EcoOutputGameTests {
     }
 
     private static ECOPlanningResult growthResult(GameTestHelper helper, Fixture f, boolean exact) {
-        final cn.dancingsnow.neoecoae.crafting.planner.compile.CompiledNetwork network;
+        final cn.dancingsnow.neoecoae.grid.crafting.planner.compile.CompiledNetwork network;
         try { network = new CraftingNetworkCompiler().compile(f.service(), INPUT, ECOCancellation.NONE); }
         catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new IllegalStateException(failure); }
         var producer = network.producersOf(INPUT).stream()

@@ -2,6 +2,8 @@ package com.atir.molecularmanipulator.mixin;
 
 import com.atir.molecularmanipulator.world.LanternInventoryLock;
 import com.atir.molecularmanipulator.world.LanternSimulation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
@@ -17,7 +19,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -63,13 +64,13 @@ public abstract class LanternClientInventoryMixin {
 
     @Mixin(Minecraft.class)
     public abstract static class HotbarKeys {
-        @Redirect(method = "handleKeybinds", at = @At(value = "FIELD",
+        @WrapOperation(method = "handleKeybinds", at = @At(value = "FIELD",
                 target = "Lnet/minecraft/world/entity/player/Inventory;selected:I", opcode = Opcodes.PUTFIELD))
-        private void lantern$select(Inventory inventory, int selected) {
+        private void lantern$select(Inventory inventory, int selected, Operation<Void> original) {
             if (LanternInventoryLock.blocksSelection(inventory.player, selected)) {
                 LanternInventoryLock.message(inventory.player);
             } else {
-                inventory.selected = selected;
+                original.call(inventory, selected);
             }
         }
 

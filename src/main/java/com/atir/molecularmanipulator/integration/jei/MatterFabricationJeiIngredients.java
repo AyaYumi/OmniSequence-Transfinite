@@ -49,7 +49,8 @@ final class MatterFabricationJeiIngredients {
         if (nativeType != null) {
             addNative(slot, stack, nativeType, key);
         } else {
-            slot.addIngredient(AeStackJeiIngredient.TYPE, stack);
+            slot.addIngredient(AeStackJeiIngredient.TYPE,
+                    AeStackJeiIngredient.INSTANCE.getIngredientFromStack(stack));
         }
     }
 

@@ -2,7 +2,7 @@
 
 Available since OmniSequence: Transfinite 1.3.9.
 
-Current for OmniSequence 2.1.0-forge on Minecraft 1.20.1 / Java 17, with AE2 15.4.10
+Current for OmniSequence 2.1.1-forge on Minecraft 1.20.1 / Java 17, with AE2 15.4.10
 and Applied Enhancements 1.2.0-forge+ (build API 1.2.0-forge). The runtime ABI remains **1**.
 Other languages: [中文版](omni-batch-provider-api.zh-CN.md).
 See the [API index](README.md) for the separate research and planner contracts.

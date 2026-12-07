@@ -1,6 +1,6 @@
 # Configuration / 配置参考
 
-Current source: 2.1.0-forge, Minecraft 1.20.1 / Forge, Java 17. Names and help text are available in English and Chinese.
+Current source: 2.1.1-forge, Minecraft 1.20.1 / Forge, Java 17. Names and help text are available in English and Chinese.
 
 Global files live under the active instance's `config/` directory:
 

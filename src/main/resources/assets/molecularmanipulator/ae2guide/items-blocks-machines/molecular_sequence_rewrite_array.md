@@ -10,8 +10,6 @@ item_ids:
 
 # Molecular Sequence Rewrite Array
 
-Insert patterns made in a Pattern Encoding Terminal, then request their products from an ME terminal. The rewrite array performs crafting, smithing and stonecutting inside one block, without a separate Molecular Assembler.
-
 <Row>
 <BlockImage id="molecularmanipulator:molecular_manipulator" scale="4" />
 <ItemImage id="ae2:crafting_pattern" scale="4" />
@@ -19,53 +17,29 @@ Insert patterns made in a Pattern Encoding Terminal, then request their products
 <ItemImage id="ae2:stonecutting_pattern" scale="4" />
 </Row>
 
-Left: the machine. Right: its three supported pattern types, crafting, smithing and stonecutting. Put **processing patterns** for furnaces and other external machines in Pattern Providers instead.
+The **Molecular Sequence Rewrite Array** is a single-block AE2 crafting provider and high-speed batch crafter. It holds **360 pattern slots** (10 pages × 36 slots) and executes **Crafting**, **Smithing Table**, and **Stonecutting** patterns internally without needing adjacent [Molecular Assemblers](ae2:items-blocks-machines/molecular_assembler.md).
 
-A crafting CPU accepts orders and arranges their steps. The rewrite array stores patterns and performs recipes, using ingredients from ME storage and returning products there. You need all of these for terminal orders.
+## Unlock Requirements
 
-## Prepare
+Crafting this single-block machine requires **both** progression unlocks by default:
+1. **Tier III: Sequence Engineering** in [Fabrication Research](matter_fabrication_research.md).
+2. **Single-Block Integration** (**0 bit**) manually unlocked at actual **L3** on a [Star Computation Engine](star_computation_engine.md).
 
-- Complete one round of **Tier III: Sequence Engineering** in the [Fabrication Well](matter_fabrication_research.md).
-- Bring a [Star Computation Engine](star_computation_engine.md) to **L3**. Open Research and click to unlock Single-Block Integration for **0 bit**. By default, only this machine's and the Transfinite Compute Nexus's fabrication recipes need this permission.
-- A powered ME network with item storage, a terminal, an available crafting CPU and **one free channel**. A channel is a network connection allowance for a device.
-- An encoded pattern and the actual ingredients it requires.
+## Capabilities & Specs
+
+- **Pattern capacity:** **360 slots** across 10 pages, also exposed in 128-slot segments on the Pattern Access Terminal. Use [Pattern Providers](ae2:items-blocks-machines/pattern_provider.md) for machine **Processing Patterns** — this block only executes crafting, smithing, and stonecutting recipes.
+- **Batch & tool-wear execution:** Processes batches up to the same-network [Star Computation Engine](star_computation_engine.md) sequence parallel limit (1/tick at L0 up to 268,435,456 at L9, or unbounded at L9 overclocked). Supports container remainders, reusable catalysts, and deterministic durability tools (verifying wear states across ticks before committing).
+- **Power & channels:** **8 AE/t** idle, **1 AE2 channel**. Supports wireless ME via a [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**).
+- **Persistence & cancellation:** Canceling a CPU job halts unstarted crafts and returns unused inputs while preserving completed outputs waiting for ME space. Breaking the block retains its patterns, buffered items, and wireless binding.
+
+## Recipe
 
 <RecipeFor id="molecularmanipulator:molecular_manipulator" fallbackText="Check JEI for the Fabrication Well recipe, ingredients and research requirements." />
 
-## Try a plank order
-
-1. Place the rewrite array and connect it to ME with cable, or follow [Sequence Wireless Hub setup](sequence_array_controller.md) to use Remote connection in the right sidebar.
-2. Encode an "oak log → oak planks" crafting pattern in a Pattern Encoding Terminal. Insert it into the array's pattern inventory.
-3. Store at least **4 oak logs** in ME and leave room for the products.
-4. Find the crafting entry for oak planks in your ME terminal. Request **16**, select an available crafting CPU and confirm.
-5. Watch the order in Crafting Status. Once it finishes, retrieve the planks from the terminal.
-
-The pattern library holds **360 patterns** across **10 pages of 36 slots**. Use the page buttons for more space, or organize it through a Pattern Access Terminal on the same network.
-
-## What success looks like
-
-- The terminal offers the pattern's product as craftable.
-- The test order completes: ME has used 4 logs and received 16 planks.
-- The array has performed the recipe, and the CPU is no longer waiting for its output.
-
-Large orders use the available ingredients, energy and output capacity. Suitable recipes run in batches; containers and tools return according to the recipe, with normal durability changes. A Star Computation Engine on the same network can raise crafting parallelism. Deep research raises the corresponding well recipe's parallelism, not this machine's crafting speed.
-
 ## Troubleshooting
 
-| What you see | What to do |
+| Symptom | Cause & Fix |
 | --- | --- |
-| The terminal does not offer the product | Check that the pattern is encoded for crafting, smithing or stonecutting, and that the array has power and a channel. |
-| The product is listed, but no CPU is available | Connect an idle crafting CPU to the same network. The array does not accept orders itself. |
-| The order keeps waiting for ingredients | Read the missing-material list in Crafting Status. External processing steps need Pattern Providers and the appropriate machines. |
-| Products are made but do not reach storage | Free ME capacity and check that storage accepts the item. Products and returned items wait inside the array until they can be delivered. |
-| The well shows a locked recipe | Check both Sequence Engineering in that well and Single-Block Integration permission. An engine supplying borrowed network permission must stay online. |
-
-Canceling an order stops unexecuted work and returns unused ingredients. Already-made products remain available for delivery.
-
-## Next steps
-
-- More recipes to organize: build a [Sequence Array](sequence_array_controller.md), with a larger library and built-in crafting.
-- Keep everyday items stocked: use a [Sequence Auto Crafter](molecular_auto_crafter.md).
-- Orders exceed your CPU's capacity: see the [Omni Computation Core](omni_computation_core.md).
-
-Settle orders before relocating. Normal removal retains patterns, unfinished contents and the wireless binding. Place the array again and restore its ME connection and power. If the wireless hub was moved or replaced, rebind the array.
+| Recipe locked in Fabrication Well | Complete **Tier III: Sequence Engineering** on the well AND manually unlock L3 **Single-Block Integration** on a Star Computation Engine. |
+| Terminal shows no craftable item | Verify the machine is powered, has 1 free channel, and holds encoded Crafting/Smithing/Stonecutting patterns (plus an available Crafting CPU on the network). |
+| Crafted items do not return | Free space in ME storage for both main outputs and returned containers/tools; buffered outputs retry automatically. |

@@ -8,8 +8,6 @@ navigation:
 
 # Singularity Resource Collection
 
-**Start once to produce every listed resource together and store it directly in ME.** Defaults focus on raw ores, logs and similar materials. You do not select a single target, insert a sample or supply miniature black holes.
-
 <ItemGrid>
 <ItemIcon id="minecraft:raw_iron" />
 <ItemIcon id="minecraft:raw_copper" />
@@ -21,36 +19,22 @@ navigation:
 <ItemIcon id="minecraft:warped_stem" />
 </ItemGrid>
 
-## What you need
+The **Resource Collection** tab on an [Event Horizon Singularity Hub](event_horizon_singularity_hub.md) or [Compact Singularity Hub](compact_singularity_hub.md) continuously generates **every item in the server's configured tag list simultaneously** and inserts them straight into [ME Storage](ae2:ae2-mechanics/import-export-storage.md). No sample item, Miniature Black Hole, or Sequence Matter is needed.
 
-- A formed [Event Horizon Singularity Hub](event_horizon_singularity_hub.md), or a connected [Compact Hub](compact_singularity_hub.md).
-- A powered ME network with channels and item storage that accepts **every listed resource**.
-- No construction, rebuild or reclaim in progress on the multiblock hub.
+## Defaults & Cycle Rules
 
-Collection does not spend Sequence Matter or need fluid storage. For copying a chosen sample or generating matter, use [Matter Duplication](singularity_matter_duplication.md). Start Collection is not the control for those operations.
+- **Default tags:** `#c:raw_ores`, `#c:raw_materials`, `#minecraft:raw_ores`, `#minecraft:logs`, and `#c:logs`. The server merges and deduplicates these items, then applies blacklists for exact IDs, tags, mod namespaces, and registry ID regexes.
+- **Default yield:** **1,000** of every eligible item every **20 ticks** (1 second at 20 TPS).
+- **Startup timing:**
+  - **Multiblock Hub:** Enters a **40-tick** startup phase, then runs its first 20-tick cycle (**60 ticks** to first delivery). Operates regardless of whether kinetic motion is running, paused, or docked.
+  - **Compact Hub:** Skips the 40-tick startup phase (first delivery after **20 ticks**).
+- **All-or-nothing storage check:** Each cycle simulates inserting all listed items before committing. If **any** single resource lacks ME item storage space (or is blocked by storage filters), the cycle pauses (`Storage Full`) until space is available.
+- **Independence:** Starting or stopping collection does not affect kinetic motion or [Singularity Matter Duplication](singularity_matter_duplication.md). Offline/paused cycles never catch up.
 
-## Start collection
+## Troubleshooting
 
-1. Right-click the hub, open **Resource Collection** and check that the network is online.
-2. Review its resource list and make sure ME accepts every item. Reserving space for raw iron while blocking another product can stop the whole cycle.
-3. Select **Start Collection**. The multiblock hub starts after **40 ticks**, whether its motion is stopped, paused or docking.
-4. Open an ME terminal and check that the listed resources increase together. The outputs go straight into storage.
-
-By default, the hub produces **1000 of each listed resource every 20 ticks**, about **1 second** at normal speed. Each resource counts once. Use the in-game list and rates for your server's current selection, exclusions, quantities and intervals.
-
-## Stop and resume
-
-- Select **Stop Collection** to stop supply without changing motion.
-- Use the Matter Duplication page to stop matter generation or sample copying separately.
-- If storage fills, free space to resume future cycles.
-
-## Quick fixes
-
-| Problem | What to check |
+| Symptom | Cause & Fix |
 | --- | --- |
-| Empty list, or the item you want is absent | The server chooses the list. Check that the pack includes the resource and ask the server owner about selection and exclusions (item ID, tag, mod, or ID-regex blacklists). |
-| Collection appears active, but no products | Wait for startup, then check ME item capacity and storage filters for every product. |
-| Multiblock motion cannot start or dock | Clear its motion path and load the entire motion area. |
-| Collection stopped after a restart, damage or construction | Keep the area loaded and let ME reconnect. Repair any damage and finish construction. Select **Start Collection** if it remains stopped. |
-
-Select **Guide** on the machine's collection page to return here.
+| Resource list is empty | Check the server's `singularity_collection.item_tags` and collection blacklists. |
+| Active but no items arrive | Wait past the 40-tick multiblock startup, then ensure ME item storage can accept **every** item shown in the list. |
+| Stopped after restart or repair | Confirm the multiblock is formed, chunks are loaded, ME is online, and click **Start Collection** if stopped. |

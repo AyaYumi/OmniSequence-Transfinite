@@ -16,8 +16,6 @@ item_ids:
 
 # Sequence Array Controller
 
-The Sequence Array stores up to **7200 patterns** by default and performs their recipes internally. Make patterns in a Pattern Encoding Terminal. Its **nine independent restocking slots** can also keep products stocked without terminal orders.
-
 <Row>
 <BlockImage id="molecularmanipulator:molecular_center_controller" scale="4" />
 <ItemImage id="ae2:crafting_pattern" scale="4" />
@@ -25,20 +23,11 @@ The Sequence Array stores up to **7200 patterns** by default and performs their 
 <ItemImage id="ae2:stonecutting_pattern" scale="4" />
 </Row>
 
-The array accepts crafting, smithing and stonecutting patterns. Its main library makes those recipes available in terminals, and the array performs the work. Store ingredients and products in ME.
+The **Sequence Array** is a multiblock pattern library and high-throughput molecular crafter. By default it stores **7,200 patterns** (200 pages × 36 slots; server-configurable up to **300 pages / 10,800 slots**) for **Crafting**, **Smithing Table**, and **Stonecutting** patterns, executes them internally with batch & tool-wear support, and provides **9 built-in auto-stocking slots** that maintain stock without needing a crafting CPU.
 
-| Your goal | Where the pattern belongs |
-| --- | --- |
-| Request a specific quantity from a terminal | Main pattern library. The network also needs a **crafting CPU**, the device that accepts and arranges orders. |
-| Automatically replenish everyday products | The nine slots on the Stocking page. The array uses ingredients already in ME. |
-| Run a furnace or another external machine | Put a processing pattern in a Pattern Provider connected to that machine, not in the array. |
+Unlocked by **Tier III: Sequence Engineering** in [Fabrication Research](matter_fabrication_research.md).
 
-## Prepare
-
-- Complete one round of **Tier III: Sequence Engineering** in the [Fabrication Well](matter_fabrication_research.md), then fabricate the controller and structure parts. This route uses ExtendedAE materials.
-- Clear a **61 × 61-block area, 29 blocks tall**. The controller sits at the horizontal center, **6 blocks above** the bottom, with **22 blocks above** it. Check the projection before choosing the site. No solid foundation is required.
-- ME power, item storage and free **channels**, the network connection allowances for devices. Terminal orders also need an available crafting CPU.
-- The complete material list from JEI's structure page. The items below are array structure parts, not another item-storage system.
+## Structure & Components
 
 <ItemGrid>
 <ItemIcon id="molecularmanipulator:molecular_center_controller" />
@@ -49,75 +38,41 @@ The array accepts crafting, smithing and stonecutting patterns. Its main library
 <ItemIcon id="molecularmanipulator:molecular_center_core" />
 </ItemGrid>
 
-<RecipeFor id="molecularmanipulator:molecular_center_controller" fallbackText="Check JEI for the controller's Fabrication Well recipe and the structure material list." />
+- **Dimensions:** **61 × 61 × 29** blocks. Controller sits at horizontal center, **6 blocks above** the bottom and **22 blocks below** the top. Use **Projection** and **Build** (default 32 blocks/tick) or order a [Folded Building Package](folded_buildings.md).
+- **14 Quantum Crystals:** When formed, the main pattern library is sharded across the structure's **14 Sequence Array Quantum Crystals** (772 slots each). Breaking a crystal preserves its stored pattern shard; auto-build prioritizes patterned crystals first.
+- **ME & Storage Bus access:** Shell casings forward ME network connections (**1 channel**, default **128 AE/t** idle). A [Storage Bus](ae2:items-blocks-machines/storage_bus.md) attached directly to the **controller block** (not shell casings) accesses only the active main library slots (excluding the 9 auto-stock slots and quantum slot).
+- **Parallelism:** Shares the same-network [Star Computation Engine](star_computation_engine.md) sequence parallel budget (1 craft/tick at L0 up to 268,435,456 at L9, or unbounded at L9 overclocked).
 
-## Build and try a pattern
+## Pattern Management & Auto-Stocking
 
-1. Place the controller, open its interface and enable **Block Projection** on the **Control** page. Check that the structure will not intersect terrain or existing machines.
-2. Gather the listed parts. Connect an ME network for construction supplies, or carry them in your inventory. Select **Build**; construction uses your inventory before ME stock.
-3. Wait for construction to finish. Check that the machine reports both **formed** and **online**. Fix missing blocks, power or channels before adding patterns.
-4. Insert an "oak log → oak planks" crafting pattern into the main library. Store at least **4 logs** in ME.
-5. Request **16 planks** from a terminal on the same network and confirm with an available crafting CPU. The array performs the recipe internally and returns the products to ME.
+- **Pattern Access Terminal:** Exposed in clean 128-slot segments for easy browsing.
+- **Auto Upload (off by default):** Enable on the overview tab to route newly encoded crafting, smithing, and stonecutting patterns from same-network AE2 encoding terminals straight into the main library. Hold **Shift** while clicking Encode to keep a pattern in the terminal. Duplicate recipes refund a Blank Pattern; processing patterns stay in the terminal.
+- **Migrate Patterns:** One-click synchronous migration of existing crafting/smithing/stonecutting patterns from public `PatternContainer` slots and mounted storage cells on the same network (processing patterns, read-only rows, and overflow remain untouched; duplicate items stay intact).
+- **Auto-Craft tab (9 slots):** Maintains target stock levels directly from ME ingredients with per-ingredient reserves, outputting back to ME. Target `0` means unlimited. See [Sequence Auto Crafter](molecular_auto_crafter.md) for reserve & substitution details.
 
-The main library defaults to **200 pages of 36 slots**. Servers can change the page count, up to 300. Use pages and search in the controller, or organize it through a Pattern Access Terminal on the same network. The structure's **14 quantum crystals** hold the patterns; finish construction or crystal recovery before rearranging them.
+## Controller Recipe
 
-### Upload new patterns automatically
+<RecipeFor id="molecularmanipulator:molecular_center_controller" fallbackText="Check JEI for the controller's Fabrication Well recipe and structure material list." />
 
-Enable **Auto upload** on Control. Crafting, smithing and stonecutting patterns newly encoded in native AE2 Pattern Encoding Terminals on the same network then go directly into the main library. **New arrays have this off by default.** Duplicate recipes return a blank pattern. If the library is full or the array is unavailable, the encoded pattern stays in the terminal. Processing patterns are not uploaded.
-
-Use **Migrate patterns** to collect existing patterns from accessible pattern slots and mounted storage cells on the same network. This runs only when clicked. Processing patterns stay in place; duplicate physical patterns remain separate items, and anything that does not fit stays at its source.
-
-### Automatic restocking
-
-Open Stocking, put a pattern in one of the nine dedicated slots and select it. Set the product target and ingredient reserves, click Set, then start the slot. Try "64 planks, reserve 8 logs" first. A product target of **0 means unlimited**. See [Sequence Auto Crafter](molecular_auto_crafter.md) for the full workflow. Array restocking delivers to ME.
-
-## What success looks like
-
-- The controller reports formed and online, and the Pattern Access Terminal can find patterns in its main library.
-- The 16-plank test order finishes. Products appear in ME, not in pattern slots.
-- Restocking runs below the target, pauses at the target and resumes when you remove products.
-
-## Troubleshooting
-
-| What you see | What to do |
-| --- | --- |
-| Construction stops, or the structure is incomplete | Follow the message: add materials, clear projection conflicts and keep construction chunks loaded. Supply parts from your inventory or the construction network. |
-| Formed but offline | Check ME power and channels. Default base idle consumption is **128 AE/t**. |
-| A pattern is inserted, but the terminal cannot order it | Check that it is in the main library, not a restocking slot, and that the network has an idle crafting CPU. |
-| Newly encoded patterns do not upload | Enable Auto upload. Use a native AE2 encoding terminal on the same network, with room in the library and the array ready. |
-| A Storage Bus cannot reach restocking slots | Storage Buses access the main library only. Manage restocking and quantum slots in the controller. |
-| An order produces nothing | Read missing ingredients in Crafting Status, and leave ME space for products and returned items. |
+---
 
 ## Sequence Wireless Hub
 
-Cable a Sequence Wireless Hub to your main ME network to connect several remote machines. Those machines can be any distance away, even in other dimensions.
-
 <BlockImage id="molecularmanipulator:sequence_wireless_hub" scale="4" />
 
-Craft one hub with **1 AE2 Quantum Link Chamber** in the center of a crafting table and **8 Quantum Rings** around it. You can make it before the Star Orrery without research.
+The **Sequence Wireless Hub** provides unlimited-range, cross-dimensional wireless ME links for supported OmniSequence machines. It crafts directly with **no research required** (available before the Star Orrery).
 
-<RecipeFor id="molecularmanipulator:sequence_wireless_hub" fallbackText="Crafting table: put 1 AE2 Quantum Link Chamber in the center and 8 Quantum Rings around it. Available before the Star Orrery, with no research unlock." />
+### Setup & Supported Receivers
 
-The hub supports the Matter Fabrication Well, Sequence Array, Molecular Sequence Rewrite Array, Sequence Auto Crafter, Star Computation Engine, multiblock Omni Computation Core, Event Horizon Singularity Hub and Compact Singularity Hub. Use a cable or another external ME device for the Transfinite Compute Nexus. The well's ports and Pattern Assemblies share its controller's binding. Each machine still has its own building, research and channel requirements.
+1. Connect the hub to your main ME network with a cable (the hub uses **0 channels**, exposes **32 dense channels** by default, draws **64 AE/t** idle, and emits light level **0**).
+2. On the target machine, disconnect external ME cables and empty its quantum singularity slot.
+3. Open **Remote Connection** in the machine UI, pick a loaded same-team hub, and click **Connect Selected Hub** — or use an AE2 [Memory Card](ae2:items-blocks-machines/memory_card.md) (**Sneak-right-click** hub to copy, **right-click** receiver to bind, **Sneak-right-click** receiver to unbind). Empty-hand right-click on the hub shows status and link count.
 
-1. Disconnect external ME cables from the receiver and empty its quantum slot if it has one.
-2. Open **Remote connection** in the right sidebar of a machine tab or its autocrafting settings.
-3. Select a hub. Check its name, dimension, coordinates and online status, then click **Connect selected hub** to bind it.
+- **Supported receivers:** [Matter Fabrication Well](matter_fabrication_well.md) (ports/assemblies edit the controller's link), **Sequence Array**, [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md), [Sequence Auto Crafter](molecular_auto_crafter.md), [Star Computation Engine](star_computation_engine.md), multiblock [Omni Computation Core](omni_computation_core.md), [Event Horizon Singularity Hub](event_horizon_singularity_hub.md), and [Compact Singularity Hub](compact_singularity_hub.md). ([Transfinite Compute Nexus](transfinite_compute_nexus.md) and [Star Sea Calculation Mainframe](star_sea_calculation_mainframe.md) require wired ME.)
+- **Power, ownership & chunks:** Each connected receiver adds **+512 AE/t** to its own node idle power and still uses its normal channels. Links require matching placement team ownership (FTB Teams or player UUID) and loaded chunks at **both ends** (wireless links do not chunkload). Rebind receivers if the hub is moved or replaced.
 
-With FTB Teams, the list shows loaded hubs owned by the team that placed the receiver. That team's members and administrators can manage the binding. Without FTB Teams, the hub and receiver must belong to the same player. Opening the panel leaves ownership as it was, and the machine's access rules still apply.
+<RecipeFor id="molecularmanipulator:sequence_wireless_hub" fallbackText="Crafting table: 1 AE2 Quantum Link Chamber surrounded by 8 Quantum Rings. No research required." />
 
-Use the text at the top of the panel to check the current binding and link status. Click **Disconnect** to clear the binding. The list shows three hubs per page. Use the page buttons or scroll to browse. Use Tab and the arrow keys to focus controls, Enter to activate them and Esc to close the panel.
+## Quantum Slot & Relocation
 
-The sidebar leaves machine slots free and needs no card. To use an optional AE2 Memory Card, sneak-right-click the hub with it, then right-click the machine. To unbind, sneak-right-click the machine with the card after selecting a hub. You can put the card away afterward. The same ownership and access rules apply.
-
-The hub can carry **32 channels** with default AE2 settings. Some machines use more than one. Supply **64 AE/t** for the hub at idle and **512 AE/t** for each established wireless link, on top of the machines' own power costs. Keep both ends loaded using your usual chunk-loading setup, including the machine's multiblock option where available.
-
-Bindings survive saves, normal machine recovery and building packaging. If you break, move or replace the hub itself, select it again and rebind each machine. Right-click the hub with an empty hand to see its status, connection count and usage. The hub emits **0 block light**.
-
-## Next steps
-
-You can also use paired Quantum Entangled Singularities for a remote connection while the wireless hub is disconnected. Put one in the controller's quantum slot and its partner in a powered AE2 quantum bridge. This link needs an additional **512 AE/t and one channel** and can supply construction materials before formation.
-
-Before relocating, settle external crafting orders. Click Reclaim Package and confirm within **three seconds**. The package keeps the pattern library, internal contents and wireless binding. Follow [Folded Buildings and Relocation](folded_buildings.md) to place it.
-
-For more order-handling capacity, see the [Omni Computation Core](omni_computation_core.md). For compact restocking, use a [Sequence Auto Crafter](molecular_auto_crafter.md).
+When not using a Wireless Hub, the controller's quantum slot also accepts a paired Quantum Entangled Singularity linked to an AE2 [Quantum Bridge](ae2:items-blocks-machines/quantum_bridge.md) (+**512 AE/t**, works during construction). Before relocating, settle external ME crafting CPU jobs, then click **Reclaim Package** and confirm within **3 seconds** (see [Folded Buildings](folded_buildings.md)).

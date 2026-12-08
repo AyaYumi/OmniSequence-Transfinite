@@ -10,66 +10,46 @@ item_ids:
 
 # Simulation Lantern
 
-Hold or place the Simulation Lantern for light. Use its personal, temporary simulation to collect a permanent Flawless Star Marrow Parent Rock.
-
 <Row>
 <ItemImage id="molecularmanipulator:simulation_lantern" scale="6" />
-
 <BlockImage id="molecularmanipulator:simulation_lantern" scale="4" />
 </Row>
 
-The steps use default keys. You can change them in Controls.
+The **Simulation Lantern** requires no fuel or AE power. It initiates a personal **Simulation** session used to harvest permanent [Flawless Star Marrow Parent Rock](star_marrow_crystals.md) and to enter the **Detached Signal Realm**.
 
-## What you need
+## Controls (Default Keybindings)
 
-- Craft the lantern with **4 Star Marrow Alloy Ingots, 1 Star Marrow Crystal, 1 Stick and 2 Iron Nuggets**.
-- Bring a **Flawed Star Marrow Parent Rock** and a pickaxe. Use seeds to repair lower grades to Flawed first.
-- Stand out of water. The simulation uses no fuel or AE.
+| Action | Key / Input | Notes |
+| --- | --- | --- |
+| Ignite / Extinguish | **B** | Toggles held lantern (or looked-at placed lantern if none held). Extinguishing a lit lantern exits your simulation. |
+| Enter Simulation | Hold **G** (~1 s / 20 ticks), then release | Must hold a lit lantern out of water. |
+| Place on Ground | **V** | Places held lantern onto a solid top surface (normal right-click does not place it). |
+| Pick Up | Empty-hand right-click | Retrieves a placed lantern from the ground. |
+| Move to Offhand | **F** | Allowed during simulation so you can equip a pickaxe. |
 
-## Obtain a Flawless parent rock
+- **Light radius & wireframe:** Both held and placed lit lanterns illuminate a **10-block** radius. Stepping outside all Simulation Lantern light reveals green simulation wireframes in the dark.
+- **Inventory lock & exit conditions:** While active, a held lantern cannot be dropped, hotbar-scrolled away, or moved in containers (press **V** to place it or **F** to swap hands). Entering water while holding a lit lantern, waterlogging a placed lantern, dying, logging out, or changing dimensions ends the simulation.
+
+## Harvesting Flawless Star Marrow Parent Rock
 
 <Row>
 <ItemImage id="molecularmanipulator:flawed_star_marrow_parent_rock" scale="4" />
-
 <ItemImage id="molecularmanipulator:simulation_lantern" scale="4" />
-
 <ItemImage id="molecularmanipulator:flawless_star_marrow_parent_rock" scale="4" />
 </Row>
 
-1. Hold the lantern in either hand. Press **B** if it needs lighting.
-2. Hold **G** for about one second, then release to enter the simulation. You stay in the same dimension. If the key does nothing, check for a key conflict.
-3. If the lantern is in your main hand, press **F** to swap it to your offhand. Equip your pickaxe.
-4. **Mine the Flawed rock yourself** to get a Flawless Star Marrow Parent Rock. Creative pick-block also works. You can mine beyond the lantern's light while the simulation is active. The rock stays Flawless after you leave and never decays.
+1. Ignite the lantern (**B**), hold **G** for 1 second to enter simulation, and swap the lantern to your offhand (**F**) or place it down (**V**).
+2. **Manually mine a Flawed Star Marrow Parent Rock** with a pickaxe (creative pick-block also works; automated/fake-player breakers do not).
+3. The drop permanently transmutes into a non-degrading **Flawless Star Marrow Parent Rock** (even outside the 10-block light radius, as long as simulation is active).
 
-In the simulation, a Flawed rock looks Flawless. The original block keeps growing buds and can decay until you harvest it. If it has already dropped below Flawed, you get its actual grade. Automatic miners also harvest the actual grade.
+## Entering the Detached Signal Realm
 
-## Place, retrieve and leave
+The **Detached Signal Realm** is a persistent void dimension ideal for [Star Sea Calculation Mainframes](star_sea_calculation_mainframe.md). It generates a **single Bedrock block** at `(0, 64, 0)` on first arrival — **bring building blocks and a cross-dimensional return method before entering.**
 
-| Action | Default control and result |
-| --- | --- |
-| Light or extinguish | Press **B** to use a lantern in your hand. With no lantern in hand, aim at a placed one. |
-| Place on the ground | Aim at a supported top face with room for the lantern and press **V**. You need permission to build there. Dry placement keeps the lantern's lit state. |
-| Retrieve | Right-click the placed lantern with at least one hand empty. |
-| Leave the simulation | Press **B** to extinguish a lit lantern. This ends your simulation. If the lantern is on the ground, it goes dark for everyone. |
+1. Enter simulation, place your lantern down (**V**), and step **outside all lit Simulation Lanterns' 10-block radii** (including other players' lanterns) while keeping simulation active.
+2. Jump into the bottom void of your current dimension (`Y < minBuildHeight - 32`). You arrive safely before taking void damage and exit simulation automatically.
+3. **Realm physics:** Permanent midnight with no weather; local simulation speed alternates between **0.5×** and **2×** every random **5–15 seconds** (100–300 global ticks), affecting players, mobs, and machines in that dimension.
 
-The simulation keeps a held lantern in your hand. Press **V** to put it down and free that hand. Dropping, storing or moving it to another hotbar slot only works after you leave.
-
-Entering water with a lit lantern in hand extinguishes it and ends your simulation. Water flowing into a placed lantern only extinguishes that lamp. Clear the water before relighting it. Logging out, dying or changing dimensions also ends the simulation. Placed lanterns and dropped items stay in the world.
-
-## Lantern light and the green grid
-
-In the simulation, a lit lantern reaches **10 blocks** whether you hold it or place it. While you stand inside any lantern's light, unlit surfaces look black. Outside every lantern's light, those surfaces show a green grid and outlines. Walking back into lantern light hides the grid. Only Simulation Lanterns count toward this boundary.
-
-## Enter the Detached Signal Realm
-
-The Detached Signal Realm is a void dimension that saves what you build. On your first arrival, you have **one bedrock block** underfoot. **Bring building blocks and arrange a separate way back across dimensions before you leave.**
-
-1. Enter the simulation in the dimension you are leaving.
-2. Press **V** to place your lantern and walk beyond the light of every lantern, including those other players are holding. Keep the simulation active.
-3. Jump into the void at the bottom of the dimension. When both conditions are met, you arrive before taking void damage. **Outside the simulation or inside lantern light, the void can still hurt you.**
-
-The simulation ends on arrival. The realm has no natural terrain and is always night. It alternates between **0.5× and 2× speed** at random intervals of **5–15 seconds**. The change affects players, creatures and machines in that dimension.
-
-## Crafting recipe
+## Recipe
 
 <RecipeFor id="molecularmanipulator:simulation_lantern" fallbackText="Check JEI for the Simulation Lantern recipe." />

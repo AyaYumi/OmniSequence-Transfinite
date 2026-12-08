@@ -36,28 +36,50 @@ class SingularityDuplicationProcessorTest {
     private static final IActionSource SOURCE = IActionSource.empty();
     private Field cachedValue;
     private Object previousDuplicationBlacklist;
+    private Object previousDuplicationTagBlacklist;
+    private Object previousDuplicationModBlacklist;
+    private Object previousDuplicationRegexBlacklist;
+    private Object previousDuplicationBlockNbt;
     private Object previousCollectionBlacklist;
 
     @BeforeEach void configureBlacklists() throws Exception {
         cachedValue = ModConfigSpec.ConfigValue.class.getDeclaredField("cachedValue");
         cachedValue.setAccessible(true);
         previousDuplicationBlacklist = cachedValue.get(ModConfig.SINGULARITY_DUPLICATION_ITEM_BLACKLIST);
+        previousDuplicationTagBlacklist = cachedValue.get(ModConfig.SINGULARITY_DUPLICATION_TAG_BLACKLIST);
+        previousDuplicationModBlacklist = cachedValue.get(ModConfig.SINGULARITY_DUPLICATION_MOD_BLACKLIST);
+        previousDuplicationRegexBlacklist = cachedValue.get(ModConfig.SINGULARITY_DUPLICATION_REGEX_BLACKLIST);
+        previousDuplicationBlockNbt = cachedValue.get(ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS);
         previousCollectionBlacklist = cachedValue.get(ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST);
         setBlacklist(List.of());
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_TAG_BLACKLIST, List.of());
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_MOD_BLACKLIST, List.of());
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_REGEX_BLACKLIST, List.of());
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS, true);
         cachedValue.set(ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST, List.of());
     }
 
     @AfterEach void restoreBlacklists() throws Exception {
         cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_ITEM_BLACKLIST, previousDuplicationBlacklist);
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_TAG_BLACKLIST, previousDuplicationTagBlacklist);
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_MOD_BLACKLIST, previousDuplicationModBlacklist);
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_REGEX_BLACKLIST, previousDuplicationRegexBlacklist);
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS, previousDuplicationBlockNbt);
         cachedValue.set(ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST, previousCollectionBlacklist);
     }
 
-    @Test void emptyBlacklistCopiesOneItemAndPreservesTheOriginalAndComponents() {
+    @Test void defaultNbtBlockStopsComponentModifiedSampleAndDisablingItCopiesWithComponents() throws Exception {
         assertEquals(List.of(), ModConfig.SINGULARITY_DUPLICATION_ITEM_BLACKLIST.getDefault());
+        assertEquals(true, ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS.getDefault());
         var rig = new Rig();
         rig.sample.set(DataComponents.CUSTOM_NAME, Component.literal("Named sample"));
         var original = rig.sample.copy();
 
+        rig.tick();
+        assertEquals(0, rig.storage.copiedItems);
+        assertEquals(0, rig.storage.calls);
+
+        cachedValue.set(ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS, false);
         rig.tick();
 
         assertEquals(1, rig.storage.copiedItems);

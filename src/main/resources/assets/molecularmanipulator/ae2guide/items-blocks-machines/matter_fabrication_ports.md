@@ -13,83 +13,49 @@ item_ids:
 
 # Fabrication Input and Output Ports
 
-Ports let you put ingredients into the [Fabrication Well](matter_fabrication_well.md) and collect finished products, by hand or with pipes.
-
 <Row>
 <BlockImage id="molecularmanipulator:matter_fabrication_item_input" scale="4" />
-
 <BlockImage id="molecularmanipulator:matter_fabrication_item_output" scale="4" />
-
 <BlockImage id="molecularmanipulator:matter_fabrication_fluid_input" scale="4" />
-
 <BlockImage id="molecularmanipulator:matter_fabrication_fluid_output" scale="4" />
 </Row>
 
-From left to right: item input, item output, fluid input, fluid output.
+From left to right: **Item Input Port**, **Item Output Port**, **Fluid Input Port**, and **Fluid Output Port**. They provide manual and pipe-based I/O for a formed [Matter Fabrication Well](matter_fabrication_well.md) before or alongside [Pattern Assemblies](matter_fabrication_pattern_assembly.md). All four craft directly with no research required.
 
-## Before you start
+## Installation & Bay Rules
 
-All four ports can be crafted without research. You need a complete well, a powered ME connection and an unlocked processing recipe.
+- **Service bays:** Ports share the well's **44 designated casing bays** with Pattern Assemblies. Hold a port to see cyan valid slots and orange occupied slots, then replace the highlighted casing block.
+- **One active port per type:** The controller binds at most **one port of each of the four types** (the first installed in bay scan order). Installing duplicate ports of the same type has no effect.
+- **Recipe coverage:** Every input and output type required by a manual recipe must have its matching port installed. Manual ports cannot process recipes requiring generic AE resources (such as Star Signal Flow) or shared catalysts — use a [Pattern Assembly](matter_fabrication_pattern_assembly.md) for those.
 
-| Port | Put here / collect here | Capacity |
+## Storage & Fluid Interaction
+
+| Port | Buffer Capacity | External Automation |
 | --- | --- | --- |
-| Item input | Solid ingredients | 16 slots |
-| Item output | Solid products | 16 slots |
-| Fluid input | Fluid ingredients | 4 tanks |
-| Fluid output | Fluid products | 4 tanks |
+| Item Input Port | 16 item slots (4 × 4) | Insert only (`IItemHandler`) |
+| Item Output Port | 16 item slots (4 × 4) | Extract only + optional Auto-Output |
+| Fluid Input Port | 4 independent tanks × **2,147,483,647 mB** | Fill only (merges into matching tank first) |
+| Fluid Output Port | 4 independent tanks × **2,147,483,647 mB** | Drain only + optional Auto-Output |
 
-Each tank holds **2,147,483,647 mB**. Choose ports for **every input and output** in your recipe; a recipe with a fluid product also needs a fluid output port.
+- **Manual fluid tank clicks:**
+  - **Left-click** a fluid tank with a fluid container: unidirectional by port type (empties into a Fluid Input tank, fills from a Fluid Output tank).
+  - **Right-click** a fluid tank with a fluid container: **bidirectional** on both input and output ports — empties a filled container or fills an empty container (1 container per click, performs a real swap even in Creative mode and requires inventory space for the resulting container).
+- **Return all to AE (Input Ports):** Transfers buffered ingredients back into the controller's connected ME network, leaving only items/fluids that do not fit.
+- **Auto-Output (Output Ports):** Disabled by default (`0` sides selected). Enable **Auto-Output** and toggle any combination of the 6 world directions; transfers run every **5 ticks** into adjacent inventories/tanks without loading unloaded neighbor chunks.
+- **Remote Connection sidebar:** Manages the parent well controller's [Sequence Wireless Hub](sequence_array_controller.md) binding rather than creating an independent link.
+- **Persistence:** Breaking a port with non-empty contents, using AE dismantling, or folding the well preserves buffered items/fluids and auto-output settings.
 
-## Run a recipe
-
-1. Hold a port in either hand. Replace casing marked by a cyan outline; orange marks an occupied position.
-2. Install the inputs and outputs your recipe needs. Ports share 44 positions with Pattern Assemblies and must replace casing at those positions.
-3. Put the full recipe quantities into the item and fluid inputs. Pipes can also insert ingredients.
-4. Leave output space and power the well. The controller automatically starts a matching unlocked recipe.
-5. Collect products by hand or extract them with item/fluid pipes.
-
-Research takes materials from ME storage. Recipes that consume Star Signal Flow need a [Pattern Assembly](matter_fabrication_pattern_assembly.md), because signal cannot go into an item or fluid port.
-
-### Move fluids by hand
-
-Pick up a filled fluid container with your cursor, then **right-click a tank** to fill it. Right-click with an empty container to take fluid out. Each click handles one container and needs enough fluid or free tank space.
-
-### Automatic output
-
-1. Place a suitable receiving container beside the output port.
-2. Open the port and change **Auto: OFF** to **Auto: ON**.
-3. Open **Output sides · select** and enable the side facing that container. You can select several sides.
-
-The direction diagram follows the port's facing: the center is front and the lower-right is back. Hover a side to check the pictured neighboring block. Auto output is off by default and only sends what the destination can accept.
-
-## What success looks like
-
-The port reports Controller AE network connected. When a batch completes, input quantities fall and products appear in the matching outputs. With automatic output enabled, products move into the selected adjacent container.
-
-The right sidebar's Remote connection manages the well controller's wireless binding. It does not give the port a separate link. See [Sequence Wireless Hub setup](sequence_array_controller.md).
-
-To clear unused inputs, select All to AE. Materials that do not fit in ME stay in the port. Normal removal keeps the port's contents with the block; the wireless binding belongs to the controller and is retained through its normal recovery or building packaging.
-
-## If it does not work
-
-| Problem | Fix |
-| --- | --- |
-| Port reports disconnected | Check the well's structure and ME connection, and that the port replaced highlighted casing. |
-| Ingredients sit in the input | Check research, exact ingredient types and quantities, power, and room for all products. |
-| Auto output moves nothing | Turn it on, select an output side and check that the neighbor accepts that item or fluid. |
-| Fluid container does nothing | Hold it with the cursor and right-click the tank; check fluid type and available capacity. |
-| All to AE leaves materials behind | Free compatible ME storage and restore the network connection. |
-
-## Port recipes
+## Recipes
 
 <RecipeFor id="molecularmanipulator:matter_fabrication_item_input" />
-
 <RecipeFor id="molecularmanipulator:matter_fabrication_item_output" />
-
 <RecipeFor id="molecularmanipulator:matter_fabrication_fluid_input" />
-
 <RecipeFor id="molecularmanipulator:matter_fabrication_fluid_output" />
 
-## Next steps
+## Troubleshooting
 
-Use a [Pattern Assembly](matter_fabrication_pattern_assembly.md) to order products from ME, or open [Fabrication Research](matter_fabrication_research.md) to unlock more processing recipes.
+| Symptom | Cause & Fix |
+| --- | --- |
+| Port reports disconnected | Ensure the well is formed and online, and that the port replaces a highlighted service-bay casing (only one port per type is active). |
+| Ingredients sit idle | Confirm the recipe is unlocked, no stray unmatched items sit in the Item Input Port, power is sufficient, and matching output ports have space. |
+| Auto-Output does nothing | Enable **Auto-Output**, select the world face pointing at the target container, and verify the container accepts that item/fluid. |

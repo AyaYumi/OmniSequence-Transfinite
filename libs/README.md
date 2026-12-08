@@ -1,59 +1,65 @@
-# Local build dependencies / 本地编译依赖
+# Local Build Dependencies / 本地编译依赖
 
-Place the JARs for a source build here. For a released mod, see the [installation guide](../README.md#install).
+Place compile-only dependency JARs in this directory before building **OmniSequence: Transfinite** (`21.3.1.0`) for **Minecraft 1.21.1 / NeoForge (Java 21)** from source. Players installing a released mod JAR do not need this directory; see [README.md](../README.md#installation--compatibility) or [README.zh-CN.md](../README.zh-CN.md#安装与兼容环境).
 
-从源码编译时把所需 JAR 放在这里。安装发布版请看[安装步骤](../README.zh-CN.md#安装)。
+从源码构建 **OmniSequence: Transfinite**（`21.3.1.0`，Minecraft **1.21.1 / NeoForge，Java 21**）前，请将所需的仅编译期依赖 JAR 放入本目录。普通玩家直接安装发布版 JAR 时无需操作本目录，请见[中文安装说明](../README.zh-CN.md#安装与兼容环境)。
 
-## Prepare the local build inputs / 准备本地编译依赖
+---
 
-Use Java 21 and AE2 19.2.18 to build OmniSequence for Minecraft 1.21.1 / NeoForge.
+## 1. Required Local Prerequisite: `appliedenhancements-1.2.0.jar`
 
-Place `appliedenhancements-1.2.0.jar` in this directory before building. The build
-must provide the 1.2.0 CPU ownership, cycle runtime, calculation admission and
-Applied scaled-task APIs, together with `AelisBatchExecutionContext` and
-`AelisExactCraftingPlanApi`. Install the same AppliedEnhancements build separately
-on the client and server. Use the 1.2.0 build with `AelisPlannerControlApi.registerGridProvider`, the Useless batch provider
-fix, native return reservation ownership, and `AelisCpuExecutionApi.needsNativeCompletion`.
-Git ignores JARs in `libs/`.
+`build.gradle` validates `libs/appliedenhancements-1.2.0.jar` before `compileJava` via the `verifyAppliedEnhancementsApi` task (`applied_enhancements_api_build=1.2.0` in `gradle.properties`).
 
-编译前把 `appliedenhancements-1.2.0.jar` 放到这里，须包含 1.2.0 的 CPU 执行归属、
-循环运行时、计算受理状态和历史缩放任务公共 API，以及共享投料事务与精确计划接口。
-运行时客户端和服务端单独安装同一构建。选用含 `AelisPlannerControlApi.registerGridProvider` 的 1.2.0 构建，其中还包含 Useless 批量供应器修复、
-原生回货预登记的归属接口及 `AelisCpuExecutionApi.needsNativeCompletion`。
+Place a matching `appliedenhancements-1.2.0.jar` here before running Gradle. The build verifies:
+- `META-INF/neoforge.mods.toml` declares `modId = "appliedenhancements"` and `version = "1.2.0"`.
+- The JAR exports the required 1.2.0 integration APIs under `com.appliedenhancements.api.*`:
+  - `AelisBatchExecutionContext`
+  - `AelisExactCraftingPlanApi`
+  - `AelisCpuExecutionOwner`
+  - `AelisCpuExecutionApi` (including `needsNativeCompletion`)
+  - `AelisCycleRuntimeAccess`
+  - `AelisCalculationAdmission`
+  - `AelisSmartDoublingApi$Scale`
+  - `AelisPlannerControlApi` (with `registerGridProvider`)
 
-For CI with unpublished AppliedEnhancements APIs, supply a matching artifact through
-`applied_enhancements_jar_url` or the `APPLIED_ENHANCEMENTS_JAR_URL` repository variable.
-The source-build fallback uses the `1.21.1-neoforge` branch and requires the declared
-version and integration APIs to be present there.
+`appliedenhancements-1.2.0.jar` is used as `compileOnly` and `localRuntime` (for dev runs/tests) and is never bundled into the output JAR. Install the same build separately on client and server at runtime. Git ignores `*.jar` inside `libs/`.
 
-CI 使用尚未发布的 AppliedEnhancements API 时，通过 `applied_enhancements_jar_url`
-或仓库变量 `APPLIED_ENHANCEMENTS_JAR_URL` 提供匹配构建。源码构建后备路径使用
-`1.21.1-neoforge` 分支，该分支须包含声明版本与所需接入 API。
+In CI (`.github/workflows/build.yml`), you can supply an artifact URL via `applied_enhancements_jar_url` or the `APPLIED_ENHANCEMENTS_JAR_URL` repository variable; otherwise CI falls back to building `AyaYumi/AppliedEnhancements` from branch `1.21.1-neoforge` and checking its version against `applied_enhancements_api_build`.
 
-Gradle uses these JARs at compile time only. Install the matching mods at runtime
-for the optional CPU integrations you use.
+编译前须在 `libs/` 放入 `appliedenhancements-1.2.0.jar`（`verifyAppliedEnhancementsApi` 任务会在 `compileJava` 前校验版本号与上述 `com.appliedenhancements.api.*` 类）。该 JAR 不会打入模组发布包，运行时客户端与服务端须单独安装同一构建。CI 可通过 `applied_enhancements_jar_url` 或仓库变量 `APPLIED_ENHANCEMENTS_JAR_URL` 指定下载地址，否则自动从 `AyaYumi/AppliedEnhancements` 的 `1.21.1-neoforge` 分支源码构建。
 
-| File | Tested API |
-| --- | --- |
-| `neoecoae-21.3.0.jar` | `ECOExternalCrafting`, registered providers, and the 21.3.0 external scheduler API |
-| `thunderbolt-batch-api.jar` | `IBatchCraftingProvider` (2.0.0-beta.4 through 2.0.3-beta) |
+---
 
-Run `python .github/scripts/prepare_cpu_apis.py` from the repository root to fetch
-the pinned releases, or copy matching mod JARs under the names in the table.
+## 2. Optional Compile-Only CPU Integration JARs
 
-In `gradle.properties`, `neoeco_api_build=21.3.0` selects the ECO build JAR.
-The same value sets the minimum when you install ECO. The optional
-dependency uses `ordering="NONE"`.
+These JARs are declared as `compileOnly` in `build.gradle` so optional integrations compile cleanly without bundling third-party mods. At runtime, install the corresponding mod separately only if you use its integration.
 
-The helper downloads the official NeoECOAE 21.3.0 release and validates its mod ID, version and provider-matching scope class. Set `NEOECO_API_JAR_URL` to use a matching artifact from another URL.
-It checks the default download against SHA-256
-`f453b62c3676a92682b4487f5f5a87ba738355bc0e51d16bc2ce7e69324e5fbf`. See the
-[ECO 21.3.0 release](https://github.com/DancingSnow0517/NeoECOAEExtension/releases/tag/21.3.0).
-JUnit loads the Computatio library embedded in the NeoECOAE JAR through the Gradle test classpath.
+| File in `libs/` | Verified Class / Target | SHA-256 (Default Release) |
+| --- | --- | --- |
+| `neoecoae-21.3.0.jar` | `cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching$Scope` (`modId="neoecoae"`, `version="21.3.0"`) | `f453b62c3676a92682b4487f5f5a87ba738355bc0e51d16bc2ce7e69324e5fbf` |
+| `thunderbolt-batch-api.jar` | `com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider` (Thunderbolt `2.0.3-beta`) | `23c01714582514b37329d674539e0805095aefd9fc56a9bfa84de2f45c331890` |
 
-编译时将发布 JAR 按表中名称放到这里，也可以在仓库根目录运行 `python .github/scripts/prepare_cpu_apis.py` 下载固定版本。
-运行时按需单独安装这些模组。ECO 为可选依赖，安装时最低为 21.3.0。
+Run the helper script from the repository root to fetch and verify both pinned releases automatically:
 
-For runtime integration versions, see the [author reference](../docs/README.md).
+```sh
+python .github/scripts/prepare_cpu_apis.py
+```
 
-可选联动的运行版本见[作者参考](../docs/README.md)。
+- Override default download URLs with environment variables `NEOECO_API_JAR_URL` and `THUNDERBOLT_API_JAR_URL` if needed.
+- `gradle.properties` controls the NeoECOAE filename and minimum optional runtime version via `neoeco_api_build=21.3.0` (`ordering="NONE"` in `neoforge.mods.toml`).
+- The Gradle `extractEcoEmbeddedLibs` task extracts the embedded `computatio-*.jar` from `libs/neoecoae-21.3.0.jar` onto `testRuntimeOnly` for JUnit tests.
+
+可在仓库根目录运行 `python .github/scripts/prepare_cpu_apis.py` 自动下载并校验上述两个可选仅编译期依赖，或手动放入同名 JAR。可通过环境变量 `NEOECO_API_JAR_URL` 和 `THUNDERBOLT_API_JAR_URL` 覆盖默认下载地址。`extractEcoEmbeddedLibs` 任务会从中提取内置的 `computatio` 库供 JUnit 测试使用。
+
+---
+
+## 3. Build & Verification Commands / 构建与校验命令
+
+```sh
+python .github/scripts/check_repository.py
+./gradlew build apiJavadoc
+```
+
+On Windows, use `gradlew.bat build apiJavadoc`. For runtime compatibility versions and public Java contracts, see [docs/README.md](../docs/README.md).
+
+Windows 下运行 `gradlew.bat build apiJavadoc`。运行时联动版本与公开 Java 契约见[作者参考与配置说明](../docs/README.zh-CN.md)。

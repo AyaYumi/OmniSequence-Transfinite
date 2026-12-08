@@ -10,34 +10,23 @@ item_ids:
 
 # Building Access Terminal
 
-This is a **handheld machine directory**. Visit a building once to bind it, then open its original control panel from elsewhere in the same dimension. Each terminal remembers up to **64 targets**, including multiple machines of the same type.
-
 <Row>
 <ItemImage id="molecularmanipulator:building_access_terminal" scale="5" />
-
 <BlockImage id="molecularmanipulator:matter_fabrication_controller" scale="4" />
-
 <BlockImage id="molecularmanipulator:event_horizon_singularity_hub" scale="4" />
 </Row>
 
-**Hold the terminal → bind a controller → open its panel from the list.** The machine stays where it is; the terminal does not move its building or inventory into your pocket.
+The **Building Access Terminal** is a handheld directory that binds up to **64** supported OmniSequence machines and opens their native UIs remotely from anywhere in the **same dimension** — even beyond client render distance — as long as the target chunk is already loaded.
 
-## What you need
+## Binding & Remote Access
 
-- Craft a Building Access Terminal using the recipe below.
-- Visit the controller you want to bind. It must have a usable control panel; a Star Computation Engine must be formed.
-- For remote access, you and the target must be in the **same dimension**, and its chunk must **already be loaded**. The terminal does not load chunks for you.
+1. **Bind:** Hold the terminal and **Sneak-right-click** a supported machine to add it to the terminal's list.
+2. **Open:** **Right-click** air with the terminal to open the directory, then click any entry to open its live machine screen. Click **Return to Building List** in the top-left corner to switch machines.
+3. **Remove:** Removes the bookmark from this terminal only; never breaks the machine or clears its inventory.
 
-## Bind and open a building
+- **Constraints:** Same dimension only; the terminal **never force-loads chunks**; keep the terminal in its original inventory slot while a remote menu is open (moving it closes the session). All normal machine power, ME, formation, and permission rules still apply.
 
-1. Hold the terminal and **sneak-right-click the controller**. A binding message confirms that it has joined this terminal's list.
-2. **Right-click the air with the terminal** to open the directory. Browse with the mouse wheel or right-side scrollbar. Hover an abbreviated name or location for full details.
-3. Select the building to open its original panel. You do not need to be near its controller, and client render distance does not limit access.
-4. To switch machines, select **Buildings** at the top-left of the panel.
-
-**Remove** deletes only this terminal's record. It does not dismantle the machine, clear its contents or change another terminal's bindings. Keep the terminal in its original inventory slot while operating; moving it closes the current connection.
-
-## Supported buildings
+## Supported Targets
 
 <ItemGrid>
 <ItemIcon id="molecularmanipulator:molecular_manipulator" />
@@ -48,29 +37,21 @@ This is a **handheld machine directory**. Visit a building once to bind it, then
 <ItemIcon id="molecularmanipulator:compact_singularity_hub" />
 </ItemGrid>
 
-- Molecular Sequence Rewrite Array, Sequence Array and Sequence Auto Crafter.
-- Matter Fabrication Well, with its four item/fluid service ports and Pattern Assembly also bindable separately.
-- Star Computation Engine / Star Orrery: a formed central casing, observation port or valid Star Anchor can bind its core.
-- Multiblock Omni Computation Core, and both multiblock and compact Singularity Hubs.
+- [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md), [Sequence Array Controller](sequence_array_controller.md), and [Sequence Auto Crafter](molecular_auto_crafter.md).
+- [Matter Fabrication Well](matter_fabrication_well.md) controller, all four [Fabrication Ports](matter_fabrication_ports.md), and [Pattern Assemblies](matter_fabrication_pattern_assembly.md).
+- [Star Computation Engine](star_computation_engine.md) core (an unformed core can be bound directly, but cannot be opened until formed; formed casings, observation ports, and valid ring anchors also bind to their core).
+- Multiblock [Omni Computation Core](omni_computation_core.md), [Event Horizon Singularity Hub](event_horizon_singularity_hub.md), and [Compact Singularity Hub](compact_singularity_hub.md).
 
-Ordinary decoration, structural parts without their own panel and the Transfinite Compute Nexus are not separate targets.
+Not bindable: [Transfinite Compute Nexus](transfinite_compute_nexus.md), [Star Sea Calculation Mainframe](star_sea_calculation_mainframe.md), and decorative structure blocks without a GUI.
 
-## How to tell it worked
-
-The directory lists the building's name, dimension and coordinates. Selecting an available building opens the same panel you would use on site. Slots and buttons act on **the original machine**, not a second inventory.
-
-Normal ME, energy, research, formation and player permission requirements still apply. The terminal only saves you the journey.
-
-## Quick fixes
-
-| Problem | What to check |
-| --- | --- |
-| Empty directory | First sneak-right-click a supported controller with the terminal. A normal right-click does not bind it. |
-| Building unavailable | Check the dimension, loaded target chunk, building condition and your permissions. |
-| Panel closes immediately | Keep the terminal in place. Check whether the controller was removed or its chunk unloaded. |
-| Old record stopped working after relocation | Visit and bind the new position, then remove the old record. |
-| Already at 64 records | Remove an unused target before binding another building. |
-
-## Crafting recipe
+## Recipe
 
 <RecipeFor id="molecularmanipulator:building_access_terminal" />
+
+## Troubleshooting
+
+| Symptom | Cause & Fix |
+| --- | --- |
+| Entry shows unavailable | Verify you are in the **same dimension**, the target chunk is loaded, and a Star Computation Engine is formed. |
+| Screen closes immediately | Keep the terminal in its original slot and ensure the target remains loaded and intact. |
+| Directory full (64 entries) | Remove obsolete entries (e.g., relocated machines) before binding new ones. |

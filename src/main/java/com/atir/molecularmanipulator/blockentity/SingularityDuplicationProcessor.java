@@ -62,7 +62,11 @@ public final class SingularityDuplicationProcessor {
     }
 
     private static <T> T configuredOrDefault(ModConfigSpec.ConfigValue<T> option) {
-        return ModConfig.SERVER_SPEC.isLoaded() ? option.get() : option.getDefault();
+        try {
+            return option.get();
+        } catch (IllegalStateException unloaded) {
+            return option.getDefault();
+        }
     }
 
     private boolean flush(MEStorage storage, AEFluidKey matter, IActionSource source) {

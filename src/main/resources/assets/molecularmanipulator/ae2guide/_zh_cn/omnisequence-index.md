@@ -7,73 +7,57 @@ navigation:
 
 # 万象构序：超限
 
-从一座物质构筑井开始，研究材料，再逐步加入批量制作和自动补货设备。
-
-## 入门步骤
-
-![先接通构筑井，再完成一阶研究，最后装样板总成让 ME 自动加工](assets/diagrams/first-steps-zh_cn.png)
-
-1. 接好 ME 电源、电缆、存储和终端，把原料存进去。还没接触过 AE2？先看 [AE2 入门](ae2:getting-started.md)。
-2. 制作物质构筑井控制器，预留 **41×41 格、27 格高**的空地。用投影检查场地，按材料表备料后搭建，确认成型和 ME 在线。[跟着搭第一座井](items-blocks-machines/matter_fabrication_well.md)。
-3. 完成Ⅰ阶：AE 基础构筑。在研究页查看费用，将材料存入相连 ME，再开始研究。背包和输入口里的材料不算研究库存。[首次研究步骤](items-blocks-machines/matter_fabrication_research.md)。
-4. 装上样板总成，为井配方编码处理样板并放入总成。ME 订单还需要原料、可用合成 CPU 和产物空间。[样板总成怎么用](items-blocks-machines/matter_fabrication_pattern_assembly.md)。
-
-第一次只需完成首轮研究，不必先刷满九轮。AdvancedAE 不是启动必需项，但默认量子材料、演算及后续研究需要它；想走完整路线，请先确认整合包已经安装。
-
-## 样板、CPU 和存储
-
-![终端提出订单，CPU 安排步骤，样板告诉制作机器配方，原料和成品存进 ME](assets/diagrams/me-crafting-zh_cn.png)
-
-- ME 存储用来放原料和成品。
-- 样板记录配方的输入和产出，在样板编码终端制作。不同机器接受的样板类型不同。
-- 合成 CPU 接收订单并安排步骤，仍需备齐原料和实际加工的机器。
-- 频道是 ME 设备的连接名额。机器接了电缆还显示离线时，也要检查频道。
-
-上图表示自动合成的分工。摆放尺寸和接线方法见各设备页面。构序阵列能在同一座建筑中保存样板并执行配方。
-
-## 按用途选择设备
-
 <Row>
 <BlockImage id="molecularmanipulator:matter_fabrication_controller" scale="4" />
-
 <BlockImage id="molecularmanipulator:molecular_center_controller" scale="4" />
-
 <BlockImage id="molecularmanipulator:omni_computation_controller" scale="4" />
-
 <BlockImage id="molecularmanipulator:event_horizon_singularity_hub" scale="4" />
 </Row>
 
-凑齐材料并完成对应研究后，就可以搭建所需的机器。
+**万象构序：超限**是面向 [Applied Energistics 2](ae2:getting-started.md) 与 ExtendedAE 的后期自动化扩展：涵盖研究驱动的物质构筑、大容量构序自动合成、多订单虚拟合成 CPU、九环星算天体仪全网加速、跨维度无线 ME 连接、多方块空间折叠搬迁，以及视界奇点资源采集与物质复制。
 
-| 我想…… | 应该看哪页 |
-| --- | --- |
-| 研究、加工新材料 | [构筑井](items-blocks-machines/matter_fabrication_well.md)、[研究路线](items-blocks-machines/matter_fabrication_research.md) |
-| 用管道送物品和流体，或从 JEI 编码井配方 | [输入输出口](items-blocks-machines/matter_fabrication_ports.md)、[样板总成](items-blocks-machines/matter_fabrication_pattern_assembly.md) |
-| 保存大量样板，并自动维持成品数量 | [构序阵列](items-blocks-machines/sequence_array_controller.md)、[构序自动合成器](items-blocks-machines/molecular_auto_crafter.md) |
-| 用一格机器批量合成、锻造、切石 | [分子构序重写阵列](items-blocks-machines/molecular_sequence_rewrite_array.md) |
-| 升级 ExtendedAE 装配矩阵的批量制作能力 | [装配矩阵构序重写核心](items-blocks-machines/assembler_matrix_sequence_rewrite_core.md) |
-| 接更大的合成订单，后期同时接多单 | [万物演算核心](items-blocks-machines/omni_computation_core.md)、[超限算枢](items-blocks-machines/transfinite_compute_nexus.md) |
-| 给同网设备加速 | [星算引擎：九环天体仪](items-blocks-machines/star_computation_engine.md) |
-| 种植和采收星髓晶体 | [星髓晶体](items-blocks-machines/star_marrow_crystals.md) |
-| 生产和存储星讯流 | [星海解算主楼](items-blocks-machines/star_sea_calculation_mainframe.md)、[星讯存储](items-blocks-machines/star_signal_flow.md) |
-| 自动产出原材料，或用样品复制物品 | [视界奇点天枢](items-blocks-machines/event_horizon_singularity_hub.md)、[资源采集](items-blocks-machines/singularity_resource_collection.md)、[物质复制](items-blocks-machines/singularity_matter_duplication.md) |
-| 用创造模式的小机器体验天枢 | [单方块奇点天枢](items-blocks-machines/compact_singularity_hub.md) |
-| 让支持的机器接入远端 ME | [构序无线枢纽](items-blocks-machines/sequence_array_controller.md) |
-| 传送掉落物和非玩家生物 | [微型黑洞与白洞](items-blocks-machines/black_and_white_holes.md) |
-| 一次部署整座建筑，或带着机器搬家 | [折叠建筑与整机搬迁](items-blocks-machines/folded_buildings.md)、[建筑访问终端](items-blocks-machines/building_access_terminal.md) |
-| 沿墙行走或搭升降通道 | [引力水晶与幽灵物质](items-blocks-machines/nomai_materials.md) |
-| 取得无瑕星髓母岩或进入离讯之境 | [模拟灯笼](items-blocks-machines/simulation_lantern.md) |
+## 快速入门
 
-## 两种研究
+![先接通物质构筑井，完成一阶研究，再安装样板总成接入 ME 自动合成](assets/diagrams/first-steps-zh_cn.png)
 
-井内研究解锁该井的工艺，后续轮次提高一次加工的份数。联动机器研究要求两个Ⅲ阶分支**各完成三轮**。星讯诱导结晶和异态物质学都是可选支线。
+1. 准备一套有电的 [ME 网络](ae2:ae2-mechanics/me-network-connections.md)，配齐物品存储、终端与可用[频道](ae2:ae2-mechanics/channels.md)。构筑井研究仅从相连 ME 网络取料。
+2. 搭建[物质构筑井](items-blocks-machines/matter_fabrication_well.md)（41 × 41 × 27），接通控制器（1 频道，待机 16 AE/t）。
+3. 在[构筑井研究](items-blocks-machines/matter_fabrication_research.md)页完成**Ⅰ阶：AE 基础构筑**，解锁基础 AE 构筑工艺、[物质构筑井样板总成](items-blocks-machines/matter_fabrication_pattern_assembly.md)与[构序自动合成器](items-blocks-machines/molecular_auto_crafter.md)。
+4. 在服务位装上样板总成，即可接入 [ME 自动合成](ae2:ae2-mechanics/autocrafting.md)批量加工。
 
-星算研究提供团队许可。先把完整九环天体仪升至 **L3**，再到配方树点击解锁免费的“单方块集成”。默认只有重写阵列和超限算枢额外需要这项许可。天体仪需要完整的 3×3×3 中央结构和基座。
+![终端下达订单，CPU 规划步骤，样板设备执行配方，ME 负责原料与成品存储](assets/diagrams/me-crafting-zh_cn.png)
 
-## 用这本指南查东西
+> **进度说明：** AdvancedAE 并非启动必需，但推进默认主线的量子材料、演算架构、视界、恒星与超限分支时需要安装它。
 
-把鼠标放在背包物品或 JEI 条目上，按指南键，默认为 G。相关方块也有指南入口。点击文中物品图标可查介绍和配方，拖动结构图可以旋转。按键无效时，到“选项 → 控制”检查指南键。
+## 指南目录
 
-整合包可以调整费用和条件，实际以 JEI、研究页和机器状态为准。卡住时先查对应页面的排错表。
+### 物质构筑体系
+- [物质构筑井](items-blocks-machines/matter_fabrication_well.md) — 负责科技研究与高级材料构筑的核心多方块。
+- [构筑井研究与深度研究](items-blocks-machines/matter_fabrication_research.md) — 六阶主线研究树、九轮并行扩产与整机配方导入。
+- [构筑井输入输出口](items-blocks-machines/matter_fabrication_ports.md) — 用于手动或管道投料取货的物品／流体服务端口。
+- [物质构筑井样板总成](items-blocks-machines/matter_fabrication_pattern_assembly.md) — 0 频道 ME 样板接口，内置 36 槽全井共享催化剂库存。
+
+### 构序合成与演算 CPU
+- [构序阵列控制器](items-blocks-machines/sequence_array_controller.md) — 默认 7,200 槽大型样板库、9 个自动补货槽，以及**构序无线枢纽**。
+- [分子构序重写阵列](items-blocks-machines/molecular_sequence_rewrite_array.md) — 单方块 360 槽批量合成／锻造／切石机。
+- [装配矩阵构序重写核心](items-blocks-machines/assembler_matrix_sequence_rewrite_core.md) — 装入 ExtendedAE 装配矩阵的批量重写执行核心。
+- [构序自动合成器](items-blocks-machines/molecular_auto_crafter.md) — 9 槽自动补货机，支持原料保留量与相邻容器输出。
+- [万物演算核心](items-blocks-machines/omni_computation_core.md) — 多订单虚拟合成 CPU，自动启用同网 AELIS 与 L7+ 按容量合批派发。
+- [超限算枢](items-blocks-machines/transfinite_compute_nexus.md) — 单方块万物演算合成 CPU。
+
+### 星算天体仪、星髓与星讯
+- [星算引擎](items-blocks-machines/star_computation_engine.md) — 九环天体仪（L0–L9），为同网设备提供加速与容量上限，并在 L3 解锁免费**单方块集成**。
+- [星髓晶体、晶核与晶种](items-blocks-machines/star_marrow_crystals.md) — 末地坐标遗迹、双生奇点观测环、晶体培育与五种星髓材料。
+- [星海解算主楼](items-blocks-machines/star_sea_calculation_mainframe.md) — 5 × 5 × 9 建筑，在夜晚或离讯之境生产星讯流。
+- [星讯存储](items-blocks-machines/star_signal_flow.md) — 256 MiB 星讯存储元件与创造星讯磁盘。
+- [模拟灯笼](items-blocks-machines/simulation_lantern.md) — 开启个人模拟获取无瑕星髓母岩，并前往离讯之境。
+
+### 奇点天枢、空间折叠与奇异物理
+- [视界奇点天枢](items-blocks-machines/event_horizon_singularity_hub.md) — 97 × 97 × 129 巨型多方块，提供[资源采集](items-blocks-machines/singularity_resource_collection.md)与[物质复制](items-blocks-machines/singularity_matter_duplication.md)。
+- [单方块奇点天枢](items-blocks-machines/compact_singularity_hub.md) — 创造模式／指令专用的单方块奇点天枢。
+- [微型黑洞与微型白洞](items-blocks-machines/black_and_white_holes.md) — 同维度同队最近出口传送与微型超新星。
+- [引力水晶与幽灵物质](items-blocks-machines/nomai_materials.md) — 5 × 5 × 5 引力表面／升降场与水抑幽灵催化剂。
+- [折叠建筑与整机搬迁](items-blocks-machines/folded_buildings.md) — 从 ME 下单完整新建建筑包，或整机封存搬迁已有建筑。
+- [建筑访问终端](items-blocks-machines/building_access_terminal.md) — 同维度远程打开至多 64 座已绑定机器的界面。
 
 <SubPages icons={true} />

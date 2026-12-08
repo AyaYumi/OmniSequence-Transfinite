@@ -10,6 +10,7 @@ import org.slf4j.helpers.MessageFormatter;
 /** Shared across machines and CPUs; callers must use constant message templates. */
 public final class RateLimitedLog {
     private static final Gate GATE = new Gate(TimeUnit.MINUTES.toNanos(1), System::nanoTime);
+    private static final int MAX_MESSAGE_LENGTH = 1024;
 
     private RateLimitedLog() {}
 
@@ -29,6 +30,9 @@ public final class RateLimitedLog {
         var formatted = MessageFormatter.arrayFormat(message, arguments);
         String detail = formatted.getMessage();
         if (formatted.getThrowable() != null) detail += " (" + formatted.getThrowable() + ")";
+        if (detail.length() > MAX_MESSAGE_LENGTH) {
+            detail = detail.substring(0, MAX_MESSAGE_LENGTH - 3) + "...";
+        }
         return detail.replace('\r', ' ').replace('\n', ' ');
     }
 

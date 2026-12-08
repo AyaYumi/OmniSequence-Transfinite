@@ -8,116 +8,75 @@ navigation:
 
 # Fabrication Research
 
-Research unlocks new Fabrication Well recipes; repeating a research lets that branch process more recipe executions together.
-
 <Row>
 <ItemImage id="ae2:engineering_processor" scale="4" />
-
 <ItemImage id="molecularmanipulator:star_marrow_crystal" scale="4" />
-
 <ItemImage id="molecularmanipulator:star_chart_processor" scale="4" />
 </Row>
 
-## Before you start
+Each [Matter Fabrication Well](matter_fabrication_well.md) maintains its own **Fabrication Research** state. Completing round 1 of a branch unlocks its recipes for that well; repeating the branch through rounds 2–9 increases how many recipe copies that well can process in a single batch.
 
-- Build a complete [Fabrication Well](matter_fabrication_well.md) and connect powered ME storage.
-- **Put research materials in that ME network. The well does not take them from your backpack or input ports.**
-- Research belongs to this well. A second well needs its own completions.
-- Start with **Tier I: AE Foundation**. Its first round needs **4 Inscribers, 4 Chargers, 256 Certus Quartz Crystals, 128 Fluix Crystals, and 64 each of Logic, Calculation and Engineering Processors**.
+## Rules & Material Deduction
 
-## Complete your first research
+- **ME storage only:** Research pulls ingredients exclusively from the controller's connected [ME Network](ae2:ae2-mechanics/me-network-connections.md). Items in your inventory or in manual input ports are ignored.
+- **Per-well progress:** Completions belong to each controller. Building a second well starts a fresh research tree unless you relocate an existing well with a [Folded Building Package](folded_buildings.md).
+- **Upfront deduction:** Starting a round consumes its entire ingredient list immediately. Pausing, losing power, losing ME connection, or damaging the structure preserves paid materials and elapsed progress. Multiple branches can research in parallel when power allows.
 
-1. Open the controller and select **Study**.
-2. Select **Tier I: AE Foundation** in the project list. Read **Stock / round cost** and the listed prerequisites. Scroll the material list to see every requirement.
-3. Store the full cost in ME, then select **Unlock**. All materials for this round are paid at the start.
-4. Keep the structure, network and power available. The first round takes **30 seconds at 256 AE/t** by default.
-5. Look for **1 / 9 completions**. You can now make a [Pattern Assembly](matter_fabrication_pattern_assembly.md) and use the unlocked AE processing recipes.
-
-For another round, select **Deep research**. Manually started research can be paused with **Pause** and continued with **Resume**, keeping paid materials and progress. Separate branches can run at the same time if you supply enough power.
-
-## Which branch should you choose next?
+## Default Research Tree
 
 ![Main research route: AE Foundation branches into Star Marrow and Extended Materials; the two Tier III branches join before Horizon, Stellar and Transfinite](../assets/diagrams/research-route-en_us.png)
 
-Follow arrows from prerequisite to next research. Both Tier III branches are needed later. Optional Crystallization and Exotic Matter branches are not pictured.
+Prerequisites normally require **1 completion** unless noted otherwise.
 
-Unless a count is stated, one completion of each prerequisite is enough. Times and power below are defaults; the research panel shows your pack's current requirements.
-
-| Research | Complete first | What it opens | Time / AE per tick |
+| Branch | Prerequisites | Default Unlocks | Time / Power |
 | --- | --- | --- | --- |
-| I · AE Foundation | Nothing | AE processing, Pattern Assembly, Sequence Auto Crafter | 30 s / 256 |
-| II · Star Marrow Materials | AE Foundation | Boards, processors, dust, alloy, signal components and later star anchors | 45 s / 512 |
-| II · Extended Materials | AE Foundation | ExtendedAE materials and parts needed for progression | 45 s / 512 |
-| II · Quantum Materials | Extended Materials | AdvancedAE materials and parts needed for progression | 60 s / 1024 |
-| III · Sequence Engineering | Extended Materials + Star Marrow Materials | Sequence machinery, rewrite devices, Infinite Crafting Storage and Infinite Parallel Matrix | 60 s / 1024 |
-| III · Computation Architecture | Quantum Materials + Star Marrow Materials | Computation machinery and Omniscient Computation Matrix | 90 s / 2048 |
-| IV · Event Horizon Materials | Sequence Engineering + Computation Architecture | Black/white holes and hub building parts | 90 s / 4096 |
-| V · Stellar Cores | Event Horizon Materials | Miniature Supernova, hub controller and White Hole Resource Core | 120 s / 8192 |
-| VI · Transfinite Integration | Stellar Cores | Transfinite Compute Nexus | 180 s / 16384 |
-| Optional · Signal-Induced Crystallization | Star Marrow Materials | Make crystals from signal and water with a reusable Flawless parent rock | 60 s / 512 |
-| Optional · Exotic Matter Studies | AE Foundation | Ghost Matter and Gravity Crystals | 30 s / 256 |
+| **Tier I: AE Foundation** | None | Basic AE recipes, Pattern Assembly, Sequence Auto Crafter | 30 s / 256 AE/t |
+| **Special: Exotic Matter Studies** | Tier I: AE Foundation | [Ghost Matter & Gravity Crystal](nomai_materials.md) *(optional)* | 30 s / 256 AE/t |
+| **Tier II: Star Marrow Materials** | Tier I: AE Foundation | 5 [Star Marrow materials](star_marrow_crystals.md), Quantum & Terminal Anchors | 45 s / 512 AE/t |
+| **Tier II: Signal-Induced Crystallization** | Tier II: Star Marrow | Star Signal + Water crystal growth using Flawless parent rock *(optional)* | 60 s / 512 AE/t |
+| **Tier II: Extended Materials** | Tier I: AE Foundation | 14 curated ExtendedAE starter material recipes | 45 s / 512 AE/t |
+| **Tier II: Quantum Materials** | Tier II: Extended Materials | 13 curated AdvancedAE starter recipes *(requires AdvancedAE)* | 60 s / 1,024 AE/t |
+| **Tier III: Sequence Engineering** | Extended + Star Marrow | Sequence Array, Rewrite Array, Assembler Matrix Rewrite Core, Infinite Storage & Parallel Matrices | 60 s / 1,024 AE/t |
+| **Tier III: Computation Architecture** | Quantum + Star Marrow | Omni-Computation Core structure, Omniscient Computation Matrix *(requires AdvancedAE)* | 90 s / 2,048 AE/t |
+| **Tier IV: Event Horizon Materials** | Sequence + Computation | [Black/White Holes](black_and_white_holes.md), Singularity Hub structure blocks | 90 s / 4,096 AE/t |
+| **Tier V: Stellar Cores** | Event Horizon Materials | Miniature Supernova, Singularity Hub controller, White Hole Resource Core | 120 s / 8,192 AE/t |
+| **Tier VI: Transfinite Integration** | Stellar Cores | [Transfinite Compute Nexus](transfinite_compute_nexus.md) *(requires AdvancedAE)* | 180 s / 16,384 AE/t |
+| **Machine Imports (Tier IV+)** | **Sequence ≥ 3 & Computation ≥ 3** | Imports supported external machine recipes (ExtendedAE, AdvancedAE, Neo ECO, AE2LT, AE2CS, custom packs) | 30 s / 512 AE/t |
 
-**You can keep using naturally grown crystals.** Signal-Induced Crystallization is optional; basic star-material processing needs neither signal nor a Flawless parent rock.
+> **Machine import gate:** Both **Tier III: Sequence Engineering** and **Tier III: Computation Architecture** must reach at least **3 / 9** completions (including round 1) before machine-import branches can run or execute imported recipes. Tier II Extended/Quantum starter recipes are exempt from this gate.
 
-### Bringing other machines' recipes into the well
+> **Separate Star Research permission:** Crafting the single-block [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md) and [Transfinite Compute Nexus](transfinite_compute_nexus.md) also requires manually unlocking **Single-Block Integration** (**0 bit**) at actual **L3** on a [Star Computation Engine](star_computation_engine.md).
 
-Machine-integration research requires **at least three completions of both Tier III branches**: Sequence Engineering **3 / 9** and Computation Architecture **3 / 9**. The first round counts toward three. Merely reaching Tier III is not enough.
+## Automatic ME Ordering
 
-This applies to all default machine integrations and pack-added machine imports, including their production recipes. Tier II Extended/Quantum Materials provide the startup recipes needed to reach those branches. Integrations appear when their required mods are installed.
+When your ME network has crafting patterns, raw materials, and an available [Crafting CPU](ae2:items-blocks-machines/crafting_cpu_multiblock.md):
+- **Order:** Crafts missing ingredients for the next round and automatically starts research once complete.
+- **Shift + Order (Order to Max):** Aggregates missing ingredients across **all remaining rounds** and completes the branch to max depth in a **single timed run**.
+- **Stop:** Cancels preparation and refunds buffered materials to ME. **Once an ordered run officially starts, it cannot be stopped or paused.**
 
-### The separate Star Orrery research
+## Deep Research Parallel Scaling (9 Rounds)
 
-The [Star Computation Engine](star_computation_engine.md) is a **nine-ring Star Orrery**, not a separate small cube. Its default research menu contains only **Single-Block Integration**: reach **L3**, then **actively unlock it for 0 bit**.
+Every built-in branch has **9 rounds**. Rounds 2–9 scale only batch **parallelism** (using sustainable material lists rather than re-charging initial machines); **processing speed** comes from a same-network [Star Computation Engine](star_computation_engine.md) and never shortens research timers.
 
-That unlock is an additional requirement for the **Molecular Sequence Rewrite Array** and **Transfinite Compute Nexus** only; their well-research requirements still apply. The three matrices, star anchors and Sequence Auto Crafter have no extra star-research unlock in the defaults.
+| Completed Rounds | Max Batch Parallelism |
+| ---: | ---: |
+| 1 | `1` |
+| 2 | `256` |
+| 3 | `65,536` |
+| 4 | `16,777,216` (`16.78M`) |
+| 5 | `4,294,967,296` (`4.29G`) |
+| 6 | `1,099,511,627,776` (`1.10T`) |
+| 7 | `281,474,976,710,656` (`281.47T`) |
+| 8 | `72,057,594,037,927,936` (`72.06P`) |
+| 9 | `9,223,372,036,854,775,807` (`9.22E`) |
 
-## Let ME prepare the materials
+Ungated basic fabrication recipes inherit the well's **Tier I: AE Foundation** parallelism (`1` before round 1).
 
-The network needs suitable patterns, ingredients and an available crafting CPU.
+## Troubleshooting
 
-| Button | What happens |
+| Symptom | Cause & Fix |
 | --- | --- |
-| **Order** | Prepare the next round, then start research automatically. |
-| Hold **Shift** → **Order to Maximum** | Show and prepare the combined cost of every remaining round, then finish them in one research run. |
-| **Stop Current Research**, while preparing | Cancel preparation and unfinished material orders; return reserved materials to ME. |
-
-**Once ordered research starts, it cannot be stopped or paused.** Ordering to maximum pays for all remaining rounds but takes one research duration at that branch's listed power. Check the total before ordering. Refunds wait safely if ME storage is full.
-
-## Larger batches: all nine rounds
-
-Every default research has **nine rounds**, including Exotic Matter Studies and machine integrations. The first unlocks recipes. Later rounds increase **parallelism: how many recipe executions can run together**. They do not make one execution faster.
-
-| Completed rounds | Parallel limit |
-| --- | --- |
-| 1 | 1 |
-| 2 | 256 |
-| 3 | 65,536 |
-| 4 | 16.78M |
-| 5 | 4.29G |
-| 6 | 1.10T |
-| 7 | 281.47T |
-| 8 | 72.06P |
-| 9 | 9.22E |
-
-Read each next round's material list: expansion rounds use their own costs, not a repeat of the first round's machine purchases. Actual batches still need enough ingredients, power and output space.
-
-Production speed comes from the Star Computation Engine on the controller's ME network. It does not shorten research timers. Basic recipes that need no research remain available and use AE Foundation's completed parallel limit, or one execution before any completion.
-
-## What success looks like
-
-The completed count increases, the branch's recipes become available, and later rounds raise the displayed parallel limit. Use the recipe-unlock list to inspect what that branch produces.
-
-## If it does not work
-
-| Problem | Fix |
-| --- | --- |
-| Materials are in your inventory but stock is zero | Store them in the controller's ME network, not its ports. |
-| Unlock / Deep research is unavailable | Check all prerequisite counts, current ME stock, structure and network. |
-| Machine integration stays locked | Complete **both** Tier III branches three times. |
-| Material ordering waits | Open **Details**; check missing patterns, ingredients and CPU availability. |
-| Research stops advancing | Restore structure, network and sufficient power. Paid materials and progress remain. |
-| Array or nexus recipe is still locked | Check both its well research and the L3 **Single-Block Integration** unlock in the Star Orrery. |
-
-## Next steps
-
-Install a [Pattern Assembly](matter_fabrication_pattern_assembly.md), grow [Star Marrow Crystals](star_marrow_crystals.md), or follow [Exotic Matter Studies](nomai_materials.md) for gravity tools.
+| Inventory has items, Research shows 0 | Deposit ingredients into the controller's ME storage, not your backpack or input ports. |
+| Cannot start next round | Verify prerequisites, ME stock, formed structure, online ME connection, and that no refund buffer is waiting for ME space. |
+| Machine import branch locked | Complete both Tier III branches to at least **3 / 9**. |
+| Rewrite Array or Nexus still locked | Verify both its well branch and the L3 **Single-Block Integration** team unlock on a Star Computation Engine. |

@@ -15,8 +15,6 @@ item_ids:
 
 # Matter Fabrication Well
 
-The Matter Fabrication Well turns ingredients into advanced materials; its research page unlocks more recipes, and a Pattern Assembly lets your ME network order those products automatically.
-
 <ItemGrid>
 <ItemIcon id="molecularmanipulator:matter_fabrication_controller" />
 <ItemIcon id="molecularmanipulator:matter_fabrication_casing" />
@@ -26,63 +24,46 @@ The Matter Fabrication Well turns ingredients into advanced materials; its resea
 <ItemIcon id="molecularmanipulator:matter_fabrication_core" />
 </ItemGrid>
 
-## Before you start
+The **Matter Fabrication Well** is the foundational multiblock of OmniSequence. It runs per-well [Fabrication Research](matter_fabrication_research.md) to unlock progression recipes and processes materials either through [Input/Output Ports](matter_fabrication_ports.md) or via [Fabrication Pattern Assemblies](matter_fabrication_pattern_assembly.md) connected to your [ME Network](ae2:ae2-mechanics/me-network-connections.md).
 
-- Reserve **41 × 41 blocks, 27 blocks tall** for the complete building.
-- Craft the controller below. The controller, basic building parts and input/output ports need no research.
-- Use JEI's **Complete Matter Fabrication Well** page for the full building-material list.
-- Prepare a powered ME network with storage and one available AE2 channel for the controller. It uses **16 AE/t** at idle; processing and research need additional power. Pattern Assemblies do not use any channels.
+## Structure & Service Bays
+
+- **Dimensions:** **41 × 41** footprint, **27 blocks** tall (controller sits at local Y + 2, 15 blocks forward of center).
+- **Interior clearance:** The central fabrication field must remain empty. Check JEI's structure preview for exact material counts.
+- **Auto-build:** Place the controller, enable **Projection** to inspect conflicts, and click **Build** (places up to **64 blocks/tick**, pulling from player inventory first and connected ME storage second). Alternatively, order a complete building package via a [Spatial Folding Assembler](folded_buildings.md).
+- **44 service bays:** Replace specific highlighted casings with [Ports](matter_fabrication_ports.md) or [Pattern Assemblies](matter_fabrication_pattern_assembly.md) — **24** along the front step row and **20** around the central collar (5 per side). Holding a port or assembly highlights valid bays in cyan and occupied bays in orange. Placing them outside designated bays does not connect them.
+
+## Power, Channels & Network Links
+
+- **Channels:** **1 AE2 channel** on the controller for the entire well. Pattern Assemblies consume **0 channels** and bridge directly through the formed structure.
+- **Idle power:** **16 AE/t** base. Research and fabrication draw additional AE/t while active; research and fabrication can run concurrently when power allows.
+- **Wireless & Quantum links:**
+  - **Remote Connection sidebar:** Bind to a same-team [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t** on the controller node; ports and assemblies manage the same controller binding).
+  - **Quantum slot:** Insert a paired Quantum Entangled Singularity linked to a powered [Quantum Bridge](ae2:items-blocks-machines/quantum_bridge.md) (+**512 AE/t**, works even before formation to pull construction blocks).
+- **Chunk loading:** Automatically keeps its structure footprint loaded while formed or building when server `force_load_chunks` is enabled.
+
+## Effects & Relocation
+
+- **Effects button:** Toggles multiblock visuals (`0` Off, `1` Reduced, `2` Full) saved per controller without affecting throughput; **Shift-click** reverts to each viewer's client default.
+- **Relocation:** Settle external ME crafting CPU tasks on the network, then click **Reclaim Package** and confirm within **3 seconds** to archive the formed well — including research progress, queued jobs, ports, assemblies, patterns, catalysts, and wireless binding — into a [Folded Building Package](folded_buildings.md). Breaking the controller directly also preserves its research, active jobs, and wireless binding.
+
+## Controller Recipe
+
+The controller, structure blocks, and manual ports require no research unlock.
 
 <RecipeFor id="molecularmanipulator:matter_fabrication_controller" />
 
-## Build it
+## Troubleshooting
 
-1. Place the controller. Open it and select Project to see the building's position. Clear blocks marked as conflicts.
-2. Keep building materials in your inventory or ME storage connected to the controller. Select Build; it uses your inventory first, then ME.
-3. Wait for construction to finish. Reopen the controller and use Scan to find missing or conflicting blocks.
-4. Hold an [input or output port](matter_fabrication_ports.md) to highlight valid positions, then replace the highlighted casing. Install the input and output types your first recipe needs.
-5. Check that the controller shows Online before starting research or processing.
-
-There are **44 places for ports or Pattern Assemblies**: 24 along the front steps and four groups of five around the central platform. These devices replace casing at those positions; placing them beside the building does not connect them.
-
-## Make your first product
-
-1. Follow [Fabrication Research](matter_fabrication_research.md) to complete **Tier I: AE Foundation**. **Research takes materials from ME storage, not your backpack or the input ports.**
-2. For a first processing test, put **4 Pattern Providers, 4 Blank Patterns and 1 Crafting Unit** into an item input port. Leave room in an item output port.
-3. The well automatically processes them into **1 Pattern Assembly**. No separate processing-start button is needed.
-4. Install the assembly to begin [ME autocrafting](matter_fabrication_pattern_assembly.md), or keep using ports for item/fluid recipes.
-
-Research and material processing can run at the same time, provided you can power both.
-
-## What success looks like
-
-The structure count is complete and the network shows **Online**. While processing, the controller reports **Fabricating matter** and its progress advances. The test assembly appears in an item output port; later, assembly-driven jobs return their products to ME.
-
-## If it does not work
-
-| What you see | What to check |
+| Symptom | Cause & Fix |
 | --- | --- |
-| Construction stops | Read the missing-material message, clear projection conflicts and keep the whole building area loaded. |
-| Structure incomplete | Use **Project** and **Scan**; check that ports replaced highlighted casing positions. |
-| AE network offline / insufficient power | Check the selected ME connection, channel and energy supply. A cable or saved wireless binding alone does not guarantee power or an online link. |
-| No processing recipe | Check the recipe's research requirement and every ingredient quantity. Research materials belong in ME, processing materials in inputs. |
-| Output blocked | Empty the appropriate item/fluid output ports, or free ME storage for assembly jobs. |
+| Build stalls | Check missing materials, clear red projection conflicts, verify world height bounds (`Y - 2` to `Y + 24`), and keep chunks loaded. |
+| Structure incomplete | Run **Check** in the controller; ensure ports and assemblies replace highlighted bay casings rather than sitting adjacent. |
+| Offline / unpowered | Verify wired cable, wireless binding, or quantum singularity link, plus 1 free channel and sufficient ME power. |
+| Fabrication will not start | Confirm the recipe's research branch is unlocked on this well, ingredients/catalysts are present, and output storage has space. |
 
-## Connections and controls
+## Related Pages
 
-For wireless ME access, use Remote connection in the right sidebar to bind the well to a Sequence Wireless Hub. Ports and Pattern Assemblies manage this same controller binding. Follow the [wireless setup](sequence_array_controller.md) for connection requirements.
-
-You can also use a Quantum Entangled Singularity in the controller with its partner in a powered AE2 quantum bridge. This alternative adds **512 AE/t** and needs a channel. It can supply building materials before the well is complete.
-
-Choose off, reduced or full Effects for this well. This changes visuals only. Shift-click restores each viewer's global setting.
-
-To move the building, click Reclaim Package, then confirm within three seconds. Finish or cancel external ME crafting jobs first. The package retains the building's contents and wireless binding. See [Folded Buildings and Relocation](folded_buildings.md).
-
-Normal removal retains research, accepted work, port contents, assembly patterns and materials, and the controller's wireless binding. Restore the building, ME connection and power to continue. If the wireless hub was moved or replaced, rebind the well.
-
-## Next steps
-
-- [Fabrication Research](matter_fabrication_research.md): unlock your first recipes.
-- [Input and Output Ports](matter_fabrication_ports.md): feed the well and collect products.
-- [Pattern Assembly](matter_fabrication_pattern_assembly.md): request products from an ME terminal.
-- [Star Marrow Crystals](star_marrow_crystals.md): start the crystal and star-material supply line.
+- [Fabrication Research](matter_fabrication_research.md)
+- [Fabrication Input and Output Ports](matter_fabrication_ports.md)
+- [Fabrication Pattern Assembly](matter_fabrication_pattern_assembly.md)

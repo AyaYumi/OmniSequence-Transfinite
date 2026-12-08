@@ -15,9 +15,16 @@ public final class ModConfig {
     public static final ForgeConfigSpec.BooleanValue FORCE_LOAD_CHUNKS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_COLLECTION_ITEM_TAGS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_COLLECTION_ITEM_BLACKLIST;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_COLLECTION_TAG_BLACKLIST;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_COLLECTION_MOD_BLACKLIST;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_COLLECTION_REGEX_BLACKLIST;
     public static final ForgeConfigSpec.IntValue SINGULARITY_COLLECTION_BATCH_SIZE;
     public static final ForgeConfigSpec.IntValue SINGULARITY_COLLECTION_INTERVAL_TICKS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_DUPLICATION_ITEM_BLACKLIST;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_DUPLICATION_TAG_BLACKLIST;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_DUPLICATION_MOD_BLACKLIST;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_DUPLICATION_REGEX_BLACKLIST;
+    public static final ForgeConfigSpec.BooleanValue SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SINGULARITY_DUPLICATION_ENERGY_PRIORITY;
     public static final ForgeConfigSpec.IntValue SINGULARITY_DUPLICATION_FE_PER_UNIT;
     public static final ForgeConfigSpec.IntValue SINGULARITY_DUPLICATION_AE_PER_UNIT;
@@ -57,13 +64,13 @@ public final class ModConfig {
                 .translation("molecularmanipulator.configuration.singularity_hub")
                 .push("singularity_hub");
         server.comment(
-                "Collection item tags, item-ID blacklist, per-item output and collection interval.",
-                "采集物品标签、物品 ID 黑名单、单类产量和采集间隔。")
+                "Collection item tags, blacklists, per-item output and collection interval.",
+                "采集物品标签、黑名单、单类产量和采集间隔。")
                 .translation("molecularmanipulator.configuration.singularity_collection")
                 .push("singularity_collection");
         SINGULARITY_COLLECTION_ITEM_TAGS = server.comment(
-                "Select resources by item tag, with or without #. Tags are merged and deduplicated before the item blacklist is applied. An empty list stops collection.",
-                "按物品标签设置采集范围。可带或不带 #；多个标签合并去重，再排除物品黑名单。留空 [] 停止采集。")
+                "Select resources by item tag, with or without #. Tags are merged and deduplicated before the collection blacklists are applied. An empty list stops collection.",
+                "按物品标签设置采集范围。可带或不带 #。多个标签合并去重后再应用采集黑名单。留空 [] 停止采集。")
                 .translation("molecularmanipulator.configuration.singularity_collection_item_tags")
                 .defineListAllowEmpty("item_tags",
                         List.of("#forge:raw_materials", "#c:raw_ores", "#c:raw_materials", "#minecraft:raw_ores", "#minecraft:logs", "#c:logs"), ModConfig::isValidTagEntry);
@@ -73,6 +80,21 @@ public final class ModConfig {
                 "Example / 示例：item_blacklist = [\"minecraft:raw_iron\", \"minecraft:oak_log\"]")
                 .translation("molecularmanipulator.configuration.singularity_collection_item_blacklist")
                 .defineListAllowEmpty("item_blacklist", List.<String>of(), ModConfig::isValidItemIdEntry);
+        SINGULARITY_COLLECTION_TAG_BLACKLIST = server.comment(
+                "Exclude items in any listed item tag, with or without #. Example: #forge:logs.",
+                "排除命中任一所列物品标签的物品，可带或不带 #。例如 #forge:logs。")
+                .translation("molecularmanipulator.configuration.singularity_collection_tag_blacklist")
+                .defineListAllowEmpty("tag_blacklist", List.<String>of(), String.class::isInstance);
+        SINGULARITY_COLLECTION_MOD_BLACKLIST = server.comment(
+                "Exclude items whose registry namespace matches a listed mod ID. Example: kubejs.",
+                "排除注册 ID 命名空间与所列模组 ID 相同的物品。例如 kubejs。")
+                .translation("molecularmanipulator.configuration.singularity_collection_mod_blacklist")
+                .defineListAllowEmpty("mod_blacklist", List.<String>of(), String.class::isInstance);
+        SINGULARITY_COLLECTION_REGEX_BLACKLIST = server.comment(
+                "Exclude items when any Java regular expression matches part of their registry ID (namespace:path).",
+                "任一 Java 正则表达式匹配物品注册 ID（namespace:path）的任意部分时，排除该物品。")
+                .translation("molecularmanipulator.configuration.singularity_collection_regex_blacklist")
+                .defineListAllowEmpty("regex_blacklist", List.<String>of(), String.class::isInstance);
         SINGULARITY_COLLECTION_BATCH_SIZE = server.comment(
                 "Output per resource each collection cycle, not sample copying. Default: 1000.",
                 "每次采集时，每种资源的产出数量，不控制样品复制。默认：1000。")
@@ -85,8 +107,8 @@ public final class ModConfig {
                 .defineInRange("interval_ticks", 20, 1, 1200);
         server.pop();
         server.comment(
-                "Item duplication blacklist, sequence-matter production and black-hole energy settings.",
-                "物品复制黑名单、奇点序质生产与黑洞能源设置。")
+                "Item duplication restrictions, sequence-matter production and black-hole energy settings.",
+                "物品复制限制、奇点序质生产与黑洞能源设置。")
                 .translation("molecularmanipulator.configuration.singularity_duplication")
                 .push("singularity_duplication");
         SINGULARITY_DUPLICATION_ITEM_BLACKLIST = server.comment(
@@ -95,6 +117,26 @@ public final class ModConfig {
                 "Default / 默认：item_blacklist = []")
                 .translation("molecularmanipulator.configuration.singularity_duplication_item_blacklist")
                 .defineListAllowEmpty("item_blacklist", List.<String>of(), ModConfig::isValidItemIdEntry);
+        SINGULARITY_DUPLICATION_TAG_BLACKLIST = server.comment(
+                "Block copying items in any listed item tag, with or without #. Example: #forge:logs.",
+                "禁止复制命中任一所列物品标签的物品，可带或不带 #。例如 #forge:logs。")
+                .translation("molecularmanipulator.configuration.singularity_duplication_tag_blacklist")
+                .defineListAllowEmpty("tag_blacklist", List.<String>of(), String.class::isInstance);
+        SINGULARITY_DUPLICATION_MOD_BLACKLIST = server.comment(
+                "Block copying items whose registry namespace matches a listed mod ID. Example: kubejs.",
+                "禁止复制注册 ID 命名空间与所列模组 ID 相同的物品。例如 kubejs。")
+                .translation("molecularmanipulator.configuration.singularity_duplication_mod_blacklist")
+                .defineListAllowEmpty("mod_blacklist", List.<String>of(), String.class::isInstance);
+        SINGULARITY_DUPLICATION_REGEX_BLACKLIST = server.comment(
+                "Block copying items when any Java regular expression matches part of their registry ID (namespace:path).",
+                "任一 Java 正则表达式匹配物品注册 ID（namespace:path）的任意部分时，禁止复制该物品。")
+                .translation("molecularmanipulator.configuration.singularity_duplication_regex_blacklist")
+                .defineListAllowEmpty("regex_blacklist", List.<String>of(), String.class::isInstance);
+        SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS = server.comment(
+                "Block copying items with custom NBT tags, including renamed or enchanted items.",
+                "禁止复制带有自定义 NBT 标签的物品，包括改名或附魔物品。")
+                .translation("molecularmanipulator.configuration.singularity_duplication_block_nbt_items")
+                .define("block_nbt_items", true);
         SINGULARITY_DUPLICATION_ENERGY_PRIORITY = server.comment(
                 "Use energy sources in list order. fe comes from adjacent blocks; ae comes from the connected ME network.",
                 "按列表顺序使用能源。fe 来自相邻方块，ae 来自已连接的 ME 网络。")

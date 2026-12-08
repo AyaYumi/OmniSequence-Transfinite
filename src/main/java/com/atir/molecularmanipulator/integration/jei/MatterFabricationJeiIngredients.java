@@ -85,7 +85,7 @@ final class MatterFabricationJeiIngredients {
     }
 
     private record KeyRenderer<T>(GenericStack stack, IIngredientRenderer<T> nativeRenderer)
-            implements IIngredientRenderer<T> {
+            implements IIngredientRenderer<T>, SelfDecoratedJeiRenderer {
         @Override public void render(GuiGraphics graphics, T ingredient) {
             if (nativeRenderer == null) {
                 AEStackIcon.draw(graphics, stack, 0, 0);

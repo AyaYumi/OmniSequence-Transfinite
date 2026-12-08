@@ -1,6 +1,6 @@
 # Configuration / 配置参考
 
-Current source: 2.1.1-forge, Minecraft 1.20.1 / Forge, Java 17. Names and help text are available in English and Chinese.
+Current source: 2.1.2-forge, Minecraft 1.20.1 / Forge, Java 17. Names and help text are available in English and Chinese.
 
 Global files live under the active instance's `config/` directory:
 
@@ -20,10 +20,17 @@ AppliedEnhancements configuration.
 | `sequence_array.idle_power` | 128 | 1–4096 AE/t |
 | `multiblocks.force_load_chunks` | true | Mod-owned tickets for formed/building multiblock footprints; not permission for hub motion; White Holes are independent |
 | `singularity_hub.singularity_collection.item_tags` | `#forge:raw_materials`, `#c:raw_ores`, `#c:raw_materials`, `#minecraft:raw_ores`, `#minecraft:logs`, `#c:logs` | Arbitrary item tags; optional `#`; merge and deduplicate; empty list disables collection |
-| `singularity_hub.singularity_collection.item_blacklist` | `[]` | Exact namespaced item IDs; overrides every tag |
+| `singularity_hub.singularity_collection.item_blacklist` | `[]` | Exact namespaced item IDs; overrides `item_tags` |
+| `singularity_hub.singularity_collection.tag_blacklist` | `[]` | Item tags (`#` optional); excludes matching items, overriding `item_tags` |
+| `singularity_hub.singularity_collection.mod_blacklist` | `[]` | Mod IDs (namespaces, e.g. `kubejs`); excludes all items from those mods |
+| `singularity_hub.singularity_collection.regex_blacklist` | `[]` | Java regexes matched against item registry ID (`namespace:path`, substring match) |
 | `singularity_hub.singularity_collection.batch_size` | 1000 | 1–1,000,000 items for each eligible type per cycle |
 | `singularity_hub.singularity_collection.interval_ticks` | 20 | 1–1200 ticks |
 | `singularity_hub.singularity_duplication.item_blacklist` | `[]` | Exact item IDs that neither Singularity Hub can copy |
+| `singularity_hub.singularity_duplication.tag_blacklist` | `[]` | Item tags (`#` optional) that neither Singularity Hub can copy |
+| `singularity_hub.singularity_duplication.mod_blacklist` | `[]` | Mod IDs (namespaces) whose items neither Singularity Hub can copy |
+| `singularity_hub.singularity_duplication.regex_blacklist` | `[]` | Java regexes matched against item registry ID (`namespace:path`, substring match) |
+| `singularity_hub.singularity_duplication.block_nbt_items` | `true` | Block copying samples with custom NBT tags (such as renamed or enchanted items) |
 | `singularity_hub.singularity_duplication.energy_priority` | `["fe", "ae"]` | Nonempty fe/ae list, case-insensitive; attempt in order; FE uses adjacent energy capabilities, AE uses the connected grid |
 | `singularity_hub.singularity_duplication.fe_per_unit` | 1000 | 1–2,147,483,647 FE/mB |
 | `singularity_hub.singularity_duplication.ae_per_unit` | 256 | 1–2,147,483,647 AE/mB |
@@ -82,13 +89,20 @@ Texture-atlas item/fluid animations are independent; view bobbing can stay enabl
 
 ```toml
 [singularity_hub.singularity_collection]
-item_tags = ["#c:raw_ores", "#minecraft:logs"]
+item_tags = ["#forge:raw_materials", "#c:raw_ores", "#minecraft:logs"]
 item_blacklist = ["minecraft:raw_iron", "minecraft:oak_log"]
+tag_blacklist = []
+mod_blacklist = []
+regex_blacklist = []
 batch_size = 1000
 interval_ticks = 20
 
 [singularity_hub.singularity_duplication]
 item_blacklist = ["minecraft:dragon_egg", "minecraft:nether_star"]
+tag_blacklist = []
+mod_blacklist = []
+regex_blacklist = []
+block_nbt_items = true
 energy_priority = ["fe", "ae"]
 fe_per_unit = 1000
 ae_per_unit = 256
@@ -96,21 +110,29 @@ matter_per_black_hole = 20
 interval_ticks = 20
 ```
 
-Blacklist entries use `namespace:item`, without `#` or wildcards. Unknown valid
-IDs are harmless and can remain for optional mods. Every remaining tagged type
-is produced simultaneously and shown in the collection page.
+Both groups support the same four blacklist rules: `item_blacklist` for exact
+`namespace:item` IDs, `tag_blacklist` for item tags (with or without `#`),
+`mod_blacklist` for mod IDs (namespaces such as `kubejs`), and `regex_blacklist`
+for Java regular expressions matched against the item registry ID (`namespace:path`,
+substring match via `find()`, independent of client language). Unknown valid IDs,
+tags or mod IDs are harmless and can remain for optional mods. Malformed entries
+or invalid regex syntax are safely ignored with rate-limited warnings without
+crashing the server or resetting the list. Every remaining tagged type is
+produced simultaneously and shown in the collection page.
 
 The collection page uses the server's effective resource list, batch size and interval,
 including on dedicated-server clients; the client's local config is not the authority.
 A live interval change starts a fresh cycle instead of waiting for the previous deadline.
 Collection settings do not control sample copying, which is limited to one item
-per tick with sufficient stored matter and item space. Set the duplication
-group's `item_blacklist` in the server instance's config (or the single-player
-instance's config). Use complete `namespace:item` IDs, not tags or wildcards.
-`[]` allows all samples. All variants of a listed item are blocked. The sample
-can still be retrieved and no Sequence Matter is spent on it. Pending outputs
-and refunds are still returned. Resource collection and Sequence Matter
-generation (controlled by the duplication group's `interval_ticks`) are unchanged.
+per tick with sufficient stored matter and item space. Configure duplication
+blacklists separately in the server instance's config (or the single-player
+instance's config). By default `block_nbt_items = true` blocks copying samples
+with custom NBT tags (such as custom names, enchantments, or stored data); set it
+to `false` to allow copying NBT items that pass the duplication blacklists.
+All variants of a blacklisted item are blocked. A blocked sample can still be
+retrieved and no Sequence Matter is spent on it. Pending outputs and refunds are
+still returned. Resource collection and Sequence Matter generation (controlled by
+the duplication group's `interval_ticks`) are unchanged.
 
 Sequence Matter output per cycle = hole count × `matter_per_black_hole` mB.
 FE/AE theoretical cost = produced mB × the chosen per-unit cost. With 64 holes,
@@ -142,9 +164,7 @@ changes; routine successful crafting does not produce trace logs.
 
 配置文件属于正在使用的实例目录。修改已有节，保存并重启；不要重复添加同名节。
 上表列出当前全部有效参数、默认值、范围和单位；`build_blocks_per_tick` 仅作用于构序阵列。
-采集白名单使用物品标签，默认含 Forge 的 `#forge:raw_materials`；合并去重后按完整物品
-ID 黑名单排除。空白名单不生产，同一物品不会重复生产。采集页使用服务端生效的列表、
-产量与间隔，而非客户端本地配置；这些参数不控制每 tick 最多 1 件的样品复制。
+采集白名单使用物品标签，默认含 Forge 的 `#forge:raw_materials`；合并去重后按物品 ID（`item_blacklist`）、标签（`tag_blacklist`）、模组 ID（`mod_blacklist`）和注册 ID 正则（`regex_blacklist`）四类采集黑名单排除。空白名单不生产，同一物品不会重复生产。采集页使用服务端生效的列表、产量与间隔，而非客户端本地配置；这些参数不控制每 tick 最多 1 件的样品复制。物质复制单独配置同类四项黑名单，且默认开启 `block_nbt_items = true` 禁止复制带自定义 NBT 的物品（设为 `false` 可放行通过黑名单的 NBT 物品）。格式无效的条目或正则会被安全忽略并限频告警。
 
 关闭 `multiblocks.force_load_chunks` 只停用本模组的多方块加载票据。整个运动范围已加载时，
 天枢仍可启动、运行和停靠；缺区块则等待／暂停，不同步加载缺失区块。障碍与权限检查仍适用，

@@ -40,7 +40,10 @@ The server configuration's **Singularity Hub → Resource Collection** group con
 | --- | --- |
 | Item tags | #forge:raw_materials, #c:raw_ores, #c:raw_materials, #minecraft:raw_ores, #minecraft:logs, #c:logs |
 | Additional tag example | #minecraft:planks to produce planks |
-| Blacklist | Item IDs such as minecraft:raw_iron |
+| Item blacklist (`item_blacklist`) | Exact item IDs such as `minecraft:raw_iron` |
+| Tag blacklist (`tag_blacklist`) | Item tags (optional `#`), such as `#forge:logs` |
+| Mod blacklist (`mod_blacklist`) | Mod IDs (namespaces), such as `kubejs` |
+| Regex blacklist (`regex_blacklist`) | Java regexes matched against registry IDs (`namespace:path`), such as `.*infinity.*` |
 | Items per resource per cycle (`batch_size`) | 1000 |
 | Ticks between cycles (`interval_ticks`) | 20 |
 

@@ -76,6 +76,7 @@
     "ProcessingPatternAmountScreenMixin",
     "SequenceArrayEncodeKeyMixin",
     "JeiAeStackAmountMixin",
+    "JeiFabricationItemDecorationMixin",
     "Ae2UtilityJeiAmountMixin",
     "Ae2UtilityJeiKeyMixin",
     "JeiResponsiveRenderMixin",

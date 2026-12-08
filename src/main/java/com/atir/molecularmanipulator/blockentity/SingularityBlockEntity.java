@@ -225,7 +225,10 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     public boolean collectionActive() { return collectionActive; }
     public List<Item> collectionResources() {
         return collectionResources.get(level.registryAccess(), ModConfig.SINGULARITY_COLLECTION_ITEM_TAGS.get(),
-                ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.get());
+                ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.get(),
+                ModConfig.SINGULARITY_COLLECTION_TAG_BLACKLIST.get(),
+                ModConfig.SINGULARITY_COLLECTION_MOD_BLACKLIST.get(),
+                ModConfig.SINGULARITY_COLLECTION_REGEX_BLACKLIST.get());
     }
     /** Legacy textual view for callers; menu synchronization uses bounded numeric-id chunks instead. */
     public String collectionItemIds() {

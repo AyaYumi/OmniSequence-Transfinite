@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.mixin;
 
-import com.atir.molecularmanipulator.integration.jei.MatterFabricationJeiCategory;
+import com.atir.molecularmanipulator.integration.jei.SelfDecoratedJeiRenderer;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import net.minecraft.client.gui.GuiGraphics;
@@ -21,7 +21,7 @@ public abstract class JeiFabricationItemDecorationMixin {
             "Lmezz/jei/api/ingredients/rendering/IIngredientDecorator;render(Lnet/minecraft/client/gui/GuiGraphics;Ljava/lang/Object;IILmezz/jei/api/ingredients/rendering/IIngredientRenderContext;)V"))
     private boolean molecularmanipulator$needsVanillaItemDecoration(@Coerce Object decorator, GuiGraphics graphics,
             Object ingredient, int x, int y, @Coerce Object context) {
-        return !MatterFabricationJeiCategory.rendersItemDecorations(delegate)
+        return !(delegate instanceof SelfDecoratedJeiRenderer)
                 || !decorator.getClass().getName().equals("mezz.jei.library.render.ItemStackDecorator");
     }
 }

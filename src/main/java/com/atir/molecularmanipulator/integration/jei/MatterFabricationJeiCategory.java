@@ -165,12 +165,8 @@ public final class MatterFabricationJeiCategory implements IRecipeCategory<Matte
         }
     }
 
-    public static boolean rendersItemDecorations(IIngredientRenderer<?> renderer) {
-        return renderer == ItemIconRenderer.INSTANCE;
-    }
-
     /** Retain the real ItemStack count for JEI lookups and transfer; the slot overlay owns the visible count. */
-    private enum ItemIconRenderer implements IIngredientRenderer<ItemStack> {
+    private enum ItemIconRenderer implements IIngredientRenderer<ItemStack>, SelfDecoratedJeiRenderer {
         INSTANCE;
 
         @Override public void render(GuiGraphics graphics, ItemStack ingredient) {

@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Draw a single, bounded quantity label instead of the inventory-style shadowed count. */
-final class StructureMaterialRenderer implements IIngredientRenderer<ItemStack> {
+final class StructureMaterialRenderer implements IIngredientRenderer<ItemStack>, SelfDecoratedJeiRenderer {
     static final StructureMaterialRenderer INSTANCE = new StructureMaterialRenderer();
 
     @Override public void render(GuiGraphics graphics, ItemStack stack) {

@@ -48,7 +48,7 @@ By default, the hub produces **1000 of each listed resource every 20 ticks**, ab
 
 | Problem | What to check |
 | --- | --- |
-| Empty list, or the item you want is absent | The server chooses the list. Check that the pack includes the resource and ask the server owner about selection and exclusions. |
+| Empty list, or the item you want is absent | The server chooses the list. Check that the pack includes the resource and ask the server owner about selection and exclusions (item ID, tag, mod, or ID-regex blacklists). |
 | Collection appears active, but no products | Wait for startup, then check ME item capacity and storage filters for every product. |
 | Multiblock motion cannot start or dock | Clear its motion path and load the entire motion area. |
 | Collection stopped after a restart, damage or construction | Keep the area loaded and let ME reconnect. Repair any damage and finish construction. Select **Start Collection** if it remains stopped. |

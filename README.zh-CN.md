@@ -2,7 +2,7 @@
 
 [English](README.md) · [配置参考](docs/README.zh-CN.md#配置参考) · [API 与作者文档](docs/README.zh-CN.md) · [本地编译依赖](libs/README.md)
 
-**万象构序：超限**（模组 ID：`molecularmanipulator`，版本 **21.3.1.0**）是一款面向 **Minecraft 1.21.1 / NeoForge（Java 21）** 的 **Applied Energistics 2** 与 **ExtendedAE** 后期大型自动化附属模组。它提供研究驱动的物质构筑井、大容量构序自动合成设备、支持虚拟多单与按容量合批派发的演算合成 CPU、同网加速的九环星算天体仪、跨维度无线 ME 枢纽、整机空间折叠搬迁，以及视界奇点天枢的资源采集与物质复制体系。
+**万象构序：超限**（模组 ID：`molecularmanipulator`，版本 **21.3.1.1**）是一款面向 **Minecraft 1.21.1 / NeoForge（Java 21）** 的 **Applied Energistics 2** 与 **ExtendedAE** 后期大型自动化附属模组。它提供研究驱动的物质构筑井、大容量构序自动合成设备、支持虚拟多单与按容量合批派发的演算合成 CPU、同网加速的九环星算天体仪、跨维度无线 ME 枢纽、整机空间折叠搬迁，以及视界奇点天枢的资源采集与物质复制体系。
 
 在背包或 JEI 中将鼠标移到任意本模组物品／方块上按 **G**（AE2 GuideME 默认键位），即可打开内置双语指南。
 
@@ -178,6 +178,6 @@
 ./gradlew build apiJavadoc
 ```
 
-Windows 使用 `gradlew.bat build apiJavadoc`。构建产物位于 `build/libs/omnisequence-transfinite-21.3.1.0.jar`，公共 Java API 文档生成于 `build/docs/api/`。
+Windows 使用 `gradlew.bat build apiJavadoc`。构建产物位于 `build/libs/omnisequence-transfinite-21.3.1.1.jar`，公共 Java API 文档生成于 `build/docs/api/`。
 
 [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

@@ -2,7 +2,7 @@
 
 **星算研究**（`molecularmanipulator:star_research`）与**配方权限锁**（`molecularmanipulator:recipe_lock`）配合使用，供整合包作者通过**星算引擎（九环天体仪）**的永久团队研究来控制指定配方的制作许可。受限配方在 JEI 中依然可见，缺乏许可时由服务端拒绝执行。本体系与单井独立保存的[物质构筑井研究](matter-research-api.zh-CN.md)互不替代。普通游玩无需编写脚本，见[中文 README](../README.zh-CN.md)。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.0`** · **Minecraft `1.21.1` / NeoForge / Java 21**。  
+当前对应 **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21**。  
 [English](star-research-and-permissions.md) · [API 索引](README.zh-CN.md) · [天体仪升级规则](star-orrery-upgrades.zh-CN.md)
 
 ---

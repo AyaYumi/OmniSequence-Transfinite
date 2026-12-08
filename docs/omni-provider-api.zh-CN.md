@@ -2,7 +2,7 @@
 
 面向模组开发者：将 AE2 `ICraftingProvider` 接入**万物演算核心**与**超限算枢**，支持原子 `long` 整批交付（**批量供应器 SPI v1**）或超出 `long` 的逻辑批次数与逐键精确产出（**BigInteger 大数供应器接口**）。普通 AE2 样板供应器无需实现任何接口即可正常工作；玩家搭建与使用见[中文 README](../README.zh-CN.md)。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.0`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**。  
+当前对应 **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**。  
 [English](omni-provider-api.md) · [API 索引](README.zh-CN.md) · [构筑井与研究 API](matter-research-api.zh-CN.md)
 
 ---

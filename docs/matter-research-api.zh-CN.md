@@ -2,7 +2,7 @@
 
 整合包作者与模组开发者可通过标准数据包、KubeJS `ServerEvents.recipes` 或 Java API 为**物质构筑井**添加加工配方、多轮研究树以及整机配方导入。搭建与日常操作见[中文 README](../README.zh-CN.md)或在控制器按 **G**。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.0`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。  
+当前对应 **OmniSequence: Transfinite `21.3.1.1`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。  
 [English](matter-research-api.md) · [API 索引](README.zh-CN.md) · [万物演算供应器 API](omni-provider-api.zh-CN.md)
 
 | 配方类型 | 作用 |

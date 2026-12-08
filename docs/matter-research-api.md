@@ -2,7 +2,7 @@
 
 Add custom **Matter Fabrication Well** processing recipes, multi-round research trees, or whole-machine recipe imports via standard datapacks, KubeJS `ServerEvents.recipes`, or the Java API. For gameplay setup, see [README.md](../README.md) or press **G** on the controller.
 
-Current for **OmniSequence: Transfinite `21.3.1.0`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.  
+Current for **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.  
 [中文版](matter-research-api.zh-CN.md) · [API Index](README.md) · [Crafting Provider APIs](omni-provider-api.md)
 
 | Recipe Type | Role |

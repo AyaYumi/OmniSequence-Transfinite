@@ -1,6 +1,6 @@
 # Author Reference & Configuration
 
-**OmniSequence: Transfinite `21.3.1.0`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
+**OmniSequence: Transfinite `21.3.1.1`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
 
 [简体中文](README.zh-CN.md) · [English README](../README.md) · [Local Build Dependencies](../libs/README.md)
 

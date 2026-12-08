@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Configuration](docs/README.md#configuration) · [API & Author Reference](docs/README.md) · [Build Dependencies](libs/README.md)
 
-**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.0**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and quantum-linked resource collection and matter duplication.
+**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.1**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and quantum-linked resource collection and matter duplication.
 
 Hover over any item or block in your inventory or JEI and press **G** (default AE2 GuideME key) to open the in-game guide, available in English and Simplified Chinese.
 
@@ -178,6 +178,6 @@ Requires **Java 21** and local compile-only JARs under `libs/` (see [libs/README
 ./gradlew build apiJavadoc
 ```
 
-On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.0.jar`. Generated public Javadoc: `build/docs/api/`.
+On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.1.jar`. Generated public Javadoc: `build/docs/api/`.
 
 [MIT License](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)

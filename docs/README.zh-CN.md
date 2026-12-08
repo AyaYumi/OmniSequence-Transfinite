@@ -1,6 +1,6 @@
 # 作者参考与配置说明
 
-**万象构序：超限（OmniSequence: Transfinite）`21.3.1.0`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
+**万象构序：超限（OmniSequence: Transfinite）`21.3.1.1`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
 
 [English](README.md) · [中文 README](../README.zh-CN.md) · [本地编译依赖](../libs/README.md)
 

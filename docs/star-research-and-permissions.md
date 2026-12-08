@@ -2,7 +2,7 @@
 
 **Star Research** (`molecularmanipulator:star_research`) and **Recipe Permissions** (`molecularmanipulator:recipe_lock`) work together to let modpack authors gate crafting recipes behind permanent per-team research unlocked in the **Star Computation Engine (Nine-Ring Star Orrery)**. Locked recipes remain visible in JEI while the server denies execution until permission is satisfied. This system is independent from per-well [Matter Fabrication Well research](matter-research-api.md). Regular players do not need scripts; see [README.md](../README.md).
 
-Current for **OmniSequence: Transfinite `21.3.1.0`** · **Minecraft `1.21.1` / NeoForge / Java 21**.  
+Current for **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21**.  
 [中文版](star-research-and-permissions.zh-CN.md) · [API Index](README.md) · [Orrery Upgrades](star-orrery-upgrades.md)
 
 ---

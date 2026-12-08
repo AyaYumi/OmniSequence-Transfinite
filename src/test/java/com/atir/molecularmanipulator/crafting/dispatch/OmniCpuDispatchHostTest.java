@@ -22,7 +22,7 @@ class OmniCpuDispatchHostTest {
     @Test void allHostHooksAreConcreteInTheSharedCpu() throws Exception {
         var hooks = Arrays.stream(OmniCpuDispatchHost.class.getDeclaredMethods())
                 .filter(method -> !method.getName().equals("omniDispatch$reservedInput")).toList();
-        assertEquals(15, hooks.size(), "Forge retains the extra shared paused hook");
+        assertEquals(16, hooks.size(), "Forge retains the shared paused and single-push hooks");
         for (var hook : hooks) {
             assertTrue(hook.getName().startsWith("omniDispatch$"));
             var implementation = CraftingCpuLogicMixin.class.getDeclaredMethod(hook.getName(), hook.getParameterTypes());

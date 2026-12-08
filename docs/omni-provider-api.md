@@ -23,7 +23,7 @@ For each non-busy `(pattern, provider)` visited at most once per tick:
    - Internal `MolecularBatchCraftingProvider` (Rewrite Array, Sequence Array, Assembler Matrix Rewrite Core — also validates container remainders & deterministic reusable tool wear at 64 wear-states/tick).
    - Standard AE2 / ExtendedAE `PatternProviderLogic` capacity-based batching (`PatternProviderLogicMixin`).
 4. **Native BigInteger providers** (`usesNativeBigIntegerBatch() == true`) for ordinary consumable orders.
-5. **NeoECOAE `21.3.0+`** fast-path & parallel providers (`ECOFastPathFacade`, `ECOParallelCraftingProviders`).
+5. **NeoECOAE `21.3.1+`** fast-path & parallel providers (`ECOFastPathFacade`, `ECOParallelCraftingProviders`).
 6. **Thunderbolt Core `>= 2.0.3-beta`** `IBatchCraftingProvider` (including AE2LT Overloaded / Extended Overloaded Pattern Providers with Adaptive Doubling on and blocking off).
 7. **Bounded single-craft fallback:** AE2 `pushPattern` within `omni_compat_dispatch_max_calls_per_tick` (unverified layouts, blocking/locking providers, remainders, or third-party hosts like MMCR ME Pattern Interfaces).
 
@@ -124,7 +124,7 @@ OmniBatchProviderAdapterRegistry.register(
 
 ---
 
-## 5. BigInteger Exact-Count Provider API & ECO `21.3.0+`
+## 5. BigInteger Exact-Count Provider API & ECO `21.3.1+`
 
 Separate from v1 `long` batches (no numeric ABI negotiation; bind to documented signatures and isolate optional class loading). Register against AE2's original `ICraftingProvider`:
 
@@ -139,4 +139,4 @@ Separate from v1 `long` batches (no numeric ABI negotiation; bind to documented 
 - **Admission:** `getMaximumBigIntegerCrafts` returns `1..requested` (or `null`/`0` to decline; `< 0` or `> requested` throws). `usesNativeBigIntegerBatch() == true` enables single atomic admission for both ordinary and exact jobs (including inputless patterns) at L7+, supporting partial acceptance via `lastAcceptedBigIntegerCrafts()` (`null` = full count). `usesNativeBigIntegerBatch() == false` admits only exact jobs whose entire input key set is unbounded.
 - **Callbacks & direct same-grid return:** `onOutputs` reports actual per-key outputs (idempotent, never re-executes). `OmniBigIntegerOutputReceiver#transferOutput` accepts **intermediate outputs only** (returns `0` for the job's final output) while the job is live, non-canceled, non-paused, on the owning server thread, and `sourceGrid == cluster.getGrid()`. Invokes `debitSource` exactly once (must not throw); default `transferOutputs` permits partial per-key acceptance.
 - **Exact plans (`AelisExactCraftingPlanApi`):** Exact pattern counts replace the `long` task map; plans requiring exact execution exclude and reject ordinary AE2 CPUs.
-- **Neo ECO `21.3.0+` (`OmniEcoIntegration`):** Registers fast-path providers for Rewrite Array, Sequence Array, Assembler Matrix Rewrite Core, and Matter Fabrication Pattern Assembly, plus `ECOExternalCrafting` CPU bridging. Retains original crafting-job UUID across single crafts, batches, remainders, and blocking fallbacks. Confirms ECO plans against `PlannerInventorySnapshot` via `ECOBigOrderAdmission.hasStoredAmount(PlannerAmount.of(value), inventory.amountOf(key), inventory.isUnbounded(key), simulate)` under the submitting `IActionSource`.
+- **Neo ECO `21.3.1+` (`OmniEcoIntegration`):** Registers fast-path providers for Rewrite Array, Sequence Array, Assembler Matrix Rewrite Core, and Matter Fabrication Pattern Assembly, `ECOParallelCraftingProviders.registerPostAccounting` output flushes, plus `ECOExternalCrafting` CPU bridging. Retains original crafting-job UUID across single crafts, batches, remainders, and blocking fallbacks. Confirms ECO plans against `PlannerInventorySnapshot` via `ECOBigOrderAdmission.hasStoredAmount(PlannerAmount.of(value), inventory.amountOf(key), inventory.isUnbounded(key), simulate)` under the submitting `IActionSource`.

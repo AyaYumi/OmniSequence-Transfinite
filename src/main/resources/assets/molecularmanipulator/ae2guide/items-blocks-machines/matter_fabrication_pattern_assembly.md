@@ -37,7 +37,7 @@ Unlocked by **Tier I: AE Foundation** in [Fabrication Research](matter_fabricati
 Examples of reusable catalysts: [Ghost Matter](nomai_materials.md) (for Gravity Crystals) and [Flawless Star Marrow Parent Rock](star_marrow_crystals.md) (for Signal-Induced Crystallization). Removing a required catalyst pauses waiting batches without losing inputs.
 
 - **Execution order:** Multiple Pattern Assemblies can be installed in one well; the controller advances one active assembly batch at a time in round-robin order while honoring the well's research parallelism and same-network [Star Computation Engine](star_computation_engine.md) speed.
-- **Batch CPUs:** Supports atomic `long`-count batch submissions from [Omni Computation Cores](omni_computation_core.md), [Transfinite Compute Nexuses](transfinite_compute_nexus.md), Neo ECO (`21.3.0+`), and Thunderbolt-compatible CPUs. Power is drawn progressively during fabrication rather than upfront.
+- **Batch CPUs:** Supports atomic `long`-count batch submissions from [Omni Computation Cores](omni_computation_core.md), [Transfinite Compute Nexuses](transfinite_compute_nexus.md), Neo ECO (`21.3.1+`), and Thunderbolt-compatible CPUs. Power is drawn progressively during fabrication rather than upfront.
 - **Persistence & wireless:** Breaking a Pattern Assembly retains its patterns, catalysts, queued inputs, and outputs. Its **Remote Connection** sidebar edits the parent well controller's [Sequence Wireless Hub](sequence_array_controller.md) binding.
 
 ## JEI Pattern Upload

@@ -61,7 +61,7 @@ Unlocked by **Tier III: Computation Architecture** in [Fabrication Research](mat
 
 - **Standard AE2 / ExtendedAE Pattern Providers (L7+):** With blocking and crafting lock disabled, no remainders, and non-overlapping inputs/outputs, Omni selects the target face with the largest proven capacity (skipping targets with pending peer sends, including both halves of a double chest). Single-key patterns probe directly; multi-key patterns also batch into verified inventories (Chests, Double Chests, Barrels, Hoppers, Dispensers, Droppers, `ItemStackHandler`, `FluidTank`, configured ME Interfaces, non-void Basic Cells in ME Chests, and verified Mekanism machines/factories/PRC).
 - **Pattern Delivery Recovery:** Breaking a provider with pending deliveries drops loose items up to 1 stack and packs larger quantities or fluids/chemicals into a **Recovered Pattern Input** item — right-click an ME Interface or ME Chest to deposit it back.
-- **Third-party CPUs & providers:** Supports **Neo ECO** (`21.3.0+`), **Thunderbolt (`2.0.3-beta+`) / AE2LT** Overloaded Pattern Providers (Adaptive Doubling on, blocking off), **MEGA Cells (`4.11.0`)** decompression, **Data Energistics** per-lane identities, and **MMCR (`0.2.3`)** single-craft fallback.
+- **Third-party CPUs & providers:** Supports **Neo ECO** (`21.3.1+`), **Thunderbolt (`2.0.3-beta+`) / AE2LT** Overloaded Pattern Providers (Adaptive Doubling on, blocking off), **MEGA Cells (`4.11.0`)** decompression, **Data Energistics** per-lane identities, and **MMCR (`0.2.3`)** single-craft fallback.
 
 ## Wireless, Quantum & Relocation
 

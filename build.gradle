@@ -150,6 +150,10 @@ dependencies {
     compileOnly files("libs/neoecoae-${neoeco_api_build}.jar", 'libs/thunderbolt-batch-api.jar')
     compileOnly files("libs/appliedenhancements-${applied_enhancements_api_build}.jar")
     localRuntime files("libs/appliedenhancements-${applied_enhancements_api_build}.jar")
+    // ECO's exact amounts live in its embedded Computatio library since 21.3.1.
+    compileOnly files(ecoComputatioJar) {
+        builtBy extractEcoEmbeddedLibs
+    }
     testRuntimeOnly files(ecoComputatioJar) {
         builtBy extractEcoEmbeddedLibs
     }

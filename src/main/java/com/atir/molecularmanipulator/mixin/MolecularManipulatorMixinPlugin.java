@@ -49,7 +49,11 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         }
         if (mixinClassName.endsWith(".EcoCpuDispatchMixin") || mixinClassName.endsWith(".EcoOmniCpuPlanMixin")
                 || mixinClassName.endsWith(".EcoOmniParentOrderMixin")) {
-            return loadingModList != null && loadingModList.getModFileById("neoecoae") != null;
+            // These hooks link ECO scheduler internals; match neoeco_api_build in gradle.properties.
+            var eco = loadingModList == null ? null : loadingModList.getModFileById("neoecoae");
+            return eco != null && eco.getMods().stream().anyMatch(mod ->
+                    mod.getModId().equals("neoecoae") && mod.getVersion().compareTo(
+                            new org.apache.maven.artifact.versioning.DefaultArtifactVersion("21.3.1")) >= 0);
         }
         if (mixinClassName.endsWith(".DataEnergisticsCpuIdentityMixin")) {
             return loadingModList != null && loadingModList.getModFileById("data_energistics") != null;

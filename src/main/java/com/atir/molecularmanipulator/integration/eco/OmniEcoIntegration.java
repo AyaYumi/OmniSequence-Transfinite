@@ -6,9 +6,12 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
+import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
+import com.atir.molecularmanipulator.api.crafting.OmniPostAccountingOutputAdapterRegistry;
 import com.atir.molecularmanipulator.blockentity.MatterFabricationPatternLogic;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterLogic;
 import com.atir.molecularmanipulator.blockentity.MolecularManipulatorLogic;
@@ -31,7 +34,17 @@ public final class OmniEcoIntegration {
                 logic -> context -> EcoMolecularFastPathAdapter.prepare(logic, context));
         ECOParallelCraftingProviders.registerFastPath(MatterFabricationPatternLogic.class, MatterProvider::new,
                 MatterFabricationPatternLogic::pushPatternForJob);
+        // ECO CPUs settle their own ledger; Omni's CPU hooks never see those dispatches.
+        ECOParallelCraftingProviders.registerPostAccounting(ICraftingProvider.class, OmniEcoIntegration::flushOutputs);
         ECOExternalCrafting.register(new CpuAdapter());
+    }
+
+    private static void flushOutputs(ICraftingProvider provider) {
+        if (OmniPostAccountingOutputAdapterRegistry.flushAfterCpuAccounting(provider)) return;
+        // Providers exposed through a host block entity own the output on their logic.
+        if (provider instanceof PatternProviderLogicHost host && host.getLogic() != provider) {
+            OmniPostAccountingOutputAdapterRegistry.flushAfterCpuAccounting(host.getLogic());
+        }
     }
 
     private static final class CpuAdapter implements ECOExternalCrafting.Adapter {

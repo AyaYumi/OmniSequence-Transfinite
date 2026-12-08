@@ -36,7 +36,7 @@ These JARs are declared as `compileOnly` in `build.gradle` so optional integrati
 
 | File in `libs/` | Verified Class / Target | SHA-256 (Default Release) |
 | --- | --- | --- |
-| `neoecoae-21.3.0.jar` | `cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching$Scope` (`modId="neoecoae"`, `version="21.3.0"`) | `f453b62c3676a92682b4487f5f5a87ba738355bc0e51d16bc2ce7e69324e5fbf` |
+| `neoecoae-21.3.1.jar` | `cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching$Scope` (`modId="neoecoae"`, `version="21.3.1"`) | `0d27a95d1ee584a15b8c14b3916af144fa1f703a9f90843cc6b30f8e8b170bdf` |
 | `thunderbolt-batch-api.jar` | `com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider` (Thunderbolt `2.0.3-beta`) | `23c01714582514b37329d674539e0805095aefd9fc56a9bfa84de2f45c331890` |
 
 Run the helper script from the repository root to fetch and verify both pinned releases automatically:
@@ -46,10 +46,10 @@ python .github/scripts/prepare_cpu_apis.py
 ```
 
 - Override default download URLs with environment variables `NEOECO_API_JAR_URL` and `THUNDERBOLT_API_JAR_URL` if needed.
-- `gradle.properties` controls the NeoECOAE filename and minimum optional runtime version via `neoeco_api_build=21.3.0` (`ordering="NONE"` in `neoforge.mods.toml`).
-- The Gradle `extractEcoEmbeddedLibs` task extracts the embedded `computatio-*.jar` from `libs/neoecoae-21.3.0.jar` onto `testRuntimeOnly` for JUnit tests.
+- `gradle.properties` controls the NeoECOAE filename and minimum optional runtime version via `neoeco_api_build=21.3.1` (`ordering="NONE"` in `neoforge.mods.toml`).
+- The Gradle `extractEcoEmbeddedLibs` task extracts the embedded `computatio-*.jar` from `libs/neoecoae-21.3.1.jar` onto `compileOnly` and `testRuntimeOnly` for compilation and JUnit tests.
 
-可在仓库根目录运行 `python .github/scripts/prepare_cpu_apis.py` 自动下载并校验上述两个可选仅编译期依赖，或手动放入同名 JAR。可通过环境变量 `NEOECO_API_JAR_URL` 和 `THUNDERBOLT_API_JAR_URL` 覆盖默认下载地址。`extractEcoEmbeddedLibs` 任务会从中提取内置的 `computatio` 库供 JUnit 测试使用。
+可在仓库根目录运行 `python .github/scripts/prepare_cpu_apis.py` 自动下载并校验上述两个可选仅编译期依赖，或手动放入同名 JAR。可通过环境变量 `NEOECO_API_JAR_URL` 和 `THUNDERBOLT_API_JAR_URL` 覆盖默认下载地址。`extractEcoEmbeddedLibs` 任务会从中提取内置的 `computatio` 库供编译与 JUnit 测试使用。
 
 ---
 

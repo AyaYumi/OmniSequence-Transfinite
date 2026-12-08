@@ -37,7 +37,7 @@ item_ids:
 典型共享催化剂：[幽灵物质](nomai_materials.md)（用于引力水晶）与[无瑕星髓母岩](star_marrow_crystals.md)（用于星讯诱导结晶）。取走催化剂会暂停对应批次而不丢失已投入材料。
 
 - **执行机制：** 一座井可安装多个总成；控制器按轮询每次推进一个总成的活动批次，同时应用本井研究并行上限与同网[星算引擎](star_computation_engine.md)加速。
-- **批量 CPU 兼容：** 支持[万物演算核心](omni_computation_core.md)、[超限算枢](transfinite_compute_nexus.md)、Neo ECO（`21.3.0+`）与闪电科技等 CPU 提交整批任务；加工按运行进度耗电，无需预付整批电量。
+- **批量 CPU 兼容：** 支持[万物演算核心](omni_computation_core.md)、[超限算枢](transfinite_compute_nexus.md)、Neo ECO（`21.3.1+`）与闪电科技等 CPU 提交整批任务；加工按运行进度耗电，无需预付整批电量。
 - **持久化与无线：** 正常拆下总成保留样板、催化剂与队列库存；右侧栏**远程连接**统一管理所属井控制器的[构序无线枢纽](sequence_array_controller.md)绑定。
 
 ## JEI 一键编码并上传

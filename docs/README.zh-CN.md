@@ -39,7 +39,7 @@
 
 | 模组（`modId`） | 版本门控 / 验证基准 | 源码内联动行为 |
 | --- | --- | --- |
-| **Neo ECO AE Extension**（`neoecoae`） | 可选 `[21.3.0,)`；两端均需 **LDLib2 `2.2.40+`** | 注册 `ECOFastPathDispatchProvider` 与 `ECOExternalCrafting`、大单父任务桥接、终端库存快照，以及综合工作站构筑井导入。 |
+| **Neo ECO AE Extension**（`neoecoae`） | 可选 `[21.3.1,)`；两端均需 **LDLib2 `2.2.40+`** | 注册 `ECOFastPathDispatchProvider`、记账后产物排空与 `ECOExternalCrafting`、大单父任务桥接、终端库存快照，以及综合工作站构筑井导入。 |
 | **Thunderbolt Core**（`thunderbolt`） | `ThunderboltOmniCpuDispatchMixin` 严格要求 **`>= 2.0.3-beta`** | L7+ `IBatchCraftingProvider` 派发桥接；构筑井样板总成亦实现 `IBatchCraftingProvider`。 |
 | **AE2 Lightning Tech**（`ae2lt`） | 任意版本（运行时反射） | L7+ 过载／扩展过载样板供应器自适应倍增；5 种机器构筑井导入与 `ae2lt:lightning` 键支持。 |
 | **ExtendedAE Plus**（`extendedae_plus`） | 构序阵列上传不限版本；构筑井上传**严格 `1.6.4.1`** | 路由编码终端的矩阵上传至构序阵列；`1.6.4.1` 启用构筑井自动选择供应器与上传（支持重命名总成）。 |

@@ -39,7 +39,7 @@ Machine imports additionally enforce a minimum of **3 completions in `sequence_a
 
 | Mod (`modId`) | Version Gate / Verified Target | Behavior in Code |
 | --- | --- | --- |
-| **Neo ECO AE Extension** (`neoecoae`) | Optional `[21.3.0,)`; requires **LDLib2 `2.2.40+`** on both sides | Registers `ECOFastPathDispatchProvider` & `ECOExternalCrafting`, big-order parent bridging, terminal inventory snapshots, and Integrated Working Station well import. |
+| **Neo ECO AE Extension** (`neoecoae`) | Optional `[21.3.1,)`; requires **LDLib2 `2.2.40+`** on both sides | Registers `ECOFastPathDispatchProvider`, post-accounting output flush, & `ECOExternalCrafting`, big-order parent bridging, terminal inventory snapshots, and Integrated Working Station well import. |
 | **Thunderbolt Core** (`thunderbolt`) | `ThunderboltOmniCpuDispatchMixin` strictly requires **`>= 2.0.3-beta`** | L7+ `IBatchCraftingProvider` dispatch bridge; Pattern Assembly also implements `IBatchCraftingProvider`. |
 | **AE2 Lightning Tech** (`ae2lt`) | Any version (runtime reflection) | L7+ Overloaded / Extended Overloaded Pattern Provider adaptive doubling; 5 machine well imports + `ae2lt:lightning` key support. |
 | **ExtendedAE Plus** (`extendedae_plus`) | Any version (Sequence Array upload); **strictly `1.6.4.1`** (Well upload) | Routes encoding-terminal matrix uploads to opted-in Sequence Arrays; `1.6.4.1` adds automatic Fabrication Well upload & target selection (supports renamed assemblies). |

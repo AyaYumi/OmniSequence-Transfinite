@@ -29,7 +29,7 @@ Download the mod JAR from [CurseForge](https://www.curseforge.com/minecraft/mc-m
 | --- | --- | --- |
 | **JEI** | `19.x` (`19.27.0.340` / `19.56.0.441` / `19.70.0.469`) | Recipe/structure previews, Well pattern upload, and Star Research lock tooltips |
 | **AdvancedAE** | `1.6.11` or later | Required for the default Quantum Materials → Omni-Computation → Event Horizon → Transfinite progression; Reaction Chamber & Quantum Crafter recipe locks strictly target `1.6.12-1.21.1` |
-| **Neo ECO AE Extension** | `21.3.0` or later (requires **LDLib2 2.2.40+** on client & server) | Fast-path batch providers, external crafting CPU/big-order bridge, and Integrated Working Station well import |
+| **Neo ECO AE Extension** | `21.3.1` or later (requires **LDLib2 2.2.40+** on client & server) | Fast-path batch providers, external crafting CPU/big-order bridge, and Integrated Working Station well import |
 | **Data Energistics** | Verified with `3.4.0` | Distinct persistent CPU identities for physical and virtual lanes, plus virtual-order completion |
 | **ExtendedAE Plus** | Any version (Sequence Array upload); strictly `1.6.4.1` (Well upload) | Sequence Array matrix upload routing; automatic Fabrication Well upload & target selection (`1.6.4.1`) |
 | **Thunderbolt Core / AE2LT** | Thunderbolt `2.0.3-beta` or later | Overloaded & Extended Overloaded Pattern Provider L7+ adaptive batch dispatch; 5 AE2LT machine well imports |

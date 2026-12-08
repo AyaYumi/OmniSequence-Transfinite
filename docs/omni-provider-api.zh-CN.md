@@ -23,7 +23,7 @@
    - 内置 `MolecularBatchCraftingProvider`（重写阵列、构序阵列、装配矩阵重写核心——同时验证容器返还与每 tick 64 磨损态的确定性复用工具）。
    - 普通 AE2 / ExtendedAE `PatternProviderLogic` 按容量合批（`PatternProviderLogicMixin`）。
 4. **原生大数供应器（`usesNativeBigIntegerBatch() == true`）**处理普通纯消耗订单。
-5. **NeoECOAE `21.3.0+`** 快速通道与并行供应器（`ECOFastPathFacade`、`ECOParallelCraftingProviders`）。
+5. **NeoECOAE `21.3.1+`** 快速通道与并行供应器（`ECOFastPathFacade`、`ECOParallelCraftingProviders`）。
 6. **Thunderbolt Core `>= 2.0.3-beta`** `IBatchCraftingProvider`（含开启「自适应倍增」且关阻挡的 AE2LT 过载／扩展过载样板供应器）。
 7. **有界单份回退：** 在全服 `omni_compat_dispatch_max_calls_per_tick` 额度内调用 AE2 原生 `pushPattern`（未验证库存、开启阻挡／合成锁、含返还物，或 MMCR ME 样板接口等自带调度供应器）。
 
@@ -89,7 +89,7 @@ OmniBatchProviderAdapterRegistry.register(
 
 ---
 
-## 5. BigInteger 大数精确供应器接口与 ECO `21.3.0+`
+## 5. BigInteger 大数精确供应器接口与 ECO `21.3.1+`
 
 独立于 v1 `long` 批量 SPI（不通过 `apiVersion()` 协商版本；按当前签名绑定并隔离可选类加载），同样针对 AE2 原始 `ICraftingProvider` 注册：
 
@@ -104,4 +104,4 @@ OmniBatchProviderAdapterRegistry.register(
 - **准入规则：** `getMaximumBigIntegerCrafts` 返回 `1..requested`（`null`/`0` 拒绝；负数或超限抛异常）。`usesNativeBigIntegerBatch() == true` 允许在 L7+ 对普通订单与大数订单（含无输入样板）执行单次原子准入，并支持通过 `lastAcceptedBigIntegerCrafts()` 返回缩小后的实际份数（`null` = 全额接收）；默认 `false` 仅准入全部输入键均无界的精确任务。
 - **回调与同网直接回货：** `onOutputs` 逐键报告实际产出（幂等、禁重跑配方）。`OmniBigIntegerOutputReceiver#transferOutput` 仅接收活跃、未取消、未暂停、同属主服务端线程且同网 CPU 的**中间产物**（终产物返回 `0`），按接收量调用 `debitSource` 一次（不可抛异常）；默认 `transferOutputs` 允许逐键部分接收。
 - **精确计划（`AelisExactCraftingPlanApi`）：** 精确样板次数替换 `long` 任务表；需要精确执行的计划自动排除并拒绝普通 AE2 CPU。
-- **Neo ECO `21.3.0+`（`OmniEcoIntegration`）：** 为重写阵列、构序阵列、装配矩阵重写核心与构筑井样板总成注册快速通道并接入 `ECOExternalCrafting`；全路径保留原合成任务 UUID；确认 ECO 计划时结合 `PlannerInventorySnapshot` 通过 `ECOBigOrderAdmission.hasStoredAmount(PlannerAmount.of(value), inventory.amountOf(key), inventory.isUnbounded(key), simulate)` 校验超过 `Long.MAX_VALUE` 的有限库存并按提交者 `IActionSource` 模拟提取。
+- **Neo ECO `21.3.1+`（`OmniEcoIntegration`）：** 为重写阵列、构序阵列、装配矩阵重写核心与构筑井样板总成注册快速通道，接入 `ECOParallelCraftingProviders.registerPostAccounting` 记账后排空与 `ECOExternalCrafting`；全路径保留原合成任务 UUID；确认 ECO 计划时结合 `PlannerInventorySnapshot` 通过 `ECOBigOrderAdmission.hasStoredAmount(PlannerAmount.of(value), inventory.amountOf(key), inventory.isUnbounded(key), simulate)` 校验超过 `Long.MAX_VALUE` 的有限库存并按提交者 `IActionSource` 模拟提取。

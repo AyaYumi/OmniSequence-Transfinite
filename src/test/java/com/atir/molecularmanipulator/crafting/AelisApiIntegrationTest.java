@@ -7,10 +7,13 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingPlan;
 import com.appliedenhancements.api.AelisCycleExecutionApi;
 import com.appliedenhancements.api.AelisExactCraftingPlanApi;
+import com.appliedenhancements.api.AelisPlannerControlApi;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.item.Items;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,6 +21,17 @@ class AelisApiIntegrationTest {
     static {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
+    }
+
+    private boolean previousAelisEnabled;
+
+    @BeforeEach void enableAelis() {
+        previousAelisEnabled = AelisPlannerControlApi.isEnabled();
+        AelisPlannerControlApi.setEnabled(true);
+    }
+
+    @AfterEach void restoreAelis() {
+        AelisPlannerControlApi.setEnabled(previousAelisEnabled);
     }
 
     private static IPatternDetails pattern() {

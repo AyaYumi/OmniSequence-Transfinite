@@ -23,6 +23,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.helpers.MachineSource;
 import com.appliedenhancements.api.AelisExactCraftingPlanApi;
+import com.appliedenhancements.api.AelisPlannerControlApi;
 import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutput;
 import com.atir.molecularmanipulator.blockentity.OmniComputationCoreBlockEntity;
 import com.atir.molecularmanipulator.crafting.OmniExactCraftingState;
@@ -45,6 +46,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerLevel;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,8 +66,11 @@ class OmniCpuDispatchHostTest {
     private final EcoMolecularTestPattern pattern = new EcoMolecularTestPattern(CONTAINER, key -> RETURNED);
     private Task task;
     private appeng.api.networking.IGrid grid;
+    private boolean previousAelisEnabled;
 
     @BeforeEach void setup() throws Exception {
+        previousAelisEnabled = AelisPlannerControlApi.isEnabled();
+        AelisPlannerControlApi.setEnabled(true);
         cpu = new Cpu(); job = allocate(EcoCpuDispatchJob.class);
         job.tasks = new LinkedHashMap<>(); task = new Task(); task.value = 10; job.tasks.put(pattern, task);
         job.waiting = new ListCraftingInventory(key -> {}); job.remaining = 100;
@@ -93,6 +98,10 @@ class OmniCpuDispatchHostTest {
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$dispatchJob", job);
         cpu.link = new Link();
         cpu.waiting = job.waiting.list;
+    }
+
+    @AfterEach void restoreAelis() {
+        AelisPlannerControlApi.setEnabled(previousAelisEnabled);
     }
 
     @Test void nativePushLimitStopsTheNextTaskEvenWhenAe2SkipsItsLoopLimitComparison() throws Exception {

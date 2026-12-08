@@ -63,10 +63,17 @@ Launch once to create the files, stop the game or server, edit the existing tabl
 | `sequence_array.idle_power` | 128 | 1 to 4096 AE/t |
 | `multiblocks.force_load_chunks` | true | Mod-owned tickets for registered multiblock footprints |
 | `singularity_hub.singularity_collection.item_tags` | `#c:raw_ores`, `#c:raw_materials`, `#minecraft:raw_ores`, `#minecraft:logs`, `#c:logs` | Item tags; `#` optional; merged and deduplicated; an empty list disables collection |
-| `singularity_hub.singularity_collection.item_blacklist` | `[]` | Exact item IDs; overrides tags |
+| `singularity_hub.singularity_collection.item_blacklist` | `[]` | Exact item IDs (`namespace:item`); overrides `item_tags` |
+| `singularity_hub.singularity_collection.tag_blacklist` | `[]` | Item tags (`#` optional); excludes matching items, overriding `item_tags` |
+| `singularity_hub.singularity_collection.mod_blacklist` | `[]` | Mod IDs (namespaces, e.g. `kubejs`); excludes all items from those mods |
+| `singularity_hub.singularity_collection.regex_blacklist` | `[]` | Java regexes matched against item registry ID (`namespace:path`, substring match) |
 | `singularity_hub.singularity_collection.batch_size` | 1000 | 1 to 1,000,000 of each eligible item per cycle |
 | `singularity_hub.singularity_collection.interval_ticks` | 20 | 1 to 1200 ticks |
 | `singularity_hub.singularity_duplication.item_blacklist` | `[]` | Exact item IDs blocked from copying on both hubs, including every component variant |
+| `singularity_hub.singularity_duplication.tag_blacklist` | `[]` | Item tags (`#` optional) blocked from copying on both hubs |
+| `singularity_hub.singularity_duplication.mod_blacklist` | `[]` | Mod IDs (namespaces) blocked from copying on both hubs |
+| `singularity_hub.singularity_duplication.regex_blacklist` | `[]` | Java regexes matched against item registry ID (`namespace:path`, substring match) |
+| `singularity_hub.singularity_duplication.block_nbt_items` | `true` | Block copying samples with custom NBT / non-default data components (`!isComponentsPatchEmpty()`) |
 | `singularity_hub.singularity_duplication.energy_priority` | `["fe", "ae"]` | Try energy sources in this order |
 | `singularity_hub.singularity_duplication.fe_per_unit` | 1000 | 1 to 2,147,483,647 FE/mB |
 | `singularity_hub.singularity_duplication.ae_per_unit` | 256 | 1 to 2,147,483,647 AE/mB |
@@ -91,11 +98,18 @@ The mainframe still needs its complete building, a valid night or realm environm
 [singularity_hub.singularity_collection]
 item_tags = ["#c:raw_ores", "#minecraft:logs"]
 item_blacklist = ["minecraft:raw_iron", "minecraft:oak_log"]
+tag_blacklist = []
+mod_blacklist = []
+regex_blacklist = []
 batch_size = 1000
 interval_ticks = 20
 
 [singularity_hub.singularity_duplication]
 item_blacklist = []
+tag_blacklist = []
+mod_blacklist = []
+regex_blacklist = []
+block_nbt_items = true
 energy_priority = ["fe", "ae"]
 fe_per_unit = 1000
 ae_per_unit = 256
@@ -103,13 +117,13 @@ matter_per_black_hole = 20
 interval_ticks = 20
 ```
 
-Blacklists take exact `namespace:item` IDs, without `#` or wildcards. Unknown valid IDs can remain for optional mods. Collection produces every remaining tagged type at once. The server sends the resource list, batch size and interval to clients; large lists replace the old display after all parts arrive. A live interval change starts a fresh cycle.
+Both groups support the same four blacklist rules: `item_blacklist` for exact `namespace:item` IDs, `tag_blacklist` for item tags (with or without `#`), `mod_blacklist` for mod IDs (namespaces such as `kubejs`), and `regex_blacklist` for Java regular expressions matched against the item registry ID (`namespace:path`, substring match via `find()`, independent of client language). Unknown valid IDs, tags, or mod IDs can remain for optional mods. Malformed entries or invalid regex syntax are safely ignored with rate-limited warnings without crashing or resetting the list. Collection produces every remaining tagged type at once. The server sends the resource list, batch size and interval to clients; large lists replace the old display after all parts arrive. A live interval change starts a fresh cycle.
 
-The copying blacklist is separate from collection. Listed samples remain retrievable, and refusing a copy does not consume Sequence Matter. Black-hole fluid production continues, as do delivery of finished outputs and refunds. Copying is limited to one item per tick and requires item storage and 1,000 mB of matter. The duplication interval controls fluid generation, not copying speed.
+The copying blacklists are configured separately from collection. In addition, `block_nbt_items` defaults to `true`, prohibiting copying any sample with custom NBT / non-default data components (such as custom names, enchantments, or stored data); set it to `false` to allow copying component-modified items that are not blacklisted. Blocked samples remain retrievable, and refusing a copy does not consume Sequence Matter. Black-hole fluid production continues, as do delivery of finished outputs and refunds. Copying is limited to one item per tick and requires item storage and 1,000 mB of matter. The duplication interval controls fluid generation, not copying speed.
 
 Sequence Matter per cycle is the hole count multiplied by `matter_per_black_hole`. With 64 holes, defaults produce 1,280 mB for either 1,280,000 FE or 327,680 AE. FE comes from adjacent energy capabilities; AE comes from the connected grid. Fluid and item storage need free space. A copy spends stored fluid without charging its generation energy again. A 20-tick cycle takes one second at 20 TPS; unloaded or missed cycles are not repaid. Output and fluid refunds wait for storage space.
 
-采集名单按标签合并去重后再应用物品 ID 黑名单，空标签名单不生产。复制黑名单独立生效，覆盖重命名和其他组件变体；样品可以取回，黑洞制液不受影响。复制每件消耗 1,000 mB 已存序质，最多每 tick 一件，仍受原料、电力和输出空间限制。
+采集与复制分组各自独立配置相同的四类黑名单：`item_blacklist`（精确 `namespace:item`）、`tag_blacklist`（物品标签，可带或不带 `#`）、`mod_blacklist`（模组命名空间）和 `regex_blacklist`（Java 正则，仅按注册 ID `namespace:path` 做子串匹配，与客户端语言无关）；非法条目或无效正则会限频告警并安全忽略，不会崩服或整表重置。采集名单按标签合并去重后再应用黑名单，空标签名单不生产。复制分组还默认开启 `block_nbt_items = true`，禁止复制带有自定义 NBT／非默认数据组件的样品（设为 `false` 可允许）；被拦截的样品可正常取回，不消耗序质，黑洞制液及待交付／退款不受影响。复制每件消耗 1,000 mB 已存序质，最多每 tick 一件，仍受原料、电力和输出空间限制。
 
 ### Chunk loading and connections / 区块加载与连接
 
@@ -145,6 +159,6 @@ Array **Auto upload** receives newly encoded crafting, smithing and stonecutting
 
 ### Configuration migration / 配置迁移
 
-Existing `item_tags`, including an empty list, take precedence over legacy ore/log tag fields. Old collection and duplication groups move from `sequence_array` to `singularity_hub`; chunk loading moves to `multiblocks`. Retired Matter Rewrite, entropy-currency and Shift-tooltip options are removed, along with `omni_profile_exact_returns` and `omni_return_profile_sample_interval`. The current star and negative-entropy systems remain. Migration backs up files before changing them. Values lost to an earlier reset need restoration from a backup or manual entry.
+Existing `item_tags`, including an empty list, take precedence over legacy ore/log tag fields. Old collection and duplication groups move from `sequence_array` to `singularity_hub`; chunk loading moves to `multiblocks`. Upgrading an older file automatically fills missing new keys (`tag_blacklist`, `mod_blacklist`, `regex_blacklist` as `[]`, and `block_nbt_items` as `true`) without resetting existing values. Retired Matter Rewrite, entropy-currency and Shift-tooltip options are removed, along with `omni_profile_exact_returns` and `omni_return_profile_sample_interval`. The current star and negative-entropy systems remain. Migration backs up files before changing them. Values lost to an earlier reset need restoration from a backup or manual entry.
 
-迁移会先备份配置，已有新字段优先，空列表也会保留。此前已经重置的值需要从备份恢复或重新填写。
+迁移会先备份配置，已有新字段优先，空列表也会保留；旧配置升级时会自动补齐新增的 `tag_blacklist`、`mod_blacklist`、`regex_blacklist`（默认 `[]`）和 `block_nbt_items`（默认 `true`），不会重置原有设置。此前已经重置的值需要从备份恢复或重新填写。

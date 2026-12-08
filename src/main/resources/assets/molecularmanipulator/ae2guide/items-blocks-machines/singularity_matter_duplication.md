@@ -66,12 +66,12 @@ The interface shows each energy cost and the previous cycle's actual use separat
 
 1. Keep at least **1000 mB (1 bucket)** of matter in ME, with item space for copies.
 2. Put the target item in the **sample slot**. The hub draws fluid automatically; no fluid buckets need to be delivered.
-3. Check your ME terminal for copies. Each costs **1000 mB**. The original stays in its slot, and item details such as names and enchantments are copied.
+3. Check your ME terminal for copies. Each costs **1000 mB**. The original stays in its slot. When the server allows copying items with custom NBT or data components, details such as names and enchantments are copied too.
 4. Remove the sample to stop copying. Remove the black holes to stop generation. Neither action replaces the other; stopping Resource Collection stops neither.
 
 With enough matter and item space, copying is limited to **1 item per tick**. By default, 64 black holes generate 1280 mB per second, enough for a long-term average of about **1.28 copies per second**. A large matter reserve can support faster copying temporarily. More black holes do not raise the per-tick copying limit, and collection speed settings do not affect copying.
 
-Servers may prohibit copying certain items; the default blocks none. A prohibited sample remains retrievable and spends no matter. This does not stop generation or Resource Collection.
+By default, items with custom NBT or non-default data components (such as custom names, enchantments, or stored data) cannot be copied (`block_nbt_items = true`). Servers can turn off that restriction or block additional items by exact ID, tag, mod ID, or registry-ID regex. A prohibited sample remains retrievable and spends no matter. This does not stop generation, pending deliveries/refunds, or Resource Collection.
 
 ## How to tell it worked
 
@@ -86,7 +86,7 @@ Servers may prohibit copying certain items; the default blocks none. A prohibite
 | Item space is available but matter stays at zero | Provide ME **fluid** storage that accepts matter, black holes and enough energy. |
 | Very little FE, but ample AE is not taking over | A cycle does not mix sources. Supply enough FE, disconnect the FE source so AE takes over, or ask the server owner to change priority. |
 | Fluid stock never rises | Remove the sample to test; copying may be spending newly generated matter. |
-| Sample inserted, but no copies | Check for 1000 mB of matter, ME item space and server copying restrictions. |
+| Sample inserted, but no copies | Check for 1000 mB of matter, ME item space, whether the sample has custom NBT/data components (blocked by default), and server blacklists. |
 | Energy use continues after stopping collection | Generation is independent. Remove the black holes to stop it. |
 
 Select **Guide** on the machine's duplication page to return here.

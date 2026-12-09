@@ -58,7 +58,7 @@ description='''${mod_description}
 [[dependencies.${mod_id}]]
     modId="neoecoae"
     mandatory=false
-    versionRange="[${neoeco_api_build},)"
+    versionRange="[20.5.11-beta,)"
     ordering="AFTER"
     side="BOTH"
 

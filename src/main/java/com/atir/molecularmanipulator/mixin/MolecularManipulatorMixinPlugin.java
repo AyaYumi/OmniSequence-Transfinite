@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin {
-    private static final DefaultArtifactVersion ECO_NATIVE_API_VERSION = new DefaultArtifactVersion("20.5.11");
+    private static final DefaultArtifactVersion ECO_NATIVE_API_VERSION = new DefaultArtifactVersion("20.5.11-beta");
     private static final String ADVANCED_AE_CPU_MIXIN = AdvancedAECraftingCpuLogicMixin.class.getName();
     private static final String ADVANCED_AE_PROVIDER_MIXIN = AdvancedAEPatternProviderLogicMixin.class.getName();
     private static final String LABELED_PATTERNS_MIXIN = LabeledPatternCheckProviderMixin.class.getName();

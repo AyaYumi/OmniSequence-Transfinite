@@ -40,7 +40,10 @@ navigation:
 | --- | --- |
 | 物品标签 | #forge:raw_materials、#c:raw_ores、#c:raw_materials、#minecraft:raw_ores、#minecraft:logs、#c:logs |
 | 额外标签示例 | #minecraft:planks，用于生产木板 |
-| 黑名单 | 物品 ID，例如 minecraft:raw_iron |
+| 物品黑名单（`item_blacklist`） | 精确物品 ID，例如 `minecraft:raw_iron` |
+| 标签黑名单（`tag_blacklist`） | 物品标签（可带或不带 `#`），例如 `#forge:logs` |
+| 模组黑名单（`mod_blacklist`） | 模组 ID（命名空间），例如 `kubejs` |
+| 正则黑名单（`regex_blacklist`） | 匹配注册 ID（`namespace:path`）的 Java 正则，例如 `.*infinity.*` |
 | 每种资源每周期产量（`batch_size`） | 1000 |
 | 周期间隔（`interval_ticks`） | 20 tick |
 

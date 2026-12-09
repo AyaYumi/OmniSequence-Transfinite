@@ -8,7 +8,7 @@ An endgame expansion for AE2 and ExtendedAE, with material research, multiblock 
 
 | Component | Current requirement |
 | --- | --- |
-| OmniSequence | 2.1.0-forge, branch `1.20.1-forge-legacy` |
+| OmniSequence | 2.1.2-forge, branch `1.20.1-forge-legacy` |
 | Minecraft / Java | 1.20.1 / Java 17 |
 | Forge | 47.4.20 or later |
 | AppliedEnhancements | Forge 1.2.x with per-network AELIS support, starting with 1.2.0-forge. Install the same build on client and server. |
@@ -85,7 +85,7 @@ Use Java 17 and place `appliedenhancements-1.2.0-forge.jar` in `libs/`. The stan
 ./gradlew build apiJavadoc
 ```
 
-The runtime JAR is `build/libs/omnisequence-transfinite-2.1.0-forge.jar`. Public Java API documentation is generated under `build/docs/api/`. See [libs/README.md](libs/README.md) for local dependency setup.
+The runtime JAR is `build/libs/omnisequence-transfinite-2.1.2-forge.jar`. Public Java API documentation is generated under `build/docs/api/`. See [libs/README.md](libs/README.md) for local dependency setup.
 
 ## Runtime tests
 

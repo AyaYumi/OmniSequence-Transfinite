@@ -49,7 +49,8 @@ final class MatterFabricationJeiIngredients {
         if (nativeType != null) {
             addNative(slot, stack, nativeType, key);
         } else {
-            slot.addIngredient(AeStackJeiIngredient.TYPE, stack);
+            slot.addIngredient(AeStackJeiIngredient.TYPE,
+                    AeStackJeiIngredient.INSTANCE.getIngredientFromStack(stack));
         }
     }
 
@@ -84,7 +85,7 @@ final class MatterFabricationJeiIngredients {
     }
 
     private record KeyRenderer<T>(GenericStack stack, IIngredientRenderer<T> nativeRenderer)
-            implements IIngredientRenderer<T> {
+            implements IIngredientRenderer<T>, SelfDecoratedJeiRenderer {
         @Override public void render(GuiGraphics graphics, T ingredient) {
             if (nativeRenderer == null) {
                 AEStackIcon.draw(graphics, stack, 0, 0);

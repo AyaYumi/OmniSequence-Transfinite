@@ -207,7 +207,10 @@ public final class SingularityBlockEntity extends AENetworkInvBlockEntity implem
     public boolean collectionActive() { return collectionActive; }
     public List<Item> collectionResources() {
         return collectionResources.get(level.registryAccess(), ModConfig.SINGULARITY_COLLECTION_ITEM_TAGS.get(),
-                ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.get());
+                ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.get(),
+                ModConfig.SINGULARITY_COLLECTION_TAG_BLACKLIST.get(),
+                ModConfig.SINGULARITY_COLLECTION_MOD_BLACKLIST.get(),
+                ModConfig.SINGULARITY_COLLECTION_REGEX_BLACKLIST.get());
     }
     /** Legacy textual view for callers; menu synchronization uses bounded numeric-id chunks instead. */
     public String collectionItemIds() {
@@ -564,7 +567,7 @@ public final class SingularityBlockEntity extends AENetworkInvBlockEntity implem
         var sample = canCopy ? duplicationInventory.getStackInSlot(0) : ItemStack.EMPTY;
         // Spend stored fluid and return the copied item to ME. Pending outputs/refunds
         // are also returned when the sample is removed or the structure is dismantled.
-        duplication.tick(storage, key, source, sample);
+        duplication.tick(storage, key, source, sample, level.registryAccess());
         if (!canCopy || blackHoleCount() <= 0) {
             clearDuplicationEnergyUsage();
             nextDuplicationGenerationTick = Long.MIN_VALUE;

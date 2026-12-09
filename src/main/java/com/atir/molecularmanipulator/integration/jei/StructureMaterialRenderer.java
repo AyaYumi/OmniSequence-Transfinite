@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Keep quantities below the model, on an opaque badge with stable contrast. */
-final class StructureMaterialRenderer implements IIngredientRenderer<ItemStack> {
+final class StructureMaterialRenderer implements IIngredientRenderer<ItemStack>, SelfDecoratedJeiRenderer {
     static final StructureMaterialRenderer INSTANCE = new StructureMaterialRenderer();
     static final int WIDTH = 24;
     static final int HEIGHT = 27;

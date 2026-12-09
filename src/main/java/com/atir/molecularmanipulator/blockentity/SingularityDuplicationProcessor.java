@@ -6,8 +6,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.storage.MEStorage;
 import com.atir.molecularmanipulator.config.ModConfig;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 
@@ -15,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 public final class SingularityDuplicationProcessor {
     public static final int MATTER_PER_ITEM = AEFluidKey.AMOUNT_BUCKET;
     private final Runnable saveChanges;
+    private final SingularityItemBlacklist blacklist = new SingularityItemBlacklist();
     private ItemStack pendingOutput = ItemStack.EMPTY;
     private int pendingRefund;
 
@@ -22,9 +22,10 @@ public final class SingularityDuplicationProcessor {
         this.saveChanges = saveChanges;
     }
 
-    /** Empty or blacklisted samples only flush already owned contents; they never start another copy. */
-    public void tick(MEStorage storage, AEFluidKey matter, IActionSource source, ItemStack sample) {
-        if (!flush(storage, matter, source) || sample.isEmpty() || isBlacklisted(sample)) return;
+    /** Flush already owned contents before applying the current rules to a new copy. */
+    public void tick(MEStorage storage, AEFluidKey matter, IActionSource source, ItemStack sample,
+            RegistryAccess registries) {
+        if (!flush(storage, matter, source) || sample.isEmpty() || isBlocked(sample, registries)) return;
         var output = AEItemKey.of(sample);
         if (storage.insert(output, 1, Actionable.SIMULATE, source) < 1) return;
         if (storage.extract(matter, MATTER_PER_ITEM, Actionable.SIMULATE, source) < MATTER_PER_ITEM) return;
@@ -45,14 +46,16 @@ public final class SingularityDuplicationProcessor {
         flush(storage, matter, source);
     }
 
-    private static boolean isBlacklisted(ItemStack sample) {
-        var blacklist = ModConfig.SINGULARITY_DUPLICATION_ITEM_BLACKLIST.get();
-        if (blacklist.isEmpty()) return false;
-        String itemId = BuiltInRegistries.ITEM.getKey(sample.getItem()).toString();
-        for (String entry : blacklist) {
-            if (itemId.equals(entry.trim())) return true;
+    private boolean isBlocked(ItemStack sample, RegistryAccess registries) {
+        var tag = sample.getTag();
+        if (tag != null && !tag.isEmpty() && ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS.get()) {
+            return true;
         }
-        return false;
+        blacklist.refresh(registries, ModConfig.SINGULARITY_DUPLICATION_ITEM_BLACKLIST.get(),
+                ModConfig.SINGULARITY_DUPLICATION_TAG_BLACKLIST.get(),
+                ModConfig.SINGULARITY_DUPLICATION_MOD_BLACKLIST.get(),
+                ModConfig.SINGULARITY_DUPLICATION_REGEX_BLACKLIST.get());
+        return blacklist.matches(sample.getItem());
     }
 
     private boolean flush(MEStorage storage, AEFluidKey matter, IActionSource source) {

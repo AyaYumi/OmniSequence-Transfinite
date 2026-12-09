@@ -81,6 +81,10 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (JEI_RESPONSIVE_SLOT_MIXIN.equals(mixinClassName) || JEI_RESPONSIVE_RENDER_MIXIN.equals(mixinClassName)) {
             return loadingModList != null && loadingModList.getModFileById("jei") != null;
         }
+        if (mixinClassName.endsWith(".JeiFabricationItemDecorationMixin")) {
+            return loadingModList != null && loadingModList.getModFileById("jei") != null
+                    && hasOptionalApi("mezz/jei/common/ingredients/DecoratingIngredientRenderer.class");
+        }
         if (mixinClassName.endsWith(".JeiAeStackAmountMixin")) {
             return loadingModList != null && loadingModList.getModFileById("jei") != null;
         }

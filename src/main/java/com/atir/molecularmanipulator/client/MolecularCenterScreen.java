@@ -23,7 +23,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -36,7 +35,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     static final int TAB_COLORS = 2;
     private static final int PANEL_LEFT = 198;
     private static final int PANEL_RIGHT = 426;
-    private static final int LEFT_CONTENT_LEFT = 8;
     private static final int LEFT_CONTENT_RIGHT = 188;
     private static final int DETAIL_CONTENT_LEFT = PANEL_LEFT + 9;
     private static final int DETAIL_CONTENT_RIGHT = PANEL_RIGHT - 7;
@@ -763,7 +761,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
 
     private static final class CompactCogButton extends AbstractButton {
         private static final int BUTTON_SIZE = 14;
-        private static final int ICON_SIZE = 12;
 
         private final Runnable action;
         private boolean selected;

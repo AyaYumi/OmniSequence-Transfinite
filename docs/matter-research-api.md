@@ -1,6 +1,6 @@
 # Matter Fabrication Well: Recipes and Research API
 
-Available since OmniSequence: Transfinite **2.0.0**; current for **2.1.2-forge**.
+Available since OmniSequence: Transfinite **2.0.0**; current for **2.1.3-forge**.
 Target: Minecraft **1.20.1** / Forge, Java **17**, AE2 **15.4.10**, and the
 required prerequisite Applied Enhancements **1.2.0-forge+** (build API **1.2.0-forge**). The Mod ID stays
 `molecularmanipulator`.

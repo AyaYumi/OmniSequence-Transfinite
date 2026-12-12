@@ -7,12 +7,11 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.blockentity.crafting.PatternProviderBlockEntity;
+import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocator;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.integration.MatterFabricationPatternUpload;
-import com.atir.molecularmanipulator.crafting.MolecularExternalScaledPattern;
-import com.atir.molecularmanipulator.crafting.MolecularScaledPattern;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Item;
@@ -58,8 +57,14 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
         return AEItemKey.of(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_ITEM.get());
     }
 
-    public void openAssemblyMenu(Player player, MenuLocator locator) {
+    @Override
+    public void openMenu(Player player, MenuLocator locator) {
         MenuOpener.open(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_MENU.get(), player, locator);
+    }
+
+    @Override
+    public void returnToMainMenu(Player player, ISubMenu subMenu) {
+        MenuOpener.returnTo(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_MENU.get(), player, subMenu.getLocator());
     }
 
     public void rename(String requestedName) {

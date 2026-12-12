@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.menu;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
-import appeng.menu.implementations.MenuTypeBuilder;
 import appeng.menu.slot.RestrictedInputSlot;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;

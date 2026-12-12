@@ -56,7 +56,9 @@ Autocrafting supports nine independent patterns. See [Molecular Auto Crafter](mo
 
 Enable **Auto upload** to receive newly encoded crafting, stonecutting and smithing patterns from terminals on the same network. No ExtendedAE Plus or upload core is required. Duplicate recipes return a blank pattern; processing patterns and uploads without an available destination stay in the terminal.
 
-**Migrate patterns** moves existing supported patterns from same-network public physical pattern slots and online mounted storage cells into the main library. Private slots, read-only recipe rows, storage-bus proxies and processing patterns are excluded. NBT and duplicate physical items are preserved; no blank is spent or pattern re-encoded. Full-library leftovers remain at the source; interrupted runs retain completed transfers. Migration is synchronous on click, not continuous background collection, so large transfers can take server time.
+Click **Migrate patterns** to move crafting, smithing, and stonecutting patterns from public pattern slots and online storage cells on the same ME network into the main library. The array keeps the original patterns, including duplicates, and uses no blanks. It skips private slots, read-only recipes, storage bus inventories, and processing patterns.
+
+Each click runs one transfer. Large transfers can take a moment. If the library fills up, the rest stay where they are. If the transfer stops, patterns already moved stay in the library.
 
 New arrays default to auto upload off. The old upload-core slot is removed; any decodable saved core is returned through the controller's output buffer and preserves the old enabled behavior. An explicitly saved toggle takes priority.
 

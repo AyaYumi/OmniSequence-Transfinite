@@ -10,7 +10,7 @@ bundled in the produced mod JAR:
 - Glodium, version 1.20-1.5-forge or later.
 - Advanced AE, Forge version, when installed.
 - ExtendedAE Plus and JEI, when installed.
-- NeoECOAE Forge 20.5.10 or later and its LDLib dependency, when installed.
+- NeoECOAE Forge 20.5.11 or later and its LDLib dependency, when installed.
 - Radium and AE2 Lightning Tech, when installed with supported APIs.
 
 The design was informed by GTLCore's Molecular Assembler Matrix implementation.

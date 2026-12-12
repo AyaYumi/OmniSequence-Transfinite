@@ -8,7 +8,7 @@
 
 | 组件 | 当前要求 |
 | --- | --- |
-| 本模组 | 2.1.2-forge，源码分支 `1.20.1-forge-legacy` |
+| 本模组 | 2.1.3-forge，源码分支 `1.20.1-forge-legacy` |
 | Minecraft / Java | 1.20.1 / Java 17 |
 | Forge | 47.4.20 或更高 |
 | AppliedEnhancements | 支持按网络启用 AELIS 的 Forge 1.2.x 构建，最低 1.2.0-forge，客户端与服务端安装同一构建 |
@@ -85,7 +85,7 @@
 ./gradlew build apiJavadoc
 ```
 
-运行产物为 `build/libs/omnisequence-transfinite-2.1.2-forge.jar`，公开 Java API 文档位于 `build/docs/api/`。依赖安装与本地文件说明见 [libs/README.md](libs/README.md)。
+运行产物为 `build/libs/omnisequence-transfinite-2.1.3-forge.jar`，公开 Java API 文档位于 `build/docs/api/`。依赖安装与本地文件说明见 [libs/README.md](libs/README.md)。
 
 ## 运行回归
 

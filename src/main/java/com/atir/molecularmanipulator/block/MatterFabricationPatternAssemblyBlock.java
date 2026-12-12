@@ -84,7 +84,7 @@ public final class MatterFabricationPatternAssemblyBlock
             return InteractionResult.PASS;
         }
         if (!level.isClientSide()) {
-            blockEntity.openAssemblyMenu(player, MenuLocators.forBlockEntity(blockEntity));
+            blockEntity.openMenu(player, MenuLocators.forBlockEntity(blockEntity));
         }
         return InteractionResult.sidedSuccess(level.isClientSide());
     }

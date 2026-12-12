@@ -9,16 +9,12 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 import java.util.List;
 
 /** Shared visual language for screens that live beside AE2's native terminals. */
 public final class AeUiTheme {
-    private static final ResourceLocation AE_BUTTON = new ResourceLocation("ae2", "button");
-    private static final ResourceLocation AE_BUTTON_HIGHLIGHTED =
-            new ResourceLocation("ae2", "button_highlighted");
     private static final Blitter AE_SLOT = Blitter.texture("guis/terminal.png", 256, 256)
             .src(7, 17, 18, 18);
     public static final int PRIMARY_TEXT = 0xFF413F54;

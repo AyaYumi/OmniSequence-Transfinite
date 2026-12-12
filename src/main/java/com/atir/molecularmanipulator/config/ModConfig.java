@@ -1,6 +1,5 @@
 package com.atir.molecularmanipulator.config;
 
-import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.config.ModConfig.Type;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraft.resources.ResourceLocation;

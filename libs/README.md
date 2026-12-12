@@ -1,6 +1,6 @@
 # Local Forge dependencies
 
-Minecraft 1.20.1 / Java 17, OmniSequence 2.1.0-forge requires AppliedEnhancements
+Minecraft 1.20.1 / Java 17, OmniSequence 2.1.3-forge requires AppliedEnhancements
 1.2.x with per-network AELIS support on the client and server. The default build uses the independently
 installed `appliedenhancements-1.2.0-forge.jar`; place it in this directory before building.
 To compile against another compatible API build, set `-Papplied_enhancements_api_build=<version>`

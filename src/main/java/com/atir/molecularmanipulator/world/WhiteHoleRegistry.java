@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.world;
 import com.atir.molecularmanipulator.blockentity.CosmicSingularityBlockEntity;
 import com.atir.molecularmanipulator.registry.ModContent;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;

@@ -60,7 +60,7 @@ The well can also run recipes from these AE machines. A machine appears in resea
 | ExtendedAE Circuit Slicer | Circuit Slicer recipes | Keeps exact item counts and mB fluid amounts |
 | AdvancedAE Reaction Chamber | Reaction Chamber recipes | Item and fluid amounts are kept for inputs and outputs; pack-modified recipes included |
 
-**How to unlock.** Complete tier 1 AE fabrication first, then start the machine's branch from [Research](matter_fabrication_research.md). Researching a branch spends one of that machine, takes 30 seconds (600 ticks) at 512 AE/t, and unlocks that machine's recipes. Later rounds follow the usual depth progression for more parallelism and speed.
+**Unlocking machine recipes:** Complete tier 1 AE fabrication, then select the machine on the [Research](matter_fabrication_research.md) page. Research consumes one machine and takes 30 seconds (600 ticks) at 512 AE/t. Once it finishes, the well can use that machine's recipes. Further research increases speed and batch size.
 
 **Inscriber presses.** In INSCRIBE mode the top and bottom presses are reusable catalysts. Put them on the [Pattern Assembly](matter_fabrication_pattern_assembly.md) Catalysts page instead of encoding them in the processing pattern. In PRESS mode every listed item, including presses, is consumed and must be encoded.
 

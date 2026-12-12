@@ -19,7 +19,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.PacketDistributor;
 
 /** JEI places custom side buttons above transfer/bookmark buttons, matching the recipe sheet. */
 public final class MatterFabricationUploadButton implements IRecipeButtonControllerFactory {

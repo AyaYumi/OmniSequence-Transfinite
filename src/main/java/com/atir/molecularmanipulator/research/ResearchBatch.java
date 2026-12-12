@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.research;
 import com.mojang.serialization.JsonOps;
 import java.util.LinkedHashMap;
 import java.util.List;
-import net.minecraft.world.item.crafting.Ingredient;
 
 /** Remaining research rounds use their actual replacement costs and checked long totals. */
 public final class ResearchBatch {

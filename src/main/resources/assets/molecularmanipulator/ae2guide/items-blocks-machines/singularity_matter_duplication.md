@@ -47,11 +47,11 @@ Matter Duplication displays FE and AE consumption separately. The server's **Sin
 
 ## Copying items
 
-Insert the desired item in the **sample slot** and leave ME item capacity for copies. Each copy costs **1000 mB (1 B)** of Sequence Matter. Copies enter ME and the original sample remains. When the server allows copying items with custom NBT, item NBT data is preserved.
+Place an item in the **sample slot** and leave room in ME storage. Each copy costs **1,000 mB (1 bucket)** of Sequence Matter. Copies go into ME storage. The original stays in the slot.
 
-By default, items with custom NBT tags (such as custom names, enchantments, or stored data) cannot be copied (`block_nbt_items = true`). Servers can disable that restriction or block additional items using exact item ID (`item_blacklist`), tag (`tag_blacklist`), mod ID (`mod_blacklist`), or registry-ID regex (`regex_blacklist`) blacklists. A blocked sample remains retrievable and spends no matter; pending outputs/refunds, matter generation, and resource collection continue normally.
+By default, the hub cannot copy renamed items, enchanted items, or items with stored data. If the server allows these items, the copies keep those details. The server can also block specific items. You can remove a blocked sample without spending matter. The hub still collects resources, produces matter, and returns pending products and refunds.
 
-With enough stored matter and item space, the hub copies at most **one item per tick**. Resource Collection's `batch_size` and `interval_ticks` do not control copying. The duplication group's `interval_ticks` controls fluid generation. Under default settings, 64 black holes produce 1280 mB per second, enough for an average of 1.28 copies per second at normal TPS.
+With enough matter and storage space, the hub makes up to **one copy per tick**. Resource Collection settings do not affect copying. By default, 64 Miniature Black Holes produce 1,280 mB per second, enough for an average of 1.28 copies per second.
 
 Remove the sample to stop copying. Miniature black holes can continue generating matter. If delivery is interrupted, completed outputs and pending matter refunds are retained until the network recovers.
 

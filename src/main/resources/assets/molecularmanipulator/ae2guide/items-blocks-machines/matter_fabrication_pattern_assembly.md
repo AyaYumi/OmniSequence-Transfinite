@@ -31,11 +31,15 @@ The assembly does not use an AE2 channel; only the well controller uses one.
 
 Manage multiple assemblies through a Pattern Access Terminal. Naming them makes them easier to identify. Assemblies accept items, fluids and other AE resources required by recipes.
 
+Opening an assembly from a compatible crafting monitor takes you to the same screen as right-clicking the block. Returning from a submenu brings you back to that assembly.
+
 ## Uploading from JEI
 
 Open a fabrication recipe in JEI from a **Pattern Encoding Terminal**, then select **Encode and upload to fabrication well**. This uses one blank pattern from the terminal, or from its connected ME network if the local slot is empty, encodes the recipe quantities and uploads it to a formed well belonging to your team. It prefers the nearest assembly with space in your dimension.
 
-The destination chunk must be loaded. Missing assemblies, full inventories, duplicate patterns and missing blanks do not consume a blank pattern. Selection uses the well and team, not an assembly's display name. This native upload does not require EAEP; optional Forge EAEP 1.6.2 lacks the newer named-provider API, so its automatic selection of renamed assemblies is not promised.
+Keep the destination chunk loaded. A failed upload never uses a blank pattern. Check for a free slot, a duplicate pattern, or a missing blank.
+
+**Encode and upload to fabrication well** finds the well by team, even if you rename the assembly. It works without EAEP. The separate automatic selection feature in Forge EAEP 1.6.2 may miss renamed assemblies.
 
 Wells bind to the placer's FTB team when placed, or to the individual without FTB Teams. Re-place the controller to change its team binding. If no upload destination is found, check team ownership, formation and chunk loading.
 
@@ -56,9 +60,9 @@ Missing catalysts prevent new work from starting. Accepted work retains material
 | Output cache | Products waiting for ME capacity |
 | Catalysts | Reusable items for recipes in this well |
 
-Optional NeoECOAE Forge 20.5.11 or later can submit native batch work to assemblies. Other CPU integrations require a Forge build with a compatible batch provider API. Research, ingredients, power and output capacity determine the actual processing rate.
+Crafting CPUs from Neo ECO AE Extension 20.5.11 or later can send materials for several crafts at once. Other CPUs need batch support to do this. Research, available materials, power, and output space determine how fast the well works.
 
-The Transfinite Compute Nexus can deliver a job's complete available material batch at once, up to **9,223,372,036,854,775,807 (9.22E)** per resource. Recipe input/output quantities and existing cache contents limit the accepted craft count. The well consumes processing power as queued work runs; it does not require the entire batch's processing power up front.
+The Transfinite Compute Nexus can send all the materials ready for an order at once. The assembly can hold about **9.22 quintillion** units of each resource. The amount it accepts depends on the recipe's inputs and outputs and the space left in the assembly. The well draws power as it works, not for the entire order up front.
 
 **Return Unstarted Ingredients** refunds only batches that have not started. Active work is retained. If ME storage is full, products wait in the output cache until space is available.
 

@@ -74,7 +74,7 @@ class DefaultResearchAllocationTest {
     }
 
     @Test
-    void sixStageTreeHasMatchingLoadingConditionsAndNineParallelOnlyDepths() throws IOException {
+    void sixStageTreeHasMatchingLoadingConditionsAndNineProcessingDepths() throws IOException {
         var researches = researches();
         var parents = Map.ofEntries(
                 Map.entry("ae_foundation", List.<String>of()),
@@ -116,7 +116,8 @@ class DefaultResearchAllocationTest {
             for (int index = 0; index < depths.size(); index++) {
                 var depth = depths.get(index).getAsJsonObject();
                 assertEquals(1L << index, depth.get("material_multiplier").getAsLong(), name);
-                assertEquals(index == 8 ? Long.MAX_VALUE : 1L << (index * 8), depth.get("parallel").getAsLong(), name);
+                if (index == 8) assertEquals(1, depth.get("processing_ticks").getAsInt(), name);
+                else assertEquals(1L << index, depth.get("speed_multiplier").getAsLong(), name);
                 if (index > 0) assertTrue(depth.has("ingredients"), "Expansion must have sustainable explicit costs: " + name);
             }
         }

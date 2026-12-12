@@ -23,13 +23,14 @@ class MatterResearchProductionProfileTest {
         net.minecraft.server.Bootstrap.bootStrap();
     }
 
-    private static final RecipeHolder<MatterResearchRecipe> FOUNDATION = research("ae_foundation", ResearchDepth.DEFAULTS);
+    private static final RecipeHolder<MatterResearchRecipe> FOUNDATION = research("ae_foundation",
+            List.of(depth(1), depth(256), depth(Long.MAX_VALUE)));
 
     @Test
-    void ownerlessBasicRecipesUseOnlyTheCompletedFoundationParallelism() {
+    void legacyParallelismUsesCompletedFoundationDepthsForOwnerlessBasicRecipes() {
         assertEquals(1, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION, id -> 0));
         assertEquals(256, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION, id -> 2));
-        assertEquals(Long.MAX_VALUE, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION, id -> 9));
+        assertEquals(Long.MAX_VALUE, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION, id -> 3));
         assertEquals(Long.MAX_VALUE, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION, id -> Integer.MAX_VALUE),
                 "Completion counts from older/custom definitions are clamped to the current last depth");
         assertEquals(1, MatterResearchApi.productionParallel(false, List.of(), null, id -> 9),
@@ -75,17 +76,15 @@ class MatterResearchProductionProfileTest {
     }
 
     @Test
-    void productionTimingStillComesFromStarComputationNotLegacyResearchSpeedFields() throws Exception {
+    void productionUsesStarBatchLimitAndFastestCompletedResearchTime() throws Exception {
         var profile = method("productionProfile");
         assertTrue(callIndex(profile, "StarComputationNetwork", "forGrid") >= 0);
-        assertTrue(callIndex(profile, "StarComputationBenefits", "processingTicks") >= 0);
-        assertTrue(callIndex(profile, "MatterResearchApi", "productionParallel") >= 0,
-                "The public machine API must use the owner/foundation parallelism selection");
-        for (var method : List.of(profile, method("productionParallel"))) {
-            assertEquals(-1, callIndex(method, "ResearchDepth", "ticks"));
-            assertEquals(-1, callIndex(method, "ResearchDepth", "speedMultiplier"));
-            assertEquals(-1, callIndex(method, "ResearchDepth", "processingTicks"));
-        }
+        assertTrue(callIndex(profile, "StarComputationBenefits", "assemblerParallel") >= 0);
+        assertTrue(callIndex(profile, "MatterResearchApi", "completedDepths") >= 0);
+        assertTrue(callIndex(method("lambda$productionProfile"), "ResearchDepth", "ticks") >= 0);
+        assertTrue(callIndex(profile, "IntStream", "min") >= 0);
+        assertEquals(-1, callIndex(profile, "MatterResearchApi", "productionParallel"));
+        assertEquals(-1, callIndex(profile, "StarComputationBenefits", "processingTicks"));
     }
 
     @Test
@@ -102,8 +101,7 @@ class MatterResearchProductionProfileTest {
     }
 
     private static ResearchDepth depth(long parallel) {
-        // These legacy speed fields are deliberately extreme: they must not affect production timing.
-        return new ResearchDepth(1, parallel, Long.MAX_VALUE, 1, Optional.empty());
+        return new ResearchDepth(1, parallel, 1, 0, Optional.empty());
     }
 
     private static RecipeHolder<MatterResearchRecipe> research(String path, List<ResearchDepth> depths) {
@@ -117,7 +115,8 @@ class MatterResearchProductionProfileTest {
             assertNotNull(input);
             new ClassReader(input).accept(type, 0);
         }
-        return type.methods.stream().filter(method -> method.name.equals(name)).findFirst().orElseThrow();
+        return type.methods.stream().filter(method -> method.name.equals(name) || method.name.startsWith(name + "$"))
+                .findFirst().orElseThrow();
     }
 
     private static int callIndex(MethodNode method, String owner, String name) {

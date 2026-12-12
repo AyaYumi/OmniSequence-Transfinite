@@ -90,7 +90,7 @@ class SequenceArrayPatternUploadWiringTest {
         assertTrue(renderer.interfaces.contains(ROOT + "client/render/EarlyFrameGeometry$Source"));
         assertCall(method(renderer, "capture"), ROOT + "blockentity/MachineEffectLevels", "forMachine");
         assertCall(method(renderer, "render"), ROOT + "client/render/EarlyFrameGeometry", "take");
-        assertCall(method(renderer, "prepareFeatherPasses"), ROOT + "client/render/ParallelEffectGeometry", "prepare");
+        assertCall(method(renderer, "prepareFeatherPasses"), ROOT + "client/render/ParallelEffectGeometry", "prepareGroups");
         var screen = read(ROOT + "client/MolecularCenterScreen");
         var init = method(screen, "init");
         assertCall(init, ROOT + "client/OsqUi", "<init>");

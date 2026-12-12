@@ -28,14 +28,15 @@ class MatterFabricationDefaultsTest {
     }
 
     @Test
-    void builtInResearchHasPositiveDurationAndOmitsLegacySpeedBenefits() throws IOException {
+    void builtInResearchHasPositiveDurationAndOneTimingBenefitPerRound() throws IOException {
         try (var files = Files.walk(RECIPES.resolve("research"))) {
             for (var path : files.filter(file -> file.toString().endsWith(".json")).toList()) {
                 var json = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
                 assertTrue(json.get("duration").getAsInt() >= 600, path.toString());
                 for (var depth : json.getAsJsonArray("depths")) {
-                    assertFalse(depth.getAsJsonObject().has("speed_multiplier"), path.toString());
-                    assertFalse(depth.getAsJsonObject().has("processing_ticks"), path.toString());
+                    var round = depth.getAsJsonObject();
+                    assertFalse(round.has("parallel"), path.toString());
+                    assertTrue(round.has("speed_multiplier") != round.has("processing_ticks"), path.toString());
                 }
             }
         }

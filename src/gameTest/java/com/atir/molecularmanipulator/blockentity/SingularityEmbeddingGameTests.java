@@ -104,7 +104,7 @@ public final class SingularityEmbeddingGameTests {
                     SingularityStructure.worldPos(anchor, facing, new BlockPos(64, 128, 64), 2)))
                 if (!level.getBlockState(probe).isAir()) level.setBlock(probe, Blocks.AIR.defaultBlockState(), 2);
             var machine = legacy(level, anchor, facing); near(player, anchor); player.setGameMode(GameType.CREATIVE);
-            machine.requestInspection(player); machine.serverTick(); machine.motion().startForCollection(player);
+            machine.requestInspection(player); machine.serverTick(); machine.motion().toggle(player);
             helper.assertTrue(machine.motion().hasBodies(), "Legacy building must activate correctly");
             for (int tick = 0; tick < 80; tick++) { advance(level); machine.motion().serverTick(); bodies(level, anchor).forEach(SingularityAssemblyEntity::tick); }
             var origin = SingularityMotionGeometry.origin(anchor, facing, 2); var target = machine.worldPos(SingularityStructure.CONTROLLER);
@@ -118,7 +118,7 @@ public final class SingularityEmbeddingGameTests {
             helper.assertTrue(embedded != null && embedded.formed() && !embedded.motion().hasBodies() && bodies(level, anchor).isEmpty(), "Docked migration must remove every old moving entity: status=" + machine.status() + " pending=" + machine.embedRequested() + " mode=" + machine.motion().mode() + " message=" + machine.motion().message() + " portable=" + machine.motion().hasPortable() + " canManage=" + machine.canManage(player));
             helper.assertTrue(origin.equals(SingularityMotionGeometry.origin(target, facing, 3)), "Embedding must preserve the building world origin");
             helper.assertTrue(!embedded.motion().hasPortable(), "Creative migration should not issue materials");
-            near(player, target); embedded.motion().startForCollection(player);
+            near(player, target); embedded.motion().toggle(player);
             var newBodies = bodies(level, target);
             helper.assertTrue(newBodies.size() == 11 && embedded.motion().mode() == SingularityMotionState.RUNNING, "Embedded controller must restart all eleven moving components");
             for (var body : newBodies) {

@@ -39,6 +39,9 @@ public final class SingularityMotionGameTests {
         players.put(player.getUUID(), player);
         SingularityBlockEntity machine = null;
         try {
+            for (var local : SingularityStructure.requiredAir()) {
+                level.setBlock(SingularityStructure.worldPos(anchor, Direction.NORTH, local), Blocks.AIR.defaultBlockState(), 2);
+            }
             for (var part : SingularityStructure.parts()) level.setBlock(SingularityStructure.worldPos(anchor, Direction.NORTH, part), SingularityStructure.state(part, Direction.NORTH), 2);
             machine = (SingularityBlockEntity) level.getBlockEntity(anchor);
             player.setPos(anchor.getX() + .5, anchor.getY() + 1, anchor.getZ() - 2);
@@ -74,7 +77,8 @@ public final class SingularityMotionGameTests {
             helper.assertTrue(machine.motion().save().getInt("version") == 3 && machine.motion().mode() == SingularityMotionState.RUNNING, "Successful migration must resume corrected bodies");
             var after = machine.motion().portableCounts(); stepMotion(machine);
             helper.assertTrue(Arrays.equals(after, machine.motion().portableCounts()), "Migration must not restore a second copy");
-            helper.assertTrue(SingularityStructure.inspect(level, anchor, Direction.NORTH, machine.motion()::owns).formed(), "Migrated structure must still form");
+            var inspection = SingularityStructure.inspect(level, anchor, Direction.NORTH, machine.motion()::owns);
+            helper.assertTrue(inspection.formed(), "Migrated structure must still form: " + inspection);
             helper.succeed();
         } finally {
             if (machine != null) machine.motion().clear(); level.setBlock(anchor, Blocks.AIR.defaultBlockState(), 3);
@@ -107,7 +111,7 @@ public final class SingularityMotionGameTests {
             player.setGameMode(GameType.SURVIVAL); player.getInventory().clearContent(); nearController(player);
             machine.requestInspection(player); machine.serverTick();
             helper.assertTrue(machine.formed(), "Motion fixture must form before conversion");
-            machine.motion().startForCollection(player);
+            machine.motion().toggle(player);
             helper.assertTrue(machine.motion().hasBodies(), "Activation must convert complete groups");
             helper.assertTrue(bodies(level).size() == 11, "Three rings and eight towers must be separate entities");
             assertPositionUpdatesPreserveBounds(helper, bodies(level));
@@ -146,7 +150,7 @@ public final class SingularityMotionGameTests {
             for (int tick = 0; tick < 10; tick++) { advance(level); stepMotion(machine); }
             helper.assertTrue(machine.motion().mode() == SingularityMotionState.PAUSED && machine.motion().message().equals("obstacle"), "Foreign blocks must stop running motion");
             helper.assertTrue(level.getBlockState(obstacle).is(Blocks.STONE), "Obstacle detection cannot overwrite foreign blocks");
-            level.setBlock(obstacle, Blocks.AIR.defaultBlockState(), 2); machine.motion().startForCollection(player);
+            level.setBlock(obstacle, Blocks.AIR.defaultBlockState(), 2); machine.motion().toggle(player);
             int[] counts = machine.motion().portableCounts();
             machine = reload(level, machine); stepMotion(machine);
             helper.assertTrue(Arrays.equals(counts, machine.motion().portableCounts()) && bodies(level).size() == 11, "Reload must preserve every owned material and recreate exactly eleven bodies");
@@ -177,7 +181,7 @@ public final class SingularityMotionGameTests {
             for (int tick = 0; tick < 1000 && machine.motion().hasBodies(); tick++) { advance(level); stepMotion(machine); }
             helper.assertTrue(!machine.motion().hasBodies() && bodies(level).isEmpty(), "Docking must remove derived bodies");
             helper.assertTrue(SingularityStructure.inspect(level, ANCHOR, Direction.NORTH).formed(), "Docking must restore the original blocks and orientations exactly");
-            machine.requestInspection(player); machine.serverTick(); machine.motion().startForCollection(player);
+            machine.requestInspection(player); machine.serverTick(); machine.motion().toggle(player);
             helper.assertTrue(machine.motion().hasBodies(), "Second activation must own materials before removal");
             for (var old : level.getEntitiesOfClass(ItemEntity.class, new AABB(ANCHOR).inflate(4))) old.discard();
             level.destroyBlock(ANCHOR, true, player);
@@ -226,7 +230,6 @@ public final class SingularityMotionGameTests {
     }
     private static void nearController(ServerPlayer player) { player.setPos(ANCHOR.getX() + .5, ANCHOR.getY() + 1, ANCHOR.getZ() - 2); }
     private static void advance(ServerLevel level) { ((ServerLevelData) level.getLevelData()).setGameTime(level.getGameTime() + 1); }
-    // Exercise assembly geometry directly; production starts/stops it through collection.
     private static void stepMotion(SingularityBlockEntity machine) {
         machine.motion().serverTick();
     }

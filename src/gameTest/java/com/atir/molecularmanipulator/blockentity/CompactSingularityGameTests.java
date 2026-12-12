@@ -62,6 +62,7 @@ public final class CompactSingularityGameTests {
             var machine = (SingularityBlockEntity) level.getBlockEntity(ORIGIN);
             var tags = List.copyOf(ModConfig.SINGULARITY_COLLECTION_ITEM_TAGS.get());
             var blacklist = List.copyOf(ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.get());
+            boolean blockTaggedItems = ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS.get();
             var service = machine.getMainNode().getGrid().getStorageService();
             var storage = new Stock();
             IStorageProvider provider = mounts -> mounts.mount(storage, 0);
@@ -89,8 +90,9 @@ public final class CompactSingularityGameTests {
                 helper.assertTrue(count > 1 && !machine.collectionItemIds().contains("minecraft:oak_planks"),
                         "Collection must union/deduplicate tags and apply the blacklist");
                 machine.toggleCollection(player);
+                machine.motion().toggle(player);
                 helper.assertTrue(machine.collectionActive() && !machine.collectionStarting()
-                        && !machine.motion().hasBodies() && !machine.motion().startForCollection(player),
+                        && !machine.motion().hasBodies() && machine.motion().mode() == SingularityMotionState.OFF,
                         "Compact collection must start immediately without moving bodies");
                 storage.itemsEnabled = false;
                 cycle(level, machine, ModConfig.SINGULARITY_COLLECTION_INTERVAL_TICKS.get());
@@ -122,6 +124,7 @@ public final class CompactSingularityGameTests {
                 helper.assertTrue(storage.amount(matter) == 7 + machine.duplicationBatchSizeForMenu(),
                         "Black holes must produce fluid independently of collection and sample");
 
+                ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS.set(false);
                 var sample = new ItemStack(Items.DIAMOND);
                 sample.setHoverName(Component.literal("Preserved sample"));
                 var output = AEItemKey.of(sample);
@@ -166,6 +169,7 @@ public final class CompactSingularityGameTests {
                 entities.forEach(ItemEntity::discard);
                 helper.succeed();
             } finally {
+                ModConfig.SINGULARITY_DUPLICATION_BLOCK_NBT_ITEMS.set(blockTaggedItems);
                 ModConfig.SINGULARITY_COLLECTION_ITEM_TAGS.set(tags);
                 ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.set(blacklist);
                 service.removeGlobalStorageProvider(provider);

@@ -94,14 +94,14 @@ public final class SingularitySuspendedGameTests {
         SingularityBlockEntity machine=null;
         try{
             machine=fixture(level,anchor,Direction.NORTH);near(player,anchor);player.setGameMode(GameType.CREATIVE);
-            machine.requestInspection(player);machine.serverTick();machine.motion().startForCollection(player);
+            machine.requestInspection(player);machine.serverTick();machine.motion().toggle(player);
             for(int i=0;i<80;i++){advance(level);machine.motion().serverTick();}
             h.assertTrue(machine.motion().hasBodies() && machine.formed(),"V3 motion must remain compatible");
             machine.requestSuspendedUpgrade(player);h.assertTrue(machine.embedRequested() && machine.motion().mode()==SingularityMotionState.DOCKING,"Upgrade must wait for docking");
             machine=reload(level,machine);h.assertTrue(machine.embedRequested(),"Queued upgrade survives reload");
             for(int i=0;i<900 && !(machine.structureVersion()==4 && machine.formed());i++){advance(level);machine.serverTick();}
             h.assertTrue(machine.structureVersion()==4 && machine.formed() && !machine.motion().hasBodies(),"Dock and automatic reconstruction must finish: version="+machine.structureVersion()+", formed="+machine.formed()+", bodies="+machine.motion().hasBodies()+", mode="+machine.motion().mode()+", motion="+machine.motion().message()+", operation="+machine.operation()+", status="+machine.status()+", problem="+machine.problem());
-            machine.motion().startForCollection(player);
+            machine.motion().toggle(player);
             var bodies=SingularityMotionWorld.bodies(level).stream().filter(b->b.controller().equals(anchor)&&!b.isRemoved()).toList();
             h.assertTrue(bodies.size()==11 && machine.motion().mode()==SingularityMotionState.RUNNING,"New assembly must start eleven components");
             for(var body:bodies){h.assertTrue(body.structureVersion()==4,"Entity must select V4 geometry");var bb=body.getBoundingBox();body.lerpTo(body.getX(),body.getY(),body.getZ(),0,0,3,false);h.assertTrue(bb.equals(body.getBoundingBox()),"Packet update must preserve bounds");}

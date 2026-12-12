@@ -94,8 +94,9 @@ public final class SingularityChunkLoadingGameTests {
                 MultiblockChunkLoading.maintain(machine);
                 helper.assertTrue(MultiblockChunkLoading.ownedChunks(level, anchor).isEmpty(), "Disabled option must release all hub tickets");
                 machine.toggleCollection(player);
+                machine.motion().toggle(player);
                 helper.assertTrue(machine.collectionActive() && machine.motion().mode() == SingularityMotionState.RUNNING,
-                        "Public collection action must start with force-loading disabled: " + machine.motion().message());
+                        "Collection and motion must start with force-loading disabled: " + machine.motion().message());
                 for (int tick = 0; tick < 100; tick++) advance(level, machine);
                 helper.assertTrue(machine.collectionActive() && machine.motion().mode() == SingularityMotionState.RUNNING,
                         "Collection must keep running without controller-owned tickets");
@@ -189,8 +190,9 @@ public final class SingularityChunkLoadingGameTests {
                                 "Resumed motion cannot create controller tickets");
                         int[] owned = restored.motion().portableCounts();
                         restored.toggleCollection(dockingPlayer);
+                        restored.motion().toggle(dockingPlayer);
                         helper.assertTrue(!restored.collectionActive() && restored.motion().mode() == SingularityMotionState.DOCKING,
-                                "Public collection stop must begin docking with force-loading disabled");
+                                "Stopping motion must begin docking with force-loading disabled");
                         for (int tick = 0; tick < 1000 && restored.motion().hasBodies(); tick++) advance(level, restored);
                         helper.assertTrue(!restored.motion().hasBodies(), "Docking must complete without force-loading");
                         helper.assertTrue(SingularityStructure.inspect(level, anchor, Direction.NORTH).formed(),
@@ -227,7 +229,8 @@ public final class SingularityChunkLoadingGameTests {
             try {
                 ModConfig.FORCE_LOAD_CHUNKS.set(false);
                 var absent = machine.getMotionChunks().stream().filter(chunk -> !level.hasChunk(chunk.x, chunk.z)).findFirst().orElseThrow();
-                helper.assertTrue(!machine.motion().startForCollection(player) && !machine.motion().hasBodies()
+                machine.motion().toggle(player);
+                helper.assertTrue(machine.motion().mode() == SingularityMotionState.OFF && !machine.motion().hasBodies()
                                 && machine.motion().message().equals("unloaded"),
                         "Activation must reject unavailable swept chunks before converting any blocks");
                 // Restore an owned moving structure as on controller/chunk reload. Only
@@ -242,7 +245,9 @@ public final class SingularityChunkLoadingGameTests {
                 machine.motion().serverTick();
                 helper.assertTrue(machine.motion().mode() == SingularityMotionState.PAUSED && machine.motion().message().equals("unloaded"),
                         "Saved running motion must pause for actual missing chunks");
-                helper.assertTrue(!machine.motion().startForCollection(player), "Missing chunks must also prevent a manual resume");
+                machine.motion().toggle(player);
+                helper.assertTrue(machine.motion().mode() == SingularityMotionState.PAUSED && machine.motion().message().equals("unloaded"),
+                        "Missing chunks must also prevent a manual resume");
                 advanceClock(level, 50); machine.motion().serverTick();
                 helper.assertTrue(machine.motion().save().getLong("phase") == 180, "Unavailable running motion cannot accumulate phase");
                 tag.putInt("mode", SingularityMotionState.DOCKING); tag.putLong("dockingElapsed", 17);

@@ -13,7 +13,7 @@ import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderRequest;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.trace.ECOPlanTrace;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
 import com.atir.molecularmanipulator.integration.eco.EcoOmniParentOrder;
 import com.atir.molecularmanipulator.integration.eco.EcoOmniParentOrderCpu;
 import com.atir.molecularmanipulator.integration.eco.EcoOmniPlanMenu;

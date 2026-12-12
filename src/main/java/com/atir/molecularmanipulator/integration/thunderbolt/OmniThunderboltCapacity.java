@@ -1,7 +1,6 @@
 package com.atir.molecularmanipulator.integration.thunderbolt;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.ExecutingCraftingJob;

@@ -2,13 +2,13 @@
 
 Add custom **Matter Fabrication Well** processing recipes, multi-round research trees, or whole-machine recipe imports via standard datapacks, KubeJS `ServerEvents.recipes`, or the Java API. For gameplay setup, see [README.md](../README.md) or press **G** on the controller.
 
-Current for **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.  
+Current for **OmniSequence: Transfinite `21.3.1.2`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.
 [中文版](matter-research-api.zh-CN.md) · [API Index](README.md) · [Crafting Provider APIs](omni-provider-api.md)
 
 | Recipe Type | Role |
 | --- | --- |
 | `molecularmanipulator:matter_fabrication` | Processing recipe executed by the Matter Fabrication Well |
-| `molecularmanipulator:matter_research` | Per-well research branch unlocking recipes and scaling batch parallelism |
+| `molecularmanipulator:matter_research` | Per-well research branch unlocking recipes and reducing processing time |
 | `molecularmanipulator:matter_machine_import` | Declares whole-machine recipe import, field mapping, and research generation |
 
 All three live under `data/<namespace>/recipe/` (singular in 1.21.1). Research progress is stored **per well controller**, not per player or global grid.
@@ -32,14 +32,14 @@ ServerEvents.recipes(event => {
     ae_per_tick: 128,
     unlocks: ['kubejs:stone_processing'],
     depths: [
-      { parallel: '4' },
-      { material_multiplier: '3', parallel: '1024' },
+      { speed_multiplier: '1' },
+      { material_multiplier: '3', speed_multiplier: '2' },
       {
         ingredients: [
           { ingredient: { item: 'ae2:fluix_crystal' }, count: '512' },
           { ingredient: { item: 'minecraft:diamond' }, count: '64' }
         ],
-        parallel: '9223372036854775807'
+        processing_ticks: 1
       }
     ]
   }).id('kubejs:stone_research');
@@ -100,27 +100,27 @@ Recipe unlock is binary (round 1 unlocks). To gate a recipe behind a deeper comp
 Each entry in `depths`:
 - `material_multiplier`: positive long, default `1` (ignored when `ingredients` is provided)
 - `ingredients`: optional full replacement item cost list (`[]` = free round)
-- `parallel`: required positive long (max batch copies)
-- `speed_multiplier` (default `1`) and `processing_ticks` (default `0`): legacy decode-only fields; ignored at runtime.
+- `parallel`: optional positive long accepted for compatibility; no longer controls the batch limit.
+- `speed_multiplier`: positive long, default `1`. Divide base ticks by this multiplier and round up. A positive `processing_ticks` (nonnegative integer, default `0`) overrides the multiplier with a fixed duration.
 
 > **JavaScript `2^53 - 1` precision:** All `matter_research` long fields (`count`, `material_multiplier`, `parallel`, `speed_multiplier`) accept quoted decimal strings (`'9223372036854775807'`). Always quote values above `2^53 - 1` in KubeJS. Multiplication overflow refuses to start rather than wrapping negative.
 
 ### Default 9-Round Parallelism & Speed Model
 
-| Completions | Default Cost Multiplier | Parallel Limit |
+| Completions | Default Cost Multiplier | Processing Speed or Fixed Time |
 | ---: | ---: | ---: |
-| 1 | ×1 | `1` |
-| 2 | ×2 | `256` |
-| 3 | ×4 | `65,536` |
-| 4 | ×8 | `16,777,216` |
-| 5 | ×16 | `4,294,967,296` |
-| 6 | ×32 | `1,099,511,627,776` |
-| 7 | ×64 | `281,474,976,710,656` |
-| 8 | ×128 | `72,057,594,037,927,936` |
-| 9 | ×256 | `9,223,372,036,854,775,807` (`Long.MAX_VALUE`) |
+| 1 | ×1 | ×1 |
+| 2 | ×2 | ×2 |
+| 3 | ×4 | ×4 |
+| 4 | ×8 | ×8 |
+| 5 | ×16 | ×16 |
+| 6 | ×32 | ×32 |
+| 7 | ×64 | ×64 |
+| 8 | ×128 | ×128 |
+| 9 | ×256 | 1 tick |
 
-- Research rounds scale **parallelism only**. Multiple researches unlocking one recipe use the highest parallelism. Unowned recipes with `requires_research: false` inherit the well's `molecularmanipulator:research/ae_foundation` parallelism (or `1` if uncompleted).
-- **Production speed** comes exclusively from the controller's same-network **Star Computation Engine**: `max(1, ceil(baseTicks / effectiveSpeedMultiplier))`, or **`1` tick** under L9 overclocking (and `1×` without an engine). Built-in fabrication recipes and machine imports default to `400` ticks (20 s); research `duration` is unaffected by engine speed.
+- For multiple owners, use the shortest processing time among their current completed depths. Unowned recipes with `requires_research: false` inherit the speed of `molecularmanipulator:research/ae_foundation` in this well. Without applicable research, processing uses base time. Research `duration` is unchanged.
+- The **batch limit** matches same-network Sequence Array parallelism: `1` without an engine or at L0, `4096` at L1, then ×4 per level. Overclocking doubles the limit at L1–L8 and removes the fixed cap at L9. Materials, power and numeric capacity still limit actual batches.
 
 ---
 

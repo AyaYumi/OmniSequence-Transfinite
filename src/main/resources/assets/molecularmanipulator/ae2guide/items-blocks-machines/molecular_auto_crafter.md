@@ -42,7 +42,7 @@ Ingredients are always drawn from ME storage. Products and returned containers c
 | **Adjacent Container Output** | **Actual Output Destination Stock** (default) | Pushes products & remainders to enabled adjacent container faces and counts stock inside those enabled adjacent containers. |
 | **Adjacent Container Output** | **ME Network Stock** | Pushes to adjacent containers while gating production on ME stock count. |
 
-- **Power, channels & scaling:** **128 AE/t** idle (+ standard AE2 pattern crafting power per batch), **1 AE2 channel**. Per-tick throughput scales with the same-network [Star Computation Engine](star_computation_engine.md); blocked slots automatically back off (5 → 10 → 20 ticks).
+- **Power and speed:** Uses **1 channel** and **128 AE/t** while idle, plus the usual AE2 power cost for crafting. Upgrade the [Star Computation Engine](star_computation_engine.md) on the same network to make more per tick. If materials run out or storage fills up, the crafter retries after 5 ticks, then 10, then every 20 ticks.
 - **Wireless & persistence:** Supports [Sequence Wireless Hub](sequence_array_controller.md) binding (+**512 AE/t**). Breaking the block retains patterns, settings, and wireless binding.
 - **See also:** The [Sequence Array](sequence_array_controller.md) includes 9 built-in ME-outputting auto-stocking slots using the exact same rules.
 

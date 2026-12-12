@@ -14,7 +14,7 @@ navigation:
 <ItemImage id="molecularmanipulator:star_chart_processor" scale="4" />
 </Row>
 
-Each [Matter Fabrication Well](matter_fabrication_well.md) maintains its own **Fabrication Research** state. Completing round 1 of a branch unlocks its recipes for that well; repeating the branch through rounds 2–9 increases how many recipe copies that well can process in a single batch.
+Each [Matter Fabrication Well](matter_fabrication_well.md) maintains its own **Fabrication Research** state. Round 1 unlocks recipes for that well; rounds 2–9 shorten their processing time.
 
 ## Rules & Material Deduction
 
@@ -43,7 +43,7 @@ Prerequisites normally require **1 completion** unless noted otherwise.
 | **Tier VI: Transfinite Integration** | Stellar Cores | [Transfinite Compute Nexus](transfinite_compute_nexus.md) *(requires AdvancedAE)* | 180 s / 16,384 AE/t |
 | **Machine Imports (Tier IV+)** | **Sequence ≥ 3 & Computation ≥ 3** | Imports supported external machine recipes (ExtendedAE, AdvancedAE, Neo ECO, AE2LT, AE2CS, custom packs) | 30 s / 512 AE/t |
 
-> **Machine import gate:** Both **Tier III: Sequence Engineering** and **Tier III: Computation Architecture** must reach at least **3 / 9** completions (including round 1) before machine-import branches can run or execute imported recipes. Tier II Extended/Quantum starter recipes are exempt from this gate.
+> **Unlocking other machines' recipes:** Complete **3 rounds** each of **Tier III: Sequence Engineering** and **Tier III: Computation Architecture**, including the first round. You can then research and use recipes from other machines. Tier II starter recipes do not need these upgrades.
 
 > **Separate Star Research permission:** Crafting the single-block [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md) and [Transfinite Compute Nexus](transfinite_compute_nexus.md) also requires manually unlocking **Single-Block Integration** (**0 bit**) at actual **L3** on a [Star Computation Engine](star_computation_engine.md).
 
@@ -54,29 +54,31 @@ When your ME network has crafting patterns, raw materials, and an available [Cra
 - **Shift + Order (Order to Max):** Aggregates missing ingredients across **all remaining rounds** and completes the branch to max depth in a **single timed run**.
 - **Stop:** Cancels preparation and refunds buffered materials to ME. **Once an ordered run officially starts, it cannot be stopped or paused.**
 
-## Deep Research Parallel Scaling (9 Rounds)
+## Deep Research and Processing Speed (9 Rounds)
 
-Every built-in branch has **9 rounds**. Rounds 2–9 scale only batch **parallelism** (using sustainable material lists rather than re-charging initial machines); **processing speed** comes from a same-network [Star Computation Engine](star_computation_engine.md) and never shortens research timers.
+Each built-in branch has **9 rounds**. Round 1 unlocks recipes. Each round from 2 to 8 doubles processing speed, with times rounded up to whole ticks. After round 9, a batch takes **1 tick**. Rounds 2–9 use renewable materials. Research itself still takes the same amount of time.
 
-| Completed Rounds | Max Batch Parallelism |
-| ---: | ---: |
-| 1 | `1` |
-| 2 | `256` |
-| 3 | `65,536` |
-| 4 | `16,777,216` (`16.78M`) |
-| 5 | `4,294,967,296` (`4.29G`) |
-| 6 | `1,099,511,627,776` (`1.10T`) |
-| 7 | `281,474,976,710,656` (`281.47T`) |
-| 8 | `72,057,594,037,927,936` (`72.06P`) |
-| 9 | `9,223,372,036,854,775,807` (`9.22E`) |
+To process more crafts at once, upgrade the [Star Computation Engine](star_computation_engine.md) on the same ME network. The example below starts with a recipe that takes 400 ticks.
 
-Ungated basic fabrication recipes inherit the well's **Tier I: AE Foundation** parallelism (`1` before round 1).
+| Completed Rounds | Speed or Fixed Time | Example: 400 Base Ticks |
+| ---: | ---: | ---: |
+| 1 | ×1 | 400 tick |
+| 2 | ×2 | 200 tick |
+| 3 | ×4 | 100 tick |
+| 4 | ×8 | 50 tick |
+| 5 | ×16 | 25 tick |
+| 6 | ×32 | 13 tick |
+| 7 | ×64 | 7 tick |
+| 8 | ×128 | 4 tick |
+| 9 | 1 tick | 1 tick |
+
+Basic recipes that need no research also benefit from **Tier I: AE Foundation** in this well. They run at normal speed before round 1.
 
 ## Troubleshooting
 
 | Symptom | Cause & Fix |
 | --- | --- |
 | Inventory has items, Research shows 0 | Deposit ingredients into the controller's ME storage, not your backpack or input ports. |
-| Cannot start next round | Verify prerequisites, ME stock, formed structure, online ME connection, and that no refund buffer is waiting for ME space. |
+| Cannot start the next round | Check earlier research requirements, the well structure, and the ME connection. Make sure ME has the materials and room for anything the well needs to return. |
 | Machine import branch locked | Complete both Tier III branches to at least **3 / 9**. |
 | Rewrite Array or Nexus still locked | Verify both its well branch and the L3 **Single-Block Integration** team unlock on a Star Computation Engine. |

@@ -4,6 +4,7 @@ import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -16,6 +17,8 @@ final class StarOrreryRainGeometry {
     static final int GLYPH_SLOTS = MAX_STROKES + 1;
     static final int TEMPLATE_BYTES = 4 * GLYPHS * GLYPH_SLOTS * 32;
     private static final double TAU = Math.PI * 2D;
+    private static final ConcurrentHashMap<Integer, List<Column>> COLUMNS = new ConcurrentHashMap<>();
+    static final int[][] ROW_SPANS = {{}, {2, 3}, {1, 2}, {1, 3}, {0, 1}, {0, 1, 2, 3}, {0, 2}, {0, 3}};
 
     private StarOrreryRainGeometry() {}
 
@@ -29,6 +32,11 @@ final class StarOrreryRainGeometry {
 
     static List<Column> columns(int lit, boolean detailed) {
         if (lit <= 0) return List.of();
+        int key = Math.min(lit, StarOrreryLayout.RINGS) * 2 + (detailed ? 1 : 0);
+        return COLUMNS.computeIfAbsent(key, index -> buildColumns(index / 2, (index & 1) != 0));
+    }
+
+    private static List<Column> buildColumns(int lit, boolean detailed) {
         int columns = detailed ? 12 : 6;
         var result = new ArrayList<Column>();
         for (int column = 0; column < columns; column++) {
@@ -97,15 +105,11 @@ final class StarOrreryRainGeometry {
                 target.position(start + 32);
                 int mask = StarOrreryCoreEffects.glyphMask(glyph);
                 for (int row = 0; row < 5; row++) {
-                    int bits = mask >> ((4 - row) * 3) & 7;
-                    for (int column = 0; column < 3; column++) {
-                        if ((bits & 1 << (2 - column)) == 0) continue;
-                        int end = column + 1;
-                        while (end < 3 && (bits & 1 << (2 - end)) != 0) end++;
-                        target.putDouble((column - 1.5D) * pixel).putDouble((end - 1.5D) * pixel - .018D)
+                    int[] spans = ROW_SPANS[mask >> ((4 - row) * 3) & 7];
+                    for (int index = 0; index < spans.length; index += 2) {
+                        target.putDouble((spans[index] - 1.5D) * pixel).putDouble((spans[index + 1] - 1.5D) * pixel - .018D)
                                 .putDouble(-row * pixel).putDouble(-pixel + .018D);
                         count++;
-                        column = end - 1;
                     }
                 }
                 target.putDouble(start, count);

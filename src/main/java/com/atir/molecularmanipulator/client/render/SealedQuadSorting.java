@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -20,6 +21,9 @@ import org.lwjgl.system.MemoryUtil;
  * view, a caller's SortState, a shared ByteBufferBuilder, or rendering/GL state.
  */
 public final class SealedQuadSorting {
+    private static final int MAX_CACHED_QUADS = 65536;
+    private static final ThreadLocal<Vector3f[]> WORKER_CENTROIDS = ThreadLocal.withInitial(() -> new Vector3f[0]);
+
     private SealedQuadSorting() {}
 
     /** Match MeshData's diagonal midpoint, including its float arithmetic (not a four-corner average). */
@@ -118,12 +122,27 @@ public final class SealedQuadSorting {
             return new Snapshot(positions, state.indexType(), sorting);
         }
 
+        private Vector3f[] workerCentroids() {
+            int count = positions.length / 3;
+            boolean reusable = count <= MAX_CACHED_QUADS && GpuEffectSorting.asyncSafe(sorting);
+            var cached = reusable ? WORKER_CENTROIDS.get() : null;
+            var values = cached == null ? new Vector3f[count]
+                    : cached.length == count ? cached : Arrays.copyOf(cached, count);
+            int initialized = cached == null ? 0 : Math.min(count, cached.length);
+            for (int index = 0; index < initialized; index++) {
+                values[index].set(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+            }
+            for (int index = initialized; index < count; index++) {
+                values[index] = new Vector3f(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+            }
+            if (reusable && count > cached.length) WORKER_CENTROIDS.set(values);
+            return values;
+        }
+
         OwnedIndices sort() {
             // The compatibility SortState is public and mutable. Even its Vector3f objects must
             // not alias these task-owned vectors. Construct the second representation off-thread.
-            var centroids = new Vector3f[positions.length / 3];
-            for (int index = 0; index < centroids.length; index++)
-                centroids[index] = new Vector3f(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+            var centroids = workerCentroids();
             int[] order = sorting.sort(centroids); // Call the captured implementation, not a reconstructed comparator.
             var storage = new ByteBufferBuilder(Math.max(1, indexBytes(order.length, type)));
             try {

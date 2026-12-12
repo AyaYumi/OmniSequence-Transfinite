@@ -19,12 +19,16 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 /** Only survey geometry crosses the network; archive contents always stay on the server. */
 public final class BuildingPayloads {
     public static final int PREVIEW = 0, DEPLOY = 1, SEAL = 2, DETAILS_PAGE_ENTRIES = 11;
+    public static final byte EFFECT_INTRO = 0, EFFECT_BUILDING = 1, EFFECT_CORE_DESCENT = 2,
+            EFFECT_COMPLETE = 3, EFFECT_CANCEL = 4;
+    private static final int MAX_EFFECT_FLASHES = 24;
     private static Consumer<Open> openHandler = payload -> {};
     private static Consumer<Preview> previewHandler = payload -> {};
     private static Consumer<Details> detailsHandler = payload -> {};
     private static Consumer<Deployment> deploymentHandler = payload -> {};
     private static Consumer<DeploymentCancelled> cancellationHandler = payload -> {};
     private static Consumer<TransferStatus> transferHandler = payload -> {};
+    private static Consumer<ConstructionEffect> constructionEffectHandler = payload -> {};
     private BuildingPayloads() {}
     public record Open(BlockPos base, BlockPos target, boolean seal) implements CustomPacketPayload {
         public static final Type<Open> TYPE = new Type<>(MolecularManipulator.id("star_chart_open"));
@@ -121,9 +125,52 @@ public final class BuildingPayloads {
         });
         @Override public Type<Details> type() { return TYPE; }
     }
+    public record ConstructionEffect(UUID id, net.minecraft.resources.ResourceLocation dimension, BlockPos controller,
+            int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+            byte stage, float progress, List<BlockPos> flashes) implements CustomPacketPayload {
+        public static final Type<ConstructionEffect> TYPE = new Type<>(MolecularManipulator.id("construction_effect"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConstructionEffect> CODEC = StreamCodec.of((buf, data) -> {
+            buf.writeUUID(data.id);
+            buf.writeResourceLocation(data.dimension);
+            buf.writeBlockPos(data.controller);
+            buf.writeVarInt(data.minX); buf.writeVarInt(data.minY); buf.writeVarInt(data.minZ);
+            buf.writeVarInt(data.maxX); buf.writeVarInt(data.maxY); buf.writeVarInt(data.maxZ);
+            buf.writeByte(data.stage);
+            buf.writeFloat(data.progress);
+            int count = Math.min(data.flashes.size(), MAX_EFFECT_FLASHES);
+            buf.writeVarInt(count);
+            for (int i = 0; i < count; i++) buf.writeBlockPos(data.flashes.get(i));
+        }, buf -> {
+            var id = buf.readUUID();
+            var dimension = buf.readResourceLocation();
+            var controller = buf.readBlockPos();
+            int minX = buf.readVarInt(), minY = buf.readVarInt(), minZ = buf.readVarInt();
+            int maxX = buf.readVarInt(), maxY = buf.readVarInt(), maxZ = buf.readVarInt();
+            byte stage = buf.readByte();
+            float progress = buf.readFloat();
+            int count = buf.readVarInt();
+            if (count < 0 || count > MAX_EFFECT_FLASHES) throw new IllegalArgumentException("Invalid construction flash count");
+            var flashes = new ArrayList<BlockPos>(count);
+            for (int i = 0; i < count; i++) flashes.add(buf.readBlockPos());
+            return new ConstructionEffect(id, dimension, controller, minX, minY, minZ, maxX, maxY, maxZ, stage, progress, List.copyOf(flashes));
+        });
+        @Override public Type<ConstructionEffect> type() { return TYPE; }
+    }
     public static void handlers(Consumer<Open> open, Consumer<Preview> preview, Consumer<Details> details,
             Consumer<Deployment> deployment, Consumer<DeploymentCancelled> cancellation, Consumer<TransferStatus> transfer) {
         openHandler = open; previewHandler = preview; detailsHandler = details; deploymentHandler = deployment; cancellationHandler = cancellation; transferHandler = transfer;
+    }
+    public static void setConstructionEffectHandler(Consumer<ConstructionEffect> handler) {
+        constructionEffectHandler = handler != null ? handler : payload -> {};
+    }
+    public static void broadcastConstructionEffect(net.minecraft.server.level.ServerLevel level, ConstructionEffect payload) {
+        if (level == null || level.getServer() == null) return;
+        double cx = (payload.minX() + payload.maxX() + 1.0D) * 0.5D;
+        double cy = (payload.minY() + payload.maxY() + 1.0D) * 0.5D;
+        double cz = (payload.minZ() + payload.maxZ() + 1.0D) * 0.5D;
+        double span = Math.max(payload.maxX() - payload.minX(), Math.max(payload.maxY() - payload.minY(), payload.maxZ() - payload.minZ()));
+        double radius = Math.max(192.0D, span * 2.5D);
+        PacketDistributor.sendToPlayersNear(level, null, cx, cy, cz, radius, payload);
     }
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("3");
@@ -133,6 +180,7 @@ public final class BuildingPayloads {
         registrar.playToClient(Deployment.TYPE, Deployment.CODEC, (payload, context) -> context.enqueueWork(() -> deploymentHandler.accept(payload)));
         registrar.playToClient(DeploymentCancelled.TYPE, DeploymentCancelled.CODEC, (payload, context) -> context.enqueueWork(() -> cancellationHandler.accept(payload)));
         registrar.playToClient(TransferStatus.TYPE, TransferStatus.CODEC, (payload, context) -> context.enqueueWork(() -> transferHandler.accept(payload)));
+        registrar.playToClient(ConstructionEffect.TYPE, ConstructionEffect.CODEC, (payload, context) -> context.enqueueWork(() -> constructionEffectHandler.accept(payload)));
         registrar.playToServer(TransferControl.TYPE, TransferControl.CODEC, (payload, context) -> context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) transferControl(player, payload);
         }));

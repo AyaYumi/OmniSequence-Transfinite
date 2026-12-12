@@ -16,14 +16,14 @@ item_ids:
 <BlockImage id="extendedae:assembler_matrix_frame" scale="4" />
 </Row>
 
-The **Assembler Matrix Sequence Rewrite Core** is an internal processing upgrade for an **ExtendedAE Assembler Matrix**. It is **not** a standalone machine: install it inside a formed Assembler Matrix in any **Craft Core** position to replace standard matrix crafting with OmniSequence's high-parallel batch and tool-wear execution engine.
+Install the **Assembler Matrix Sequence Rewrite Core** in any **Craft Core** position inside an **ExtendedAE Assembler Matrix**. Once the matrix forms, it can craft in batches. The core does not work on its own.
 
 Unlocked by **Tier III: Sequence Engineering** in [Fabrication Research](matter_fabrication_research.md) (its recipe requires a [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md)).
 
 ## Installation & Behavior
 
 - **Placement:** Build a standard ExtendedAE Assembler Matrix (frames, walls/glass, Pattern Cores for storing patterns) and place **one** Rewrite Core in an interior Craft Core slot. Patterns remain in the matrix's **Pattern Cores** — this block has no pattern slots of its own.
-- **Execution:** Intercepts compatible crafting, smithing, and stonecutting jobs dispatched to the matrix's Pattern Cores and executes them in batches up to the same-network [Star Computation Engine](star_computation_engine.md) sequence parallel limit. Supports container remainders, reusable catalysts, and deterministic durability tools.
+- **Batch crafting:** The matrix handles crafting, smithing, and stonecutting. The [Star Computation Engine](star_computation_engine.md) on the same network sets how many crafts can run per tick. The matrix returns containers and reusable catalysts and supports tools that lose a fixed amount of durability per craft.
 - **Power & channels:** Draws **16 AE/t** idle as part of the Assembler Matrix cluster's ME connection.
 - **Relocation & cancellation:** Canceling a CPU job halts unstarted crafts and refunds unused inputs/tools while retaining completed outputs waiting for ME storage. Breaking the core preserves buffered contents so reinstalling it into a formed matrix resumes delivery.
 

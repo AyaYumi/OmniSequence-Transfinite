@@ -10,9 +10,6 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
@@ -53,6 +50,7 @@ public final class LanternSimulationRenderer {
     private static int lightCount;
     private static RenderTarget scene;
     private static Level sceneLevel;
+    private static long lastUse;
 
     private LanternSimulationRenderer() {}
 
@@ -79,7 +77,13 @@ public final class LanternSimulationRenderer {
         double sourceDistance = Math.max(32.0D, mc.gameRenderer.getRenderDistance()) * Math.sqrt(2.0D)
                 + LIGHT_RADIUS;
         collectLights(level, player, camera, partialTick, simulation, sourceDistance * sourceDistance);
-        if (!simulation && lightCount == 0) return;
+        var bounds = simulation ? new SingularityLensProjection.ScreenBounds(0, 0, target.width, target.height)
+                : lightCount == 0 ? null : lightBounds(event, target);
+        if (bounds == null) {
+            if (scene != null && System.nanoTime() - lastUse > 15_000_000_000L) release();
+            return;
+        }
+        lastUse = System.nanoTime();
         // Use the player's interpolated eyes, independent of third-person camera placement.
         boolean revealWireframe = simulation && !isObserverLit(player.getEyePosition(partialTick).subtract(camera));
 
@@ -92,14 +96,14 @@ public final class LanternSimulationRenderer {
                 RenderSystem.disableColorLogicOp();
                 RenderSystem.colorMask(true, true, true, true);
                 ensureTarget(target, level);
-                copyScene(target);
+                SingularityLensScene.copyRegion(target, scene, bounds);
                 RenderSystem.viewport(0, 0, target.width, target.height);
                 RenderSystem.disableDepthTest();
                 RenderSystem.depthMask(false);
                 RenderSystem.disableBlend();
                 RenderSystem.disableCull();
                 RenderSystem.setShader(() -> shader);
-                draw(shader, event.getModelViewMatrix(), event.getProjectionMatrix(), camera, simulation, revealWireframe);
+                draw(shader, event.getModelViewMatrix(), event.getProjectionMatrix(), camera, simulation, revealWireframe, bounds);
             } finally {
                 // Also reset ShaderInstance's cached program on an interrupted draw.
                 shader.clear();
@@ -196,17 +200,28 @@ public final class LanternSimulationRenderer {
         }
     }
 
-    private static void copyScene(RenderTarget target) {
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target.frameBufferId);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
-        GlStateManager._glBlitFrameBuffer(0, 0, target.width, target.height,
-                0, 0, scene.width, scene.height,
-                GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        target.bindWrite(false);
+    private static SingularityLensProjection.ScreenBounds lightBounds(RenderLevelStageEvent event, RenderTarget target) {
+        if (LIGHT_DISTANCES[0] <= LIGHT_RADIUS * LIGHT_RADIUS) {
+            return new SingularityLensProjection.ScreenBounds(0, 0, target.width, target.height);
+        }
+        var clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
+        var light = new Matrix4f();
+        int left = target.width, bottom = target.height, right = 0, top = 0;
+        for (int offset = 0; offset < lightCount * 3; offset += 3) {
+            clip.translate(LIGHT_POSITIONS[offset], LIGHT_POSITIONS[offset + 1], LIGHT_POSITIONS[offset + 2], light);
+            var area = SingularityLensProjection.screenBounds(light, LIGHT_RADIUS, target.width, target.height);
+            if (area.isEmpty()) continue;
+            left = Math.min(left, area.x());
+            bottom = Math.min(bottom, area.y());
+            right = Math.max(right, area.x() + area.width());
+            top = Math.max(top, area.y() + area.height());
+            if (right - left == target.width && top - bottom == target.height) break;
+        }
+        return right <= left ? null : new SingularityLensProjection.ScreenBounds(left, bottom, right - left, top - bottom);
     }
 
     private static void draw(ShaderInstance shader, Matrix4f view, Matrix4f projection,
-            Vec3 camera, boolean simulation, boolean revealWireframe) {
+            Vec3 camera, boolean simulation, boolean revealWireframe, SingularityLensProjection.ScreenBounds bounds) {
         // Invert the actual rendered projection: it includes hurt/walk bobbing and its translation.
         var inverseProjection = SingularityLensProjection.inverseProjection(projection);
         shader.setSampler("SceneColor", scene.getColorTextureId());
@@ -228,12 +243,7 @@ public final class LanternSimulationRenderer {
         shader.safeGetUniform("RevealWireframe").set(revealWireframe ? 1.0F : 0.0F);
 
         // Positions are already clip-space; the pass never modifies the global view/projection.
-        var mesh = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        mesh.addVertex(-1.0F, -1.0F, 0.0F);
-        mesh.addVertex(1.0F, -1.0F, 0.0F);
-        mesh.addVertex(1.0F, 1.0F, 0.0F);
-        mesh.addVertex(-1.0F, 1.0F, 0.0F);
-        BufferUploader.drawWithShader(mesh.buildOrThrow());
+        SingularityLensScene.drawRegion(bounds, scene.width, scene.height);
     }
 
     @SubscribeEvent

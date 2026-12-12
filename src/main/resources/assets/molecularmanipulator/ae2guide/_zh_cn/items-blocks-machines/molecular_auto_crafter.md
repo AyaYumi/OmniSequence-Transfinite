@@ -17,7 +17,7 @@ item_ids:
 <ItemImage id="ae2:stonecutting_pattern" scale="4" />
 </Row>
 
-**构序自动合成器**内置 **9 个独立补货槽**，无需合成 CPU 也不向终端暴露样板，即可直接从 [ME 网络](ae2:ae2-mechanics/me-network-connections.md)取料并按设定的成品上限持续执行**合成**、**锻造**与**切石**样板。在[构筑井研究](matter_fabrication_research.md)完成**Ⅰ阶：AE 基础构筑**后解锁，默认无星算研究锁。
+**构序自动合成器**有 **9 个补货槽**，支持**合成、锻造和切石**样板。它直接从 [ME 网络](ae2:ae2-mechanics/me-network-connections.md)取料，自动补足指定数量的成品，不需要合成 CPU。放在这里的样板不会出现在终端的可合成列表中。完成[构筑井研究](matter_fabrication_research.md)的**Ⅰ阶：AE 基础构筑**即可解锁，默认不需要星算研究。
 
 ## 槽位配置与原料保留
 
@@ -42,7 +42,7 @@ item_ids:
 | **附近容器输出** | **实际输出目标库存**（默认） | 向已启用方向的相邻容器输出，并按这些相邻容器内的成品数量判断是否达标。 |
 | **附近容器输出** | **ME 网络库存** | 向相邻容器输出，但按 ME 网络中的成品数量控制启停。 |
 
-- **耗电、频道与加速：** 待机 **128 AE/t**（另加标准 AE2 样板制作能耗），占 **1 频道**。单刻制作并行随同网[星算引擎](star_computation_engine.md)提升；缺料或满容的槽位会自动退避重试（5 → 10 → 20 tick）。
+- **供电和速度：** 占 **1 个频道**，待机耗电 **128 AE/t**，合成时另计 AE2 的制作耗电。升级同一网络的[星算引擎](star_computation_engine.md)可以提高每 tick 的产量。缺少原料或存储已满时，机器会自动再试，间隔从 5 tick 延长到 10 tick，最长 20 tick。
 - **无线与拆机保留：** 支持绑定[构序无线枢纽](sequence_array_controller.md)（附加 **+512 AE/t**）；正常拆下保留样板、配置与无线绑定。
 - **同类功能：** [构序阵列](sequence_array_controller.md)的**自动合成**页同样提供 9 个输出至 ME 的独立补货槽。
 

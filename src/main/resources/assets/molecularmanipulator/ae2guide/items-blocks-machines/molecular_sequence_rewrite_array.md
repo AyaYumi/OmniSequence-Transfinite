@@ -28,7 +28,7 @@ Crafting this single-block machine requires **both** progression unlocks by defa
 ## Capabilities & Specs
 
 - **Pattern capacity:** **360 slots** across 10 pages, also exposed in 128-slot segments on the Pattern Access Terminal. Use [Pattern Providers](ae2:items-blocks-machines/pattern_provider.md) for machine **Processing Patterns** — this block only executes crafting, smithing, and stonecutting recipes.
-- **Batch & tool-wear execution:** Processes batches up to the same-network [Star Computation Engine](star_computation_engine.md) sequence parallel limit (1/tick at L0 up to 268,435,456 at L9, or unbounded at L9 overclocked). Supports container remainders, reusable catalysts, and deterministic durability tools (verifying wear states across ticks before committing).
+- **Batch crafting:** The [Star Computation Engine](star_computation_engine.md) on the same network sets the limit per tick: 1 craft at L0, 268,435,456 at L9, and no fixed limit at overclocked L9. The array returns containers and reusable catalysts. Tools that lose a fixed amount of durability per craft also work. Large orders that use tools may take a few extra ticks.
 - **Power & channels:** **8 AE/t** idle, **1 AE2 channel**. Supports wireless ME via a [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**).
 - **Persistence & cancellation:** Canceling a CPU job halts unstarted crafts and returns unused inputs while preserving completed outputs waiting for ME space. Breaking the block retains its patterns, buffered items, and wireless binding.
 

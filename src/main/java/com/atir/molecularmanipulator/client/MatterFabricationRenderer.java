@@ -10,6 +10,7 @@ import com.atir.molecularmanipulator.client.render.OmniRenderGeometry;
 import com.atir.molecularmanipulator.client.render.OmniRenderLayers;
 import com.atir.molecularmanipulator.client.render.ParallelEffectGeometry;
 import com.atir.molecularmanipulator.client.render.MatterRasterEffects;
+import com.atir.molecularmanipulator.client.render.LocalColorMesh;
 import com.atir.molecularmanipulator.client.render.MatterStellarEffects;
 import com.atir.molecularmanipulator.blockentity.MachineEffectLevels;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -84,10 +85,13 @@ public final class MatterFabricationRenderer
                         machine.sampleClientCompletionPulse(partialTick));
         double distanceSquared = Vec3.atCenterOf(center).distanceToSqr(
                 Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
-        boolean detailed = effectLevel > 1 && distanceSquared < 112.0D * 112.0D;
         var stellar = stellarAnimations.computeIfAbsent(machine, ignored -> new MatterStellarEffects.Animation())
                 .sample(time, running, animation.completion(), machine.getClientResearchVisualState(),
                         machine.sampleClientResearchElapsed(partialTick), machine.sampleClientResearchCompletionPulse(partialTick));
+        boolean active = animation.constructing() || animation.completion() > 0 || stellar.activity() > .015F
+                || stellar.researchCompletion() > 0 || !stellar.research().tasks().isEmpty();
+        double detailDistance = active ? 112D : 80D;
+        boolean detailed = effectLevel > 1 && distanceSquared < detailDistance * detailDistance;
         var poses = localPose(base, center, machine.getBlockPos());
         var prepared = preparePasses(geometry, poses, time, detailed, facing, animation, stellar);
         return new Snapshot(poses.last().copy(), time, detailed, facing, animation, stellar, prepared);
@@ -194,14 +198,17 @@ public final class MatterFabricationRenderer
         } else {
             MatterRasterEffects.renderField(poseStack, consumer, time, frame, detailed, pass.glow());
             MatterStellarEffects.render(poseStack, consumer, stellar, detailed, pass.glow());
-            drawPearlAccents(poseStack.last(), consumer, detailed, pass.glow());
+            if (detailed) (pass.glow() ? PearlAccents.GLOW : PearlAccents.DEPTH).submit(poseStack.last(), consumer);
         }
         poseStack.popPose();
     }
 
-    private static void drawPearlAccents(PoseStack.Pose pose, VertexConsumer consumer,
-            boolean detailed, boolean glow) {
-        if (!detailed) return;
+    private static final class PearlAccents {
+        static final LocalColorMesh DEPTH = LocalColorMesh.bake((pose, out) -> drawPearlAccents(pose, out, false));
+        static final LocalColorMesh GLOW = LocalColorMesh.bake((pose, out) -> drawPearlAccents(pose, out, true));
+    }
+
+    private static void drawPearlAccents(PoseStack.Pose pose, VertexConsumer consumer, boolean glow) {
         var perimeter = MatterPearlGeometry.platformOutline();
         for (int index = 0; index < perimeter.size(); index++) {
             OmniRenderGeometry.beam(pose, consumer, pearlSurface(perimeter.get(index)),

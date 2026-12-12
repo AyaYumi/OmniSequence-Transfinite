@@ -35,6 +35,8 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import org.joml.FrustumIntersection;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 /** Opt-in star_orrery preview. Animation is client-only; verified rings and operating state are synchronized. */
@@ -47,7 +49,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     public static final String[] PARTS = {"floating_pedestal", "floating_pedestal_glow",
             "floating_pedestal_dial", "floating_pedestal_dial_glow",
             "floating_front_gem", "energy_well", "gear", "well_beams", "energy_ring", "float_crystal"};
-    private static final Map<ModelResourceLocation, List<BakedQuad>> QUADS = new HashMap<>();
+    private static final Map<String, Map<String, Prepared>> PREPARED = new HashMap<>();
     private static final StarOrreryModelCache MODELS = new StarOrreryModelCache();
     private static final StarOrreryParallelEffects PARALLEL = new StarOrreryParallelEffects();
     // One persistent CPU batch per early-frame helper; no block-entity references are retained.
@@ -62,6 +64,8 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     // Rendering happens on the client render thread; reuse the plane quaternion
     // so the per-ring loop does not allocate one object per belt per frame.
     private static final Quaternionf RING_NORMAL = new Quaternionf();
+    private static final Quaternionf CRYSTAL_TILT = Axis.ZP.rotationDegrees(-90);
+    private static final CrystalPose[][] CRYSTALS = crystalPoses();
 
     public StarOrreryRenderer(BlockEntityRendererProvider.Context context) {}
 
@@ -82,7 +86,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             if (failure == null) failure = error;
             else if (error != failure) failure.addSuppressed(error);
         }
-        QUADS.clear(); CLOCKS.clear(); MODELS.close();
+        PREPARED.clear(); CLOCKS.clear(); MODELS.close();
         if (failure instanceof RuntimeException error) throw error;
         if (failure instanceof Error error) throw error;
     }
@@ -254,6 +258,9 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             float yaw = facingAngle(facing);
             poses.mulPose(Axis.YP.rotationDegrees(yaw));
             var anchorCamera = cameraInLayout(facing, cameraRelative);
+            var anchorView = lit == 0 || EarlyFrameGeometry.shadowPass() ? null : new FrustumIntersection(
+                    new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix())
+                            .mul(poses.last().pose()));
             float flowTime = CLOCKS.computeIfAbsent(be, key -> new StarOrreryCoreEffects.AccretionClock())
                     .sample((be.getLevel().getGameTime() + (double) partialTick) / 20D,
                             be.getVisualActivity(), effects > 0 && lit > 0);
@@ -263,7 +270,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             StarOrreryModelBatch.Cursor cursor = snapshot == null ? null : snapshot.openCursor();
             try {
                 try (var prepared = parallelWork ? PARALLEL.start(poses, lit, effects, anchorCamera, t, flowTime,
-                        distance, detailed, gpuRain == null) : null) {
+                        distance, detailed, gpuRain == null, anchorView) : null) {
                     DrawSink sink = (drawPoses, drawForm, part, light, translucent, brightness, alpha) -> {
                         var command = prepare(drawForm, part, translucent);
                         if (command == null) return;
@@ -285,7 +292,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
                     try (var batch = SingularityShaderVertices.batch(crystal)) {
                         if (prepared != null) prepared.crystal(crystal);
                         else {
-                            StarOrreryAnchorEffects.render(poses, crystal, lit, effects, anchorCamera, t, false);
+                            StarOrreryAnchorEffects.render(poses, crystal, lit, effects, anchorCamera, t, false, anchorView);
                             if (effectRings > 0) StarOrreryEffects.render(poses, crystal, effectRings, t, detailed, false);
                         }
                     }
@@ -310,7 +317,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
                             if (prepared != null) prepared.glow(glow);
                             else {
                                 StarOrreryEffects.render(poses, glow, effectRings, t, detailed, true);
-                                StarOrreryAnchorEffects.render(poses, glow, lit, effects, anchorCamera, t, true);
+                                StarOrreryAnchorEffects.render(poses, glow, lit, effects, anchorCamera, t, true, anchorView);
                             }
                         }
                         if (gpuRain != null) gpuRain.submit(true);
@@ -393,20 +400,32 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         }
     }
 
+    private record CrystalPose(float posX, float posY, float posZ, Quaternionf yaw) {}
+
+    private static CrystalPose[][] crystalPoses() {
+        var poses = new CrystalPose[StarOrreryLayout.RINGS][];
+        for (int ring = 0; ring < poses.length; ring++) {
+            poses[ring] = new CrystalPose[StarOrreryEffects.embeddedCrystalCount(ring)];
+            for (int index = 0; index < poses[ring].length; index++) {
+                poses[ring][index] = new CrystalPose(StarOrreryEffects.embeddedCrystalX(ring, index),
+                        StarOrreryEffects.embeddedCrystalY(ring, index), StarOrreryEffects.embeddedCrystalZ(ring, index),
+                        Axis.YP.rotation(StarOrreryEffects.embeddedCrystalYaw(ring, index)));
+            }
+        }
+        return poses;
+    }
+
     /**
      * Replace the old hanging chains with float crystals set directly into the
      * rotating belt. The pose already contains the ring plane and belt spin, so
      * these ornaments co-move with the filigree and never cancel gravity.
      */
     private static void embeddedCrystals(PoseStack poses, DrawSink sink, String form, int ring) {
-        int count = StarOrreryEffects.embeddedCrystalCount(ring);
-        for (int index = 0; index < count; index++) {
+        for (var crystal : CRYSTALS[ring]) {
             poses.pushPose();
-            poses.translate(StarOrreryEffects.embeddedCrystalX(ring, index),
-                    StarOrreryEffects.embeddedCrystalY(ring, index),
-                    StarOrreryEffects.embeddedCrystalZ(ring, index));
-            poses.mulPose(Axis.YP.rotation(StarOrreryEffects.embeddedCrystalYaw(ring, index)));
-            poses.mulPose(Axis.ZP.rotationDegrees(-90));
+            poses.translate(crystal.posX, crystal.posY, crystal.posZ);
+            poses.mulPose(crystal.yaw);
+            poses.mulPose(CRYSTAL_TILT);
             poses.scale(StarOrreryEffects.EMBEDDED_CRYSTAL_VERTICAL_SCALE,
                     StarOrreryEffects.EMBEDDED_CRYSTAL_TANGENT_SCALE,
                     StarOrreryEffects.EMBEDDED_CRYSTAL_RADIAL_SCALE);
@@ -427,6 +446,16 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
 
     /** Resolves the baked quads and exact original layer without touching any vertex consumer. */
     private static Prepared prepare(String form, String part, boolean translucent) {
+        var parts = PREPARED.computeIfAbsent(form, ignored -> new HashMap<>());
+        var command = parts.get(part);
+        if (command == null || command.translucent != translucent) {
+            command = bake(form, part, translucent);
+            parts.put(part, command);
+        }
+        return command.quads.isEmpty() ? null : command;
+    }
+
+    private static Prepared bake(String form, String part, boolean translucent) {
         var mc = Minecraft.getInstance();
         // All imported models deliberately disable automatic culling: their
         // oversized geometry lives entirely in the null-side quad list.
@@ -434,10 +463,8 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         // Filter the cap once at bake-cache time, not once per frame. No opaque
         // disk remains underneath the transparent ink, including at effects level 0.
         var id = model(form, part);
-        var quads = QUADS.computeIfAbsent(id, key ->
-                mc.getModelManager().getModel(key).getQuads(null, null, RandomSource.create(42), ModelData.EMPTY, chunkLayer)
-                        .stream().filter(quad -> keepWellMaterial(part, quad.getSprite().contents().name())).toList());
-        if (quads.isEmpty()) return null;
+        var quads = mc.getModelManager().getModel(id).getQuads(null, null, RandomSource.create(42), ModelData.EMPTY, chunkLayer)
+                .stream().filter(quad -> keepWellMaterial(part, quad.getSprite().contents().name())).toList();
         boolean glow = part.equals("well_beams") || part.equals("floating_pedestal_glow")
                 || part.equals("floating_pedestal_dial_glow");
         // Narrow well/pedestal light stays additive, without an opaque depth plane.

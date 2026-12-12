@@ -33,8 +33,10 @@ public record StarComputationBenefits(int level, boolean overclocked) {
     public long assemblerParallel() { return infinite() ? Long.MAX_VALUE : level == 0 ? 1 : (4096L << (2 * (level - 1))) * multiplier(); }
     public long cpuParallel() { return infinite() ? Long.MAX_VALUE : level == 0 ? 16 : (512L << (level - 1)) * multiplier(); }
     public long storageBytes() { return infinite() ? Long.MAX_VALUE : level == 0 ? 1024L * 1024 : (1L << (30 + 2 * (level - 1))) * multiplier(); }
+    @Deprecated
     public int speedMultiplier() { return SPEEDS[level] * multiplier(); }
     public long infoPerTick() { return overclocked ? 1L << level : 0; }
+    @Deprecated
     public int processingTicks(int baseTicks) {
         return infinite() ? 1 : Math.max(1, (int) (((long) Math.max(1, baseTicks) + speedMultiplier() - 1) / speedMultiplier()));
     }

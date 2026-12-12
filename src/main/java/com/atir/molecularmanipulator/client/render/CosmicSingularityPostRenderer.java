@@ -1,15 +1,9 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.MolecularManipulator;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -31,7 +25,6 @@ public final class CosmicSingularityPostRenderer {
             float coreRadius, float fieldRadius) {}
 
     private static final List<Hole> PENDING = new ArrayList<>();
-    private static RenderTarget scene;
 
     private CosmicSingularityPostRenderer() {}
 
@@ -49,6 +42,7 @@ public final class CosmicSingularityPostRenderer {
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            SingularityLensScene.releaseIfIdle();
             PENDING.clear();
             return;
         }
@@ -69,7 +63,7 @@ public final class CosmicSingularityPostRenderer {
         var modelView = RenderSystem.getModelViewStack();
         modelView.pushMatrix();
         try {
-            ensureTarget(target);
+            var scene = new SingularityLensScene(target, event.getProjectionMatrix());
             modelView.set(event.getModelViewMatrix());
             RenderSystem.applyModelViewMatrix();
             RenderSystem.disableDepthTest();
@@ -83,10 +77,12 @@ public final class CosmicSingularityPostRenderer {
                 var bounds = SingularityLensProjection.screenBounds(center, hole.fieldRadius,
                         event.getProjectionMatrix(), target.width, target.height);
                 if (bounds.isEmpty()) continue;
-                // Refraction samples up to 12% of the screen height beyond the output pixel.
-                copyScene(target, bounds.expand((int) Math.ceil(target.height * .12D) + 2,
-                        target.width, target.height));
-                draw(hole, event.getModelViewMatrix(), event.getProjectionMatrix(), bounds);
+                var shader = OmniShaders.cosmicLens();
+                shader.safeGetUniform("LensTime").set(hole.time);
+                shader.safeGetUniform("CoreRadius").set(hole.coreRadius);
+                shader.safeGetUniform("FieldRadius").set(hole.fieldRadius);
+                shader.safeGetUniform("HoleKind").set(hole.white ? 1.0F : 0.0F);
+                scene.draw(shader, center, bounds);
             }
         } finally {
             PENDING.clear();
@@ -102,53 +98,6 @@ public final class CosmicSingularityPostRenderer {
         }
     }
 
-    private static void ensureTarget(RenderTarget target) {
-        if (scene != null && (scene.width != target.width || scene.height != target.height
-                || scene.isStencilEnabled() != target.isStencilEnabled())) {
-            scene.destroyBuffers();
-            scene = null;
-        }
-        if (scene == null) {
-            scene = new TextureTarget(target.width, target.height, true, Minecraft.ON_OSX);
-            if (target.isStencilEnabled()) scene.enableStencil();
-            scene.setFilterMode(GL11.GL_LINEAR);
-        }
-    }
-
-    private static void copyScene(RenderTarget target, SingularityLensProjection.ScreenBounds bounds) {
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target.frameBufferId);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
-        int right = bounds.x() + bounds.width(), top = bounds.y() + bounds.height();
-        GlStateManager._glBlitFrameBuffer(bounds.x(), bounds.y(), right, top,
-                bounds.x(), bounds.y(), right, top,
-                GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        target.bindWrite(false);
-    }
-
-    private static void draw(Hole hole, Matrix4f view, Matrix4f projection,
-            SingularityLensProjection.ScreenBounds bounds) {
-        var shader = OmniShaders.cosmicLens();
-        var center = SingularityLensProjection.centerInViewSpace(hole.pose, 0, view);
-        var inverseProjection = SingularityLensProjection.inverseProjection(projection);
-        shader.setSampler("SceneColor", scene.getColorTextureId());
-        shader.setSampler("SceneDepth", scene.getDepthTextureId());
-        shader.safeGetUniform("SceneSize").set((float) scene.width, (float) scene.height);
-        shader.safeGetUniform("CoreCenter").set(center);
-        shader.safeGetUniform("ViewOrigin").set(SingularityLensProjection.viewOrigin(inverseProjection));
-        shader.safeGetUniform("LensProjection").set(projection);
-        shader.safeGetUniform("InverseProjection").set(inverseProjection);
-        shader.safeGetUniform("LensTime").set(hole.time);
-        shader.safeGetUniform("CoreRadius").set(hole.coreRadius);
-        shader.safeGetUniform("FieldRadius").set(hole.fieldRadius);
-        shader.safeGetUniform("HoleKind").set(hole.white ? 1.0F : 0.0F);
-        float left = 2F * bounds.x() / scene.width - 1F, bottom = 2F * bounds.y() / scene.height - 1F;
-        float right = 2F * (bounds.x() + bounds.width()) / scene.width - 1F;
-        float top = 2F * (bounds.y() + bounds.height()) / scene.height - 1F;
-        var mesh = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        mesh.addVertex(left, bottom, 0); mesh.addVertex(right, bottom, 0);
-        mesh.addVertex(right, top, 0); mesh.addVertex(left, top, 0);
-        BufferUploader.drawWithShader(mesh.buildOrThrow());
-    }
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { release(); }
@@ -156,13 +105,6 @@ public final class CosmicSingularityPostRenderer {
     public static void release() {
         RenderSystem.assertOnRenderThreadOrInit();
         PENDING.clear();
-        if (scene != null) {
-            int readTarget = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-            int drawTarget = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-            scene.destroyBuffers();
-            scene = null;
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readTarget);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawTarget);
-        }
+        SingularityLensScene.release();
     }
 }

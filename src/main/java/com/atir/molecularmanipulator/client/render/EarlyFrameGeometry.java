@@ -37,10 +37,11 @@ public final class EarlyFrameGeometry {
     @SuppressWarnings("unchecked")
     public static <T extends BlockEntity, S extends Snapshot> S take(
             Source<T, S> source, T machine, float partialTick, PoseStack base) {
-        if (shadowPass() || machine.getLevel() != Minecraft.getInstance().level) return null;
+        if (!ParallelEffectGeometry.isAvailable() || shadowPass() || machine.getLevel() != Minecraft.getInstance().level) return null;
         for (var raw : ENTRIES) {
             if (raw.machine.get() == machine && raw.source == source) {
                 var entry = (Entry<T, S>) raw;
+                entry.requested = true;
                 return entry.pending.take(inFrame, partialTick, base);
             }
         }
@@ -50,29 +51,42 @@ public final class EarlyFrameGeometry {
 
     @SubscribeEvent
     public static void stage(RenderLevelStageEvent event) {
+        var stage = event.getStage();
+        if (stage != RenderLevelStageEvent.Stage.AFTER_SKY && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL
+                && (stage != RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS || inFrame)) return;
         if (shadowPass()) return;
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            finish();
+        if (stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            if (inFrame) finish();
             inFrame = true;
             var client = Minecraft.getInstance();
+            var dispatcher = client.getBlockEntityRenderDispatcher();
+            long now = System.nanoTime();
             var iterator = ENTRIES.iterator();
             while (iterator.hasNext()) {
                 var entry = iterator.next();
                 var machine = entry.machine.get();
                 if (machine == null || machine.isRemoved() || machine.getLevel() != client.level
-                        || client.getBlockEntityRenderDispatcher().getRenderer(machine) != entry.source) {
+                        || !entry.requested && now - entry.lastSeen > 10_000_000_000L) {
                     entry.close();
                     iterator.remove();
                     continue;
                 }
-                if (!ParallelEffectGeometry.isAvailable()) continue;
-                var renderer = client.getBlockEntityRenderDispatcher().getRenderer(machine);
+                if (!entry.requested) continue;
+                entry.requested = false;
+                entry.lastSeen = now;
+                var renderer = dispatcher.getRenderer(machine);
+                if (renderer != entry.source) {
+                    entry.close();
+                    iterator.remove();
+                    continue;
+                }
                 if (!machine.getType().isValid(machine.getBlockState())
                         || !renderer.shouldRender(machine, event.getCamera().getPosition())
-                        || !ClientHooks.isBlockEntityRendererVisible(client.getBlockEntityRenderDispatcher(), machine, event.getFrustum())) continue;
+                        || !renderer.shouldRenderOffScreen(machine)
+                        && !ClientHooks.isBlockEntityRendererVisible(dispatcher, machine, event.getFrustum())) continue;
                 entry.prepare(event);
             }
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+        } else if (inFrame) {
             finish();
         }
     }
@@ -85,6 +99,7 @@ public final class EarlyFrameGeometry {
 
         void set(S snapshot, float partialTick, PoseStack base) {
             close();
+            if (snapshot == null) return;
             this.snapshot = snapshot;
             this.partialTick = partialTick;
             this.base = base.last().copy();
@@ -116,6 +131,8 @@ public final class EarlyFrameGeometry {
         final WeakReference<T> machine;
         final ParallelEffectGeometry geometry = new ParallelEffectGeometry();
         final Pending<S> pending = new Pending<>();
+        boolean requested = true;
+        long lastSeen;
 
         Entry(Source<T, S> source, T machine) {
             this.source = source;
@@ -187,7 +204,7 @@ public final class EarlyFrameGeometry {
         catch (ReflectiveOperationException failure) { throw new IllegalStateException("Cannot inspect Iris render view", failure); }
     }
 
-    private static boolean shadowPass() {
+    static boolean shadowPass() {
         if (SHADOW == null) return false;
         try { return (boolean) SHADOW.invokeExact(); }
         catch (Throwable failure) { throw new IllegalStateException("Cannot inspect Iris render view", failure); }

@@ -16,7 +16,7 @@ item_ids:
 <ItemImage id="ae2:crafting_terminal" scale="4" />
 </Row>
 
-The **Transfinite Compute Nexus** condenses the full capabilities of an [Omni Computation Core](omni_computation_core.md) — virtual multi-order lanes, automatic per-network AELIS activation, and L7+ capacity-based batch dispatch — into a **single block**.
+The **Transfinite Compute Nexus** runs several orders at once like an [Omni Computation Core](omni_computation_core.md), but takes up **one block**. It uses AELIS to plan new orders. With an **L7** or higher Star Computation Engine on the same network, it can send multiple sets of materials at once if the machine has room.
 
 ## Unlock Requirements
 
@@ -29,7 +29,7 @@ Crafting this block requires **all three** conditions by default:
 
 - **Power & channels:** Default **16,384 AE/t** idle (server-configurable), **1 AE2 channel**. Connect a cable or external ME device to any of its 6 faces; an isolated cluster of adjacent Nexuses with no external ME device will not come online.
 - **No wireless hub or chunk loading:** Unlike the multiblock [Omni Computation Core](omni_computation_core.md), the Nexus has no controller GUI, no quantum slot, does **not** bind to a [Sequence Wireless Hub](sequence_array_controller.md), does **not** use folded-building reclaim, and does **not** force-load its chunk (keep its chunk loaded yourself).
-- **Tier scaling:** Shares the exact same L0–L9 storage, rolling-op, L7+ batch dispatch, and L9 overclocking table as the [Omni Computation Core](omni_computation_core.md).
+- **Upgrades:** See the [Omni Computation Core](omni_computation_core.md) for storage, delivery, and overclocking at each tier.
 - **Relocation:** Settle active orders before breaking; breaking the block preserves recoverable state until placed back onto an active external ME network.
 
 ## Recipe

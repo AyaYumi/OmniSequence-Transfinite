@@ -3,6 +3,7 @@ package com.atir.molecularmanipulator.client;
 import com.atir.molecularmanipulator.blockentity.OmniCrownGeometry;
 import com.atir.molecularmanipulator.blockentity.OmniComputationStructure.PartType;
 import com.atir.molecularmanipulator.client.render.ParallelEffectGeometry;
+import com.atir.molecularmanipulator.client.render.LocalColorMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.world.phys.Vec3;
@@ -23,8 +24,55 @@ final class OmniOrbitalEffects {
             .map(part -> new Vec3(part.x(), part.y() - OmniCrownGeometry.CENTER_Y, part.z())).toList();
 
     static final int PART_COUNT = OmniCrownGeometry.orbits().size() + 1;
+    private static final int[] PASSES = {PART_COUNT, PART_COUNT * 2};
+    private static final int[] LAUNCH_ORDER = launchOrder();
+    private static final LocalColorMesh[][] RAILS = {rails(false, false), rails(false, true),
+            rails(true, false), rails(true, true)};
+    private static final LocalColorMesh[][] CALIBRATIONS = {calibrations(false), calibrations(true)};
 
     private OmniOrbitalEffects() { }
+
+    private static int[] launchOrder() {
+        var order = new int[PART_COUNT * 2];
+        order[0] = PART_COUNT - 1;
+        order[1] = PART_COUNT * 2 - 1;
+        for (int index = 0; index < PART_COUNT - 1; index++) {
+            order[2 + index] = index;
+            order[PART_COUNT + 1 + index] = PART_COUNT + index;
+        }
+        return order;
+    }
+
+    private static LocalColorMesh[] rails(boolean detailed, boolean glow) {
+        var rails = new LocalColorMesh[PART_COUNT - 1];
+        for (int index = 0; index < rails.length; index++) {
+            var orbit = OmniCrownGeometry.orbits().get(index);
+            int color = index == 2 ? CYAN : VIOLET;
+            rails[index] = LocalColorMesh.bake((pose, out) -> {
+                for (double offset : new double[] {-0.68, 0.68}) {
+                    orbitArc(pose, out, orbit, 0, Math.TAU, detailed ? 192 : 96, offset,
+                            glow ? 0.115F : 0.05F, color, glow ? 23 : 165);
+                }
+            });
+        }
+        return rails;
+    }
+
+    private static LocalColorMesh[] calibrations(boolean glow) {
+        var orbit = OmniCrownGeometry.orbits().getFirst();
+        var groups = new LocalColorMesh[24];
+        for (int group = 0; group < groups.length; group++) {
+            double phase = group * Math.TAU / groups.length;
+            groups[group] = LocalColorMesh.bake((pose, out) -> {
+                for (int tick = -1; tick <= 1; tick++) {
+                    double angle = phase + tick * 0.018;
+                    line(pose, out, orbitPoint(orbit, angle, -0.30), orbitPoint(orbit, angle, tick == 0 ? 0.38 : 0.08),
+                            glow ? 0.065F : 0.024F, 0, 255);
+                }
+            });
+        }
+        return groups;
+    }
 
     /** One task per orbit plus the remaining field, for each of the two ordered passes. */
     @SuppressWarnings("unchecked")
@@ -33,8 +81,8 @@ final class OmniOrbitalEffects {
         if (!detailed || !ParallelEffectGeometry.isAvailable()) return null;
         var tasks = (Consumer<VertexConsumer>[]) new Consumer<?>[PART_COUNT * 2];
         float drive = Math.clamp(activity, 0, 1), pulse = Math.clamp(completion, 0, 1);
+        var pose = stack.last().copy();
         for (int pass = 0; pass < 2; pass++) for (int part = 0; part < PART_COUNT; part++) {
-            var pose = stack.last().copy();
             int index = part;
             boolean glow = pass == 1;
             tasks[pass * PART_COUNT + part] = out -> {
@@ -45,12 +93,11 @@ final class OmniOrbitalEffects {
                 }
             };
         }
-        return geometry.prepare(tasks);
+        return geometry.prepareGroups(PASSES, LAUNCH_ORDER, tasks);
     }
 
     static void submit(ParallelEffectGeometry.Frame frame, VertexConsumer out, boolean glow) {
-        int from = glow ? PART_COUNT : 0;
-        for (int part = 0; part < PART_COUNT; part++) frame.submit(from + part, out);
+        frame.submit(glow ? 1 : 0, out);
     }
 
     static void render(PoseStack stack, VertexConsumer out, double angle, float activity,
@@ -75,21 +122,14 @@ final class OmniOrbitalEffects {
         for (int index = from; index < to; index++) {
             var orbit = OmniCrownGeometry.orbits().get(index);
             int color = index == 2 ? CYAN : VIOLET;
-            int segments = detailed ? 192 : 96;
-            for (double offset : new double[] {-0.68, 0.68}) {
-                orbitArc(pose, out, orbit, 0, Math.TAU, segments, offset,
-                        glow ? 0.115F : 0.05F, color, glow ? 23 : 165);
-            }
+            RAILS[(detailed ? 2 : 0) + (glow ? 1 : 0)][index].submit(pose, out);
             if (index == 0) {
                 // Twenty-four calibration groups, not twelve closed emblems.
-                for (int group = 0; group < 24; group++) {
-                    double phase = group * Math.TAU / 24;
-                    for (int tick = -1; tick <= 1; tick++) {
-                        double a = phase + tick * 0.018;
-                        line(pose, out, orbitPoint(orbit, a, -0.30), orbitPoint(orbit, a, tick == 0 ? 0.38 : 0.08),
-                                glow ? 0.065F : 0.024F, pulse > 0.5 ? PEARL : color,
-                                Math.round(glow ? 18 + pulse * 16 : 136 + pulse * 72));
-                    }
+                var groups = CALIBRATIONS[glow ? 1 : 0];
+                int tint = argb(pulse > 0.5 ? PEARL : color, Math.round(glow ? 18 + pulse * 16 : 136 + pulse * 72));
+                for (int group = 0; group < groups.length; group++) {
+                    double phase = group * Math.TAU / groups.length;
+                    groups[group].tinted(pose, out, tint);
                     double moving = phase + angle * 0.002;
                     orbitArc(pose, out, orbit, moving, 0.095, 4, 0,
                             glow ? 0.085F : 0.028F, color, glow ? 19 : 142);
@@ -202,19 +242,20 @@ final class OmniOrbitalEffects {
         int latitudeCount = detailed ? 3 : 1;
         for (int band = 0; band < latitudeCount; band++) {
             double latitude = latitudeCount == 1 ? 0 : (band - 1) * 0.64;
+            var previous = sphere(8.45, spin, latitude);
             for (int step = 0; step < segments; step++) {
-                if (step % 12 == 11) continue;
-                line(pose, out, sphere(8.45, spin + step * Math.TAU / segments, latitude),
-                        sphere(8.45, spin + (step + 1) * Math.TAU / segments, latitude),
-                        glow ? 0.085F : 0.032F, CYAN, glow ? 16 : 114);
+                var next = sphere(8.45, spin + (step + 1) * Math.TAU / segments, latitude);
+                if (step % 12 != 11) line(pose, out, previous, next, glow ? 0.085F : 0.032F, CYAN, glow ? 16 : 114);
+                previous = next;
             }
         }
         for (int plane = 0; plane < (detailed ? 3 : 2); plane++) {
             double longitude = spin + plane * Math.PI / (detailed ? 3 : 2);
+            var previous = sphere(8.5, longitude, 0);
             for (int step = 0; step < segments; step++) {
-                double a = step * Math.TAU / segments, b = (step + 1) * Math.TAU / segments;
-                line(pose, out, sphere(8.5, longitude, a), sphere(8.5, longitude, b),
-                        glow ? 0.085F : 0.032F, plane % 2 == 0 ? CYAN : VIOLET, glow ? 16 : 114);
+                var next = sphere(8.5, longitude, (step + 1) * Math.TAU / segments);
+                line(pose, out, previous, next, glow ? 0.085F : 0.032F, plane % 2 == 0 ? CYAN : VIOLET, glow ? 16 : 114);
+                previous = next;
             }
         }
         int panels = detailed ? 6 : 3;
@@ -254,14 +295,19 @@ final class OmniOrbitalEffects {
         }
         if (pulse > 0.001F) {
             double latitude = -Math.PI / 2 + (1 - pulse) * Math.PI;
+            double radius = 4.8 + (1 - pulse) * 4.25;
+            var parallel = sphere(8.95, 0, latitude);
+            var meridian = sphere(radius, spin, 0);
             for (int step = 0; step < segments; step++) {
-                line(pose, out, sphere(8.95, step * Math.TAU / segments, latitude),
-                        sphere(8.95, (step + 1) * Math.TAU / segments, latitude),
+                double phase = (step + 1) * Math.TAU / segments;
+                var nextParallel = sphere(8.95, phase, latitude);
+                var nextMeridian = sphere(radius, spin, phase);
+                line(pose, out, parallel, nextParallel,
                         glow ? 0.15F : 0.062F, PEARL, Math.round(pulse * (glow ? 35 : 225)));
-                double a = step * Math.TAU / segments, b = (step + 1) * Math.TAU / segments;
-                double radius = 4.8 + (1 - pulse) * 4.25;
-                line(pose, out, sphere(radius, spin, a), sphere(radius, spin, b),
+                line(pose, out, meridian, nextMeridian,
                         glow ? 0.11F : 0.045F, VIOLET, Math.round(pulse * (glow ? 29 : 177)));
+                parallel = nextParallel;
+                meridian = nextMeridian;
             }
         }
     }

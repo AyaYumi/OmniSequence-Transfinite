@@ -1,8 +1,8 @@
 # Local Build Dependencies / 本地编译依赖
 
-Place compile-only dependency JARs in this directory before building **OmniSequence: Transfinite** (`21.3.1.1`) for **Minecraft 1.21.1 / NeoForge (Java 21)** from source. Players installing a released mod JAR do not need this directory; see [README.md](../README.md#installation--compatibility) or [README.zh-CN.md](../README.zh-CN.md#安装与兼容环境).
+Place compile-only dependency JARs in this directory before building **OmniSequence: Transfinite** (`21.3.1.2`) for **Minecraft 1.21.1 / NeoForge (Java 21)** from source. Players installing a released mod JAR do not need this directory; see [README.md](../README.md#installation--compatibility) or [README.zh-CN.md](../README.zh-CN.md#安装与兼容环境).
 
-从源码构建 **OmniSequence: Transfinite**（`21.3.1.1`，Minecraft **1.21.1 / NeoForge，Java 21**）前，请将所需的仅编译期依赖 JAR 放入本目录。普通玩家直接安装发布版 JAR 时无需操作本目录，请见[中文安装说明](../README.zh-CN.md#安装与兼容环境)。
+从源码构建 **OmniSequence: Transfinite**（`21.3.1.2`，Minecraft **1.21.1 / NeoForge，Java 21**）前，请将所需的仅编译期依赖 JAR 放入本目录。普通玩家直接安装发布版 JAR 时无需操作本目录，请见[中文安装说明](../README.zh-CN.md#安装与兼容环境)。
 
 ---
 

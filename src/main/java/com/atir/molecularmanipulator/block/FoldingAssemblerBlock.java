@@ -2,8 +2,6 @@ package com.atir.molecularmanipulator.block;
 
 import appeng.block.AEBaseEntityBlock;
 import com.atir.molecularmanipulator.blockentity.FoldingAssemblerBlockEntity;
-import com.atir.molecularmanipulator.building.BuildingPackage;
-import com.atir.molecularmanipulator.building.BuildingType;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;

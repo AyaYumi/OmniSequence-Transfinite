@@ -18,7 +18,7 @@ item_ids:
 <ItemImage id="molecularmanipulator:star_chart_calibrator" scale="4" />
 </Row>
 
-The spatial folding system lets you order complete multiblocks directly through [ME Autocrafting](ae2:ae2-mechanics/autocrafting.md) as a single **Folded Building Package**, deploy them with a **Star Chart Calibrator**, or seal and relocate working multiblocks — with full inventories, patterns, catalysts, research, and wireless bindings intact — across locations or dimensions within the same save.
+Order a **Folded Building Package** through [ME Autocrafting](ae2:ae2-mechanics/autocrafting.md), then use a **Star Chart Calibrator** to choose a site and unfold the structure. You can also pack up an existing machine and move it anywhere in the same save, even across dimensions. Its inventory, patterns, catalysts, research, and wireless settings move with it.
 
 ## Ordering Fresh Packages (Spatial Folding Assembler)
 
@@ -39,10 +39,10 @@ Connect a **Spatial Folding Assembler** (**2 AE/t** idle, up to **64** pending c
 1. Keep the **Folded Building Package** in your inventory and right-click the build site with a **Star Chart Calibrator** (within 256 blocks).
 2. Choose the package, adjust X/Y/Z (**±1 block**, or **±8** with Shift), and rotate facing. **Base Y is the lowest solid block**, not the controller (`Star Orrery core = Base Y + 37`; `Singularity Hub controller = Base Y + 65`, total **97 × 97 × 129**).
 3. Inspect the world projection: **cyan** = structure, **gold** = outer bounds, **red** = obstruction (clear all conflicts, including mandatory open light wells).
-4. Click **Confirm Spatial Unfold**. The package locks in your inventory until deployment finishes and is consumed on completion; the Calibrator is reusable.
+4. Click **Confirm Spatial Unfold**. Blocks disappear from the projection as they are placed. The package stays locked in its slot until the build finishes, then it is consumed. You can reuse the Calibrator.
 
 - Pressing **Esc** only hides the UI while keeping the pinned site — click **Cancel Point** to pick a new site.
-- To abort an active deployment safely, reopen the Calibrator panel and click **Interrupt and Reclaim Building** (never mine a half-deployed multiblock).
+- To stop construction, open the Calibrator again and click **Interrupt and Reclaim Building**. Do not break a partly built machine by hand.
 
 ## Reclaiming & Relocating Working Multiblocks
 
@@ -53,7 +53,7 @@ Supported machines: **Matter Fabrication Well**, **Sequence Array**, multiblock 
 3. Collect the sealed package (if your inventory was full, free a slot and right-click air with the Calibrator).
 4. Unfold at the new site or dimension within the same save, reconnect ME (wireless hub bindings are preserved if the hub was not moved/replaced), and restart collection manually.
 
-> **Backup warning:** Sealed archives live on disk under `<world>/data/molecularmanipulator/buildings/`; the package item only holds an archive ID and can be unfolded once. Always back up the entire world folder — copying only the item to another world will not transfer the building.
+> **Back up the entire world folder.** Each sealed package can be unfolded only once. The building data stays in `<world>/data/molecularmanipulator/buildings/` in the original save. Copying just the item to another save will not restore the building.
 
 ## Recipes
 

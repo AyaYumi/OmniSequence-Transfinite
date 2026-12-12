@@ -24,7 +24,6 @@ import appeng.me.helpers.PlayerSource;
 import appeng.util.inv.AppEngInternalInventory;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipeInput;
-import com.atir.molecularmanipulator.starcomputation.StarComputationNetwork;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import com.atir.molecularmanipulator.research.MatterResearchProgress;
@@ -776,6 +775,19 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         return true;
     }
 
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
+
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds(
+            Direction facing, List<MatterFabricationStructure.Part> parts) {
+        if (buildEffectBounds == null) {
+            var positions = new ArrayList<BlockPos>(parts.size());
+            for (var part : parts) positions.add(MatterFabricationStructure.worldPos(worldPosition, facing, part));
+            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
+                    worldPosition, positions);
+        }
+        return buildEffectBounds;
+    }
+
     private void processBuild() {
         if (level == null || buildOwner == null || level.getServer() == null) {
             return;
@@ -786,6 +798,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         }
         Direction facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         var parts = MatterFabricationStructure.parts(buildTargetLayout);
+        var bounds = buildEffectBounds(facing, parts);
+        List<BlockPos> placedFlashes = null;
         int budget = BUILD_BLOCKS_PER_TICK;
         while (budget-- > 0 && buildCursor < parts.size()) {
             var part = parts.get(buildCursor++);
@@ -821,6 +835,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
                 saveChanges();
                 return;
             }
+            if (placedFlashes == null) placedFlashes = new ArrayList<>();
+            placedFlashes.add(pos);
         }
         if (buildCursor >= parts.size()) {
             boolean completedUpdate = updatingStructure;
@@ -837,16 +853,40 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
                 updateSourceLayout = MatterFabricationStructure.StructureLayout.NONE;
             }
             refreshStructure();
+            if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                        serverLevel,
+                        com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                        worldPosition, bounds,
+                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
+            }
+            buildEffectBounds = null;
             player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                     completedUpdate
                             ? "message.molecularmanipulator.structure_update_complete"
                             : "message.molecularmanipulator.fabrication.build_complete"), false);
+        } else if (level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && (placedFlashes != null || serverLevel.getGameTime() % 2 == 0)) {
+            float progress = parts.isEmpty() ? 1.0F : Math.min(1.0F, buildCursor / (float) parts.size());
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
+                    progress, placedFlashes == null ? List.of() : placedFlashes);
         }
         saveChanges();
     }
 
     private void abortStructureBuild(ServerPlayer player) {
         building = false;
+        buildEffectBounds = null;
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.cancel(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition);
+        }
         if (updatingStructure) {
             buildCursor = Math.max(0, buildCursor - 1);
             setState(ProcessingState.STRUCTURE_INCOMPLETE);

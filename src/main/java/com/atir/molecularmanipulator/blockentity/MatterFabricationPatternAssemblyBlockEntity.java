@@ -7,6 +7,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.blockentity.crafting.PatternProviderBlockEntity;
+import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 import com.atir.molecularmanipulator.registry.ModContent;
@@ -57,8 +58,14 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
         return AEItemKey.of(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_ITEM.get());
     }
 
-    public void openAssemblyMenu(Player player, MenuHostLocator locator) {
+    @Override
+    public void openMenu(Player player, MenuHostLocator locator) {
         MenuOpener.open(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_MENU.get(), player, locator);
+    }
+
+    @Override
+    public void returnToMainMenu(Player player, ISubMenu subMenu) {
+        MenuOpener.returnTo(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_MENU.get(), player, subMenu.getLocator());
     }
 
     public void rename(String requestedName) {

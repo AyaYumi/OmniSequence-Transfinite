@@ -1353,6 +1353,21 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         if (!singleBlock) com.atir.molecularmanipulator.building.BuildingTransfer.seal(player, this);
     }
 
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
+
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds(Direction facing) {
+        if (buildEffectBounds == null) {
+            var positions = new ArrayList<BlockPos>();
+            for (var part : OmniComputationStructure.parts()) {
+                if (part.type() == OmniComputationStructure.PartType.AIR) continue;
+                positions.add(OmniComputationStructure.worldPos(worldPosition, facing, part));
+            }
+            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
+                    worldPosition, positions);
+        }
+        return buildEffectBounds;
+    }
+
     private void processBuild() {
         if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || buildOwner == null) {
             pauseUpgradeOrStopBuild();
@@ -1365,6 +1380,8 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         }
         var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         if (rebuildingLegacyStructure && !OmniComputationStructure.areRequiredChunksLoaded(level, worldPosition, facing)) return;
+        var bounds = buildEffectBounds(facing);
+        List<BlockPos> placedFlashes = null;
         int placed = 0;
         while (buildCursor < buildQueue.size() && placed < BUILD_BLOCKS_PER_TICK) {
             var part = buildQueue.get(buildCursor);
@@ -1435,18 +1452,34 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
                 pauseUpgradeOrStopBuild();
                 return;
             }
+            if (placedFlashes == null) placedFlashes = new ArrayList<>();
+            placedFlashes.add(targetPos);
             advanceBuildCursor();
             placed++;
         }
         setChanged();
         if (buildCursor >= buildQueue.size()) {
             boolean updatedLegacyStructure = rebuildingLegacyStructure;
-            stopBuild();
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
+            buildEffectBounds = null;
+            stopBuild(false);
             refreshStructureNow();
             player.displayClientMessage(
                     Component.translatable(updatedLegacyStructure
                             ? "message.molecularmanipulator.structure_update_complete"
                             : "message.molecularmanipulator.omni.build_complete"), false);
+        } else if (placedFlashes != null || serverLevel.getGameTime() % 2 == 0) {
+            float progress = buildQueue.isEmpty() ? 1.0F : Math.min(1.0F, buildCursor / (float) buildQueue.size());
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
+                    progress, placedFlashes == null ? List.of() : placedFlashes);
         }
     }
 
@@ -1639,7 +1672,18 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     }
 
     private void stopBuild() {
+        stopBuild(true);
+    }
+
+    private void stopBuild(boolean cancelEffect) {
         building = false;
+        buildEffectBounds = null;
+        if (cancelEffect && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.cancel(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition);
+        }
         rebuildingLegacyStructure = false;
         upgradeSourceLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
         upgradeSourceBlocks = Map.of();

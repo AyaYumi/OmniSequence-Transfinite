@@ -2,13 +2,13 @@
 
 整合包作者与模组开发者可通过标准数据包、KubeJS `ServerEvents.recipes` 或 Java API 为**物质构筑井**添加加工配方、多轮研究树以及整机配方导入。搭建与日常操作见[中文 README](../README.zh-CN.md)或在控制器按 **G**。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.1`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。  
+当前对应 **OmniSequence: Transfinite `21.3.1.2`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。
 [English](matter-research-api.md) · [API 索引](README.zh-CN.md) · [万物演算供应器 API](omni-provider-api.zh-CN.md)
 
 | 配方类型 | 作用 |
 | --- | --- |
 | `molecularmanipulator:matter_fabrication` | 物质构筑井执行的加工配方 |
-| `molecularmanipulator:matter_research` | 解锁配方并提升批量并行的单井研究分支 |
+| `molecularmanipulator:matter_research` | 解锁配方并缩短加工耗时的单井研究分支 |
 | `molecularmanipulator:matter_machine_import` | 声明整台外部机器的配方导入、字段映射与研究生成 |
 
 三者均位于 `data/<namespace>/recipe/`（1.21.1 单数目录）。研究进度**按每座构筑井控制器独立保存**，不属于玩家也不属于全网。
@@ -32,14 +32,14 @@ ServerEvents.recipes(event => {
     ae_per_tick: 128,
     unlocks: ['kubejs:stone_processing'],
     depths: [
-      { parallel: '4' },
-      { material_multiplier: '3', parallel: '1024' },
+      { speed_multiplier: '1' },
+      { material_multiplier: '3', speed_multiplier: '2' },
       {
         ingredients: [
           { ingredient: { item: 'ae2:fluix_crystal' }, count: '512' },
           { ingredient: { item: 'minecraft:diamond' }, count: '64' }
         ],
-        parallel: '9223372036854775807'
+        processing_ticks: 1
       }
     ]
   }).id('kubejs:stone_research');
@@ -100,27 +100,27 @@ ServerEvents.recipes(event => {
 `depths` 单项字段：
 - `material_multiplier`：正 long，默认 `1`（若提供 `ingredients` 则忽略倍率）
 - `ingredients`：可选本轮完整替代耗材（`[]` 表示免费一轮）
-- `parallel`：必填正 long（单批并行上限）
-- `speed_multiplier`（默认 `1`）与 `processing_ticks`（默认 `0`）：仅保留解码兼容，运行时不生效。
+- `parallel`：仅为旧数据包保留的可选正 long，不再决定并行。
+- `speed_multiplier`：正 long，默认 `1`，加工耗时为基础 tick 数除以倍率后向上取整。`processing_ticks` 为非负整数，默认 `0`，大于零时优先使用该固定耗时。
 
 > **JavaScript `2^53 - 1` 精度提示：** `matter_research` 的所有 long 字段（`count`、`material_multiplier`、`parallel`、`speed_multiplier`）均支持十进制字符串，超过 `2^53 - 1` 时务必加引号（如 `'9223372036854775807'`）。费用乘法溢出时直接拒绝开始，不会变成负数。
 
 ### 默认九轮并行与速度模型
 
-| 累计完成次数 | 默认耗材倍率 | 并行上限 |
+| 累计完成次数 | 默认耗材倍率 | 加工速度或固定耗时 |
 | ---: | ---: | ---: |
-| 1 | ×1 | `1` |
-| 2 | ×2 | `256` |
-| 3 | ×4 | `65,536` |
-| 4 | ×8 | `16,777,216` |
-| 5 | ×16 | `4,294,967,296` |
-| 6 | ×32 | `1,099,511,627,776` |
-| 7 | ×64 | `281,474,976,710,656` |
-| 8 | ×128 | `72,057,594,037,927,936` |
-| 9 | ×256 | `9,223,372,036,854,775,807`（`Long.MAX_VALUE`） |
+| 1 | ×1 | ×1 |
+| 2 | ×2 | ×2 |
+| 3 | ×4 | ×4 |
+| 4 | ×8 | ×8 |
+| 5 | ×16 | ×16 |
+| 6 | ×32 | ×32 |
+| 7 | ×64 | ×64 |
+| 8 | ×128 | ×128 |
+| 9 | ×256 | 1 tick |
 
-- 深度研究仅提升**并行上限**；多研究解锁同一配方取最大值。无归属研究且 `requires_research: false` 的基础配方继承本井 `molecularmanipulator:research/ae_foundation` 的并行上限（未完成时为 `1`）。
-- **生产速度**仅由控制器同网**星算引擎**决定：`max(1, ceil(基础ticks / 有效speedMultiplier))`，L9 持续超频为 **`1` tick**（无引擎为 `1×`）。内置加工与整机导入默认基础耗时 `400` tick（20 秒）；研究自身 `duration` 不受引擎加速。
+- 同一配方有多个归属研究时，取各分支已完成轮次中的最短加工耗时。无归属且 `requires_research: false` 的配方继承本井 `molecularmanipulator:research/ae_foundation` 的加工速度。没有适用的已完成研究时按原速加工。研究自身 `duration` 不变。
+- **单批并行上限**与同网构序阵列的并行数一致：无星算引擎或 L0 为 `1`，L1 为 `4096`，此后每级乘 `4`。L1–L8 超频翻倍，L9 超频解除固定上限。实际批量仍受原料、供能与数值容量限制。
 
 ---
 

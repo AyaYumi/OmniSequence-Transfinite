@@ -9,6 +9,7 @@ import com.atir.molecularmanipulator.client.render.StarOrreryRenderer;
 import com.atir.molecularmanipulator.client.render.NexusFormedGeometry;
 import com.atir.molecularmanipulator.client.render.AutoCrafterGlowGeometry;
 import com.atir.molecularmanipulator.client.render.OmniShaders;
+import com.atir.molecularmanipulator.client.render.OmniRenderLayers;
 import com.atir.molecularmanipulator.client.render.SingularityWhiteHoleRenderer;
 import com.atir.molecularmanipulator.client.render.CosmicSingularityRenderer;
 import com.atir.molecularmanipulator.client.render.CosmicSingularityPostRenderer;
@@ -26,6 +27,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT,
@@ -41,6 +43,10 @@ public final class ClientEvents {
                         net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
                         (minecraft, parent) -> new net.neoforged.neoforge.client.gui.ConfigurationScreen(container, parent))));
         event.enqueueWork(SingularityRenderCompatibility::initialize);
+        event.enqueueWork(() -> com.atir.molecularmanipulator.network.BuildingPayloads.setConstructionEffectHandler(effect -> {
+            StarChartClient.constructionProgress(effect);
+            com.atir.molecularmanipulator.client.render.ConstructionMatrixRenderer.receive(effect);
+        }));
         event.enqueueWork(() -> com.atir.molecularmanipulator.network.WarpScreenPayload.setClientHandler(
                 com.atir.molecularmanipulator.client.render.WarpTransitionOverlay::begin));
         event.enqueueWork(() -> com.atir.molecularmanipulator.network.DetachedSignalTimePayload.setClientHandler(
@@ -109,6 +115,13 @@ public final class ClientEvents {
                 event.register(StarOrreryRenderer.model(form, "ring_" + ring));
             }
         }
+    }
+
+    @SubscribeEvent
+    public static void registerConstructionBuffers(RegisterRenderBuffersEvent event) {
+        event.registerRenderBuffer(OmniRenderLayers.constructionSkySea());
+        event.registerRenderBuffer(OmniRenderLayers.constructionStarflare());
+        event.registerRenderBuffer(OmniRenderLayers.constructionStarLink());
     }
 
     @SubscribeEvent

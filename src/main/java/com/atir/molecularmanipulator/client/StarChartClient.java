@@ -25,13 +25,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -93,6 +93,12 @@ public final class StarChartClient {
         if (surveyScreen != null) surveyScreen.receive(status);
     }
 
+    static void constructionProgress(BuildingPayloads.ConstructionEffect effect) {
+        if (deploying && surveyLevel != null && surveyLevel.dimension().location().equals(effect.dimension())) {
+            GEOMETRY.prioritize(effect.flashes());
+        }
+    }
+
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (surveyLevel != null && surveyLevel != mc.level) clear();
@@ -100,13 +106,17 @@ public final class StarChartClient {
         if (surveyScreen != null) surveyScreen.pollTransfer();
         if (geometryDirty) {
             GEOMETRY.replace(PROJECTION);
-            CACHE.update(GEOMETRY.blocks());
+            GEOMETRY.updateAll(CACHE);
             geometryDirty = false;
         }
         if (deploying && GEOMETRY.advance((pos, state) -> mc.level.hasChunkAt(pos)
                 && mc.level.getBlockState(pos).is(state.getBlock()))) {
-            CACHE.update(GEOMETRY.blocks());
+            GEOMETRY.updateChanged(CACHE);
         }
+    }
+
+    @SubscribeEvent public static void beginFrame(RenderFrameEvent.Pre event) {
+        SectionedGhostPreviewRenderer.beginFrame();
     }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
@@ -129,7 +139,7 @@ public final class StarChartClient {
     static void onResourceReload() {
         CACHE.close();
         // Rebuild GPU resources from the remaining ghosts, not the original survey: completed blocks stay gone.
-        CACHE.update(GEOMETRY.blocks());
+        GEOMETRY.updateAll(CACHE);
     }
 
     private static void clearProjection() {

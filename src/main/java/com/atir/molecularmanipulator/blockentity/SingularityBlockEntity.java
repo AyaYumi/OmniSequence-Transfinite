@@ -451,10 +451,18 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         if (isSingleBlock() || operation == Operation.IDLE && !embedRequested && !packageReclaimRequested()) return;
         var requester = packageReclaimRequester != null ? packageReclaimRequester : owner;
         if (!canManage(player) || !player.getUUID().equals(requester) && !player.hasPermissions(2)) return;
+        boolean wasBuilding = operation == Operation.BUILD;
         operation = Operation.IDLE; paused = false; dismantle = null; embedRequested = false;
         packageReclaimRequester = null;
         motion.cancelReclaimAfterDock();
         status = Status.IDLE;
+        buildEffectBounds = null;
+        if (wasBuilding && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.cancel(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition);
+        }
         nextInspection = 0; saveChanges(); markForClientUpdate();
     }
     /** New requests archive the whole machine; persisted native dismantles still resume below. */
@@ -781,9 +789,25 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
                 && level.mayInteract(player, pos) && player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY);
     }
     private void waitAt(Status reason, BlockPos pos) { status = reason; problem = pos; saveChanges(); }
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
+
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds() {
+        if (buildEffectBounds == null) {
+            var positions = new ArrayList<BlockPos>(structureParts().size());
+            for (var part : structureParts()) {
+                positions.add(SingularityStructure.worldPos(worldPosition, operationFacing, part, structureVersion));
+            }
+            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
+                    worldPosition, positions);
+        }
+        return buildEffectBounds;
+    }
+
     private void build(ServerPlayer player) {
         if (!SingularityStructure.fits(level, worldPosition, operationFacing, structureVersion)) { waitAt(Status.OUT_OF_BOUNDS, worldPosition); return; }
         status = Status.BUILDING; neededMaterial = null; problem = null;
+        var bounds = buildEffectBounds();
+        List<BlockPos> placedFlashes = null;
         int placed = 0, visited = 0;
         while (cursor < structureParts().size() && placed < 64 && visited++ < 512) {
             var part = structureParts().get(cursor);
@@ -807,6 +831,8 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
                 waitAt(rejected ? Status.PROTECTED : Status.CONFLICT, pos); return;
             }
             level.updateNeighborsAt(pos, expected.getBlock());
+            if (placedFlashes == null) placedFlashes = new ArrayList<>();
+            placedFlashes.add(pos);
             cursor++; placed++;
         }
         if (cursor >= structureParts().size()) {
@@ -816,7 +842,24 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
                 if (inspection.missing() > 0) cursor = 0;
                 waitAt(Status.CONFLICT, inspection.problem()); return;
             }
+            if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                        serverLevel,
+                        com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                        worldPosition, bounds,
+                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
+            }
+            buildEffectBounds = null;
             finish();
+        } else if (level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && (placedFlashes != null || serverLevel.getGameTime() % 2 == 0)) {
+            float progress = structureParts().isEmpty() ? 1.0F : Math.min(1.0F, cursor / (float) structureParts().size());
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
+                    progress, placedFlashes == null ? List.of() : placedFlashes);
         }
         saveChanges();
     }

@@ -40,7 +40,7 @@ The **Matter Fabrication Well** is the foundational multiblock of OmniSequence. 
 - **Wireless & Quantum links:**
   - **Remote Connection sidebar:** Bind to a same-team [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t** on the controller node; ports and assemblies manage the same controller binding).
   - **Quantum slot:** Insert a paired Quantum Entangled Singularity linked to a powered [Quantum Bridge](ae2:items-blocks-machines/quantum_bridge.md) (+**512 AE/t**, works even before formation to pull construction blocks).
-- **Chunk loading:** Automatically keeps its structure footprint loaded while formed or building when server `force_load_chunks` is enabled.
+- **Chunk loading:** If the server allows automatic chunk loading, the well keeps its chunks loaded during construction and while the structure is complete.
 
 ## Effects & Relocation
 

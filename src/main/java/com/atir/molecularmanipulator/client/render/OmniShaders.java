@@ -24,6 +24,10 @@ public final class OmniShaders {
     private static volatile ShaderInstance starOrreryWellInk;
     private static volatile ShaderInstance starOrreryColor;
     private static volatile ShaderInstance lanternSimulation;
+    private static volatile ShaderInstance hologramBlueprint;
+    private static volatile ShaderInstance constructionSkySea;
+    private static volatile ShaderInstance constructionStarflare;
+    private static volatile ShaderInstance constructionStarLink;
 
     private OmniShaders() {
     }
@@ -68,6 +72,18 @@ public final class OmniShaders {
                     LanternSimulationRenderer.release();
                     lanternSimulation = shader;
                 });
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                        MolecularManipulator.id("hologram_blueprint"), DefaultVertexFormat.BLOCK),
+                shader -> hologramBlueprint = shader);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                        MolecularManipulator.id("construction_sky_sea"), DefaultVertexFormat.POSITION_TEX_COLOR),
+                shader -> constructionSkySea = shader);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                        MolecularManipulator.id("construction_starflare"), DefaultVertexFormat.POSITION_TEX_COLOR),
+                shader -> constructionStarflare = shader);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                        MolecularManipulator.id("construction_star_link"), DefaultVertexFormat.POSITION_TEX_COLOR),
+                shader -> constructionStarLink = shader);
     }
 
     public static ShaderInstance molecularSpectral() {
@@ -94,4 +110,8 @@ public final class OmniShaders {
     public static ShaderInstance starOrreryWellInk() { return starOrreryWellInk; }
     public static ShaderInstance starOrreryColor() { return starOrreryColor; }
     public static ShaderInstance lanternSimulation() { return lanternSimulation; }
+    public static ShaderInstance hologramBlueprint() { return hologramBlueprint; }
+    public static ShaderInstance constructionSkySea() { return constructionSkySea; }
+    public static ShaderInstance constructionStarflare() { return constructionStarflare; }
+    public static ShaderInstance constructionStarLink() { return constructionStarLink; }
 }

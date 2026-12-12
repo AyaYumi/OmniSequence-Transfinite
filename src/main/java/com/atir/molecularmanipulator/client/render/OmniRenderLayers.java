@@ -67,6 +67,23 @@ public final class OmniRenderLayers extends RenderType {
                     .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
                     .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
                     .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+    private static final RenderType CONSTRUCTION_SKY_SEA = createConstructionLayer(
+            "omni_construction_sky_sea", OmniShaders::constructionSkySea, false);
+    private static final RenderType CONSTRUCTION_STARFLARE = createConstructionLayer(
+            "omni_construction_starflare", OmniShaders::constructionStarflare, true);
+    private static final RenderType CONSTRUCTION_STAR_LINK = createConstructionLayer(
+            "omni_construction_star_link", OmniShaders::constructionStarLink, true);
+
+    private static RenderType createConstructionLayer(String name,
+            java.util.function.Supplier<net.minecraft.client.renderer.ShaderInstance> shader, boolean additive) {
+        return RenderType.create(name, DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS,
+                512, false, !additive, CompositeState.builder()
+                        .setShaderState(new ShaderStateShard(shader))
+                        .setTransparencyState(additive ? LIGHTNING_TRANSPARENCY : TRANSLUCENT_TRANSPARENCY)
+                        .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
+                        .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
+                        .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+    }
     private static final RenderType PLACEMENT_LINES = RenderType.create(
             "omni_placement_lines", DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536,
             CompositeState.builder()
@@ -97,9 +114,9 @@ public final class OmniRenderLayers extends RenderType {
             "omni_singularity_compute_glow", SINGULARITY_COMPUTE_SHADER, false);
 
     private OmniRenderLayers(String name, VertexFormat vertexFormat,
-            List<RenderStateShard> states) {
+            List<RenderStateShard> states, boolean sortOnUpload) {
         super(name, vertexFormat, VertexFormat.Mode.QUADS, 4096,
-                false, true,
+                false, sortOnUpload,
                 () -> states.forEach(RenderStateShard::setupRenderState),
                 () -> states.forEach(RenderStateShard::clearRenderState));
     }
@@ -154,6 +171,11 @@ public final class OmniRenderLayers extends RenderType {
     public static RenderType starOrreryWellInk() {
         return STAR_ORRERY_WELL_INK;
     }
+
+    /** Overhead deep-parallax cosmic Sky Star-Sea canopy for architectural deployment. */
+    public static RenderType constructionSkySea() { return CONSTRUCTION_SKY_SEA; }
+    public static RenderType constructionStarflare() { return CONSTRUCTION_STARFLARE; }
+    public static RenderType constructionStarLink() { return CONSTRUCTION_STAR_LINK; }
 
     /** Service sockets remain visible through the well without changing scene depth. */
     public static RenderType placementLines() {
@@ -290,7 +312,7 @@ public final class OmniRenderLayers extends RenderType {
                 NO_COLOR_LOGIC
         );
         return new OmniRenderLayers("omni_solid_emissive_color",
-                DefaultVertexFormat.POSITION_COLOR, states);
+                DefaultVertexFormat.POSITION_COLOR, states, false);
     }
 
     private static RenderType createAdditiveColor() {
@@ -310,7 +332,7 @@ public final class OmniRenderLayers extends RenderType {
                 NO_COLOR_LOGIC
         );
         return new OmniRenderLayers("omni_additive_color",
-                DefaultVertexFormat.POSITION_COLOR, states);
+                DefaultVertexFormat.POSITION_COLOR, states, false);
     }
 
     private static RenderType createTranslucentEmissiveColor() {
@@ -330,7 +352,7 @@ public final class OmniRenderLayers extends RenderType {
                 NO_COLOR_LOGIC
         );
         return new OmniRenderLayers("omni_translucent_emissive_color",
-                DefaultVertexFormat.POSITION_COLOR, states);
+                DefaultVertexFormat.POSITION_COLOR, states, true);
     }
 
     private static RenderType createAdditiveDepthColor() {
@@ -350,7 +372,7 @@ public final class OmniRenderLayers extends RenderType {
                 NO_COLOR_LOGIC
         );
         return new OmniRenderLayers("omni_additive_depth_color",
-                DefaultVertexFormat.POSITION_COLOR, states);
+                DefaultVertexFormat.POSITION_COLOR, states, true);
     }
 
     private static RenderType createEffectColor(String name,
@@ -376,7 +398,7 @@ public final class OmniRenderLayers extends RenderType {
                 NO_COLOR_LOGIC
         );
         return new OmniRenderLayers(name,
-                DefaultVertexFormat.POSITION_COLOR, states);
+                DefaultVertexFormat.POSITION_COLOR, states, writeDepth || !additive);
     }
 
     private static RenderType createAdditiveEmissive(ResourceLocation texture) {
@@ -397,6 +419,6 @@ public final class OmniRenderLayers extends RenderType {
                 NO_COLOR_LOGIC
         );
         return new OmniRenderLayers("omni_additive_emissive_" + texture,
-                DefaultVertexFormat.NEW_ENTITY, states);
+                DefaultVertexFormat.NEW_ENTITY, states, false);
     }
 }

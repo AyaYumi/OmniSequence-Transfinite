@@ -1,6 +1,6 @@
 # 作者参考与配置说明
 
-**万象构序：超限（OmniSequence: Transfinite）`21.3.1.1`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
+**万象构序：超限（OmniSequence: Transfinite）`21.3.1.2`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
 
 [English](README.md) · [中文 README](../README.zh-CN.md) · [本地编译依赖](../libs/README.md)
 
@@ -19,7 +19,7 @@
 
 ### 三套独立进度系统
 
-1. **井内研究（`matter_research`）：** 按每座物质构筑井控制器独立保存，解锁井内工艺并提升单批并行上限（默认 9 轮）。
+1. **井内研究（`matter_research`）：** 每座物质构筑井独立保存进度，解锁井内工艺并缩短加工耗时（默认 9 轮）。同网星算引擎决定单批并行上限。
 2. **团队星算研究（`star_research` + `recipe_lock`）：** 存储在主世界 SavedData 中的团队永久制作许可。唯一内置默认节点为**单方块集成**（`molecularmanipulator:material`，实际 L3、0 bit、无前置、需手动解锁），唯一随附默认锁（`molecularmanipulator:recipe_locks/material`）仅限制 `molecularmanipulator:molecular_manipulator` 与 `molecularmanipulator:transfinite_compute_nexus`，多方块控制器无默认星算锁。
 3. **天体仪单核认证（`star_orrery_upgrade`）：** 按每颗星算引擎核心独立保存，有效等级始终为 `min(连续完整实物环数, 认证上限)`（L1–L3 自动生效，L4–L9 可配置）。
 

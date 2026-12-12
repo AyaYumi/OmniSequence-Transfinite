@@ -638,7 +638,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             case 0 -> amount(benefit.assemblerParallel());
             case 1 -> benefit.level() >= 7 ? tr("batch_dispatch") : amount(benefit.cpuParallel());
             case 2 -> storage(benefit.storageBytes());
-            case 3 -> Component.literal("×" + benefit.speedMultiplier());
+            case 3 -> amount(benefit.assemblerParallel());
             default -> throw new IllegalArgumentException("Invalid benefit row " + row);
         };
     }
@@ -759,8 +759,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         benefitRow(g, 1, "cpu_parallel", benefitValue(benefit, 1), benefit.level() >= 7 ? tr("capacity_detail")
                 : tr("cpu_detail", OsqUi.compact(base.cpuParallel())));
         benefitRow(g, 2, "cpu_storage", storage(benefit.storageBytes()), tr("storage_detail", storage(base.storageBytes())));
-        benefitRow(g, 3, "fabrication_speed", benefit.infinite() ? tr("one_tick")
-                : Component.literal("×" + benefit.speedMultiplier()), tr("duration_detail", processingTime(benefit)));
+        benefitRow(g, 3, "fabrication_speed", amount(benefit.assemblerParallel()),
+                tr("duration_detail", OsqUi.compact(base.assemblerParallel())));
         centeredText(g, tr("research_parallel_only"), 232, 236.5f, 151,
                 7.5f, "muted", "left");
     }
@@ -803,11 +803,6 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
 
     private static String decimal(double value) {
         return value == Math.floor(value) ? Long.toString((long) value) : String.format(Locale.ROOT, "%.2f", value);
-    }
-
-    private static Component processingTime(StarComputationBenefits benefit) {
-        int ticks = benefit.processingTicks(StarComputationEngineMenu.DEFAULT_PROCESSING_TICKS);
-        return ticks == 1 ? tr("one_tick") : Component.literal(decimal(ticks / 20.0) + " s");
     }
 
     private void drawLevel(GuiGraphics g) {
@@ -995,7 +990,6 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             {"..#.#.#..", ".#######.", "##.....##", ".#+++++#.", "##.....##", ".#+++++#.", "##.....##", ".#######.", "..#.#.#.."},
             // CPU crafting storage: three stacked storage bays with data dots
             {".........", "#########", "#+.+....#", "#########", "#+.+....#", "#########", "#+.+....#", "#########", ".#.....#."},
-            // Construction well speed: fast-forward chevrons with motion trail
             {".........", "+...#....", "++..##...", "+++.###..", "++++####.", "+++.###..", "++..##...", "+...#....", "........."},
     };
 

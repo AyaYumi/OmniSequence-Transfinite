@@ -36,7 +36,9 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
         if (mixinClassName.endsWith(".SingularityLithiumCollisionMixin")) {
             return loadingModList != null && loadingModList.getModFileById("lithium") != null;
         }
-        if (mixinClassName.endsWith(".MatterCpuJobContextMixin")) {
+        if (mixinClassName.endsWith(".MatterCpuJobContextMixin")
+                || mixinClassName.endsWith(".SequenceArrayCpuBatchMixin")
+                || mixinClassName.endsWith(".SequenceArrayTaskProgressAccessor")) {
             if (targetClassName.startsWith("net.pedroksl.advanced_ae.")) {
                 return loadingModList != null && loadingModList.getModFileById("advanced_ae") != null;
             }

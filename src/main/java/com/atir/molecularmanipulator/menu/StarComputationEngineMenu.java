@@ -30,7 +30,6 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     private static final String ACTION_RECLAIM = "entropy_reclaim";
     private static final String ACTION_START_UPGRADE = "orrery_upgrade_start";
     private static final String ACTION_PAUSE_UPGRADE = "orrery_upgrade_pause";
-    public static final int DEFAULT_PROCESSING_TICKS = 20 * 20;
 
     public static final MenuType<StarComputationEngineMenu> TYPE = MenuTypeBuilder
             .create(StarComputationEngineMenu::new, StarComputationEngineCoreBlockEntity.class)

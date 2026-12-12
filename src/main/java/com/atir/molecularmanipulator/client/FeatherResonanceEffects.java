@@ -1,6 +1,7 @@
 package com.atir.molecularmanipulator.client;
 
 import com.atir.molecularmanipulator.blockentity.FrostFeatherGeometry;
+import com.atir.molecularmanipulator.client.render.LocalColorMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -30,6 +31,43 @@ final class FeatherResonanceEffects {
 
     private FeatherResonanceEffects() { }
 
+    private static final class Dial {
+        static final Dial DEPTH = new Dial(false);
+        static final Dial GLOW = new Dial(true);
+        final LocalColorMesh rails;
+        final LocalColorMesh[] ticks = new LocalColorMesh[60];
+        final LocalColorMesh[] hourMarks = new LocalColorMesh[12];
+        final LocalColorMesh[] numerals = new LocalColorMesh[12];
+        final LocalColorMesh[] ornaments = new LocalColorMesh[12];
+
+        Dial(boolean glow) {
+            rails = LocalColorMesh.bake((pose, out) -> {
+                for (double radius : new double[] {BAND_INNER, BAND_OUTER}) {
+                    arc(pose, out, radius, DIAL_Y, 0, Math.TAU, 64, glow ? .052F : .030F, 0, 255);
+                }
+            });
+            double twelve = -Math.PI / 2;
+            for (int tick = 0; tick < ticks.length; tick++) {
+                double phase = twelve + tick * Math.TAU / 60;
+                ticks[tick] = LocalColorMesh.bake((pose, out) -> stroke(pose, out,
+                        dialPoint(phase, BAND_INNER, 0, 0), dialPoint(phase, BAND_OUTER, 0, 0),
+                        glow ? .075F : .045F, 0, 255));
+            }
+            for (int hour = 0; hour < hourMarks.length; hour++) {
+                double phase = twelve + hour * Math.TAU / 12;
+                double between = twelve + (hour + .5) * Math.TAU / 12;
+                String text = NUMERALS[hour];
+                hourMarks[hour] = LocalColorMesh.bake((pose, out) -> stroke(pose, out,
+                        dialPoint(phase, BAND_INNER - .15, 0, 0), dialPoint(phase, BAND_OUTER + .35, 0, 0),
+                        glow ? .09F : .05F, 0, 255));
+                numerals[hour] = LocalColorMesh.bake((pose, out) -> numeral(pose, out, phase,
+                        NUMERAL_RADIUS, text, glow ? .072F : .042F, 0, 255));
+                ornaments[hour] = LocalColorMesh.bake((pose, out) -> ornament(pose, out, between,
+                        NUMERAL_RADIUS, glow ? .05F : .028F, 0, 255));
+            }
+        }
+    }
+
     /** Ordinary alpha blending gives the gemstone readable colored facets, without white additive washout. */
     static void renderCoreSurface(PoseStack stack, VertexConsumer out, float angle, int core, int secondary) {
         stack.pushPose();
@@ -57,8 +95,18 @@ final class FeatherResonanceEffects {
         activity = Math.clamp(activity, 0, 1);
         completion = Math.clamp(completion, 0, 1);
         if (!detailed) { secondary = primary; lattice = primary; }
+        renderDial(stack, out, angle, activity, detailed, glow, clockTicks, field, core, primary, secondary, lattice);
+        renderPlumes(stack, out, angle, activity, completion, detailed, glow, field, primary, secondary, lattice);
+    }
+
+    static void renderDial(PoseStack stack, VertexConsumer out, float angle, float activity,
+            boolean detailed, boolean glow, double clockTicks, int field, int core, int primary, int secondary, int lattice) {
         crown(stack, out, angle, activity, detailed, glow, field, core, primary, secondary, lattice);
         rings(stack, out, angle, activity, detailed, glow, primary, secondary, lattice, clockTicks);
+    }
+
+    static void renderPlumes(PoseStack stack, VertexConsumer out, float angle, float activity, float completion,
+            boolean detailed, boolean glow, int field, int primary, int secondary, int lattice) {
         feathers(stack, out, angle, activity, detailed, glow, field, primary, secondary, lattice);
         starAndShards(stack, out, angle, detailed, glow, field, primary, secondary, lattice);
         if (completion > 0) {
@@ -172,30 +220,24 @@ final class FeatherResonanceEffects {
         // Two fixed rails carry the band; the dividers between them are the seconds. Every divider
         // stays visible: at typical viewing distances a stroke thinner than about 0.03 blocks falls
         // below one pixel, which made the band read as if it had only a handful of ticks.
-        for (double rail : new double[] {BAND_INNER, BAND_OUTER}) {
-            arc(pose, out, rail, DIAL_Y, 0, Math.TAU, 64, glow ? 0.052F : 0.030F, primary,
-                    dialAlpha(glow, 0.40));
-        }
+        var dial = glow ? Dial.GLOW : Dial.DEPTH;
+        dial.rails.tinted(pose, out, argb(primary, dialAlpha(glow, 0.40)));
         for (int tick = 0; tick < 60; tick++) {
-            double phase = twelve + tick * Math.TAU / 60;
             boolean leading = tick == state.secondOfMinute();
             // The leading divider rests one band below the top so that only the flash reaches it.
             double intensity = leading ? 0.80 + state.pulse() * 0.20 + activity * 0.05
                     : tick < state.secondOfMinute() ? 0.55 + activity * 0.08 : 0.28;
-            stroke(pose, out, dialPoint(phase, BAND_INNER, 0, 0), dialPoint(phase, BAND_OUTER, 0, 0),
-                    leading ? (glow ? 0.095F : 0.062F) : (glow ? 0.075F : 0.045F),
-                    primary, dialAlpha(glow, intensity));
+            if (leading) {
+                double phase = twelve + tick * Math.TAU / 60;
+                stroke(pose, out, dialPoint(phase, BAND_INNER, 0, 0), dialPoint(phase, BAND_OUTER, 0, 0),
+                        glow ? .095F : .062F, primary, dialAlpha(glow, intensity));
+            } else dial.ticks[tick].tinted(pose, out, argb(primary, dialAlpha(glow, intensity)));
         }
         // Hour dividers run outward past the band so the twelve hours stay legible at a distance.
         for (int hour = 0; hour < 12; hour++) {
-            double phase = twelve + hour * Math.TAU / 12;
-            stroke(pose, out, dialPoint(phase, BAND_INNER - 0.15, 0, 0),
-                    dialPoint(phase, BAND_OUTER + 0.35, 0, 0), glow ? 0.09F : 0.05F, secondary,
-                    dialAlpha(glow, 0.62));
-            numeral(pose, out, phase, NUMERAL_RADIUS, NUMERALS[hour], glow ? 0.072F : 0.042F,
-                    lattice, dialAlpha(glow, 0.64 + activity * 0.14));
-            ornament(pose, out, twelve + (hour + 0.5) * Math.TAU / 12, NUMERAL_RADIUS,
-                    glow ? 0.05F : 0.028F, secondary, dialAlpha(glow, 0.45));
+            dial.hourMarks[hour].tinted(pose, out, argb(secondary, dialAlpha(glow, .62)));
+            dial.numerals[hour].tinted(pose, out, argb(lattice, dialAlpha(glow, .64 + activity * .14)));
+            dial.ornaments[hour].tinted(pose, out, argb(secondary, dialAlpha(glow, .45)));
         }
         hand(pose, out, twelve + Math.toRadians(state.hourDegrees()), HOUR_HAND,
                 glow ? 0.085F : 0.050F, secondary, dialAlpha(glow, 0.78));
@@ -334,50 +376,80 @@ final class FeatherResonanceEffects {
         return secondsOfDay * 20.0;
     }
 
+    private record FeatherMesh(LocalColorMesh body, LocalColorMesh tip) {
+        private static final FeatherMesh[][] MESHES = {bake(false, false), bake(false, true),
+                bake(true, false), bake(true, true)};
+
+        private static FeatherMesh[] bake(boolean detailed, boolean glow) {
+            var feathers = FrostFeatherGeometry.feathers();
+            var meshes = new FeatherMesh[4 * feathers.size()];
+            int cursor = 0;
+            for (int sx : new int[] {-1, 1}) for (int sz : new int[] {-1, 1}) {
+                int index = 0;
+                for (var feather : feathers) {
+                    double phase = Math.toRadians(feather.degrees());
+                    Vec3 tangent = new Vec3(-Math.sin(phase) * sx, 0.16, Math.cos(phase) * sz).normalize();
+                    boolean lightFeather = index >= 1 && index <= 3;
+                    int color = index % 2;
+                    var body = LocalColorMesh.bake((pose, out) -> {
+                        int segments = detailed ? 12 : 7;
+                        for (int step = 0; step < segments; step++) {
+                            double start = step / (double) segments, end = (step + 1.0) / segments;
+                            var first = featherPoint(feather, start, sx, sz);
+                            var second = featherPoint(feather, end, sx, sz);
+                            stroke(pose, out, first, second, glow ? 0.07F : 0.027F, color, glow ? 19 : 130);
+                            if (!lightFeather) continue;
+                            var startWidth = tangent.scale(Math.pow(Math.sin(start * Math.PI), 0.8) * 0.88);
+                            var endWidth = tangent.scale(Math.pow(Math.sin(end * Math.PI), 0.8) * 0.88);
+                            var left = first.add(startWidth);
+                            var right = first.subtract(startWidth);
+                            var nextLeft = second.add(endWidth);
+                            var nextRight = second.subtract(endWidth);
+                            if (glow) face(pose, out, left, nextLeft, nextRight, right, argb(2, 24));
+                            stroke(pose, out, left, nextLeft, glow ? 0.14F : 0.06F, color, glow ? 27 : 175);
+                            stroke(pose, out, right, nextRight, glow ? 0.14F : 0.06F, color, glow ? 27 : 175);
+                            if (detailed && step % 2 == 0) {
+                                stroke(pose, out, first, nextLeft, glow ? 0.06F : 0.022F, 3, glow ? 20 : 139);
+                                stroke(pose, out, first, nextRight, glow ? 0.06F : 0.022F, 3, glow ? 20 : 139);
+                            }
+                        }
+                    });
+                    var tip = LocalColorMesh.bake((pose, out) -> diamond(pose, out, featherPoint(feather, 1, sx, sz),
+                            tangent.scale(0.30), UP.scale(0.48), glow ? 0.09F : 0.036F, 3, glow ? 25 : 180));
+                    meshes[cursor++] = new FeatherMesh(body, tip);
+                    index++;
+                }
+            }
+            return meshes;
+        }
+    }
+
     private static void feathers(PoseStack stack, VertexConsumer out, float angle, float activity,
             boolean detailed, boolean glow, int field, int primary, int secondary, int lattice) {
-        int quadrant = 0;
+        var meshes = FeatherMesh.MESHES[(detailed ? 2 : 0) + (glow ? 1 : 0)];
+        int[] palette = {primary, secondary, field, lattice};
+        int quadrant = 0, cursor = 0;
         for (int sx : new int[] {-1, 1}) for (int sz : new int[] {-1, 1}) {
             int index = 0;
             for (var feather : FrostFeatherGeometry.feathers()) {
-                double phase = Math.toRadians(feather.degrees());
-                Vec3 tangent = new Vec3(-Math.sin(phase) * sx, 0.16, Math.cos(phase) * sz).normalize();
-                boolean lightFeather = index >= 1 && index <= 3;
-                int segments = detailed ? 12 : 7;
-                int color = index % 2 == 0 ? primary : secondary;
-                for (int step = 0; step < segments; step++) {
-                    double t = step / (double) segments, next = (step + 1.0) / segments;
-                    Vec3 a = featherPoint(feather, t, sx, sz), b = featherPoint(feather, next, sx, sz);
-                    stroke(stack.last(), out, a, b, glow ? 0.07F : 0.027F, color, glow ? 19 : 130);
-                    if (lightFeather) {
-                        double wa = Math.pow(Math.sin(t * Math.PI), 0.8) * 0.88;
-                        double wb = Math.pow(Math.sin(next * Math.PI), 0.8) * 0.88;
-                        Vec3 l = a.add(tangent.scale(wa)), r = a.subtract(tangent.scale(wa));
-                        Vec3 ln = b.add(tangent.scale(wb)), rn = b.subtract(tangent.scale(wb));
-                        if (glow) face(stack.last(), out, l, ln, rn, r, argb(field, 24));
-                        stroke(stack.last(), out, l, ln, glow ? 0.14F : 0.06F, color, glow ? 27 : 175);
-                        stroke(stack.last(), out, r, rn, glow ? 0.14F : 0.06F, color, glow ? 27 : 175);
-                        if (detailed && step % 2 == 0) {
-                            stroke(stack.last(), out, a, ln, glow ? 0.06F : 0.022F, lattice, glow ? 20 : 139);
-                            stroke(stack.last(), out, a, rn, glow ? 0.06F : 0.022F, lattice, glow ? 20 : 139);
-                        }
-                    }
-                }
+                var mesh = meshes[cursor++];
+                mesh.body.withPalette(stack.last(), out, palette);
                 double cycle = angle * 0.006 - index * 0.13 + quadrant * 0.23;
                 double head = cycle - Math.floor(cycle);
                 // Work gathers light toward the roots; idle feathers light outward.
                 double direction = activity > 0.5 ? -1 : 1;
                 if (direction < 0) head = 1 - head;
+                var previous = featherPoint(feather, head, sx, sz);
                 for (int tail = 0; tail < 5; tail++) {
-                    double a = head - direction * tail * 0.025, b = head - direction * (tail + 1) * 0.025;
-                    if (a < 0 || a > 1 || b < 0 || b > 1) continue;
-                    stroke(stack.last(), out, featherPoint(feather, a, sx, sz), featherPoint(feather, b, sx, sz),
+                    double next = head - direction * (tail + 1) * 0.025;
+                    if (next < 0 || next > 1) break;
+                    var point = featherPoint(feather, next, sx, sz);
+                    stroke(stack.last(), out, previous, point,
                             (glow ? 0.16F : 0.08F) * (1 - tail * 0.14F), lattice,
                             glow ? 34 - tail * 5 : 220 - tail * 27);
+                    previous = point;
                 }
-                Vec3 tip = featherPoint(feather, 1, sx, sz);
-                diamond(stack.last(), out, tip, tangent.scale(0.30), UP.scale(0.48),
-                        glow ? 0.09F : 0.036F, lattice, glow ? 25 : 180);
+                mesh.tip.withPalette(stack.last(), out, palette);
                 index++;
             }
             quadrant++;

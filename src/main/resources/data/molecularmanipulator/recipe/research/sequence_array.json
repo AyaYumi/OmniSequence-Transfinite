@@ -83,11 +83,11 @@
   "depths": [
     {
       "material_multiplier": 1,
-      "parallel": 1
+      "speed_multiplier": 1
     },
     {
       "material_multiplier": 2,
-      "parallel": 256,
+      "speed_multiplier": 2,
       "ingredients": [
         {
           "ingredient": {
@@ -117,7 +117,7 @@
     },
     {
       "material_multiplier": 4,
-      "parallel": 65536,
+      "speed_multiplier": 4,
       "ingredients": [
         {
           "ingredient": {
@@ -147,7 +147,7 @@
     },
     {
       "material_multiplier": 8,
-      "parallel": 16777216,
+      "speed_multiplier": 8,
       "ingredients": [
         {
           "ingredient": {
@@ -177,7 +177,7 @@
     },
     {
       "material_multiplier": 16,
-      "parallel": 4294967296,
+      "speed_multiplier": 16,
       "ingredients": [
         {
           "ingredient": {
@@ -207,7 +207,7 @@
     },
     {
       "material_multiplier": 32,
-      "parallel": 1099511627776,
+      "speed_multiplier": 32,
       "ingredients": [
         {
           "ingredient": {
@@ -237,7 +237,7 @@
     },
     {
       "material_multiplier": 64,
-      "parallel": 281474976710656,
+      "speed_multiplier": 64,
       "ingredients": [
         {
           "ingredient": {
@@ -267,7 +267,7 @@
     },
     {
       "material_multiplier": 128,
-      "parallel": 72057594037927936,
+      "speed_multiplier": 128,
       "ingredients": [
         {
           "ingredient": {
@@ -297,7 +297,7 @@
     },
     {
       "material_multiplier": 256,
-      "parallel": 9223372036854775807,
+      "processing_ticks": 1,
       "ingredients": [
         {
           "ingredient": {

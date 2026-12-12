@@ -14,7 +14,7 @@ navigation:
 <BlockImage id="molecularmanipulator:event_horizon_singularity_hub" scale="4" />
 </Row>
 
-**万象构序：超限**是面向 [Applied Energistics 2](ae2:getting-started.md) 与 ExtendedAE 的后期自动化扩展：涵盖研究驱动的物质构筑、大容量构序自动合成、多订单虚拟合成 CPU、九环星算天体仪全网加速、跨维度无线 ME 连接、多方块空间折叠搬迁，以及视界奇点资源采集与物质复制。
+**万象构序：超限**为 [Applied Energistics 2](ae2:getting-started.md) 和 ExtendedAE 增加了自动化设备。先用物质构筑井研究配方，再让 ME 网络批量制作物品。后续还可以跨维度连接设备、打包搬迁整座机器、自动采集资源和复制物品。
 
 ## 快速入门
 
@@ -33,7 +33,7 @@ navigation:
 
 ### 物质构筑体系
 - [物质构筑井](items-blocks-machines/matter_fabrication_well.md) — 负责科技研究与高级材料构筑的核心多方块。
-- [构筑井研究与深度研究](items-blocks-machines/matter_fabrication_research.md) — 六阶主线研究树、九轮并行扩产与整机配方导入。
+- [构筑井研究与深度研究](items-blocks-machines/matter_fabrication_research.md) — 首轮解锁配方，继续研究可缩短加工时间。
 - [构筑井输入输出口](items-blocks-machines/matter_fabrication_ports.md) — 用于手动或管道投料取货的物品／流体服务端口。
 - [物质构筑井样板总成](items-blocks-machines/matter_fabrication_pattern_assembly.md) — 0 频道 ME 样板接口，内置 36 槽全井共享催化剂库存。
 
@@ -42,7 +42,7 @@ navigation:
 - [分子构序重写阵列](items-blocks-machines/molecular_sequence_rewrite_array.md) — 单方块 360 槽批量合成／锻造／切石机。
 - [装配矩阵构序重写核心](items-blocks-machines/assembler_matrix_sequence_rewrite_core.md) — 装入 ExtendedAE 装配矩阵的批量重写执行核心。
 - [构序自动合成器](items-blocks-machines/molecular_auto_crafter.md) — 9 槽自动补货机，支持原料保留量与相邻容器输出。
-- [万物演算核心](items-blocks-machines/omni_computation_core.md) — 多订单虚拟合成 CPU，自动启用同网 AELIS 与 L7+ 按容量合批派发。
+- [万物演算核心](items-blocks-machines/omni_computation_core.md) — 同时处理多个合成订单，星算引擎达到 L7 后可批量投料。
 - [超限算枢](items-blocks-machines/transfinite_compute_nexus.md) — 单方块万物演算合成 CPU。
 
 ### 星算天体仪、星髓与星讯

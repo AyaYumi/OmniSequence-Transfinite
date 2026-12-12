@@ -52,7 +52,7 @@ Structure blocks unlock in **Tier IV: Event Horizon Materials**; the controller 
 
 - **Power & channels:** **4 AE/t** base idle, **1 AE2 channel**.
 - **Remote ME links:** Supports either a [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**) or a paired Quantum Entangled Singularity in the Overview quantum slot (+**512 AE/t**, works during construction). Use only one connection method at a time.
-- **Chunk loading:** Automatically force-loads its static and motion footprints when server `force_load_chunks` is enabled.
+- **Chunk loading:** If the server allows automatic chunk loading, the hub keeps the structure and the area its parts move through loaded.
 - **Relocation:** Stop Resource Collection, settle external ME crafting CPU jobs, click **Reclaim Package**, and confirm within **0.25–3 s**. Active moving parts dock automatically before sealing (keep motion chunks loaded and unobstructed). See [Folded Buildings](folded_buildings.md). For a creative-only single-block variant, see [Compact Singularity Hub](compact_singularity_hub.md).
 
 ## Key Recipes

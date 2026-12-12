@@ -1,6 +1,6 @@
 # Author Reference & Configuration
 
-**OmniSequence: Transfinite `21.3.1.1`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
+**OmniSequence: Transfinite `21.3.1.2`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
 
 [简体中文](README.zh-CN.md) · [English README](../README.md) · [Local Build Dependencies](../libs/README.md)
 
@@ -19,7 +19,7 @@ This reference is for modpack authors, server administrators, and mod developers
 
 ### Three Independent Progression Systems
 
-1. **Well Research (`matter_research`)** — Stored per Matter Fabrication Well controller; unlocks well fabrication recipes and scales per-batch parallelism (9 rounds by default).
+1. **Well Research (`matter_research`)** — Stored per Matter Fabrication Well controller; unlocks recipes and reduces processing time (9 rounds by default). The same-network Star Computation Engine sets the batch limit.
 2. **Star Research (`star_research` + `recipe_lock`)** — Permanent per-team crafting permission stored in Overworld SavedData. The sole built-in node is **Single-Block Integration** (`molecularmanipulator:material`: actual L3, `information_cost: 0`, `prerequisites: []`, manual unlock), and the sole bundled lock (`molecularmanipulator:recipe_locks/material`) restricts only `molecularmanipulator:molecular_manipulator` and `molecularmanipulator:transfinite_compute_nexus`. Multiblock controllers have no default Star Research lock.
 3. **Orrery Certification (`star_orrery_upgrade`)** — Stored per Star Computation Engine core; caps usable ring level at `min(litRings, certifiedLevel)` (L1–L3 automatic; L4–L9 configurable).
 

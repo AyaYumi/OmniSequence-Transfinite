@@ -37,16 +37,17 @@ public final class StarOrreryNebulaRenderer {
             float fogStart, float fogEnd, int fogShape) {}
     private static final List<Volume> PENDING = new ArrayList<>();
     private static RenderTarget scene, volumeTarget;
+    private static long lastUse;
 
     private StarOrreryNebulaRenderer() {}
 
     static boolean visible(int lit, double distanceSqr) { return lit > 0; }
 
     public static void enqueue(PoseStack poses, int lit, float time, float flowTime, int quality, double distanceSqr) {
-        if (visible(lit, distanceSqr)) {
+        if (quality > 0 && visible(lit, distanceSqr)) {
             // AFTER_LEVEL runs after vanilla disables terrain fog. Capture its real values here.
-            PENDING.add(new Volume(new Matrix4f(poses.last().pose()), quality > 0 ? time : 0F,
-                    quality > 0 ? flowTime : 0F, quality, distanceSqr, RenderSystem.getShaderFogStart(),
+            PENDING.add(new Volume(new Matrix4f(poses.last().pose()), time,
+                    flowTime, quality, distanceSqr, RenderSystem.getShaderFogStart(),
                     RenderSystem.getShaderFogEnd(), RenderSystem.getShaderFogShape().getIndex()));
         }
     }
@@ -77,7 +78,11 @@ public final class StarOrreryNebulaRenderer {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) { PENDING.clear(); return; }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         if (PENDING.isEmpty() || OmniShaders.starOrreryNebula() == null
-                || OmniShaders.starOrreryNebulaComposite() == null) { PENDING.clear(); return; }
+                || OmniShaders.starOrreryNebulaComposite() == null) {
+            PENDING.clear();
+            if (scene != null && System.nanoTime() - lastUse > 15_000_000_000L) release();
+            return;
+        }
         var target = Minecraft.getInstance().getMainRenderTarget();
         if (target.width <= 0 || target.height <= 0) { PENDING.clear(); return; }
         try (var state = new SavedState()) {
@@ -85,11 +90,7 @@ public final class StarOrreryNebulaRenderer {
             GL11.glDisable(GL11.GL_STENCIL_TEST);
             RenderSystem.disableColorLogicOp();
             RenderSystem.colorMask(true, true, true, true);
-            ensureTargets(target);
-            RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(false);
-            RenderSystem.disableBlend();
-            RenderSystem.disableCull();
+            boolean started = false;
             // One inverse projection/eye for every machine and both stages in this frame.
             var inverse = SingularityLensProjection.inverseProjection(event.getProjectionMatrix());
             var eye = SingularityLensProjection.viewOrigin(inverse);
@@ -100,6 +101,15 @@ public final class StarOrreryNebulaRenderer {
                 var bounds = SingularityLensProjection.screenBounds(clipFromLocal, FIELD_RADIUS,
                         target.width, target.height);
                 if (bounds.isEmpty()) continue;
+                if (!started) {
+                    ensureTargets(target);
+                    lastUse = System.nanoTime();
+                    RenderSystem.disableDepthTest();
+                    RenderSystem.depthMask(false);
+                    RenderSystem.disableBlend();
+                    RenderSystem.disableCull();
+                    started = true;
+                }
                 boolean reduced = reducedResolution(bounds);
                 var marchBounds = scaleBounds(bounds, target.width, target.height, volumeTarget.width, volumeTarget.height)
                         .expand(1, volumeTarget.width, volumeTarget.height);
@@ -127,6 +137,7 @@ public final class StarOrreryNebulaRenderer {
                 RenderSystem.setShader(() -> composite);
                 drawQuad(bounds, target.width, target.height);
             }
+            if (!started && scene != null && System.nanoTime() - lastUse > 15_000_000_000L) destroyTargets();
         } finally { PENDING.clear(); }
     }
 

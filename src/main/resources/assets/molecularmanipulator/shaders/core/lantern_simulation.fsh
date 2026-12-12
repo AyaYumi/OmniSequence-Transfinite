@@ -87,6 +87,14 @@ float depthSilhouette(vec3 delta, vec3 normal, bool neighborSky, float tolerance
     return smoothstep(tolerance, tolerance * 3.0, planeDistance);
 }
 
+vec3 litSurface(vec3 color, float nearest) {
+    float attenuation = 1.0 - smoothstep(0.0, LightRadius, nearest);
+    float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float darkness = 1.0 - smoothstep(0.04, 0.55, luminance);
+    return color * (1.0 + 0.45 * darkness * attenuation)
+            + PALE_GREEN * (0.04 + 0.15 * darkness) * attenuation;
+}
+
 void main() {
     vec2 uv = gl_FragCoord.xy / SceneSize;
     float depth = texture(SceneDepth, uv).r;
@@ -96,18 +104,13 @@ void main() {
     float nearest;
     float coverage = lightCoverage(point, nearest);
 
-    if (SimulationEnabled < 0.5) {
-        if (isSky(depth)) {
-            fragColor = scene;
+    if (SimulationEnabled < 0.5 || RevealWireframe < 0.5) {
+        vec3 unlit = SimulationEnabled < 0.5 ? scene.rgb : vec3(0.0);
+        if (isSky(depth) || coverage <= 0.0) {
+            fragColor = vec4(unlit, scene.a);
             return;
         }
-        float attenuation = 1.0 - smoothstep(0.0, LightRadius, nearest);
-        float luminance = dot(scene.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float darkness = 1.0 - smoothstep(0.04, 0.55, luminance);
-        // A modest local lift also reveals black pixels without washing out bright surfaces.
-        vec3 glow = PALE_GREEN * (0.04 + 0.15 * darkness) * attenuation * coverage;
-        vec3 lit = scene.rgb * (1.0 + 0.45 * darkness * attenuation * coverage) + glow;
-        fragColor = vec4(lit, scene.a);
+        fragColor = vec4(mix(unlit, litSurface(scene.rgb, nearest), coverage), scene.a);
         return;
     }
 
@@ -154,10 +157,5 @@ void main() {
     // Inside a light pool, hide every unlit surface in pure black. Only an
     // observer outside all pools can see the simulation's grid and contours.
     vec3 simulated = (DARK_SURFACE + PALE_GREEN * max(grid * 0.25, outline * 0.48)) * RevealWireframe;
-    float attenuation = 1.0 - smoothstep(0.0, LightRadius, nearest);
-    float luminance = dot(scene.rgb, vec3(0.2126, 0.7152, 0.0722));
-    float darkness = 1.0 - smoothstep(0.04, 0.55, luminance);
-    vec3 litScene = scene.rgb * (1.0 + 0.45 * darkness * attenuation)
-            + PALE_GREEN * (0.04 + 0.15 * darkness) * attenuation;
-    fragColor = vec4(mix(simulated, litScene, coverage), scene.a);
+    fragColor = vec4(mix(simulated, litSurface(scene.rgb, nearest), coverage), scene.a);
 }

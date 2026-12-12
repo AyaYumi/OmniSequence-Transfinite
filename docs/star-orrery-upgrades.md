@@ -2,7 +2,7 @@
 
 Use `molecularmanipulator:star_orrery_upgrade` recipes to customize **L4–L9** certification requirements, energy calibration costs, and auto-build behavior for the **Star Computation Engine (Nine-Ring Star Orrery)**. For structure setup and gameplay, see [README.md](../README.md) or press **G** in game.
 
-Current for **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21** · Mod ID `molecularmanipulator`.  
+Current for **OmniSequence: Transfinite `21.3.1.2`** · **Minecraft `1.21.1` / NeoForge / Java 21** · Mod ID `molecularmanipulator`.
 [中文版](star-orrery-upgrades.zh-CN.md) · [API Index](README.md) · [Well & Research API](matter-research-api.md)
 
 ---

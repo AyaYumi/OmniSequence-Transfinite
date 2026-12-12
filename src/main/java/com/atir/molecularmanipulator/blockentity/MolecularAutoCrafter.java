@@ -351,7 +351,7 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
         }
         // Check before extracting even the first input. Other slots and CPU
         // dispatches on this host have already spent part of the same allowance.
-        long remainingBudget = host.getAutoCraftingBudget();
+        long remainingBudget = host.getAutoCraftingBudget(outputs.getFirst().amount());
         if (remainingBudget <= 0) {
             config.state = AutoCraftState.READY;
             return;

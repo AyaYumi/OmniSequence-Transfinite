@@ -27,6 +27,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
     /** Conservative ceiling for caller-owned native copies. A larger frame uses the old path. */
     private static final long MAX_CAPTURED_BYTES = 64L * 1024L * 1024L;
     private static final int MAX_CAPTURED_DRAWS = 512;
+    private static final int TRANSFORM_GROUP_BYTES = 32 * 1024;
     private static final Object EXECUTOR_LOCK = new Object();
     private static final Object REGISTRY_LOCK = new Object();
     private static final ArrayList<StarOrreryModelBatch> ACTIVE = new ArrayList<>();
@@ -94,9 +95,17 @@ final class StarOrreryModelBatch implements AutoCloseable {
         state = State.SEALED;
         trimToCount();
         var executor = executor();
-        for (int index = 0; index < count; index++) {
-            var draw = draws.get(index);
-            draw.job = CompletableFuture.runAsync(draw::transform, executor);
+        for (int index = 0; index < count;) {
+            int first = index++;
+            long size = draws.get(first).mesh.bytes();
+            while (index < count && index - first < 16 && size + draws.get(index).mesh.bytes() <= TRANSFORM_GROUP_BYTES) {
+                size += draws.get(index++).mesh.bytes();
+            }
+            int end = index;
+            var job = CompletableFuture.runAsync(() -> {
+                for (int part = first; part < end; part++) draws.get(part).transform();
+            }, executor);
+            for (int part = first; part < end; part++) draws.get(part).job = job;
         }
         return true;
     }
@@ -334,7 +343,6 @@ final class StarOrreryModelBatch implements AutoCloseable {
             model = null;
             type = null;
             quads = null;
-            pose = null;
             job = null;
             light = 0;
             brightness = 1F;

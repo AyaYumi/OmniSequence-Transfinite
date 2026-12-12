@@ -84,7 +84,7 @@ public final class ParallelEffectGeometry implements AutoCloseable {
                 var sequence = new AtomicInteger();
                 try {
                     workers = Executors.newFixedThreadPool(
-                            Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 4), task -> {
+                            Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 6), task -> {
                                 var thread = new Thread(task, "Omni effect geometry-" + sequence.incrementAndGet());
                                 thread.setDaemon(true);
                                 return thread;
@@ -186,7 +186,7 @@ public final class ParallelEffectGeometry implements AutoCloseable {
         @Override public void close() {
             synchronized (LIFECYCLE) {
                 if (closed) return;
-                try { joinAll(); }
+                try { if (!ready) joinAll(); }
                 finally {
                     closed = true;
                     if (active == this) active = null;

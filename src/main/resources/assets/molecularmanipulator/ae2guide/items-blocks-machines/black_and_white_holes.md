@@ -24,9 +24,9 @@ Black and White Holes unlock in **Tier IV: Event Horizon Materials**; Miniature 
 
 ## Teleportation Mechanics
 
-- **Team binding:** Both blocks bind to the placer's FTB Team (or player UUID without FTB Teams) upon placement. Re-place them if you switch teams.
+- **Ownership:** Both blocks belong to the team of the player who placed them, or to that player without FTB Teams. Place them again after changing teams.
 - **Pull & capture:** When a loaded, same-dimension, same-team **Miniature White Hole** exists, each **Miniature Black Hole** pulls all non-player entities (dropped items, mobs, projectiles) within a **24 × 24 × 24** box (radius **12 blocks**). Entities reaching within **1.35 blocks** of center teleport to **0.85 blocks above** the **nearest** matching White Hole with slight upward velocity (no duplication). **Players are never pulled or teleported.**
-- **Chunk loading:** **Miniature White Holes always force-load their own chunk**, even when server `force_load_chunks` is disabled. Miniature Black Holes do not self-chunkload and require their chunk to stay loaded to pull entities.
+- **Chunk loading:** A **Miniature White Hole always keeps its chunk loaded**, even if the server turns off automatic chunk loading for other machines. A Miniature Black Hole only pulls entities while its chunk is loaded. It does not load the chunk itself.
 - **No cables or power required:** Leave open space or containment above White Holes if transporting mobs.
 
 ## Recipes

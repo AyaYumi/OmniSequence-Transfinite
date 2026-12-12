@@ -17,6 +17,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import org.lwjgl.opengl.*;
+import org.lwjgl.system.MemoryStack;
 
 /** Sort compact colored geometry in the original phase; generate the Iris attributes on the GPU. */
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
@@ -25,6 +26,7 @@ public final class GpuEffectLayers {
     private static int program;
     private static boolean unavailable;
     private static int quadCount, layoutUniform, attributesUniform, extendedUniform;
+    private static SingularityVertexLayout configuredLayout;
 
     private GpuEffectLayers() {}
 
@@ -89,13 +91,12 @@ public final class GpuEffectLayers {
         }
 
         private void transform(MeshData mesh) {
-            int previousProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-            int previousBuffer = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
-            int previousSource = GL30.glGetIntegeri(GL43.GL_SHADER_STORAGE_BUFFER_BINDING, 0);
-            int previousOutput = GL30.glGetIntegeri(GL43.GL_SHADER_STORAGE_BUFFER_BINDING, 1);
-            try {
+            try (var stack = MemoryStack.stackPush();
+                    var bindings = new StarOrreryComputeBindings(stack, 2, false)) {
                 allocate(mesh.drawState().vertexCount());
-                int uploadedSource = sourceStream.upload(mesh.vertexBuffer());
+                var draw = mesh.drawState();
+                int indexBytes = sortOnUpload() ? draw.indexCount() * draw.indexType().bytes : 0;
+                int uploadedSource = sourceStream.upload(mesh.vertexBuffer(), indexBytes);
                 if (uploadedSource == 0) {
                     uploadedSource = source;
                     GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, source);
@@ -106,17 +107,13 @@ public final class GpuEffectLayers {
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, uploadedSource);
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, output);
                 GL30.glUniform1ui(quadCount, mesh.drawState().vertexCount() / 4);
-                GL20.glUniform4i(layoutUniform, layout.stride, layout.position, layout.color, layout.uv);
-                GL20.glUniform4i(attributesUniform, layout.overlay, layout.light, layout.normal, layout.entities);
-                GL20.glUniform2i(extendedUniform, layout.midUv, layout.tangent);
+                if (configuredLayout != layout) {
+                    GL20.glUniform4i(layoutUniform, layout.stride, layout.position, layout.color, layout.uv);
+                    GL20.glUniform4i(attributesUniform, layout.overlay, layout.light, layout.normal, layout.entities);
+                    GL20.glUniform2i(extendedUniform, layout.midUv, layout.tangent);
+                    configuredLayout = layout;
+                }
                 GL43.glDispatchCompute((mesh.drawState().vertexCount() / 4 + 63) / 64, 1, 1);
-                sourceStream.dispatched();
-                GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
-            } finally {
-                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, previousSource);
-                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, previousOutput);
-                GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, previousBuffer);
-                GlStateManager._glUseProgram(previousProgram);
             }
         }
 
@@ -132,9 +129,16 @@ public final class GpuEffectLayers {
                     // Upload and draw stay on the render thread, in Iris's original segment order.
                     var sortedIndices = mesh.indexBuffer();
                     int indexType;
+                    long indexOffset = 0;
                     if (sortedIndices != null) {
-                        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indices);
-                        GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, sortedIndices, GL15.GL_STREAM_DRAW);
+                        int streamed = sourceStream.uploadIndices(sortedIndices);
+                        if (streamed != 0) {
+                            GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, streamed);
+                            indexOffset = sourceStream.indexOffset();
+                        } else {
+                            GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indices);
+                            GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, sortedIndices, GL15.GL_STREAM_DRAW);
+                        }
                         indexType = mesh.drawState().indexType().asGLType;
                     } else {
                         var sequential = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
@@ -145,9 +149,13 @@ public final class GpuEffectLayers {
                     shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
                             RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
                     shader.apply();
-                    try { RenderSystem.drawElements(GL11.GL_TRIANGLES, mesh.drawState().indexCount(), indexType); }
+                    try {
+                        GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+                        GlStateManager._drawElements(GL11.GL_TRIANGLES, mesh.drawState().indexCount(), indexType, indexOffset);
+                    }
                     finally { shader.clear(); }
                 } finally {
+                    sourceStream.dispatched();
                     VertexBuffer.unbind();
                     if (!merged) clearRenderState();
                 }
@@ -199,6 +207,7 @@ public final class GpuEffectLayers {
         LAYERS.clear();
         if (program != 0) GL20.glDeleteProgram(program);
         program = 0; unavailable = false;
+        configuredLayout = null;
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         ParallelEffectGeometry.clear();

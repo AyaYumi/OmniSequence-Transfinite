@@ -142,6 +142,17 @@ public final class StarOrreryAutoAssembly {
             refund(taken, stack -> returnToPlayer(player, stack));
             return failed;
         }
+        if (!changed.isEmpty()) {
+            var placedPositions = new ArrayList<BlockPos>(changed.size());
+            for (var placed : changed) placedPositions.add(placed.slot().pos());
+            var bounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
+                    core.getBlockPos(), placedPositions);
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    level,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(level, core.getBlockPos()),
+                    core.getBlockPos(), bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, placedPositions);
+        }
         return null;
     }
 

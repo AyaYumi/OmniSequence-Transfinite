@@ -61,6 +61,8 @@
     "CraftingCPUCalculatorMixin",
     "CraftingStatusMenuMixin",
     "CraftingCpuLogicMixin",
+    "SequenceArrayTaskProgressAccessor",
+    "SequenceArrayCpuBatchMixin",
     "MatterCpuJobContextMixin",
     "EcoOmniParentOrderMixin",
     "EcoOmniCpuPlanMixin",

@@ -97,6 +97,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private static final int MAX_BUFFERED_TYPES = 256;
     private static final String LEGACY_OUTPUT_BUFFER_TAG = "molecular_center_output_buffer";
     private static final String PENDING_PRIMARY_TAG = "pipeline_pending_primary";
+    private static final String UNFINISHED_PRIMARY_TAG = "pipeline_unfinished_primary";
     private static final String PENDING_BYPRODUCT_TAG = "pipeline_pending_byproduct";
     private static final String CACHED_PRIMARY_TAG = "pipeline_cached_primary";
     private static final String CACHED_BYPRODUCT_TAG = "pipeline_cached_byproduct";
@@ -145,6 +146,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private boolean automaticPatternUpload;
     private final MolecularCraftingBatcher craftingBatcher = new MolecularCraftingBatcher();
     private final MolecularAssemblerTickBudget assemblerBudget = new MolecularAssemblerTickBudget();
+    private GenericStack unfinishedPrimary;
     private final Object2LongOpenHashMap<AEKey> pendingPrimaryOutputs = new Object2LongOpenHashMap<>();
     private final Object2LongOpenHashMap<AEKey> pendingByproducts = new Object2LongOpenHashMap<>();
     private final Object2LongOpenHashMap<AEKey> reusableBatchRefunds = new Object2LongOpenHashMap<>();
@@ -381,6 +383,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
 
     public boolean hasRemovalRecovery() {
         return wirelessLink.isBound()
+                || unfinishedPrimary != null
                 || activeReusableBatch != null
                 || quarantinedReusableBatchTag != null
                 || !pendingPrimaryOutputs.isEmpty()
@@ -409,6 +412,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         wirelessLink.clear();
         quantumInventory.clear();
         retiredUploadCoreData = null;
+        unfinishedPrimary = null;
         pendingPrimaryOutputs.clear();
         pendingByproducts.clear();
         reusableBatchRefunds.clear();
@@ -473,6 +477,11 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     private void saveStoredContents(CompoundTag tag, HolderLookup.Provider registries) {
+        if (unfinishedPrimary != null) {
+            tag.put(UNFINISHED_PRIMARY_TAG, GenericStack.writeTag(registries, unfinishedPrimary));
+        } else {
+            tag.remove(UNFINISHED_PRIMARY_TAG);
+        }
         writeStacks(tag, AUTO_CRAFT_PRIMARY_ESCROW_TAG, pendingPrimaryOutputs, registries);
         writeStacks(tag, AUTO_CRAFT_REMAINDER_ESCROW_TAG, pendingByproducts, registries);
         writeStacks(tag, REUSABLE_BATCH_REFUNDS_TAG, reusableBatchRefunds, registries);
@@ -575,6 +584,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
         MolecularAutoCraftMath.mergeSaturated(pendingPrimaryOutputs, legacyCachedPrimary);
         MolecularAutoCraftMath.mergeSaturated(pendingByproducts, legacyCachedRemainders);
+        unfinishedPrimary = tag.contains(UNFINISHED_PRIMARY_TAG, Tag.TAG_COMPOUND)
+                ? GenericStack.readTag(registries, tag.getCompound(UNFINISHED_PRIMARY_TAG)) : null;
         readStacks(tag, REUSABLE_BATCH_REFUNDS_TAG, reusableBatchRefunds, registries);
         activeReusableBatch = null;
         quarantinedReusableBatchTag = null;
@@ -740,14 +751,14 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                 && !com.atir.molecularmanipulator.building.BuildingTransfer.restoring(this);
     }
 
-    boolean hasActiveReusableBatch() {
-        return activeReusableBatch != null
+    boolean hasActiveBatch() {
+        return unfinishedPrimary != null || activeReusableBatch != null
                 || quarantinedReusableBatchTag != null;
     }
 
     public long getPendingOutputAmount() {
         return saturatedAdd(saturatedSum(pendingPrimaryOutputs, pendingByproducts),
-                sumAmounts(reusableBatchRefunds));
+                saturatedAdd(sumAmounts(reusableBatchRefunds), unfinishedPrimary == null ? 0 : unfinishedPrimary.amount()));
     }
 
     public boolean isPipelineBlocked() {
@@ -772,29 +783,54 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                         StarComputationNetwork.forGrid(getMainNode().getGrid()).assemblerParallel());
     }
 
+    private long craftsForItemBudget(long itemsPerCraft) {
+        if (unfinishedPrimary != null || itemsPerCraft <= 0) return 0;
+        long remaining = getRemainingAssemblerBudget();
+        return Math.min(Math.ceilDiv(remaining, itemsPerCraft), Long.MAX_VALUE / itemsPerCraft);
+    }
+
+    long getDispatchBatchLimit(IPatternDetails pattern) {
+        return craftsForItemBudget(pattern.getPrimaryOutput().amount());
+    }
+
     long getBatchLimit(IPatternDetails patternDetails, KeyCounter unitOutputs) {
         if (!canAcceptPattern() || !(patternDetails instanceof IMolecularAssemblerSupportedPattern)
                 || !RecipeLocks.allowedPattern(this, patternDetails)) {
             return 0;
         }
-        return MolecularCraftingBatcher.outputCapacity(getRemainingAssemblerBudget(), MAX_BUFFERED_TYPES,
+        return MolecularCraftingBatcher.outputCapacity(getDispatchBatchLimit(patternDetails), MAX_BUFFERED_TYPES,
                 unitOutputs, pendingPrimaryOutputs, pendingByproducts);
     }
 
     ReusableValidation validateReusableBatch(IPatternDetails pattern, MolecularReusableBatchPlan plan, UUID jobId) {
-        return canAcceptPattern() && plan.craftCount() <= getRemainingAssemblerBudget()
+        return canAcceptPattern() && plan.craftCount() <= getDispatchBatchLimit(pattern)
                 ? craftingBatcher.validateReusable(this, pattern, plan, jobId) : ReusableValidation.PENDING;
     }
 
     private boolean canAcceptPattern() {
-        return !assembling && !hasActiveReusableBatch() && level != null && !level.isClientSide()
+        return !assembling && !hasActiveBatch() && level != null && !level.isClientSide()
                 && isOperational() && getMainNode().getGrid() != null && getLogic().getReturnInv().isEmpty();
     }
 
-    private boolean consumeAssemblerBudget(long crafts) {
+    private boolean consumeAssemblerBudget(long items) {
         return level != null && getMainNode().getGrid() != null
                 && assemblerBudget.tryConsume(level.getGameTime(),
-                        StarComputationNetwork.forGrid(getMainNode().getGrid()).assemblerParallel(), crafts);
+                        StarComputationNetwork.forGrid(getMainNode().getGrid()).assemblerParallel(), items);
+    }
+
+    private long reservePrimaryOutput(Object2LongOpenHashMap<AEKey> primary, long crafts) {
+        if (unfinishedPrimary != null || primary.size() != 1 || crafts <= 0) return 0;
+        var output = primary.object2LongEntrySet().fastIterator().next();
+        long total = output.getLongValue();
+        long available = getRemainingAssemblerBudget();
+        if (total <= 0 || total % crafts != 0 || crafts > Math.ceilDiv(available, total / crafts)) return 0;
+        long produced = Math.min(total, available);
+        if (!consumeAssemblerBudget(produced)) return 0;
+        if (produced < total) {
+            unfinishedPrimary = new GenericStack(output.getKey(), total - produced);
+            output.setValue(produced);
+        }
+        return produced;
     }
 
     @Override
@@ -803,8 +839,13 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     @Override
+    public long getAutoCraftingBudget(long itemsPerCraft) {
+        return craftsForItemBudget(itemsPerCraft);
+    }
+
+    @Override
     public boolean canRunAutoCrafting() {
-        return !assembling && !pipelineBlocked && !hasActiveReusableBatch() && isOperational()
+        return !assembling && !pipelineBlocked && !hasActiveBatch() && isOperational()
                 && getLogic().getReturnInv().isEmpty() && !hasBufferedOutputs();
     }
 
@@ -842,15 +883,16 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     public boolean deliverAutoCraftOutputs(Object2LongOpenHashMap<AEKey> primary,
             Object2LongOpenHashMap<AEKey> remainders, long gameTime, long craftCount,
             MolecularAutoCrafterHost.OutputDestination destination) {
-        if (assembling || level == null || !consumeAssemblerBudget(craftCount)) {
-            return false;
-        }
+        if (assembling || level == null) return false;
+        long produced = reservePrimaryOutput(primary, craftCount);
+        if (produced == 0) return false;
         long reservationTick = level.getGameTime();
         assembling = true;
         try {
             var result = MolecularAutoCraftOutput.deliver(primary, remainders, destination);
             if (!result.committed()) {
-                assemblerBudget.refund(reservationTick, craftCount);
+                unfinishedPrimary = null;
+                assemblerBudget.refund(reservationTick, produced);
                 return false;
             }
             // Passive output no longer enters the CPU pipeline. The existing
@@ -858,7 +900,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             addOutputs(reusableBatchRefunds, result.recovery());
             long transferred = saturatedSum(primary, remainders) - sumAmounts(result.recovery());
             if (transferred > 0) lastPipelineTransfer = transferred;
-            recordPipelineActivity(gameTime, craftCount);
+            recordPipelineActivity(gameTime, produced);
             markOutputBufferChanged(gameTime);
             return true;
         } finally {
@@ -887,6 +929,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
         long amount = saturatedAdd(pendingPrimaryOutputs.getLong(key),
                 pendingByproducts.getLong(key));
+        if (unfinishedPrimary != null && unfinishedPrimary.what().equals(key)) {
+            amount = saturatedAdd(amount, unfinishedPrimary.amount());
+        }
         return saturatedAdd(amount, reusableBatchRefunds.getLong(key));
     }
 
@@ -1291,6 +1336,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
         processReusableBatch(gameTime);
         flushBufferedOutputs(gameTime);
+        finishPrimaryOutput(gameTime);
         autoCrafter.tick(gameTime);
         syncVisualActivity(gameTime, false);
         if (structureCheckTick != gameTime && gameTime % 20 == 0) {
@@ -1669,6 +1715,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         int partCount = workParts.size();
         var materialSources = findBuildMaterialSources(player);
         workTotal = partCount;
+        List<BlockPos> placedFlashes = null;
         while (budget-- > 0 && building) {
             if (workCursor >= partCount) {
                 finishBuilding(player);
@@ -1695,16 +1742,50 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                 continue;
             }
             int previousCursor = workCursor;
+            var beforeState = level.getBlockState(pos);
             processBuildPart(player, part, pos, materialSources);
+            if (part.partType() != MolecularCenterStructure.PartType.AIR && !level.getBlockState(pos).equals(beforeState)) {
+                if (placedFlashes == null) placedFlashes = new ArrayList<>();
+                placedFlashes.add(pos);
+            }
             if (workCursor == previousCursor) break;
             if (building && workCursor >= workTotal) {
                 finishBuilding(player);
                 break;
             }
         }
+        if (building && level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && (placedFlashes != null || serverLevel.getGameTime() % 2 == 0)) {
+            var originLayout = structureUpdating ? structureUpdateSourceLayout
+                    : MolecularCenterStructure.StructureLayout.CURRENT;
+            var bounds = buildEffectBounds(facing, originLayout);
+            float progress = workTotal <= 0 ? 1.0F : Math.min(1.0F, workCursor / (float) workTotal);
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
+                    progress, placedFlashes == null ? List.of() : placedFlashes);
+        }
         if (!isRemoved()) {
             setChanged();
         }
+    }
+
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
+
+    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds(
+            Direction facing, MolecularCenterStructure.StructureLayout originLayout) {
+        if (buildEffectBounds == null) {
+            var positions = new ArrayList<BlockPos>();
+            for (var part : MolecularCenterStructure.parts(originLayout)) {
+                if (part.partType() == MolecularCenterStructure.PartType.AIR) continue;
+                positions.add(MolecularCenterStructure.worldPos(worldPosition, facing, part, originLayout));
+            }
+            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
+                    worldPosition, positions);
+        }
+        return buildEffectBounds;
     }
 
     private void finishBuilding(ServerPlayer player) {
@@ -1736,6 +1817,16 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         buildQueueInitialized = false;
         buildWorkParts = List.of();
         refreshStructure();
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
+            var bounds = buildEffectBounds(facing, MolecularCenterStructure.StructureLayout.CURRENT);
+            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
+                    serverLevel,
+                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
+                    worldPosition, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
+        }
+        buildEffectBounds = null;
         if (completedStructureUpdate) {
             var message = structureLayout == MolecularCenterStructure.StructureLayout.CURRENT
                     && workConflicts == 0
@@ -2468,19 +2559,18 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                 return acceptReusablePattern(
                         patternDetails, pattern, inputs, batchContext);
             }
-            long remainingBudget = getRemainingAssemblerBudget();
-            if (remainingBudget <= 0) {
+            long batchLimit = getDispatchBatchLimit(patternDetails);
+            if (batchLimit <= 0) {
                 return false;
             }
-            if (!craftingBatcher.prepareDispatch(this, patternDetails, inputs, remainingBudget, batchContext)) {
+            if (!craftingBatcher.prepareDispatch(this, patternDetails, inputs, batchLimit, batchContext)) {
                 return false;
             }
             var primaryOutputs = craftingBatcher.getPrimaryOutputAmounts();
             var remainderOutputs = craftingBatcher.getRemainderOutputAmounts();
-            if (!canQueueOutputs(primaryOutputs, remainderOutputs)
-                    || !consumeAssemblerBudget(craftingBatcher.getCraftCount())) {
-                return false;
-            }
+            if (!canQueueOutputs(primaryOutputs, remainderOutputs)) return false;
+            long produced = reservePrimaryOutput(primaryOutputs, craftingBatcher.getCraftCount());
+            if (produced == 0) return false;
             addOutputs(pendingPrimaryOutputs, primaryOutputs);
             addOutputs(pendingByproducts, remainderOutputs);
             // The output buffers now own the complete batch. No post-commit
@@ -2495,7 +2585,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             } catch (RuntimeException exception) {
                 logPostCommitFailure("crafting event", exception);
             }
-            recordPipelineActivity(level.getGameTime(), craftingBatcher.getCraftCount());
+            recordPipelineActivity(level.getGameTime(), produced);
             scheduleOutputFlush(level.getGameTime());
             try {
                 markOutputBufferChanged(level.getGameTime());
@@ -2512,7 +2602,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             IMolecularAssemblerSupportedPattern pattern, KeyCounter[] inputs,
             MolecularBatchDispatchContext.Context context) {
         if (level == null || activeReusableBatch != null
-                || context.craftCount() > getRemainingAssemblerBudget()) {
+                || context.craftCount() > getDispatchBatchLimit(patternDetails)) {
             return false;
         }
 
@@ -2616,6 +2706,20 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
     }
 
+    private void finishPrimaryOutput(long gameTime) {
+        if (unfinishedPrimary == null || !isOperational() || assembling) return;
+        var key = unfinishedPrimary.what();
+        long remaining = unfinishedPrimary.amount();
+        long produced = Math.min(remaining, getRemainingAssemblerBudget());
+        if (produced <= 0 || produced > Long.MAX_VALUE - pendingPrimaryOutputs.getLong(key)
+                - pendingByproducts.getLong(key) || !consumeAssemblerBudget(produced)) return;
+        pendingPrimaryOutputs.addTo(key, produced);
+        unfinishedPrimary = produced == remaining ? null : new GenericStack(key, remaining - produced);
+        recordPipelineActivity(gameTime, produced);
+        scheduleOutputFlush(gameTime);
+        markOutputBufferChanged(gameTime);
+    }
+
     private void processReusableBatch(long gameTime) {
         var job = activeReusableBatch;
         if (level == null || job == null || assembling) {
@@ -2637,8 +2741,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             return;
         }
 
-        // Loaded jobs retain their inputs and share this allowance with passive crafting.
-        long step = job.nextStep(getRemainingAssemblerBudget());
+        long step = job.nextStep(craftsForItemBudget(sumAmounts(job.primaryOutputsFor(1))));
         if (step <= 0) {
             return;
         }
@@ -2647,10 +2750,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         var remainders = completes
                 ? job.projectedFinalRemainders()
                 : new Object2LongOpenHashMap<AEKey>();
-        if (!canQueueOutputs(primary, remainders)
-                || !consumeAssemblerBudget(step)) {
-            return;
-        }
+        if (!canQueueOutputs(primary, remainders)) return;
+        long produced = reservePrimaryOutput(primary, step);
+        if (produced == 0) return;
 
         job.advance(step);
         addOutputs(pendingPrimaryOutputs, primary);
@@ -2658,7 +2760,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             addOutputs(pendingByproducts, job.completedRemainders());
             activeReusableBatch = null;
         }
-        recordPipelineActivity(gameTime, step);
+        recordPipelineActivity(gameTime, produced);
         scheduleOutputFlush(gameTime);
         markOutputBufferChanged(gameTime);
     }

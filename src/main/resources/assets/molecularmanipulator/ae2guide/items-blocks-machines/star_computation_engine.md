@@ -24,7 +24,7 @@ item_ids:
 <BlockImage id="molecularmanipulator:terminal_star_position_anchor" scale="4" />
 </Row>
 
-The **Star Computation Engine (Nine-Ring Star Orrery)** is a same-network accelerator for your [ME Network](ae2:ae2-mechanics/me-network-connections.md). It boosts [Matter Fabrication Well](matter_fabrication_well.md) processing speed, Sequence crafter parallelism, and [Omni Computation Core](omni_computation_core.md) / [Transfinite Compute Nexus](transfinite_compute_nexus.md) crafting storage and dispatch throughput. Only the single best online engine on a grid applies (stacking multiple engines does not multiply bonuses).
+Connect the **Star Computation Engine (Nine-Ring Star Orrery)** to your [ME network](ae2:ae2-mechanics/me-network-connections.md) to let [Matter Fabrication Wells](matter_fabrication_well.md) process larger batches and Sequence machines make more items per tick. The [Omni Computation Core](omni_computation_core.md) and [Transfinite Compute Nexus](transfinite_compute_nexus.md) can handle larger orders and send more materials. Only the best online engine on the network counts. Bonuses do not stack.
 
 ## Structure (Central Core & Foundation)
 
@@ -53,7 +53,7 @@ Even at **L0**, the Orrery requires both the **27-block central body** and the *
 
 ## Ring Expansion (L1–L9)
 
-Open the **Upgrade** tab to expand ring by ring. Already placed correct anchors count; missing anchors are pulled from your inventory first and connected ME storage second (transactional — any obstruction cancels cleanly).
+Open **Upgrade** to build one ring at a time. Correctly placed anchors already count. The engine takes missing anchors from your inventory first, then from ME storage. If a block is in the way, the build stops and returns the materials.
 
 | Level | Ring Delta | Cumulative Reference | Cumulative Quantum | Cumulative Terminal |
 | --- | --- | ---: | ---: | ---: |
@@ -62,28 +62,32 @@ Open the **Upgrade** tab to expand ring by ring. Already placed correct anchors 
 | **L7 / L8 / L9** | 72 / 80 / 88 Terminal | 96 | 168 | 72 / 152 / 240 |
 
 - **L1–L3** activate automatically once physically complete. **L4–L9** must be upgraded strictly one level at a time in the Upgrade tab (defaults add no extra energy, research, or quest fee).
-- Effective tier equals `min(continuous physical rings from L1, certified tier)` — missing an inner-ring anchor lowers the usable tier.
+- Only complete rings count, starting with the innermost ring, up to the tier you have unlocked. For example, if ring 3 is missing an anchor, the engine works at L2 at most, even if the outer rings are complete.
 
 ## L3 Star Research: Single-Block Integration
 
-At **actual L3** on a formed, online engine bound to your team, open **Recipe Tree**, select **Single-Block Integration**, and click **Unlock** (**0 bit**, no prerequisites, permanent team unlock). By default this is the only Star Research node and only restricts crafting the single-block [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md) and [Transfinite Compute Nexus](transfinite_compute_nexus.md) (in addition to their own well research). Same-grid networks can temporarily borrow crafting permissions from another team's online formed engine while connected.
+When your team's engine reaches **L3** and is online, open **Recipe Tree**, select **Single-Block Integration**, and click **Unlock**. This costs **0 bit** and unlocks it permanently for your team.
+
+The [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md) and [Transfinite Compute Nexus](transfinite_compute_nexus.md) still require their own well research. You can borrow this unlock from another team's engine while it is online and connected to your ME network. The borrowed unlock ends when you disconnect.
 
 ## Network Bonuses & Star Signal Overclocking
 
-Optional **Overclocking** consumes [Star Signal Flow](star_signal_flow.md) (produced by the [Star Sea Calculation Mainframe](star_sea_calculation_mainframe.md)) from ME storage each tick. **L1–L8 Overclock** doubles all four metrics; **L9 Overclock** removes fixed Sequence Parallel and CPU Storage caps and reduces Fabrication Well processing time to **1 tick**.
+**Overclocking** draws [Star Signal Flow](star_signal_flow.md) from ME storage every tick. Use a [Star Sea Calculation Mainframe](star_sea_calculation_mainframe.md) to produce it.
 
-| Tier | Seq. Parallel (Base / OC) | CPU Dispatch (Base / OC) | CPU Storage (Base / OC) | Well Speed (Base / OC) | OC Cost (bit/t) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 1 / — | 16 / — | 1 MiB / — | ×1 / — | — |
-| **L1** | 4,096 / 8,192 | 512 / 1,024 | 1 GiB / 2 GiB | ×2 / ×4 | 2 |
-| **L2** | 16,384 / 32,768 | 1,024 / 2,048 | 4 GiB / 8 GiB | ×3 / ×6 | 4 |
-| **L3** | 65,536 / 131,072 | 2,048 / 4,096 | 16 GiB / 32 GiB | ×4 / ×8 | 8 |
-| **L4** | 262,144 / 524,288 | 4,096 / 8,192 | 64 GiB / 128 GiB | ×8 / ×16 | 16 |
-| **L5** | 1,048,576 / 2,097,152 | 8,192 / 16,384 | 256 GiB / 512 GiB | ×12 / ×24 | 32 |
-| **L6** | 4,194,304 / 8,388,608 | 16,384 / 32,768 | 1 TiB / 2 TiB | ×16 / ×32 | 64 |
-| **L7** | 16,777,216 / 33,554,432 | Capacity Batch | 4 TiB / 8 TiB | ×32 / ×64 | 128 |
-| **L8** | 67,108,864 / 134,217,728 | Capacity Batch | 16 TiB / 32 TiB | ×48 / ×96 | 256 |
-| **L9** | 268,435,456 / Unbounded | Capacity Batch | 64 TiB / Unbounded | ×64 / **1 tick** | 512 |
+At **L1–L8**, overclocking doubles the number of items Sequence machines can make per tick, the number of crafts a well can process per batch, and CPU crafting storage. At **L9**, these three limits are removed while overclocking stays on. To shorten processing time, complete [deep research](matter_fabrication_research.md) in the well.
+
+| Tier | Sequence per tick / Well per batch (Base / OC) | CPU delivery (Base / OC) | CPU storage (Base / OC) | OC cost (bit/t) |
+| --- | ---: | ---: | ---: | ---: |
+| **L0** | 1 / — | 16 / — | 1 MiB / — | — |
+| **L1** | 4,096 / 8,192 | 512 / 1,024 | 1 GiB / 2 GiB | 2 |
+| **L2** | 16,384 / 32,768 | 1,024 / 2,048 | 4 GiB / 8 GiB | 4 |
+| **L3** | 65,536 / 131,072 | 2,048 / 4,096 | 16 GiB / 32 GiB | 8 |
+| **L4** | 262,144 / 524,288 | 4,096 / 8,192 | 64 GiB / 128 GiB | 16 |
+| **L5** | 1,048,576 / 2,097,152 | 8,192 / 16,384 | 256 GiB / 512 GiB | 32 |
+| **L6** | 4,194,304 / 8,388,608 | 16,384 / 32,768 | 1 TiB / 2 TiB | 64 |
+| **L7** | 16,777,216 / 33,554,432 | As space allows | 4 TiB / 8 TiB | 128 |
+| **L8** | 67,108,864 / 134,217,728 | As space allows | 16 TiB / 32 TiB | 256 |
+| **L9** | 268,435,456 / No limit | As space allows | 64 TiB / No limit | 512 |
 
 > Running out of Star Signal Flow cleanly disables overclocking back to base bonuses without losing upgrades or permanent team unlocks. Relocate formed Orreries via **Reclaim Package** in Overview (see [Folded Buildings](folded_buildings.md)).
 

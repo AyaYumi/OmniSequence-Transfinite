@@ -11,6 +11,7 @@ import com.atir.molecularmanipulator.blockentity.MachineEffectLevels;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -30,6 +31,8 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
         EarlyFrameGeometry.Source<MolecularCenterBlockEntity, MolecularCenterRenderer.Snapshot> {
     private static final float FIELD_RADIUS = 6.35F;
     private static final float CORE_RADIUS = 1.82F;
+    private static final int[] FEATHER_PASSES = {2, 3, 5};
+    private static final int[] FEATHER_LAUNCH_ORDER = {0, 3, 1, 4, 2};
     private final ParallelEffectGeometry geometry = new ParallelEffectGeometry();
 
     public MolecularCenterRenderer(BlockEntityRendererProvider.Context context) {
@@ -83,6 +86,8 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
         var visualCenter = MolecularCenterStructure.worldPoint(center.getBlockPos(), facing,
                 MolecularCenterStructure.VISUAL_CENTER_X, MolecularCenterStructure.visualCoreY(layout),
                 MolecularCenterStructure.VISUAL_CENTER_Z, center.getControllerAnchorLayout());
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        if (visualCenter.distanceToSqr(camera) > 96D * 96D) effectLevel = 1;
         int visualMode = center.getClientVisualMode();
         float angle = center.sampleClientVisualAngle(partialTick);
         var crown = center.sampleCrownAnimation(partialTick);
@@ -90,8 +95,11 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
         if (crystalFeathers) angle = crown.angle();
         float completion = crown.completion(center.getLevel().getGameTime() + (double) partialTick);
         // The dial reads the client's local wall clock rather than world time.
-        long now = System.currentTimeMillis();
-        double clockTicks = FeatherResonanceEffects.wallClockTicks(now, TimeZone.getDefault().getOffset(now));
+        double clockTicks = 0;
+        if (crystalFeathers && effectLevel > 1) {
+            long now = System.currentTimeMillis();
+            clockTicks = FeatherResonanceEffects.wallClockTicks(now, TimeZone.getDefault().getOffset(now));
+        }
 
         var poses = localPose(base, visualCenter, center.getBlockPos(), facing, crystalFeathers);
         int fieldColor = center.getFieldColor(), coreColor = center.getCoreColor();
@@ -145,13 +153,15 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
             int fieldColor, int coreColor, int primaryColor, int secondaryColor, int latticeColor,
             double clockTicks) {
         if (effectLevel < 2 || !ParallelEffectGeometry.isAvailable()) return null;
-        var input = new FeatherFrame(poses.last().copy(), angle, activity, completion, effectLevel,
+        var input = new FeatherFrame(poses.last().copy(), angle, Math.clamp(activity, 0, 1), Math.clamp(completion, 0, 1),
                 fieldColor, coreColor, primaryColor, secondaryColor, latticeColor, clockTicks);
-        return geometry.prepare(out -> input.render(out, false), input::surface, out -> input.render(out, true));
+        return geometry.prepareGroups(FEATHER_PASSES, FEATHER_LAUNCH_ORDER,
+                out -> input.dial(out, false), out -> input.plumes(out, false), input::surface,
+                out -> input.dial(out, true), out -> input.plumes(out, true));
     }
 
     private record FeatherFrame(PoseStack.Pose pose, float angle, float activity, float completion,
-            int effectLevel, int field, int core, int primary, int secondary, int lattice, double clockTicks) {
+            int field, int core, int primary, int secondary, int lattice, double clockTicks) {
         private PoseStack poses() {
             var poses = new PoseStack();
             poses.last().pose().set(pose.pose());
@@ -159,9 +169,14 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
             return poses;
         }
 
-        private void render(VertexConsumer out, boolean glow) {
-            renderFeatherPass(poses(), out, angle, activity, completion, effectLevel, glow,
-                    field, core, primary, secondary, lattice, clockTicks);
+        private void dial(VertexConsumer out, boolean glow) {
+            FeatherResonanceEffects.renderDial(poses(), out, angle, activity, true, glow,
+                    clockTicks, field, core, primary, secondary, lattice);
+        }
+
+        private void plumes(VertexConsumer out, boolean glow) {
+            FeatherResonanceEffects.renderPlumes(poses(), out, angle, activity, completion, true, glow,
+                    field, primary, secondary, lattice);
         }
 
         private void surface(VertexConsumer out) {
@@ -348,12 +363,13 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
 
     @Override
     public int getViewDistance() {
-        return 4096;
+        return 192;
     }
 
     @Override
     public boolean shouldRender(MolecularCenterBlockEntity center, Vec3 cameraPos) {
-        return true;
+        return center.getBlockState().getValue(BlockStateProperties.POWERED)
+                && getRenderBoundingBox(center).distanceToSqr(cameraPos) < 160D * 160D;
     }
 
     @Override

@@ -6,7 +6,7 @@ import java.nio.LongBuffer;
 import org.lwjgl.opengl.*;
 import org.lwjgl.system.MemoryStack;
 
-/** Only the orrery compute paths use this scope; restore pack-owned bindings before any graphics draw. */
+/** Restore pack-owned bindings before any graphics draw. */
 final class StarOrreryComputeBindings implements AutoCloseable {
     private final int program, buffer, indirect;
     private final boolean dispatchIndirect;

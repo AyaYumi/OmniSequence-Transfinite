@@ -1,15 +1,9 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.MolecularManipulator;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -30,7 +24,6 @@ import java.util.List;
 public final class SingularityWhiteHoleRenderer {
     private record Lens(Matrix4f pose, SingularityStructureEffects.Frame frame, Vec3 eye) {}
     private static final List<Lens> PENDING = new ArrayList<>();
-    private static RenderTarget scene;
 
     private SingularityWhiteHoleRenderer() {}
 
@@ -64,7 +57,7 @@ public final class SingularityWhiteHoleRenderer {
         try {
             // AFTER_LEVEL follows Fabulous composition and Iris finalization. The separate
             // snapshot prevents reading from the framebuffer we are drawing into.
-            ensureTarget(target);
+            var scene = new SingularityLensScene(target, event.getProjectionMatrix());
             modelView.set(event.getModelViewMatrix());
             RenderSystem.applyModelViewMatrix();
             RenderSystem.disableDepthTest();
@@ -78,10 +71,11 @@ public final class SingularityWhiteHoleRenderer {
                 var bounds = SingularityLensProjection.screenBounds(center, SingularityWhiteHoleProfile.FIELD_RADIUS,
                         event.getProjectionMatrix(), target.width, target.height);
                 if (bounds.isEmpty()) continue;
-                // Include refraction offsets and the four depth taps around each color sample.
-                copyScene(target, bounds.expand((int) Math.ceil(target.height * .12D) + 2,
-                        target.width, target.height));
-                draw(lens, event.getModelViewMatrix(), event.getProjectionMatrix(), bounds);
+                var shader = OmniShaders.singularityLens();
+                shader.safeGetUniform("LensTime").set(lens.frame.time() % 24000);
+                shader.safeGetUniform("CoreRadius").set(SingularityWhiteHoleProfile.radius(lens.frame));
+                shader.safeGetUniform("FieldRadius").set(SingularityWhiteHoleProfile.FIELD_RADIUS);
+                scene.draw(shader, center, bounds);
             }
         } finally {
             PENDING.clear();
@@ -97,52 +91,6 @@ public final class SingularityWhiteHoleRenderer {
         }
     }
 
-    private static void ensureTarget(RenderTarget target) {
-        if (scene != null && (scene.width != target.width || scene.height != target.height
-                || scene.isStencilEnabled() != target.isStencilEnabled())) {
-            scene.destroyBuffers();
-            scene = null;
-        }
-        if (scene == null) {
-            scene = new TextureTarget(target.width, target.height, true, Minecraft.ON_OSX);
-            if (target.isStencilEnabled()) scene.enableStencil();
-            scene.setFilterMode(GL11.GL_LINEAR);
-        }
-    }
-
-    private static void copyScene(RenderTarget target, SingularityLensProjection.ScreenBounds bounds) {
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target.frameBufferId);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
-        int right = bounds.x() + bounds.width(), top = bounds.y() + bounds.height();
-        GlStateManager._glBlitFrameBuffer(bounds.x(), bounds.y(), right, top,
-                bounds.x(), bounds.y(), right, top,
-                GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        target.bindWrite(false);
-    }
-
-    private static void draw(Lens lens, Matrix4f view, Matrix4f projection,
-            SingularityLensProjection.ScreenBounds bounds) {
-        var shader = OmniShaders.singularityLens();
-        var center = SingularityLensProjection.centerInViewSpace(lens.pose, 12.5F, view);
-        var inverseProjection = SingularityLensProjection.inverseProjection(projection);
-        shader.setSampler("SceneColor", scene.getColorTextureId());
-        shader.setSampler("SceneDepth", scene.getDepthTextureId());
-        shader.safeGetUniform("SceneSize").set((float) scene.width, (float) scene.height);
-        shader.safeGetUniform("CoreCenter").set(center);
-        shader.safeGetUniform("ViewOrigin").set(SingularityLensProjection.viewOrigin(inverseProjection));
-        shader.safeGetUniform("LensProjection").set(projection);
-        shader.safeGetUniform("InverseProjection").set(inverseProjection);
-        shader.safeGetUniform("LensTime").set(lens.frame.time() % 24000);
-        shader.safeGetUniform("CoreRadius").set(SingularityWhiteHoleProfile.radius(lens.frame));
-        shader.safeGetUniform("FieldRadius").set(SingularityWhiteHoleProfile.FIELD_RADIUS);
-        float left = 2F * bounds.x() / scene.width - 1F, bottom = 2F * bounds.y() / scene.height - 1F;
-        float right = 2F * (bounds.x() + bounds.width()) / scene.width - 1F;
-        float top = 2F * (bounds.y() + bounds.height()) / scene.height - 1F;
-        var mesh = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        mesh.addVertex(left, bottom, 0); mesh.addVertex(right, bottom, 0);
-        mesh.addVertex(right, top, 0); mesh.addVertex(left, top, 0);
-        BufferUploader.drawWithShader(mesh.buildOrThrow());
-    }
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { release(); }
@@ -150,13 +98,6 @@ public final class SingularityWhiteHoleRenderer {
     public static void release() {
         RenderSystem.assertOnRenderThreadOrInit();
         PENDING.clear();
-        if (scene != null) {
-            int readTarget = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-            int drawTarget = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-            scene.destroyBuffers();
-            scene = null;
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readTarget);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawTarget);
-        }
+        SingularityLensScene.release();
     }
 }

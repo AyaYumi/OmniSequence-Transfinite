@@ -2,7 +2,7 @@
 
 For mod developers: integrate an AE2 `ICraftingProvider` with **Omni-Computation Cores** and **Transfinite Compute Nexuses** for atomic `long`-count whole-batch delivery (**Batch Provider SPI v1**) or above-`long` logical counts (**BigInteger Exact-Count API**). Standard AE2 Pattern Providers continue working without implementing either API; players see [README.md](../README.md).
 
-Current for **OmniSequence: Transfinite `21.3.1.1`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**.  
+Current for **OmniSequence: Transfinite `21.3.1.2`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**.
 [中文版](omni-provider-api.zh-CN.md) · [API Index](README.md) · [Well & Research API](matter-research-api.md)
 
 ---

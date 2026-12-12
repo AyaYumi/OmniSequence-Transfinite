@@ -2,7 +2,6 @@ package com.atir.molecularmanipulator.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import net.minecraft.world.phys.Vec3;
 
@@ -13,7 +12,7 @@ public final class MatterProjectionShapes {
     private static final int PEARL=0xECF5ED, GOLD=0xE7D2A4, LIGHT=0xFFF2C5, ICE=0xA9EBD8;
     // Only the fixed MatterRasterEffects widths are cached, never arbitrary public inputs.
     private static final float[] CACHED_WIDTHS = {0F,0.024F,0.065F,0.009F,0.025F};
-    private static final AtomicReferenceArray<Geometry> GEOMETRY_CACHE =
+    private static final AtomicReferenceArray<LocalColorMesh> GEOMETRY_CACHE =
             new AtomicReferenceArray<>(COUNT*CACHED_WIDTHS.length);
     private static final Bounds[] BOUNDS = {
             new Bounds(-2.88F,2.88F,2.88F,2.88F),
@@ -33,7 +32,7 @@ public final class MatterProjectionShapes {
     public static void render(PoseStack.Pose pose,VertexConsumer out,int index,int alpha,float width){
         int widthIndex=cachedWidthIndex(width);
         if(widthIndex<0 || index<0 || index>=COUNT){renderDirect(pose,out,index,alpha,width);return;}
-        cachedGeometry(index,widthIndex).submit(pose,out,alpha);
+        cachedGeometry(index,widthIndex).withOpacity(pose,out,alpha);
     }
     /** Uncached procedural reference, also retaining support for arbitrary widths. */
     static void renderDirect(PoseStack.Pose pose,VertexConsumer out,int index,int alpha,float width){
@@ -50,7 +49,7 @@ public final class MatterProjectionShapes {
         for(int index=0;index<CACHED_WIDTHS.length;index++)if(width==CACHED_WIDTHS[index])return index;
         return -1;
     }
-    private static Geometry cachedGeometry(int item,int widthIndex){
+    private static LocalColorMesh cachedGeometry(int item,int widthIndex){
         int slot=item*CACHED_WIDTHS.length+widthIndex;
         var geometry=GEOMETRY_CACHE.get(slot);
         if(geometry!=null)return geometry;
@@ -58,66 +57,11 @@ public final class MatterProjectionShapes {
         synchronized(GEOMETRY_CACHE){
             geometry=GEOMETRY_CACHE.get(slot);
             if(geometry==null){
-                var collector=new GeometryCollector();
-                renderDirect(new PoseStack().last(),collector,item,255,CACHED_WIDTHS[widthIndex]);
-                geometry=collector.finish();
+                geometry=LocalColorMesh.bake((pose,out) -> renderDirect(pose,out,item,255,CACHED_WIDTHS[widthIndex]));
                 GEOMETRY_CACHE.set(slot,geometry);
             }
         }
         return geometry;
-    }
-    /** Unexposed local positions and shaded RGB, in the original vertex/winding order. */
-    private static final class Geometry {
-        private final float[] positions;
-        private final int[] rgb;
-        private Geometry(float[] positions,int[] rgb){this.positions=positions;this.rgb=rgb;}
-        private void submit(PoseStack.Pose pose,VertexConsumer out,int alpha){
-            int opacity=OmniRenderGeometry.argb(0,alpha);
-            for(int vertex=0;vertex<rgb.length;vertex++){
-                int position=vertex*3;
-                // MatterLayerClipper expects transformed vertices: apply the caller pose once.
-                out.addVertex(pose,positions[position],positions[position+1],positions[position+2])
-                        .setColor(opacity|rgb[vertex]);
-            }
-        }
-    }
-    private static final class GeometryCollector implements VertexConsumer {
-        private float[] positions=new float[3072];
-        private int[] rgb=new int[1024];
-        private int count;
-        private boolean awaitingColor;
-        @Override public VertexConsumer addVertex(PoseStack.Pose identity,float x,float y,float z){
-            // Capture uses identity only. Keep the original local float bits (even signed zero).
-            return addVertex(x,y,z);
-        }
-        @Override public VertexConsumer addVertex(float x,float y,float z){
-            if(awaitingColor)throw new IllegalStateException("Previous cached vertex has no color");
-            if(count==rgb.length){
-                positions=Arrays.copyOf(positions,positions.length*2);
-                rgb=Arrays.copyOf(rgb,rgb.length*2);
-            }
-            int position=count*3;
-            positions[position]=x;positions[position+1]=y;positions[position+2]=z;
-            awaitingColor=true;
-            return this;
-        }
-        @Override public VertexConsumer setColor(int color){
-            if(!awaitingColor)throw new IllegalStateException("Cached color has no position");
-            rgb[count++]=color&0xFFFFFF;
-            awaitingColor=false;
-            return this;
-        }
-        @Override public VertexConsumer setColor(int red,int green,int blue,int alpha){
-            return setColor((red&255)<<16|(green&255)<<8|blue&255);
-        }
-        private Geometry finish(){
-            if(awaitingColor || (count&3)!=0)throw new IllegalStateException("Incomplete cached quad");
-            return new Geometry(Arrays.copyOf(positions,count*3),Arrays.copyOf(rgb,count));
-        }
-        @Override public VertexConsumer setUv(float u,float v){throw new UnsupportedOperationException("POSITION_COLOR only");}
-        @Override public VertexConsumer setUv1(int u,int v){throw new UnsupportedOperationException("POSITION_COLOR only");}
-        @Override public VertexConsumer setUv2(int u,int v){throw new UnsupportedOperationException("POSITION_COLOR only");}
-        @Override public VertexConsumer setNormal(float x,float y,float z){throw new UnsupportedOperationException("POSITION_COLOR only");}
     }
     private static void quantumCore(PoseStack.Pose pose,VertexConsumer out,int alpha,float width){
         octahedron(pose,out,Vec3.ZERO,0.92,1.15,0.92,ICE,alpha,width);

@@ -94,13 +94,13 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
 
     @Override
     public boolean isBusy() {
-        return machine.hasActiveReusableBatch()
+        return machine.hasActiveBatch()
                 || machine.getRemainingAssemblerBudget() <= 0 || super.isBusy();
     }
 
     @Override
     public boolean molecularmanipulator$supportsBatching(IPatternDetails patternDetails) {
-        return machine.isOperational() && !machine.hasActiveReusableBatch()
+        return machine.isOperational() && !machine.hasActiveBatch()
                 && machine.getRemainingAssemblerBudget() > 0
                 && availablePatternSet.contains(patternDetails)
                 && patternDetails instanceof IMolecularAssemblerSupportedPattern;
@@ -108,7 +108,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
 
     @Override
     public long molecularmanipulator$getBatchLimit(IPatternDetails patternDetails) {
-        return machine.getRemainingAssemblerBudget();
+        return machine.getDispatchBatchLimit(patternDetails);
     }
 
     @Override

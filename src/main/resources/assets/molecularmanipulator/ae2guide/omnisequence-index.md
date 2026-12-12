@@ -14,7 +14,7 @@ navigation:
 <BlockImage id="molecularmanipulator:event_horizon_singularity_hub" scale="4" />
 </Row>
 
-**OmniSequence: Transfinite** expands [Applied Energistics 2](ae2:getting-started.md) and ExtendedAE for late-game automation: research-driven matter fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and singularity-powered resource generation.
+**OmniSequence: Transfinite** adds automation to [Applied Energistics 2](ae2:getting-started.md) and ExtendedAE. Start by researching recipes in a Matter Fabrication Well, then use your ME network to craft in bulk. Later, you can connect machines across dimensions, move entire structures, collect resources, and copy items.
 
 ## Getting Started
 
@@ -33,7 +33,7 @@ navigation:
 
 ### Matter Fabrication
 - [Matter Fabrication Well](items-blocks-machines/matter_fabrication_well.md) — Core multiblock for researching and fabricating advanced materials.
-- [Fabrication Research](items-blocks-machines/matter_fabrication_research.md) — Six-tier research tree, 9-round parallel scaling, and machine imports.
+- [Fabrication Research](items-blocks-machines/matter_fabrication_research.md) — Unlock recipes in the first round and shorten processing time in later rounds.
 - [Fabrication Input and Output Ports](items-blocks-machines/matter_fabrication_ports.md) — Item and fluid service bays for manual or piped processing.
 - [Fabrication Pattern Assembly](items-blocks-machines/matter_fabrication_pattern_assembly.md) — 0-channel ME pattern interface with 36 shared catalyst slots.
 
@@ -42,7 +42,7 @@ navigation:
 - [Molecular Sequence Rewrite Array](items-blocks-machines/molecular_sequence_rewrite_array.md) — Single-block 360-slot batch crafter for crafting, smithing, and stonecutting patterns.
 - [Assembler Matrix Sequence Rewrite Core](items-blocks-machines/assembler_matrix_sequence_rewrite_core.md) — Internal batch-execution upgrade for an ExtendedAE Assembler Matrix.
 - [Sequence Auto Crafter](items-blocks-machines/molecular_auto_crafter.md) — 9-slot stock maintainer with per-ingredient reserves and optional adjacent output.
-- [Omni Computation Core](items-blocks-machines/omni_computation_core.md) — Multi-order virtual crafting CPU with per-network AELIS planning and L7+ capacity batching.
+- [Omni Computation Core](items-blocks-machines/omni_computation_core.md) — Runs several orders at once and sends materials in batches with an L7 or higher Star Computation Engine.
 - [Transfinite Compute Nexus](items-blocks-machines/transfinite_compute_nexus.md) — Single-block Omni crafting CPU.
 
 ### Star Orrery, Star Marrow & Star Signal

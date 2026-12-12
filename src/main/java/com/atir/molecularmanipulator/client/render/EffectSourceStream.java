@@ -10,18 +10,25 @@ final class EffectSourceStream implements AutoCloseable {
     private static final int FLAGS = GL30.GL_MAP_WRITE_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
     private final Slot[] slots = {new Slot(), new Slot(), new Slot()};
     private Slot current;
+    private int indexOffset;
     private int next;
 
     /** Caller restores its GL_SHADER_STORAGE_BUFFER binding. Zero selects its original glBufferData path. */
     int upload(ByteBuffer source) {
+        return upload(source, 0);
+    }
+
+    int upload(ByteBuffer source, int indexBytes) {
         current = null;
         if (!GL.getCapabilities().OpenGL44
                 || source.remaining() > MAX_SLOT_BYTES) return 0;
+        indexOffset = source.remaining();
+        int bytes = indexBytes <= MAX_SLOT_BYTES - indexOffset ? indexOffset + indexBytes : indexOffset;
         for (int offset = 0; offset < slots.length; offset++) {
             int index = (next + offset) % slots.length;
             Slot slot = slots[index];
             if (!slot.ready()) continue;
-            slot.ensure(source.remaining());
+            slot.ensure(bytes);
             MemoryUtil.memCopy(MemoryUtil.memAddress(source), MemoryUtil.memAddress(slot.mapping), source.remaining());
             // ARB_buffer_storage: coherent client writes are visible to subsequent GL commands.
             // Slot fences still prevent overwriting data that an earlier dispatch is reading.
@@ -31,6 +38,15 @@ final class EffectSourceStream implements AutoCloseable {
         }
         return 0;
     }
+
+    int uploadIndices(ByteBuffer indices) {
+        if (current == null || indices.remaining() > current.mapping.capacity() - indexOffset) return 0;
+        MemoryUtil.memCopy(MemoryUtil.memAddress(indices), MemoryUtil.memAddress(current.mapping) + indexOffset,
+                indices.remaining());
+        return current.buffer;
+    }
+
+    int indexOffset() { return indexOffset; }
 
     void dispatched() {
         if (current != null) {

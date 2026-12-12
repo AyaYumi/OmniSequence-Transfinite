@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Configuration](docs/README.md#configuration) · [API & Author Reference](docs/README.md) · [Build Dependencies](libs/README.md)
 
-**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.1**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and quantum-linked resource collection and matter duplication.
+**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.2**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and quantum-linked resource collection and matter duplication.
 
 Hover over any item or block in your inventory or JEI and press **G** (default AE2 GuideME key) to open the in-game guide, available in English and Simplified Chinese.
 
@@ -72,7 +72,7 @@ See [docs/README.md](docs/README.md) for the complete compatibility table and Ja
 | **VI** | Transfinite Integration | Stellar Cores | Transfinite Compute Nexus *(requires AdvancedAE)* |
 | **IV+ Side** | Machine Imports | **Sequence ≥ 3 & Computation ≥ 3** | Imports supported recipes from external machines (ExtendedAE, AdvancedAE, Neo ECO, AE2LT, AE2CS, or custom datapacks) |
 
-Every built-in branch has **9 rounds**: round 1 unlocks its recipes, while rounds 2–9 scale the maximum parallel batch size up to `9,223,372,036,854,775,807` (`Long.MAX_VALUE`). **Shift-Order** prepares all remaining rounds at once and completes them in a single timed run; preparation can be canceled, but started ordered runs cannot be stopped or paused. Production speed comes from a same-network **Star Computation Engine**, not extra research rounds (built-in fabrication recipes default to 400 ticks / 20 s before engine acceleration).
+Every built-in branch has **9 rounds**: round 1 unlocks its recipes at base speed, rounds 2–8 each double processing speed, and round 9 fixes processing time at **1 tick**. The same-network **Star Computation Engine** sets the well's batch limit using the same values as Sequence Array parallelism. **Shift-Order** prepares all remaining rounds at once and completes them in a single timed run; preparation can be canceled, but started ordered runs cannot be stopped or paused.
 
 ### Star Marrow Crystal Cultivation
 
@@ -142,6 +142,8 @@ Even at **L0**, a Star Computation Engine requires the full **27-block central c
 4. **World backup notice:** Archived multiblock data is stored in `<world>/data/molecularmanipulator/buildings/`; the package item only holds an archive reference. Back up the entire world folder rather than copying package items between saves.
 5. **Building Access Terminal:** Sneak-right-click up to **64** supported machines to bind them and open their menus remotely within the **same dimension** (target chunks must already be loaded).
 
+During construction, the projection clears as blocks are placed. Set `visual.dynamic_effect_level` in the client config to `1` for fewer effects or `0` to turn off the construction animation. This does not change how fast the structure is built.
+
 ---
 
 ## Resource Collection, Matter Duplication & Troubleshooting
@@ -178,6 +180,6 @@ Requires **Java 21** and local compile-only JARs under `libs/` (see [libs/README
 ./gradlew build apiJavadoc
 ```
 
-On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.1.jar`. Generated public Javadoc: `build/docs/api/`.
+On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.2.jar`. Generated public Javadoc: `build/docs/api/`.
 
 [MIT License](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)

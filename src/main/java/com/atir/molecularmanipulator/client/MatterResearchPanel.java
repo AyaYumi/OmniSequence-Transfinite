@@ -400,8 +400,8 @@ final class MatterResearchPanel {
         var depths = holder.value().depths();
         int target = next && Screen.hasShiftDown() ? depths.size() - 1 : next ? completedCount : completedCount - 1;
         var depth = depths.get(Math.clamp(target, 0, depths.size() - 1));
-        return Component.translatable("gui.molecularmanipulator.research.quantity_parallel",
-                DisplayNumbers.compact(depth.parallel())).getString();
+        return (depth.processingTicks() > 0 ? quantity("ticks", depth.processingTicks())
+                : quantity("speed", depth.speedMultiplier())).getString();
     }
 
     private void updateDefinitions(List<RecipeHolder<MatterResearchRecipe>> source) {

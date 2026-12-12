@@ -1,6 +1,7 @@
 package com.atir.molecularmanipulator.integration.jei;
 
 import com.atir.molecularmanipulator.client.AeUiTheme;
+import com.atir.molecularmanipulator.client.render.ctm.MatterConnectedModel;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
@@ -12,14 +13,24 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.SimpleBakedModel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.client.RenderTypeHelper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -41,6 +52,9 @@ abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiG
     private final int width, structureHeight, depth;
     private int dragButton = -1;
     private int pressedButton = -1;
+    private int preparedLayer = Integer.MIN_VALUE;
+    private int preparedGeneration;
+    private List<PreparedPart> prepared;
 
     protected InteractiveStructurePreviewWidget(List<RenderPart> all, List<RenderPart> overview,
             int minY, int layerCount, int height) {
@@ -113,12 +127,21 @@ abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiG
             pose.translate(-centerX, -(layer < 0 ? centerY : minY + layer + 0.5), -centerZ);
             var dispatcher = minecraft.getBlockRenderer();
             var buffer = minecraft.renderBuffers().bufferSource();
-            var connections = connectedData();
-            for (var part : layer < 0 ? overview : layers.getOrDefault(minY + layer, List.of())) {
+            for (var command : preparedParts(dispatcher)) {
+                var part = command.part();
                 pose.pushPose();
                 pose.translate(part.x(), part.y(), part.z());
-                dispatcher.renderSingleBlock(part.state(), pose, buffer, LightTexture.FULL_BRIGHT,
-                        OverlayTexture.NO_OVERLAY, connections.getOrDefault(part.position(), ModelData.EMPTY), null);
+                if (command.passes() == null) {
+                    dispatcher.renderSingleBlock(part.state(), pose, buffer, LightTexture.FULL_BRIGHT,
+                            OverlayTexture.NO_OVERLAY, command.data(), null);
+                } else {
+                    for (var pass : command.passes()) {
+                        var out = buffer.getBuffer(RenderTypeHelper.getEntityRenderType(pass.type(), false));
+                        for (var quad : pass.quads()) {
+                            out.putBulkData(pose.last(), quad, 1F, 1F, 1F, 1F, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                        }
+                    }
+                }
                 pose.popPose();
             }
             // GuiGraphics.flush() disables depth: finish the block batch directly instead.
@@ -133,6 +156,51 @@ abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiG
             RenderSystem.setShaderColor(1, 1, 1, 1);
             RenderSystem.enableDepthTest();
         }
+    }
+
+    private record PreviewPass(RenderType type, BakedQuad[] quads) {}
+    private record PreparedPart(RenderPart part, ModelData data, List<PreviewPass> passes) {}
+
+    private List<PreparedPart> preparedParts(BlockRenderDispatcher dispatcher) {
+        int generation = MatterConnectedModel.generation();
+        if (preparedLayer == layer && preparedGeneration == generation) return prepared;
+        var connections = connectedData();
+        var parts = layer < 0 ? overview : layers.getOrDefault(minY + layer, List.of());
+        var commands = new ArrayList<PreparedPart>(parts.size());
+        var shared = new IdentityHashMap<BlockState, List<PreviewPass>>();
+        var random = RandomSource.create(42L);
+        for (var part : parts) {
+            var data = connections.getOrDefault(part.position(), ModelData.EMPTY);
+            var passes = data == ModelData.EMPTY
+                    ? shared.computeIfAbsent(part.state(), state -> staticPasses(dispatcher, state, data, random))
+                    : staticPasses(dispatcher, part.state(), data, random);
+            commands.add(new PreparedPart(part, data, passes));
+        }
+        preparedLayer = layer;
+        preparedGeneration = generation;
+        return prepared = commands;
+    }
+
+    private static List<PreviewPass> staticPasses(BlockRenderDispatcher dispatcher, BlockState state,
+            ModelData data, RandomSource random) {
+        if (state.getRenderShape() != RenderShape.MODEL) return null;
+        var model = dispatcher.getBlockModel(state);
+        if (model.getClass() != SimpleBakedModel.class
+                && !(model instanceof MatterConnectedModel connected && connected.hasStaticQuads())) return null;
+        var passes = new ArrayList<PreviewPass>();
+        random.setSeed(42L);
+        for (var type : model.getRenderTypes(state, random, data)) {
+            var quads = new ArrayList<BakedQuad>();
+            for (var side : Direction.values()) {
+                random.setSeed(42L);
+                quads.addAll(model.getQuads(state, side, random, data, type));
+            }
+            random.setSeed(42L);
+            quads.addAll(model.getQuads(state, null, random, data, type));
+            if (quads.stream().anyMatch(BakedQuad::isTinted)) return null;
+            if (!quads.isEmpty()) passes.add(new PreviewPass(type, quads.toArray(BakedQuad[]::new)));
+        }
+        return passes;
     }
 
     protected Map<BlockPos, ModelData> connectedData() { return Map.of(); }

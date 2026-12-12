@@ -35,6 +35,10 @@ public interface MolecularAutoCrafterHost {
         return StarComputationNetwork.forGrid(getMainNode().getGrid()).assemblerParallel();
     }
 
+    default long getAutoCraftingBudget(long itemsPerCraft) {
+        return getAutoCraftingBudget();
+    }
+
     boolean hasAutoCraftRecovery();
 
     IActionSource autoCraftActionSource();

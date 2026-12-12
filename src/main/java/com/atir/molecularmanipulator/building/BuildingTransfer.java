@@ -57,6 +57,7 @@ public final class BuildingTransfer {
         int cursor, contentCursor, age, retryTicks;
         int blockedIndex = -1;
         String reportedError;
+        ConstructionEffectEmitter.Bounds effectBounds;
         Operation(UUID id, CompoundTag manifest, List<BuildingArchiveStore.Entry> layout, ListTag descriptors) {
             this.id = id; this.manifest = manifest; this.layout = layout; this.descriptors = descriptors;
             int minY = layout.stream().filter(entry -> !entry.state().isAir()).mapToInt(entry -> entry.offset().getY()).min().orElse(0);
@@ -404,23 +405,23 @@ public final class BuildingTransfer {
         for (var chunk : operation.chunks) level.getChunkSource().removeRegionTicket(TRANSFER_TICKET, chunk, 0, operation.id);
         OPERATIONS.getOrDefault(server, Map.of()).remove(operation.id);
     }
+    private static ConstructionEffectEmitter.Bounds boundsOf(Operation operation, BlockPos origin, Rotation rotation) {
+        if (operation.effectBounds == null) {
+            operation.effectBounds = ConstructionEffectEmitter.boundsForLayout(origin, rotation, operation.layout);
+        }
+        return operation.effectBounds;
+    }
     private static void deployTick(MinecraftServer server, Operation operation) throws IOException {
         var manifest = operation.manifest; var level = operationLevel(server, manifest);
         if (level == null) return;
         var origin = BlockPos.of(manifest.getLong("target")); var rotation = BuildingType.rotation(direction(manifest.getString("facing")));
+        var bounds = boundsOf(operation, origin, rotation);
         operation.age++;
         if (operation.age <= 40) {
-            if (operation.age % 4 == 0) {
-                // The footprint resolves as a star chart before the first physical block appears.
-                int samples = Math.min(64, operation.layout.size());
-                int floor = operation.layout.stream().mapToInt(entry -> entry.offset().getY()).min().orElse(0);
-                for (int i = 0; i < samples; i++) {
-                    var offset = operation.layout.get(i * operation.layout.size() / samples).offset().rotate(rotation);
-                    double t = operation.age / 40D;
-                    level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
-                            origin.getX() + .5 + offset.getX() * t, origin.getY() + floor + .15,
-                            origin.getZ() + .5 + offset.getZ() * t, 1, 0, 0, 0, 0);
-                }
+            if (operation.age == 1 || operation.age % 2 == 0) {
+                ConstructionEffectEmitter.emit(level, operation.id, origin, bounds,
+                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_INTRO,
+                        operation.age / 40.0F, List.of());
             }
             return;
         }
@@ -429,16 +430,15 @@ public final class BuildingTransfer {
         if (operation.age <= 72) { stageEnd = operation.foundationEnd; budget = Math.max(1, Math.ceilDiv(stageEnd, 32)); }
         else if (operation.age <= 132) { stageEnd = wallEnd; budget = Math.max(1, Math.ceilDiv(wallEnd - operation.foundationEnd, 60)); }
         else if (operation.age < 156) {
-            double height = (156 - operation.age) / 24D * 8;
-            for (int i = 0; i < 8; i++) {
-                double angle = i * Math.PI / 4 + operation.age * .15;
-                level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
-                        origin.getX() + .5 + Math.cos(angle) * .7, origin.getY() + .5 + height,
-                        origin.getZ() + .5 + Math.sin(angle) * .7, 1, 0, 0, 0, 0);
+            if (operation.age == 133 || operation.age % 2 == 0) {
+                ConstructionEffectEmitter.emit(level, operation.id, origin, bounds,
+                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_CORE_DESCENT,
+                        (operation.age - 132) / 24.0F, List.of());
             }
             return;
         } else { stageEnd = operation.layout.size(); budget = 128; }
         int limit = Math.min(stageEnd, operation.cursor + Math.min(128, budget));
+        List<BlockPos> placedFlashes = null;
         for (; operation.cursor < limit; operation.cursor++) {
             var entry = operation.layout.get(operation.cursor); var pos = origin.offset(entry.offset().rotate(rotation));
             level.getChunkAt(pos);
@@ -455,9 +455,19 @@ public final class BuildingTransfer {
                 throw new IOException("Deployment obstructed at " + pos.toShortString());
             }
             operation.blockedIndex = -1; manifest.remove("blocked_index");
-            if (!current.equals(state) && !(current.isAir() && state.isAir())) setBlock(level, pos, state);
-            if (!state.isAir() && operation.cursor % 16 == 0) level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
-                    pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 1, .1, .1, .1, 0);
+            if (!current.equals(state) && !(current.isAir() && state.isAir())) {
+                setBlock(level, pos, state);
+                if (!state.isAir()) {
+                    if (placedFlashes == null) placedFlashes = new ArrayList<>();
+                    placedFlashes.add(pos);
+                }
+            }
+        }
+        if (operation.cursor < operation.layout.size() && (placedFlashes != null || operation.age % 2 == 0)) {
+            float progress = wallEnd <= 0 ? 1.0F : Math.min(1.0F, operation.cursor / (float) wallEnd);
+            ConstructionEffectEmitter.emit(level, operation.id, origin, bounds,
+                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
+                    progress, placedFlashes == null ? List.of() : placedFlashes);
         }
         var store = BuildingArchiveStore.forServer(server);
         manifest.putInt("cursor", operation.cursor);
@@ -485,7 +495,13 @@ public final class BuildingTransfer {
         }
         manifest.putString("phase", "CONTENTS"); manifest.putInt("content_cursor", operation.contentCursor);
         store.writeManifest(operation.id, manifest);
-        if (operation.contentCursor < operation.layout.size()) return;
+        if (operation.contentCursor < operation.layout.size()) {
+            if (operation.age % 4 == 0) {
+                ConstructionEffectEmitter.emit(level, operation.id, origin, bounds,
+                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_CORE_DESCENT, 1.0F, List.of());
+            }
+            return;
+        }
         BuildingTransferPersistence.checkpoint(level, operation.layout, origin, rotation);
         operation.manifest = store.updateManifest(operation.id, manifest, next -> next.putString("state", "DEPLOYED"));
         var player = server.getPlayerList().getPlayer(manifest.getUUID("owner"));
@@ -496,6 +512,8 @@ public final class BuildingTransfer {
             level.invalidateCapabilities(pos);
             level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
         }
+        ConstructionEffectEmitter.emit(level, operation.id, origin, bounds,
+                com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
         if (player != null) { consumeReservation(player, operation.id); message(player, "deployed"); }
     }
     /** Cancel an unfinished deployment without ever making its archived contents available twice. */
@@ -515,9 +533,13 @@ public final class BuildingTransfer {
             });
             operation.cursor = 0; operation.blockedIndex = -1; operation.retryTicks = 0; operation.reportedError = null;
             var level = operationLevel(player.server, operation.manifest);
-            if (level != null) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
-                    new com.atir.molecularmanipulator.network.BuildingPayloads.DeploymentCancelled(
-                            level.dimension().location(), BlockPos.of(operation.manifest.getLong("target"))));
+            if (level != null) {
+                var target = BlockPos.of(operation.manifest.getLong("target"));
+                ConstructionEffectEmitter.cancel(level, id, target);
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                        new com.atir.molecularmanipulator.network.BuildingPayloads.DeploymentCancelled(
+                                level.dimension().location(), target));
+            }
             message(player, "rollback_started");
             return true;
         } catch (IOException | RuntimeException error) { fail(player, error); return false; }

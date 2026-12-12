@@ -98,11 +98,11 @@ public final class SingularityRenderer implements BlockEntityRenderer<Singularit
             }
         }
         var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        boolean detailed = detail > 1 && camera.distanceToSqr(Vec3.atCenterOf(machine.getBlockPos().offset(center))) < 224 * 224;
+        var relativeEye = camera.subtract(Vec3.atCenterOf(machine.getBlockPos().offset(center)));
+        boolean detailed = detail > 1 && relativeEye.lengthSqr() < 160D * 160D;
         var poses = localPose(base, center, machine.facing());
         var frame = effects.computeIfAbsent(machine, ignored -> new SingularityEffectState()).sample(now, mode, age);
         var prepared = preparePasses(geometry, poses, frame, detailed, motion, suspended);
-        var relativeEye = camera.subtract(Vec3.atCenterOf(machine.getBlockPos().offset(center)));
         double facing = Math.toRadians(SingularityMotionGeometry.facingAngle(machine.facing()));
         var localEye = new Vec3(relativeEye.x * Math.cos(facing) + relativeEye.z * Math.sin(facing),
                 relativeEye.y, relativeEye.z * Math.cos(facing) - relativeEye.x * Math.sin(facing));

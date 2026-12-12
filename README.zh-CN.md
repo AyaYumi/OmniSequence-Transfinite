@@ -2,7 +2,7 @@
 
 [English](README.md) · [配置参考](docs/README.zh-CN.md#配置参考) · [API 与作者文档](docs/README.zh-CN.md) · [本地编译依赖](libs/README.md)
 
-**万象构序：超限**（模组 ID：`molecularmanipulator`，版本 **21.3.1.1**）是一款面向 **Minecraft 1.21.1 / NeoForge（Java 21）** 的 **Applied Energistics 2** 与 **ExtendedAE** 后期大型自动化附属模组。它提供研究驱动的物质构筑井、大容量构序自动合成设备、支持虚拟多单与按容量合批派发的演算合成 CPU、同网加速的九环星算天体仪、跨维度无线 ME 枢纽、整机空间折叠搬迁，以及视界奇点天枢的资源采集与物质复制体系。
+**万象构序：超限**（模组 ID：`molecularmanipulator`，版本 **21.3.1.2**）是一款面向 **Minecraft 1.21.1 / NeoForge（Java 21）** 的 **Applied Energistics 2** 与 **ExtendedAE** 后期大型自动化附属模组。它提供研究驱动的物质构筑井、大容量构序自动合成设备、支持虚拟多单与按容量合批派发的演算合成 CPU、同网加速的九环星算天体仪、跨维度无线 ME 枢纽、整机空间折叠搬迁，以及视界奇点天枢的资源采集与物质复制体系。
 
 在背包或 JEI 中将鼠标移到任意本模组物品／方块上按 **G**（AE2 GuideME 默认键位），即可打开内置双语指南。
 
@@ -72,7 +72,7 @@
 | **Ⅵ** | 超限集成工程 | 恒星核心 | 超限算枢 *（需 AdvancedAE）* |
 | **Ⅳ+ 支线** | 联动整机导入 | **构序工程 ≥ 3 且 演算架构 ≥ 3** | 导入外部机器受支持工艺（ExtendedAE、AdvancedAE、Neo ECO、AE2LT、AE2CS 及自定义数据包） |
 
-所有内置研究均有 **9 轮**：第 1 轮解锁配方，第 2–9 轮提升批量并行上限，最高达 `9,223,372,036,854,775,807`（`Long.MAX_VALUE`）。**Shift 下单**可汇总全部剩余轮次材料并一次研究到满阶；备料阶段可取消，但**下单研究正式开始后不能停止或暂停**。生产速度由同网**星算引擎**提供，与研究轮数无关（内置加工配方默认基础耗时 400 tick / 20 秒）。
+所有内置研究均有 **9 轮**：第 1 轮解锁配方并按原速加工，第 2–8 轮每轮加工速度翻倍，第 9 轮固定 **1 tick**。构筑井的单批并行上限由同网**星算引擎**决定，与构序阵列同档。**Shift 下单**可汇总全部剩余轮次材料并一次研究到满阶；备料阶段可取消，但**下单研究正式开始后不能停止或暂停**。
 
 ### 种植星髓晶体
 
@@ -142,6 +142,8 @@
 4. **存档备份提示：** 封存建筑数据保存在 `<世界>/data/molecularmanipulator/buildings/`，包裹物品仅保存档案引用，请始终备份完整世界目录。
 5. **建筑访问终端：** 潜行右键绑定至多 **64** 台支持设备，在**同一维度**且目标区块已加载时远程打开其界面（不提供区块加载）。
 
+搭建时，已放好方块的位置会从投影中消失。将客户端配置 `visual.dynamic_effect_level` 设为 `1` 可精简施工特效，设为 `0` 可关闭施工动画，不影响搭建速度。
+
 ---
 
 ## 资源采集、物质复制与常见排查
@@ -178,6 +180,6 @@
 ./gradlew build apiJavadoc
 ```
 
-Windows 使用 `gradlew.bat build apiJavadoc`。构建产物位于 `build/libs/omnisequence-transfinite-21.3.1.1.jar`，公共 Java API 文档生成于 `build/docs/api/`。
+Windows 使用 `gradlew.bat build apiJavadoc`。构建产物位于 `build/libs/omnisequence-transfinite-21.3.1.2.jar`，公共 Java API 文档生成于 `build/docs/api/`。
 
 [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

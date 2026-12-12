@@ -1,11 +1,14 @@
 package com.atir.molecularmanipulator.client;
 
+import com.atir.molecularmanipulator.client.render.OmniShaders;
+import com.atir.molecularmanipulator.client.render.SingularityEffectLayers;
 import com.atir.molecularmanipulator.client.render.ctm.MatterConnectedModel;
+import com.atir.molecularmanipulator.config.ModConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -38,12 +41,16 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
     private static final double BOUNDS_INFLATION = 0.003;
     private static final float MODEL_SCALE = 1.003F;
     private static final int MAX_SECTION_BUILDS_PER_FRAME = 2;
-    private static final Comparator<GhostBlock> BLOCK_ORDER =
+    private static final long BUILD_BUDGET_NANOS = 1_500_000L;
+    private static int frameBuilds;
+    private static long frameBuildNanos;
+    static final Comparator<GhostBlock> BLOCK_ORDER =
             Comparator.comparingLong(block -> block.pos().asLong());
 
     private final int projectionAlpha;
     private final Map<SectionKey, SectionMesh> sections = new HashMap<>();
-    private final Map<SectionKey, List<GhostBlock>> pendingSections = new LinkedHashMap<>();
+    private record PendingSection(AABB bounds, List<GhostBlock> blocks) {}
+    private final Map<SectionKey, PendingSection> pendingSections = new LinkedHashMap<>();
     private final List<SectionMesh> visibleSections = new ArrayList<>();
     private Vec3 sortCamera = Vec3.ZERO;
     private final Comparator<SectionMesh> farToNear =
@@ -57,6 +64,11 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         return sections.isEmpty() && pendingSections.isEmpty();
     }
 
+    static void beginFrame() {
+        frameBuilds = 0;
+        frameBuildNanos = 0;
+    }
+
     void update(List<GhostBlock> blocks) {
         RenderSystem.assertOnRenderThread();
         Map<SectionKey, List<GhostBlock>> nextSections = new LinkedHashMap<>();
@@ -64,11 +76,12 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             nextSections.computeIfAbsent(SectionKey.of(block.pos()), ignored -> new ArrayList<>())
                     .add(block);
         }
-        nextSections.replaceAll((ignored, sectionBlocks) -> {
-            sectionBlocks.sort(BLOCK_ORDER);
-            return List.copyOf(sectionBlocks);
-        });
+        nextSections.values().forEach(section -> section.sort(BLOCK_ORDER));
+        updateSections(nextSections);
+    }
 
+    void updateSections(Map<SectionKey, List<GhostBlock>> nextSections) {
+        RenderSystem.assertOnRenderThread();
         var existingIterator = sections.entrySet().iterator();
         while (existingIterator.hasNext()) {
             var existing = existingIterator.next();
@@ -79,28 +92,30 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         }
         pendingSections.keySet().removeIf(key -> !nextSections.containsKey(key));
 
-        for (var next : nextSections.entrySet()) {
-            var existing = sections.get(next.getKey());
-            if (existing != null && existing.blocks().equals(next.getValue())) {
-                pendingSections.remove(next.getKey());
-                continue;
-            }
-            // Never display an obsolete section over blocks which have just been built.
-            // Rebuilding is still budgeted; unchanged section buffers stay on the GPU.
-            if (existing != null) {
-                sections.remove(next.getKey());
-                existing.close();
-            }
-            if (!next.getValue().equals(pendingSections.get(next.getKey()))) {
-                pendingSections.remove(next.getKey());
-                pendingSections.put(next.getKey(), next.getValue());
-            }
+        nextSections.forEach(this::updateSection);
+    }
+
+    void updateSection(SectionKey key, List<GhostBlock> blocks) {
+        RenderSystem.assertOnRenderThread();
+        var existing = sections.get(key);
+        if (existing != null && existing.blocks().equals(blocks)) return;
+        if (existing != null) {
+            sections.remove(key);
+            existing.close();
         }
+        if (blocks.isEmpty()) {
+            pendingSections.remove(key);
+            return;
+        }
+        var pending = pendingSections.get(key);
+        if (pending != null && pending.blocks().equals(blocks)) return;
+        var bounds = pending == null ? key.bounds() : pending.bounds();
+        pendingSections.put(key, new PendingSection(bounds, List.copyOf(blocks)));
     }
 
     void render(RenderLevelStageEvent event) {
         RenderSystem.assertOnRenderThread();
-        buildPendingSections();
+        if (!pendingSections.isEmpty()) buildPendingSections(event);
         if (sections.isEmpty()) {
             return;
         }
@@ -121,18 +136,20 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         renderMeshes(event, RenderType.lines(), true);
     }
 
-    private void buildPendingSections() {
-        int built = 0;
+    private void buildPendingSections(RenderLevelStageEvent event) {
         var iterator = pendingSections.entrySet().iterator();
-        while (iterator.hasNext() && built < MAX_SECTION_BUILDS_PER_FRAME) {
+        while (iterator.hasNext() && frameBuilds < MAX_SECTION_BUILDS_PER_FRAME && frameBuildNanos < BUILD_BUDGET_NANOS) {
             var pending = iterator.next();
-            var replacement = buildSection(pending.getKey(), pending.getValue());
+            if (!event.getFrustum().isVisible(pending.getValue().bounds())) continue;
+            long start = System.nanoTime();
+            var replacement = buildSection(pending.getKey(), pending.getValue().blocks());
             var existing = sections.put(pending.getKey(), replacement);
             iterator.remove();
             if (existing != null) {
                 existing.close();
             }
-            built++;
+            frameBuilds++;
+            frameBuildNanos += System.nanoTime() - start;
         }
     }
 
@@ -150,18 +167,28 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
 
         renderType.setupRenderState();
         try {
-            var shader = RenderSystem.getShader();
+            var hologram = !conflicts && !SingularityEffectLayers.shadersActive()
+                    && ModConfig.DYNAMIC_EFFECT_LEVEL.get() > 0
+                    ? OmniShaders.hologramBlueprint() : null;
+            var shader = hologram != null ? hologram : RenderSystem.getShader();
             if (shader == null) {
                 return;
             }
             if (shader.CHUNK_OFFSET != null) {
                 shader.CHUNK_OFFSET.set(0.0F, 0.0F, 0.0F);
             }
+            var sectionOriginUniform = hologram != null ? hologram.getUniform("SectionOrigin") : null;
             var camera = event.getCamera().getPosition();
             for (var section : visibleSections) {
                 var buffer = section.buffer(conflicts);
                 if (buffer == null) {
                     continue;
+                }
+                if (sectionOriginUniform != null) {
+                    sectionOriginUniform.set(
+                            (float) section.originX(),
+                            (float) section.originY(),
+                            (float) section.originZ());
                 }
                 Matrix4f modelView = new Matrix4f(event.getModelViewMatrix())
                         .translate(
@@ -223,7 +250,6 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             List<GhostBlock> blocks, int originX, int originY, int originZ) {
         var renderType = RenderType.translucent();
         var builder = Tesselator.getInstance().begin(renderType.mode(), renderType.format());
-        var consumer = new ProjectionVertexConsumer(builder, projectionAlpha);
         var dispatcher = Minecraft.getInstance().getBlockRenderer();
         var models = new IdentityHashMap<BlockState, BakedModel>();
         var poseStack = new PoseStack();
@@ -238,12 +264,28 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             poseStack.translate(-0.5, -0.5, -0.5);
             var model = models.computeIfAbsent(block.expectedState(), dispatcher::getBlockModel);
             dispatcher.getModelRenderer().renderModel(
-                    poseStack.last(), consumer, block.expectedState(), model,
+                    poseStack.last(), builder, block.expectedState(), model,
                     1.0F, 1.0F, 1.0F, LightTexture.FULL_BRIGHT,
                     OverlayTexture.NO_OVERLAY, MatterConnectedModel.modelData(block.connectedMasks()), null);
             poseStack.popPose();
         }
-        return upload(builder.build());
+        var mesh = builder.build();
+        if (mesh == null) return null;
+        try {
+            var format = mesh.drawState().format();
+            int colorOffset = format.getOffset(VertexFormatElement.COLOR);
+            if (colorOffset >= 0) {
+                var vertices = mesh.vertexBuffer();
+                int stride = format.getVertexSize();
+                for (int offset = vertices.position() + colorOffset + 3; offset < vertices.limit(); offset += stride) {
+                    if (Byte.toUnsignedInt(vertices.get(offset)) > projectionAlpha) vertices.put(offset, (byte) projectionAlpha);
+                }
+            }
+        } catch (RuntimeException | Error failure) {
+            mesh.close();
+            throw failure;
+        }
+        return upload(mesh);
     }
 
     private static VertexBuffer buildConflictBuffer(
@@ -331,7 +373,11 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         }
     }
 
-    private record SectionKey(int x, int y, int z) {
+    record SectionKey(int x, int y, int z) {
+        AABB bounds() {
+            return new AABB(x * 16, y * 16, z * 16, x * 16 + 16, y * 16 + 16, z * 16 + 16).inflate(BOUNDS_INFLATION);
+        }
+
         static SectionKey of(BlockPos pos) {
             return new SectionKey(
                     SectionPos.blockToSectionCoord(pos.getX()),
@@ -371,52 +417,6 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             if (conflictBuffer != null) {
                 conflictBuffer.close();
             }
-        }
-    }
-
-    private static final class ProjectionVertexConsumer implements VertexConsumer {
-        private final VertexConsumer delegate;
-        private final int alpha;
-
-        private ProjectionVertexConsumer(VertexConsumer delegate, int alpha) {
-            this.delegate = delegate;
-            this.alpha = alpha;
-        }
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            delegate.addVertex(x, y, z);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(int red, int green, int blue, int sourceAlpha) {
-            delegate.setColor(red, green, blue, Math.min(sourceAlpha, alpha));
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv(float u, float v) {
-            delegate.setUv(u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv1(int u, int v) {
-            delegate.setUv1(u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv2(int u, int v) {
-            delegate.setUv2(u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setNormal(float x, float y, float z) {
-            delegate.setNormal(x, y, z);
-            return this;
         }
     }
 }

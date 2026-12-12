@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
+import org.joml.FrustumIntersection;
 
 /** Fixed datum frames with tier-coloured travelling scans and centred pulsing nuclei. */
 public final class StarOrreryAnchorEffects {
@@ -16,6 +17,26 @@ public final class StarOrreryAnchorEffects {
     private static final float GAP = .065F;
     private static final float WIDTH = .007F;
     private static final BlockPos[][] MARKERS = markers();
+    private static final Bar[] FRAME = frame();
+
+    private record Bar(float ax, float ay, float az, float bx, float by, float bz) {}
+
+    private static Bar[] frame() {
+        var bars = new Bar[24];
+        int index = 0;
+        for (int plane = 0; plane < 3; plane++) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                float edge = sign * EXTENT;
+                for (int half = -1; half <= 1; half += 2) {
+                    float from = half < 0 ? -EXTENT : GAP;
+                    float to = half < 0 ? -GAP : EXTENT;
+                    bars[index++] = bar(plane, edge, from, edge, to);
+                    bars[index++] = bar(plane, from, edge, to, edge);
+                }
+            }
+        }
+        return bars;
+    }
 
     private StarOrreryAnchorEffects() {}
 
@@ -59,37 +80,40 @@ public final class StarOrreryAnchorEffects {
         return (float) (phase - Math.floor(phase));
     }
 
-    private static int segmentColor(int accent, int segment, float phase, boolean animated) {
-        float travel = phase * 24F;
-        float distance = Math.abs(segment - travel);
-        distance = Math.min(distance, 24F - distance);
-        float highlight = animated ? Math.max(0F, 1F - distance / 3F) : 0F;
-        int body = mix(0x354047, accent, .70F);
-        return mix(body, mix(accent, 0xFFF5DE, .28F), highlight);
-    }
-
     /** The pose and camera are in the shared NORTH layout, before any ring motion. */
     public static void render(PoseStack poses, VertexConsumer out, int litRings, int effects,
             Vec3 camera, float time, boolean glow) {
-        if (out == null || glow && effects < 2) return;
+        render(poses, out, litRings, effects, camera, time, glow, null);
+    }
+
+    static void render(PoseStack poses, VertexConsumer out, int litRings, int effects,
+            Vec3 camera, float time, boolean glow, FrustumIntersection view) {
         int lit = Math.clamp(litRings, 0, StarOrreryLayout.RINGS);
-        renderRange(poses, out, 0, lit, effects, camera, time, glow);
+        renderRange(poses, out, 0, lit, effects, camera, time, glow, view);
     }
 
     /** Disjoint ring ranges retain the original ring/slot order when their results are concatenated. */
     static void renderRange(PoseStack poses, VertexConsumer out, int ringFrom, int ringTo, int effects,
             Vec3 camera, float time, boolean glow) {
+        renderRange(poses, out, ringFrom, ringTo, effects, camera, time, glow, null);
+    }
+
+    static void renderRange(PoseStack poses, VertexConsumer out, int ringFrom, int ringTo, int effects,
+            Vec3 camera, float time, boolean glow, FrustumIntersection view) {
         if (out == null || glow && effects < 2) return;
         var pose = poses.last();
+        boolean animated = effects > 0;
         for (int ring = ringFrom; ring < ringTo; ring++) {
+            int accent = tierColor(ring);
+            int body = mix(0x354047, accent, .70F);
+            int bright = mix(accent, 0xFFF5DE, .28F);
             for (int slot = 0; slot < MARKERS[ring].length; slot++) {
                 var p = MARKERS[ring][slot];
+                if (view != null && !view.testSphere(p.getX(), p.getY(), p.getZ(), .4F)) continue;
                 double dx = camera.x - p.getX(), dy = camera.y - p.getY(), dz = camera.z - p.getZ();
                 int detail = detailLevel(dx * dx + dy * dy + dz * dz);
                 if (glow && detail != 2) continue;
                 float x = p.getX(), y = p.getY(), z = p.getZ();
-                int accent = tierColor(ring);
-                boolean animated = effects > 0;
                 float phase = animated ? scanProgress(ring, slot, time) : 0F;
                 if (glow) {
                     scan(pose, out, x, y, z, phase, .009F, accent, 28);
@@ -98,18 +122,14 @@ public final class StarOrreryAnchorEffects {
                 float pulse = animated ? .5F - .5F * (float) Math.cos(phase * Math.PI * 2D) : 0F;
                 cell(pose, out, x, y, z, .033F + pulse * .009F, accent, pulse);
                 if (detail == 2) {
-                    int segment = 0;
-                    for (int plane = 0; plane < 3; plane++) {
-                        for (int sign = -1; sign <= 1; sign += 2) {
-                            for (int half = -1; half <= 1; half += 2) {
-                                float from = half < 0 ? -EXTENT : GAP;
-                                float to = half < 0 ? -GAP : EXTENT;
-                                planeLine(pose, out, x, y, z, plane, sign * EXTENT, from,
-                                        sign * EXTENT, to, segmentColor(accent, segment++, phase, animated));
-                                planeLine(pose, out, x, y, z, plane, from, sign * EXTENT,
-                                        to, sign * EXTENT, segmentColor(accent, segment++, phase, animated));
-                            }
-                        }
+                    float travel = phase * FRAME.length;
+                    for (int segment = 0; segment < FRAME.length; segment++) {
+                        var bar = FRAME[segment];
+                        float distance = Math.abs(segment - travel);
+                        distance = Math.min(distance, FRAME.length - distance);
+                        int color = animated && distance < 3F ? mix(body, bright, 1F - distance / 3F) : body;
+                        line(pose, out, x + bar.ax, y + bar.ay, z + bar.az,
+                                x + bar.bx, y + bar.by, z + bar.bz, WIDTH, color, 255);
                     }
                     line(pose, out, x + .13F, y + EXTENT, z, x + .19F, y + EXTENT, z,
                             WIDTH, accent, 255);
@@ -127,14 +147,13 @@ public final class StarOrreryAnchorEffects {
         }
     }
 
-    private static void planeLine(PoseStack.Pose pose, VertexConsumer out, float x, float y, float z,
-            int plane, float a, float b, float c, float d, int rgb) {
-        switch (plane) {
-            case 0 -> line(pose, out, x + a, y + b, z, x + c, y + d, z, WIDTH, rgb, 255);
-            case 1 -> line(pose, out, x + a, y, z + b, x + c, y, z + d, WIDTH, rgb, 255);
-            case 2 -> line(pose, out, x, y + a, z + b, x, y + c, z + d, WIDTH, rgb, 255);
+    private static Bar bar(int plane, float start, float lower, float end, float upper) {
+        return switch (plane) {
+            case 0 -> new Bar(start, lower, 0, end, upper, 0);
+            case 1 -> new Bar(start, 0, lower, end, 0, upper);
+            case 2 -> new Bar(0, start, lower, 0, end, upper);
             default -> throw new IllegalArgumentException("Datum plane " + plane);
-        }
+        };
     }
 
     private static void scan(PoseStack.Pose pose, VertexConsumer out, float x, float y, float z,

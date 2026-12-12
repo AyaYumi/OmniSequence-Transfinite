@@ -65,6 +65,10 @@ public final class MatterConnectedModel extends BakedModelWrapper<BakedModel> {
         return generation;
     }
 
+    public boolean hasStaticQuads() {
+        return originalModel.getClass() == net.minecraft.client.resources.model.SimpleBakedModel.class;
+    }
+
     static synchronized void installed(LookupContext context) {
         production = context;
         generation++;

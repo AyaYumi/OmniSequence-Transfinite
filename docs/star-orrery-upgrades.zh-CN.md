@@ -2,7 +2,7 @@
 
 整合包作者可通过 `molecularmanipulator:star_orrery_upgrade` 配方声明，自定义**星算引擎（九环天体仪）L4–L9** 的认证条件、校准能量与自动搭建行为。结构搭建与日常使用见[中文 README](../README.zh-CN.md)或游戏内 **G** 指南。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.1`**，**Minecraft `1.21.1` / NeoForge / Java 21**，模组 ID 为 `molecularmanipulator`。  
+当前对应 **OmniSequence: Transfinite `21.3.1.2`**，**Minecraft `1.21.1` / NeoForge / Java 21**，模组 ID 为 `molecularmanipulator`。
 [English](star-orrery-upgrades.md) · [API 索引](README.zh-CN.md) · [构筑井与研究 API](matter-research-api.zh-CN.md)
 
 ---

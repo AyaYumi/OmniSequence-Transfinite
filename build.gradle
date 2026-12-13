@@ -371,7 +371,7 @@ tasks.named('check').configure { dependsOn verifyReleaseMixins }
 // Disposable server regressions; these classes and fixtures never enter a release JAR.
 def gameTestSuite = providers.gradleProperty('gameTestSuite').getOrElse('cpu')
 def gameTestSuites = [
-        cpu: ['MatterCpuBatchGameTests', 'MatterNativeCpuChecks'],
+        cpu: ['MatterCpuBatchGameTests', 'MatterNativeCpuChecks', 'AdvancedAEDispatchRotationGameTests'],
         adaptive: ['AdaptiveDispatchGameTests'],
         performance: ['MatterRecipeLookupGameTests', 'MatterAEKeyGameTests', 'MolecularLongBatchGameTests',
                       'TransfiniteComputeNexusGameTests', 'MolecularCenterPatternPortGameTests'],
@@ -459,9 +459,11 @@ if (gameTestSuite in ['essence', 'native-essence', 'machines', 'adaptive']) {
         if (gameTestSuite == 'adaptive') dependencies.add('gameTestCompileOnly', dependency)
     }
 }
-if (project.hasProperty('gameTestAdvanced')) {
+// AdvancedAE 1.3.6 cannot submit jobs to its own CPUs on AE2-UELM, so the cpu suite only loads it on stock AE2.
+if (project.hasProperty('gameTestAdvanced') || (gameTestSuite == 'cpu' && !project.hasProperty('ae2_uelm_version'))) {
     dependencies.add('localRuntime', fg.deobf('maven.modrinth:advancedae:1.3.6-1.20.1'))
-    dependencies.add('localRuntime', fg.deobf('maven.modrinth:geckolib:4.8.4'))
+    // Modrinth's bare 4.8.4 version resolves to the Fabric jar; use the pinned Forge file.
+    dependencies.add('localRuntime', fg.deobf("curse.maven:geckolib-${geckolib_curse_project}:${geckolib_curse_file}"))
 }
 tasks.named('compileGameTestJava', JavaCompile).configure {
     dependsOn tasks.named('classes')

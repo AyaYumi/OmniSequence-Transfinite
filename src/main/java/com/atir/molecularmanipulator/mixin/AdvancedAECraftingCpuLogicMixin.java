@@ -18,6 +18,7 @@ import com.atir.molecularmanipulator.crafting.MolecularBatchCraftingExtractor;
 import com.atir.molecularmanipulator.crafting.MolecularBatchCraftingExtractor.BatchExtraction;
 import com.atir.molecularmanipulator.crafting.MolecularBatchDispatchContext;
 import com.atir.molecularmanipulator.crafting.MolecularBatchDispatchSafety;
+import com.atir.molecularmanipulator.crafting.MolecularRotatingTaskEntries;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBalancedBatchProvider;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
@@ -87,6 +88,8 @@ public abstract class AdvancedAECraftingCpuLogicMixin {
                     new IdentityHashMap<>();
     @Unique
     private Object molecularmanipulator$reusableSingleOnlyJob;
+    @Unique
+    private int molecularmanipulator$taskRotation;
 
     @Inject(method = "executeCrafting", at = @At("HEAD"))
     private void molecularmanipulator$beginBatchContext(int maxPatterns, CraftingService craftingService,
@@ -132,6 +135,15 @@ public abstract class AdvancedAECraftingCpuLogicMixin {
     private void molecularmanipulator$releaseCompletedBatchJob(CallbackInfo callback) {
         molecularmanipulator$clearBatch();
         molecularmanipulator$apiDispatch.endJob();
+    }
+
+    // The extraction slice is shared by the tick, so tasks at the front must not always be tried first.
+    @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Ljava/util/Map;entrySet()Ljava/util/Set;", ordinal = 0))
+    private Set<Map.Entry<IPatternDetails, Object>> molecularmanipulator$rotateTaskEntries(
+            Map<IPatternDetails, Object> tasks, Operation<Set<Map.Entry<IPatternDetails, Object>>> original) {
+        return MolecularRotatingTaskEntries.rotate(tasks, original.call(tasks),
+                molecularmanipulator$taskRotation++);
     }
 
     @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",

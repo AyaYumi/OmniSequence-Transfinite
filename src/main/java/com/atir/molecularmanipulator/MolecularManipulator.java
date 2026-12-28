@@ -2,6 +2,7 @@ package com.atir.molecularmanipulator;
 
 import com.appliedenhancements.api.AelisPlannerControlApi;
 import com.atir.molecularmanipulator.blockentity.OmniComputationCoreBlockEntity;
+import com.atir.molecularmanipulator.world.DetachedSignalRealm;
 import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import com.atir.molecularmanipulator.config.ModConfig;
 import com.atir.molecularmanipulator.network.PatternSearchIndexPayload;
@@ -15,12 +16,14 @@ import appeng.api.storage.StorageCells;
 import com.atir.molecularmanipulator.ae2.CreativeStarSignalDiskHandler;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 @Mod(MolecularManipulator.MOD_ID)
@@ -103,6 +106,9 @@ public final class MolecularManipulator {
             UselessBigIntegerApiBridge.register();
             if (net.neoforged.fml.ModList.get().isLoaded("neoecoae")) {
                 com.atir.molecularmanipulator.integration.eco.OmniEcoIntegration.register();
+            }
+            if (net.neoforged.fml.ModList.get().isLoaded("forgivingvoid")) {
+                NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, DetachedSignalRealm::beforeForgivingVoid);
             }
             validateMixins();
             ModContent.bindBlockEntity();

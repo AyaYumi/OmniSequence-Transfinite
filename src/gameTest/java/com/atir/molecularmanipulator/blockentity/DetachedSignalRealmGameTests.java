@@ -5,12 +5,17 @@ import com.atir.molecularmanipulator.registry.SimulationLanternContent;
 import com.atir.molecularmanipulator.world.DetachedSignalRealm;
 import com.atir.molecularmanipulator.world.SimulationLanternLights;
 import com.atir.molecularmanipulator.world.LanternSimulation;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -22,10 +27,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 @GameTestHolder("molecularmanipulator")
 @PrefixGameTestTemplate(false)
@@ -150,7 +158,8 @@ public final class DetachedSignalRealmGameTests {
     @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 250)
     public static void lanternVoidEntryWorksFromOverworldNetherAndEndWithoutVoidDamage(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
-        var player = fixture.player("detached-signal-entry", fixture.origin);
+        var packets = new ArrayList<Packet<?>>();
+        var player = fixture.player("detached-signal-entry", fixture.origin, packets);
         fixture.onCleanup(() -> { LanternSimulation.exit(player); player.discard(); });
         helper.getLevel().addNewPlayer(player);
         var sequence = helper.startSequence();
@@ -158,6 +167,7 @@ public final class DetachedSignalRealmGameTests {
             sequence.thenExecute(() -> {
                 var source = helper.getLevel().getServer().getLevel(sourceKey);
                 player.teleportTo(source, .5D, 100D, .5D, 0F, 0F);
+                acknowledgeTeleport(player, packets);
                 var lantern = new ItemStack(SimulationLanternContent.ITEM.get());
                 SimulationLanternContent.setLit(lantern, true);
                 player.setItemInHand(InteractionHand.MAIN_HAND, lantern);
@@ -174,7 +184,7 @@ public final class DetachedSignalRealmGameTests {
                 }
                 player.setPos(Vec3.atBottomCenterOf(floor.above()));
                 player.setOnGround(true);
-                LanternSimulation.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                LanternSimulation.tick(new PlayerTickEvent.Post(player));
                 player.setOnGround(false);
                 player.setHealth(1F);
                 player.setPos(.5D, player.level().getMinBuildHeight() - 33D, .5D);
@@ -185,9 +195,9 @@ public final class DetachedSignalRealmGameTests {
                 helper.assertTrue(DetachedSignalRealm.canEnter(player), "Leaving all light qualifies in " + sourceKey.location());
                 player.fallDistance = 100F;
                 player.setDeltaMovement(0D, -3D, 0D);
-                // Same pre-physics event used by actual player ticks, before void damage can run.
-                DetachedSignalRealm.beforePlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Pre(player));
+                tickVoidTravel(player);
                 helper.assertTrue(DetachedSignalRealm.isRealm(player.level()), "Void entry reaches the actual dimension");
+                acknowledgeTeleport(player, packets);
                 helper.assertTrue(player.getHealth() == 1F && player.fallDistance == 0F
                                 && player.getDeltaMovement().equals(Vec3.ZERO), "Arrival preserves low health and clears the fall");
                 helper.assertTrue(!LanternSimulation.isActive(player) && !DetachedSignalRealm.canEnter(player),
@@ -196,12 +206,12 @@ public final class DetachedSignalRealmGameTests {
                 var carried = sourceKey == Level.OVERWORLD ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND, 7);
                 player.setItemInHand(InteractionHand.MAIN_HAND, carried.copy());
                 player.setPos(100.5D, -96D, -80.5D);
-                DetachedSignalRealm.beforePlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Pre(player));
+                tickVoidTravel(player);
                 helper.assertTrue(DetachedSignalRealm.isRealm(player.level()), "The boundary itself is still in the realm");
                 player.fallDistance = 200F;
                 player.setDeltaMovement(1D, -4D, 2D);
                 player.setPos(100.5D, -97D, -80.5D);
-                DetachedSignalRealm.beforePlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Pre(player));
+                tickVoidTravel(player);
                 helper.assertTrue(player.level() == source && player.position().equals(Vec3.atBottomCenterOf(floor.above())),
                         "Signal loss returns to the last footing in " + sourceKey.location() + ", got " + player.level() + player.position());
                 helper.assertTrue(player.getHealth() == 1F && player.fallDistance == 0F && player.getDeltaMovement().equals(Vec3.ZERO),
@@ -211,6 +221,35 @@ public final class DetachedSignalRealmGameTests {
             });
         }
         sequence.thenSucceed();
+    }
+
+    // Forgiving Void skips players with unconfirmed teleports, unlike a connected client mid-fall.
+    private static void acknowledgeTeleport(ServerPlayer player, List<Packet<?>> packets) {
+        var teleport = packets.reversed().stream().filter(ClientboundPlayerPositionPacket.class::isInstance)
+                .map(ClientboundPlayerPositionPacket.class::cast).findFirst().orElseThrow();
+        player.connection.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(teleport.getId()));
+        packets.clear();
+    }
+
+    private static void tickVoidTravel(ServerPlayer player) {
+        player.setOldPosAndRot();
+        NeoForge.EVENT_BUS.post(new EntityTickEvent.Pre(player));
+        NeoForge.EVENT_BUS.post(new PlayerTickEvent.Pre(player));
+    }
+
+    @GameTest(template = ServerRegressionFixture.TEMPLATE)
+    public static void ordinaryVoidFallRemainsAvailableToForgivingVoid(GameTestHelper helper) {
+        var fixture = new ServerRegressionFixture(helper);
+        var player = fixture.player("ordinary-fall", fixture.origin);
+        fixture.onCleanup(player::discard);
+        fixture.level.addNewPlayer(player);
+        double y = fixture.level.getMinBuildHeight() - 33D;
+        player.setPos(.5D, y, .5D);
+        tickVoidTravel(player);
+        double expectedY = ModList.get().isLoaded("forgivingvoid") ? 300D : y;
+        helper.assertTrue(player.level() == fixture.level && player.getY() == expectedY,
+                "Falling without simulation must leave ordinary void protection intact, got " + player.getY());
+        helper.succeed();
     }
 
     @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 100)

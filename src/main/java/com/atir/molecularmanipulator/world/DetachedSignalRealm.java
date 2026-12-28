@@ -32,6 +32,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -146,10 +147,21 @@ public final class DetachedSignalRealm {
 
     @SubscribeEvent
     public static void beforePlayerTick(PlayerTickEvent.Pre event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (isRealm(player.level())) {
-            if (inVoid(player)) disconnectSignal(player);
-        } else if (canEnter(player)) enter(player);
+        if (event.getEntity() instanceof ServerPlayer player) tryVoidTravel(player);
+    }
+
+    // Balm runs Forgiving Void at normal entity-tick priority, before the connection ticks the player.
+    public static void beforeForgivingVoid(EntityTickEvent.Pre event) {
+        if (event.getEntity() instanceof ServerPlayer player && tryVoidTravel(player)) {
+            event.setCanceled(true); // Do not tick the transferred player in the source level.
+        }
+    }
+
+    private static boolean tryVoidTravel(ServerPlayer player) {
+        if (!isRealm(player.level())) return canEnter(player) && enter(player);
+        if (!inVoid(player)) return false;
+        disconnectSignal(player);
+        return true;
     }
 
     @SubscribeEvent

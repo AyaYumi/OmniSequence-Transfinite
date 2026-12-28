@@ -46,7 +46,7 @@ Unlocked by **Tier III: Computation Architecture** in [Fabrication Research](mat
 <ItemIcon id="molecularmanipulator:computation_crystal_pylon" />
 </ItemGrid>
 
-- **Dimensions:** **65 × 65 × 35** blocks. Facing the controller front: **32 left/right**, **17 up/down**, **22 in front**, and **42 behind**. Verify with **Projection** and **Build**, or order a [Folded Building Package](folded_buildings.md).
+- **Dimensions:** **65 × 65 × 35** blocks. Facing the controller front: **32 left/right**, **17 up/down**, **22 in front**, and **42 behind**. Deploy a [Folded Building Package](folded_buildings.md) with the Star Chart Calibrator or build by hand using the JEI structure view.
 - **Power & channels:** **8,192 AE/t** base idle draw, **1 AE2 channel** (connectable on all 6 faces of the controller). Does not store patterns itself — place patterns in Sequence devices or [Pattern Providers](ae2:items-blocks-machines/pattern_provider.md).
 - **Multiple orders:** All orders share the core's crafting storage and delivery capacity. While a core or [Transfinite Compute Nexus](transfinite_compute_nexus.md) is online, the network uses AELIS to plan new crafting orders. When the last one goes offline, AE2 plans new orders again.
 
@@ -66,9 +66,9 @@ For recipes with several ingredients, supported targets include chests, double c
 - **Pattern Delivery Recovery:** Breaking a provider with pending deliveries drops loose items up to 1 stack and packs larger quantities or fluids/chemicals into a **Recovered Pattern Input** item — right-click an ME Interface or ME Chest to deposit it back.
 - **Other mods:** Supports **Neo ECO 21.3.1+**, **MEGA Cells 4.11.0** decompression, and separate orders in **Data Energistics**. For **Thunderbolt 2.0.3-beta+ / AE2LT** Overloaded Pattern Providers, enable Adaptive Doubling and disable blocking. **MMCR 0.2.3** processes one craft at a time.
 
-## Wireless, Quantum & Relocation
+## Wireless & Relocation
 
-- Supports [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**) or a paired Quantum Entangled Singularity in the quantum slot (+**512 AE/t**).
+- Supports [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**).
 - Before relocating, finish or cancel active crafting jobs and settle outputs/refunds, then click **Reclaim Package** and confirm within **3 seconds** (see [Folded Buildings](folded_buildings.md)). For a single-block alternative, see [Transfinite Compute Nexus](transfinite_compute_nexus.md).
 
 ## Controller Recipe

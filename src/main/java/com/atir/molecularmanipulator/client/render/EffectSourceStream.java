@@ -4,58 +4,72 @@ import java.nio.ByteBuffer;
 import org.lwjgl.opengl.*;
 import org.lwjgl.system.MemoryUtil;
 
-/** Render-thread source staging. A busy GPU slot falls back to the existing orphaned upload. */
+/** Render-thread append-only pages. A busy GPU falls back to the existing orphaned upload. */
 final class EffectSourceStream implements AutoCloseable {
     private static final int MAX_SLOT_BYTES = 8 * 1024 * 1024;
     private static final int FLAGS = GL30.GL_MAP_WRITE_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
     private final Slot[] slots = {new Slot(), new Slot(), new Slot()};
-    private Slot current;
-    private int indexOffset;
+    private Slot page;
+    private int alignment, cursor, sourceOffset, indexOffset, indexCapacity;
     private int next;
 
     /** Caller restores its GL_SHADER_STORAGE_BUFFER binding. Zero selects its original glBufferData path. */
-    int upload(ByteBuffer source) {
-        return upload(source, 0);
+    int upload(ByteBuffer source, int indexBytes) {
+        indexCapacity = 0;
+        int size = source.remaining();
+        if (!GL.getCapabilities().OpenGL44 || size == 0 || size > MAX_SLOT_BYTES) return 0;
+        if (alignment == 0) alignment = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT);
+        int reserved = indexBytes <= MAX_SLOT_BYTES - size ? indexBytes : 0;
+        int bytes = size + reserved;
+        if (page != null && cursor > MAX_SLOT_BYTES - bytes) seal();
+        if (page == null && !acquire()) return 0;
+        sourceOffset = cursor;
+        indexOffset = cursor + size;
+        indexCapacity = reserved;
+        cursor = (cursor + bytes + alignment - 1) / alignment * alignment;
+        MemoryUtil.memCopy(MemoryUtil.memAddress(source), MemoryUtil.memAddress(page.mapping) + sourceOffset, size);
+        return page.buffer;
     }
 
-    int upload(ByteBuffer source, int indexBytes) {
-        current = null;
-        if (!GL.getCapabilities().OpenGL44
-                || source.remaining() > MAX_SLOT_BYTES) return 0;
-        indexOffset = source.remaining();
-        int bytes = indexBytes <= MAX_SLOT_BYTES - indexOffset ? indexOffset + indexBytes : indexOffset;
+    int sourceOffset() { return sourceOffset; }
+
+    private boolean acquire() {
         for (int offset = 0; offset < slots.length; offset++) {
             int index = (next + offset) % slots.length;
             Slot slot = slots[index];
             if (!slot.ready()) continue;
-            slot.ensure(bytes);
-            MemoryUtil.memCopy(MemoryUtil.memAddress(source), MemoryUtil.memAddress(slot.mapping), source.remaining());
-            // ARB_buffer_storage: coherent client writes are visible to subsequent GL commands.
-            // Slot fences still prevent overwriting data that an earlier dispatch is reading.
-            current = slot;
+            slot.ensure();
+            page = slot;
+            cursor = 0;
             next = (index + 1) % slots.length;
-            return slot.buffer;
+            return true;
         }
-        return 0;
+        return false;
     }
 
     int uploadIndices(ByteBuffer indices) {
-        if (current == null || indices.remaining() > current.mapping.capacity() - indexOffset) return 0;
-        MemoryUtil.memCopy(MemoryUtil.memAddress(indices), MemoryUtil.memAddress(current.mapping) + indexOffset,
+        if (page == null || indexCapacity == 0 || indices.remaining() > indexCapacity) return 0;
+        MemoryUtil.memCopy(MemoryUtil.memAddress(indices), MemoryUtil.memAddress(page.mapping) + indexOffset,
                 indices.remaining());
-        return current.buffer;
+        indexCapacity = 0;
+        return page.buffer;
     }
 
     int indexOffset() { return indexOffset; }
 
-    void dispatched() {
-        if (current != null) {
-            current.fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-            current = null;
+    // The next upload happens after the previous draw. One fence covers all readers of this page.
+    void seal() {
+        if (page != null) {
+            page.fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (page.fence == 0) throw new IllegalStateException("Cannot fence effect source page");
+            page = null;
         }
     }
 
     @Override public void close() {
+        if (alignment == 0) return;
+        page = null;
+        alignment = cursor = next = indexCapacity = 0;
         int previous = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
         try { for (Slot slot : slots) slot.close(); }
         finally { GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, previous); }
@@ -74,15 +88,16 @@ final class EffectSourceStream implements AutoCloseable {
             return true;
         }
 
-        void ensure(int bytes) {
-            if (mapping != null && mapping.capacity() >= bytes) return;
-            close();
-            int capacity = Math.max(65536, Integer.highestOneBit(bytes - 1) << 1);
+        void ensure() {
+            if (mapping != null) return;
             buffer = GL15.glGenBuffers();
             GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
-            GL44.glBufferStorage(GL43.GL_SHADER_STORAGE_BUFFER, capacity, FLAGS);
-            mapping = GL30.glMapBufferRange(GL43.GL_SHADER_STORAGE_BUFFER, 0, capacity, FLAGS);
-            if (mapping == null) throw new IllegalStateException("Cannot map effect source stream");
+            GL44.glBufferStorage(GL43.GL_SHADER_STORAGE_BUFFER, MAX_SLOT_BYTES, FLAGS);
+            mapping = GL30.glMapBufferRange(GL43.GL_SHADER_STORAGE_BUFFER, 0, MAX_SLOT_BYTES, FLAGS);
+            if (mapping == null) {
+                close();
+                throw new IllegalStateException("Cannot map effect source stream");
+            }
         }
 
         @Override public void close() {

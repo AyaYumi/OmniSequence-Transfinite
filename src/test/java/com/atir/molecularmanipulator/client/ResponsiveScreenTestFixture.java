@@ -28,6 +28,22 @@ public final class ResponsiveScreenTestFixture {
         return screen;
     }
 
+    static void initEngineControls(StarComputationEngineScreen screen) throws Exception {
+        // These screens run without NeoForge loading the client config.
+        var setting = com.atir.molecularmanipulator.config.ModConfig.DYNAMIC_EFFECT_LEVEL;
+        var cached = net.neoforged.neoforge.common.ModConfigSpec.ConfigValue.class.getDeclaredField("cachedValue");
+        cached.setAccessible(true);
+        var saved = cached.get(setting);
+        try {
+            cached.set(setting, 2);
+            var init = StarComputationEngineScreen.class.getDeclaredMethod("initControls");
+            init.setAccessible(true);
+            init.invoke(screen);
+        } finally {
+            cached.set(setting, saved);
+        }
+    }
+
     static <T> T allocate(Class<T> type) throws Exception {
         Field field = Unsafe.class.getDeclaredField("theUnsafe");
         field.setAccessible(true);

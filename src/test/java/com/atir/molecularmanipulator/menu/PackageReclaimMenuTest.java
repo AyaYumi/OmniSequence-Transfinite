@@ -21,7 +21,7 @@ import org.objectweb.asm.tree.*;
 class PackageReclaimMenuTest {
     private static final String ROOT = "com/atir/molecularmanipulator/";
     private static final Class<?> STAR = action("StarComputationEngineMenu", "StarAction",
-            List.of("reclaimPackage", "permitted", "stillValid"));
+            List.of("reclaimPackage", "permitted", "canConfigureHost", "stillValid"));
     private static final Class<?> SINGULARITY = action("SingularityMenu", "SingularityAction",
             List.of("reclaimPackage", "withPlayer", "withAvailablePlayer"));
 
@@ -38,6 +38,17 @@ class PackageReclaimMenuTest {
         assertEquals(Long.MIN_VALUE, f.menu.reclaimArmedAt);
         assertNull(f.player.containerMenu, "The archive operation owns closing this menu");
         assertEquals(2, f.menu.results, "Do not broadcast or revalidate against the removed core after sealing");
+    }
+
+    @Test void damageDisarmsAConfirmedReclaim() throws Exception {
+        var f = new Fixture(STAR);
+        f.star();
+        f.world.tick += 5;
+        f.machine.formed = false;
+        f.star();
+        assertEquals(0, f.machine.seals);
+        assertEquals(ActionResult.STRUCTURE_INCOMPLETE, f.menu.lastResult);
+        assertEquals(Long.MIN_VALUE, f.menu.reclaimArmedAt);
     }
 
     @Test void starTimeoutAndFailedSealBothRequireFreshConfirmation() throws Exception {
@@ -65,6 +76,7 @@ class PackageReclaimMenuTest {
                 f -> f.player.mayBuild = false,
                 f -> f.player.spectator = true,
                 f -> f.machine.removed = true,
+                f -> f.machine.restoring = true,
                 f -> f.player.world = new World(),
                 f -> f.machine.world = null,
                 f -> f.world.loaded = false,
@@ -96,9 +108,7 @@ class PackageReclaimMenuTest {
         assertSame(f.player, f.machine.reclaimedBy);
         for (var busy : List.<Consumer<Fixture>>of(
                 fixture -> fixture.machine.singleBlock = true,
-                fixture -> fixture.machine.operation = Operation.BUILD,
                 fixture -> fixture.machine.operation = Operation.DISMANTLE,
-                fixture -> fixture.machine.embedRequested = true,
                 fixture -> fixture.machine.collectionActive = true)) {
             var blocked = new Fixture(SINGULARITY); busy.accept(blocked);
             var operation = blocked.machine.operation;
@@ -182,8 +192,11 @@ class PackageReclaimMenuTest {
     }
     public static class Player extends ParentPlayer {}
     public static class Machine {
+        public boolean formed = true, restoring;
+        public boolean isFormed() { return formed; }
+        public void refreshStructureNow() {}
         public World world;
-        public boolean removed, pending, singleBlock, embedRequested, collectionActive;
+        public boolean removed, pending, singleBlock, collectionActive;
         public boolean canInteract = true, canManage = true, sealSucceeds = true;
         public Operation operation = Operation.IDLE;
         public int seals, reclaims;
@@ -195,7 +208,6 @@ class PackageReclaimMenuTest {
         public boolean canManage(Player player) { return canManage; }
         public boolean packageReclaimRequested() { return pending; }
         public boolean isSingleBlock() { return singleBlock; }
-        public boolean embedRequested() { return embedRequested; }
         public boolean collectionActive() { return collectionActive; }
         public Operation operation() { return operation; }
         public void startDismantle(Player player) { reclaims++; reclaimedBy = player; }
@@ -210,6 +222,7 @@ class PackageReclaimMenuTest {
         public boolean mayInteract(ParentPlayer player, BlockPos pos) { return mayInteract; }
     }
     public static class Transfer {
+        public static boolean restoring(Machine core) { return core.restoring; }
         public static boolean seal(Player player, Machine core) {
             core.seals++; core.sealedBy = player;
             if (core.sealSucceeds) { player.containerMenu = null; core.removed = true; }

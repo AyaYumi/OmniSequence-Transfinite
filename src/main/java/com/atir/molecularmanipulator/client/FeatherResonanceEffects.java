@@ -2,6 +2,8 @@ package com.atir.molecularmanipulator.client;
 
 import com.atir.molecularmanipulator.blockentity.FrostFeatherGeometry;
 import com.atir.molecularmanipulator.client.render.LocalColorMesh;
+import com.atir.molecularmanipulator.client.render.OmniRenderGeometry;
+import com.atir.molecularmanipulator.client.render.PreparedColorVertices;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -128,13 +130,14 @@ final class FeatherResonanceEffects {
         for (int petal = 0; petal < 6; petal++) {
             double phase = petal * Math.TAU / 6 - angle * 0.0024;
             var tangent = new Vec3(-Math.sin(phase), 0, Math.cos(phase));
+            Vec3 a = petalPoint(phase, 0, activity);
+            Vec3 l = a.add(tangent.scale(0)), r = a.subtract(tangent.scale(0));
             for (int step = 0; step < samples; step++) {
-                double t = step / (double) samples, next = (step + 1.0) / samples;
-                Vec3 a = petalPoint(phase, t, activity), b = petalPoint(phase, next, activity);
-                double wa = Math.pow(Math.sin(t * Math.PI), 0.8) * 0.92;
+                double next = (step + 1.0) / samples;
+                Vec3 b = petalPoint(phase, next, activity);
                 double wb = Math.pow(Math.sin(next * Math.PI), 0.8) * 0.92;
-                Vec3 l = a.add(tangent.scale(wa)), r = a.subtract(tangent.scale(wa));
-                Vec3 ln = b.add(tangent.scale(wb)), rn = b.subtract(tangent.scale(wb));
+                var offset = tangent.scale(wb);
+                Vec3 ln = b.add(offset), rn = b.subtract(offset);
                 if (glow) face(stack.last(), out, l, ln, rn, r,
                         argb(step % 2 == 0 ? field : secondary, detailed ? 25 : 16));
                 int color = petal % 2 == 0 ? primary : secondary;
@@ -147,6 +150,9 @@ final class FeatherResonanceEffects {
                         stroke(stack.last(), out, a, rn, glow ? 0.06F : 0.022F, color, glow ? 17 : 112);
                     }
                 }
+                a = b;
+                l = ln;
+                r = rn;
             }
         }
         for (int ring = 0; ring < (detailed ? 2 : 1); ring++) {
@@ -538,6 +544,10 @@ final class FeatherResonanceEffects {
     }
 
     private static void face(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, int color) {
+        if (out instanceof PreparedColorVertices) {
+            OmniRenderGeometry.face(pose, out, a, b, c, d, color);
+            return;
+        }
         var matrix = pose.pose();
         float m00 = matrix.m00(), m01 = matrix.m01(), m02 = matrix.m02();
         float m10 = matrix.m10(), m11 = matrix.m11(), m12 = matrix.m12();

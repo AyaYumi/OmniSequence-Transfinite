@@ -11,13 +11,16 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.filter.IAEItemFilter;
 import com.atir.molecularmanipulator.api.crafting.*;
+import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
+import com.atir.molecularmanipulator.crafting.MatterRecipeIndex;
 import com.atir.molecularmanipulator.crafting.MolecularExternalScaledPattern;
 import com.atir.molecularmanipulator.crafting.MolecularScaledPattern;
+import com.atir.molecularmanipulator.research.MatterResearchApi;
 import com.appliedenhancements.api.AelisSmartDoublingApi;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -31,6 +34,10 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
     private final List<IPatternDetails> patterns = new ArrayList<>();
     private final Set<IPatternDetails> patternSet = new HashSet<>();
     private final Set<AEItemKey> definitions = new HashSet<>();
+    private final Map<IPatternDetails, List<RecipeHolder<MatterFabricationRecipe>>> matches = new LinkedHashMap<>();
+    private MatterRecipeIndex matchedIndex;
+    private List<IPatternDetails> availablePatterns = List.of();
+    private long permissionRevision = Long.MIN_VALUE;
 
     MatterFabricationPatternLogic(MatterFabricationPatternAssemblyBlockEntity assembly) {
         super(assembly.getMainNode(), assembly,
@@ -62,22 +69,63 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
                     continue;
                 }
                 var details = PatternDetailsHelper.decodePattern(stack, level);
-                if (details != null) {
+                if (details != null && patternSet.add(details)) {
                     patterns.add(details);
-                    patternSet.add(details);
                     definitions.add(details.getDefinition());
                 }
             }
         }
-        ICraftingProvider.requestUpdate(assembly.getMainNode());
+        refreshAvailablePatterns(true);
         assembly.patternsChanged();
+    }
+
+    // Installed definitions own queued inputs. Only executable patterns belong in AE's planner.
+    void refreshAvailablePatterns(boolean inventoryChanged) {
+        if (!inventoryChanged && patterns.isEmpty()) return;
+        var controller = assembly.getController();
+        long revision = controller == null ? Long.MIN_VALUE : controller.getResearch().permissionRevision();
+        // Shared grants and catalysts can change independently of local research.
+        if (!inventoryChanged && revision == permissionRevision && (controller == null
+                || Math.floorMod(assembly.getLevel().getGameTime() + assembly.getBlockPos().hashCode(), 20) != 0)) return;
+        permissionRevision = revision;
+        var index = controller == null || patterns.isEmpty() ? null : MatterRecipeIndex.get(controller.getLevel());
+        if (inventoryChanged || index != matchedIndex) {
+            matchedIndex = index;
+            matches.clear();
+            if (index != null) {
+                for (var pattern : patterns) matches.put(pattern, matchingRecipes(index, pattern));
+            }
+        }
+        var next = new ArrayList<IPatternDetails>();
+        matches.forEach((pattern, recipes) -> {
+            for (var recipe : recipes) {
+                if (MatterResearchApi.canUseRecipe(controller, recipe) && controller.hasCatalysts(recipe.value())) {
+                    next.add(pattern);
+                    break;
+                }
+            }
+        });
+        if (inventoryChanged || !next.equals(availablePatterns)) {
+            availablePatterns = List.copyOf(next);
+            ICraftingProvider.requestUpdate(assembly.getMainNode());
+        }
+    }
+
+    private static List<RecipeHolder<MatterFabricationRecipe>> matchingRecipes(MatterRecipeIndex index, IPatternDetails pattern) {
+        try {
+            var unit = unitInputs(pattern);
+            return index.candidates(MatterFabricationBatch.patternOutputs(pattern)).stream()
+                    .filter(holder -> MatterFabricationBatch.validInputs(holder.value(), unit, 1)).toList();
+        } catch (ArithmeticException | IllegalArgumentException invalid) {
+            return List.of();
+        }
     }
 
     Set<AEItemKey> patternDefinitions() { return definitions; }
 
     @Override
     public List<IPatternDetails> getAvailablePatterns() {
-        return Collections.unmodifiableList(patterns);
+        return availablePatterns;
     }
 
     @Override
@@ -246,15 +294,19 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
         } catch (ArithmeticException | IllegalArgumentException | IllegalStateException error) { return null; }
     }
 
+    private static Map<AEKey, Long> unitInputs(IPatternDetails pattern) {
+        var unit = new LinkedHashMap<AEKey, Long>();
+        for (var input : pattern.getInputs()) {
+            var possible = input.getPossibleInputs();
+            if (possible.length == 0) throw new IllegalArgumentException("Missing pattern input");
+            unit.merge(possible[0].what(), Math.multiplyExact(possible[0].amount(), input.getMultiplier()), Math::addExact);
+        }
+        return unit;
+    }
+
     public long countedBatchCapacity(IPatternDetails pattern) {
         try {
-            var unit = new LinkedHashMap<AEKey, Long>();
-            for (var input : pattern.getInputs()) {
-                var possible = input.getPossibleInputs();
-                if (possible.length == 0) return 0;
-                unit.merge(possible[0].what(), Math.multiplyExact(possible[0].amount(), input.getMultiplier()), Math::addExact);
-            }
-            var batch = prepareCountedBatch(pattern, unit, Long.MAX_VALUE);
+            var batch = prepareCountedBatch(pattern, unitInputs(pattern), Long.MAX_VALUE);
             return batch == null ? 0 : batch.maxCrafts();
         } catch (ArithmeticException | IllegalArgumentException error) { return 0; }
     }
@@ -265,13 +317,7 @@ public final class MatterFabricationPatternLogic extends PatternProviderLogic
         if (controller == null) return false;
         for (var pattern : patterns) {
             try {
-                var unit = new LinkedHashMap<AEKey, Long>();
-                for (var input : pattern.getInputs()) {
-                    var possible = input.getPossibleInputs();
-                    if (possible.length == 0) continue;
-                    unit.merge(possible[0].what(), Math.multiplyExact(possible[0].amount(), input.getMultiplier()), Math::addExact);
-                }
-                var recipe = MatterFabricationBatch.match(controller, pattern, unit, 1);
+                var recipe = MatterFabricationBatch.match(controller, pattern, unitInputs(pattern), 1);
                 if (recipe != null && !controller.hasCatalysts(recipe.value())) return true;
             } catch (ArithmeticException | IllegalArgumentException ignored) { }
         }

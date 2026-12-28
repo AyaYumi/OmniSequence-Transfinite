@@ -59,15 +59,25 @@ public final class MatterFabricationPatternAssemblyScreen extends ResponsiveCont
         ui.text("gui.molecularmanipulator.fabrication.buffer.catalyst_types",
                 ()->OsqUi.tr("gui.molecularmanipulator.fabrication.buffer.catalyst_types",menu.sharedCatalystTypes));
         ui.text("gui.molecularmanipulator.fab.s010",()->buffer(menu.view==2?"output_tab":"input_tab"));
-        refresh();
+        menu.updatePatternSlots();
+        refreshControls();
     }
-    private void refresh(){menu.updatePatternSlots();
+    private void refreshControls(){
         if(previous!=null){previous.active=menu.bufferState.page()>0;next.active=menu.bufferState.page()+1<menu.bufferState.pages();}
         if(refund!=null)refund.active=menu.canRefund;
     }
+    @Override protected void updateBeforeRender(){
+        super.updateBeforeRender();
+        refreshControls();
+    }
+    private void syncView(){
+        if(displayedView==menu.view)return;
+        previous=next=refund=null;
+        rebuildWidgets();
+    }
     private void saveName(){menu.requestRename(nameField.getValue());nameField.setFocused(false);}
-    @Override public void containerTick(){super.containerTick();if(displayedView!=menu.view){previous=next=refund=null;rebuildWidgets();return;}
-        if(!initializedName&&!menu.assemblyName.isBlank()&&!nameField.isFocused()){nameField.setValue(menu.assemblyName);initializedName=true;}refresh();}
+    @Override public void containerTick(){super.containerTick();syncView();
+        if(!initializedName&&!menu.assemblyName.isBlank()&&!nameField.isFocused()){nameField.setValue(menu.assemblyName);initializedName=true;}refreshControls();}
     @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(nameField.isFocused()&&(key==257||key==335)){saveName();return true;}return super.keyPressed(key,scan,mods);}
     @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui==null)return;
         centerMetadata("assembly_catalyst_count", "assembly_catalyst_count_icon",
@@ -112,7 +122,10 @@ public final class MatterFabricationPatternAssemblyScreen extends ResponsiveCont
         if((menu.view==1||menu.view==2)&&x>=8&&x<182&&y>=112&&y<202&&sy!=0){menu.requestPage(menu.bufferState.page()+(sy<0?1:-1));return true;}
         return super.mouseScrolled(mx,my,sx,sy);
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float pt){super.render(g,mx,my,pt);
+    @Override public void render(GuiGraphics g,int mx,int my,float pt){
+        // Switch layouts before responsive rendering snapshots the current widgets.
+        syncView();
+        super.render(g,mx,my,pt);
         if(wirelessPanelOpen())return;
         double x=logicalMouseX(mx)-leftPos,y=logicalMouseY(my)-topPos;
         if((menu.view==1||menu.view==2)&&!menu.bufferState.unavailable()&&x>=14&&x<176&&y>=112&&y<202){int row=(int)((y-112)/22);

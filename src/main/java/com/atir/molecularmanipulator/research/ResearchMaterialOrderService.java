@@ -6,12 +6,11 @@ import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingRequester;
-import appeng.api.networking.crafting.ICraftingSimulationRequester;
-import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.me.helpers.MachineSource;
+import com.atir.molecularmanipulator.api.crafting.OmniAutoCraftingPlannerRegistry;
 import com.atir.molecularmanipulator.blockentity.MatterFabricationBlockEntity;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -261,10 +260,8 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
         calculating = entry.getKey();
         calculatingAmount = amount;
         try {
-            calculation = crafting.beginCraftingCalculation(level, new ICraftingSimulationRequester() {
-                @Override public IActionSource getActionSource() { return source; }
-                @Override public IGridNode getGridNode() { return machine.getMainNode().getNode(); }
-            }, calculating.key(), amount, CalculationStrategy.CRAFT_LESS);
+            calculation = OmniAutoCraftingPlannerRegistry.beginCalculation(
+                    level, crafting, this, source, calculating.key(), amount, CalculationStrategy.CRAFT_LESS);
             if (calculation == null) {
                 fail("plan_failed", List.of());
                 calculating = null;

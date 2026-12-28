@@ -1,6 +1,7 @@
 package com.atir.molecularmanipulator.entity;
 
 import com.atir.molecularmanipulator.blockentity.*;
+import com.atir.molecularmanipulator.world.SingularityMotionWorld;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.*;
@@ -23,6 +24,9 @@ public final class SingularityAssemblyEntity extends Entity {
         configure(controller, facing, group, token, mode, phase, epoch, SingularityStructure.VERSION);
     }
     public void configure(BlockPos controller, Direction facing, int group, UUID token, int mode, long phase, long epoch, int version) {
+        if (isAddedToLevel() && (!configured() || !controller.equals(controller()) || facing != facing() || version != structureVersion())) {
+            SingularityMotionWorld.originChanged(level());
+        }
         var data = new CompoundTag(); data.putLong("controller", controller.asLong()); data.putInt("facing", facing.get3DDataValue());
         data.putInt("group", group); data.putUUID("token", token); data.putInt("mode", mode); data.putLong("phase", phase); data.putLong("epoch", epoch);
         data.putInt("layout", version);

@@ -12,6 +12,7 @@ import com.atir.molecularmanipulator.blockentity.StarComputationEngineCoreBlockE
 import com.atir.molecularmanipulator.blockentity.StarOrreryAutoAssembly;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.blockentity.StarSeaCalculationMainframeBlockEntity;
+import com.atir.molecularmanipulator.crafting.PatternRecipeReloads;
 import com.atir.molecularmanipulator.integration.FtbQuestsProgress;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeCatalog.Entry;
@@ -19,6 +20,7 @@ import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeCatal
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeRecipe.Condition;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeRecipe.Target;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -26,8 +28,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -35,6 +39,7 @@ import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -44,6 +49,10 @@ import org.jetbrains.annotations.Nullable;
 /** Live server-side upgrade requirements. No permission unions, virtual networks or saved recipe fallbacks. */
 public final class StarComputationUpgrades {
     private static final String PREFIX = "gui.molecularmanipulator.star_computation.upgrade.";
+    private static final Map<RecipeManager, CachedRules> CACHE = new WeakHashMap<>();
+
+    private record CachedRules(long generation, Collection<RecipeHolder<?>> source, int size,
+                               Map<Integer, List<Rule>> rules) {}
 
     private StarComputationUpgrades() {}
 
@@ -58,7 +67,7 @@ public final class StarComputationUpgrades {
         public Evaluation { rows = List.copyOf(rows); }
     }
 
-    /** Query the current RecipeManager every time: same-manager reloads, removals and conflicts take effect immediately. */
+    /** Reloads, removals and conflicts take effect even when the RecipeManager itself is reused. */
     @Nullable
     public static Rule rule(Level level, int targetLevel) {
         return rule(level.getRecipeManager(), targetLevel);
@@ -71,14 +80,24 @@ public final class StarComputationUpgrades {
         return candidates.size() == 1 && candidates.getFirst().recipe().error() == null ? candidates.getFirst() : null;
     }
 
-    private static Map<Integer, List<Rule>> rules(@Nullable RecipeManager manager) {
+    private static synchronized Map<Integer, List<Rule>> rules(@Nullable RecipeManager manager) {
+        if (manager == null) return Map.of();
+        long generation = PatternRecipeReloads.generation();
+        var source = manager.getRecipes();
+        var cached = CACHE.get(manager);
+        if (cached != null && cached.generation() == generation && cached.source() == source
+                && cached.size() == source.size()) return cached.rules();
+
         var result = new LinkedHashMap<Integer, List<Rule>>();
-        if (manager != null) for (var holder : manager.getRecipes()) {
+        for (var holder : source) {
             if (holder.value() instanceof StarComputationUpgradeRecipe recipe) {
                 result.computeIfAbsent(recipe.level(), ignored -> new ArrayList<>()).add(new Rule(holder.id(), recipe));
             }
         }
-        return result;
+        result.replaceAll((level, candidates) -> List.copyOf(candidates));
+        var snapshot = Map.copyOf(result);
+        CACHE.put(manager, new CachedRules(generation, source, source.size(), snapshot));
+        return snapshot;
     }
 
     public static Evaluation evaluate(StarComputationEngineCoreBlockEntity core, Rule rule) {
@@ -92,8 +111,9 @@ public final class StarComputationUpgrades {
         if (core.getLevel() == null || core.getLevel().isClientSide()) {
             return new Evaluation(false, List.of(new Row(0, false, text("row.server_only"), List.of(text("server_only")))));
         }
-        return evaluate(rule.recipe().conditions(), new LiveResolver(core, rule.recipe().level(), rule.recipe().autoBuild(),
-                player, target -> StarOrreryAutoAssembly.plan(core, target, player)));
+        var context = new SharedContext(core, () -> researchTitles(core.getLevel()));
+        return evaluate(rule.recipe().conditions(), new LiveResolver(context, rule.recipe().level(),
+                rule.recipe().autoBuild(), player, target -> StarOrreryAutoAssembly.plan(core, target, player)));
     }
 
     public static StarComputationUpgradeCatalog catalog(StarComputationEngineCoreBlockEntity core) {
@@ -102,12 +122,29 @@ public final class StarComputationUpgrades {
 
     public static StarComputationUpgradeCatalog catalog(StarComputationEngineCoreBlockEntity core,
             @Nullable ServerPlayer player) {
+        return catalog(core, player, StarOrreryAutoAssembly.preview(core, player));
+    }
+
+    public static StarComputationUpgradeCatalog catalog(StarComputationEngineCoreBlockEntity core,
+            @Nullable ServerPlayer player, IntFunction<StarOrreryAutoAssembly.Plan> preview) {
+        return catalog(core, player, preview, () -> researchTitles(core.getLevel()));
+    }
+
+    private static Map<ResourceLocation, String> researchTitles(Level level) {
+        var titles = new LinkedHashMap<ResourceLocation, String>();
+        for (var holder : MatterResearchApi.definitions(level)) titles.put(holder.id(), holder.value().title());
+        return titles;
+    }
+
+    static StarComputationUpgradeCatalog catalog(StarComputationEngineCoreBlockEntity core,
+            @Nullable ServerPlayer player, IntFunction<StarOrreryAutoAssembly.Plan> preview,
+            Supplier<Map<ResourceLocation, String>> titles) {
         var level = core.getLevel();
         if (level == null || level.isClientSide()) return StarComputationUpgradeCatalog.EMPTY;
+        var context = new SharedContext(core, titles);
         var resolvers = new LinkedHashMap<Integer, LiveResolver>();
-        var preview = StarOrreryAutoAssembly.preview(core, player);
         var definitions = catalog(level.getRecipeManager(), rule -> {
-            var resolver = new LiveResolver(core, rule.recipe().level(), rule.recipe().autoBuild(), player, preview);
+            var resolver = new LiveResolver(context, rule.recipe().level(), rule.recipe().autoBuild(), player, preview);
             resolvers.put(rule.recipe().level(), resolver);
             return evaluate(rule.recipe().conditions(), resolver);
         });
@@ -115,7 +152,7 @@ public final class StarComputationUpgrades {
         for (int target = 1; target <= 9; target++) {
             var entry = entries.get(target - 1);
             if (target <= 3) {
-                var resolver = new LiveResolver(core, target, true, player, preview);
+                var resolver = new LiveResolver(context, target, true, player, preview);
                 resolvers.put(target, resolver);
                 var plan = resolver.assemblyPlan();
                 var targets = new ArrayList<Target>();
@@ -152,7 +189,6 @@ public final class StarComputationUpgrades {
         return switch (tier) { case 0 -> "reference"; case 1 -> "quantum"; default -> "terminal"; };
     }
 
-    // Shared resolver snapshots last only for one catalog build; neither completion counts nor network state are cached.
     static StarComputationUpgradeCatalog catalog(@Nullable RecipeManager manager, Function<Rule, Evaluation> evaluator) {
         var definitions = rules(manager);
         var entries = new ArrayList<Entry>(9);
@@ -366,23 +402,16 @@ public final class StarComputationUpgrades {
     }
 
     private static final class LiveResolver implements Resolver {
-        private final StarComputationEngineCoreBlockEntity core;
-        private final Level level;
-        @Nullable private final IGrid grid;
-        private List<MachineSnapshot> machines;
-        private List<MachineSnapshot> formedMachines;
-        private Map<ResourceLocation, String> researchTitles;
+        private final SharedContext context;
         private final int targetLevel;
         private final boolean autoBuild;
         @Nullable private final ServerPlayer player;
         private final IntFunction<StarOrreryAutoAssembly.Plan> preview;
         private StarOrreryAutoAssembly.Plan assemblyPlan;
 
-        private LiveResolver(StarComputationEngineCoreBlockEntity core, int targetLevel, boolean autoBuild,
+        private LiveResolver(SharedContext context, int targetLevel, boolean autoBuild,
                 @Nullable ServerPlayer player, IntFunction<StarOrreryAutoAssembly.Plan> preview) {
-            this.core = core;
-            this.level = core.getLevel();
-            this.grid = core.getMainNode().getGrid();
+            this.context = context;
             this.targetLevel = targetLevel;
             this.autoBuild = autoBuild;
             this.player = player;
@@ -395,18 +424,19 @@ public final class StarComputationUpgrades {
         }
 
         @Override public LeafResult resolve(Condition condition) {
-            if (condition.type().equals("research")) return research(condition);
+            if (condition.type().equals("research")) return context.research(condition);
             return leaf(condition, condition.targets().stream().map(target -> switch (condition.type()) {
-                case "ftb_quests" -> quest(target);
+                case "ftb_quests" -> context.quest(target);
                 case "anchors" -> anchor(target);
-                case "machines" -> machine(target, condition.formed());
+                case "machines" -> context.machine(target, condition.formed());
                 // The owning core's actual mask, never StarComputationNetwork.unlockMask(grid).
-                case "nodes" -> node(target, core.getUnlockMask());
+                case "nodes" -> node(target, context.core.getUnlockMask());
                 default -> unavailable(text("row.unknown_target"), "detail.unknown_target");
             }).toList());
         }
 
         private TargetProgress anchor(Target target) {
+            var core = context.core;
             int tier = switch (target.id()) { case "reference" -> 0; case "quantum" -> 1; default -> 2; };
             var block = switch (tier) {
                 case 0 -> ModContent.REFERENCE_STAR_POSITION_ANCHOR.get();
@@ -422,6 +452,24 @@ public final class StarComputationUpgrades {
             return new TargetProgress(true, count, block.getName(), text("status.anchor_materials"),
                     List.of(text("anchor_materials_hint"), text("anchor_supply", supply.placed(), supply.available(), supply.required()),
                             text(count >= target.count() ? "anchor_ready" : "anchor_missing", Math.max(0, target.count() - count))));
+        }
+    }
+
+    // One catalog or standalone evaluation only. Never retain network state or completion counts between calls.
+    private static final class SharedContext {
+        private final StarComputationEngineCoreBlockEntity core;
+        private final Level level;
+        @Nullable private final IGrid grid;
+        private List<MachineSnapshot> machines;
+        private List<MachineSnapshot> formedMachines;
+        private final Supplier<Map<ResourceLocation, String>> titles;
+        private Map<ResourceLocation, String> researchTitles;
+
+        private SharedContext(StarComputationEngineCoreBlockEntity core, Supplier<Map<ResourceLocation, String>> titles) {
+            this.core = core;
+            this.level = core.getLevel();
+            this.grid = core.getMainNode().getGrid();
+            this.titles = titles;
         }
 
         private TargetProgress quest(Target target) {
@@ -456,10 +504,7 @@ public final class StarComputationUpgrades {
         }
 
         private LeafResult research(Condition condition) {
-            if (researchTitles == null) {
-                researchTitles = new LinkedHashMap<>();
-                for (var holder : MatterResearchApi.definitions(level)) researchTitles.put(holder.id(), holder.value().title());
-            }
+            if (researchTitles == null) researchTitles = titles.get();
             var definitions = new ArrayList<TargetProgress>();
             for (var target : condition.targets()) {
                 var title = researchTitles.get(ResourceLocation.parse(target.id()));
@@ -470,7 +515,7 @@ public final class StarComputationUpgrades {
             var counts = new ArrayList<List<Integer>>();
             for (var machine : machines(true)) {
                 if (machine.identity() instanceof MatterFabricationBlockEntity well && machine.formed()
-                        && !well.isBuilding() && !well.isDismantling()) {
+                        && !well.isDismantling()) {
                     counts.add(condition.targets().stream()
                             .map(target -> well.getResearch().completionCount(ResourceLocation.parse(target.id()))).toList());
                 }

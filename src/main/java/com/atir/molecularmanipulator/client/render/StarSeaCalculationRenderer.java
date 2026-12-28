@@ -33,8 +33,14 @@ public final class StarSeaCalculationRenderer implements BlockEntityRenderer<Sta
         double time = (core.getLevel().getGameTime() % 240_000L + partialTick) / 20D;
         poses.pushPose();
         StarSeaCalculationModel.transformBuilding(poses, core.getBlockState().getValue(HorizontalDirectionalBlock.FACING));
-        StarSeaCalculationEffects.render(poses, SingularityEffectLayers.crystal(buffers), true, quality, distance, time, false);
-        StarSeaCalculationEffects.render(poses, SingularityEffectLayers.glow(buffers), true, quality, distance, time, true);
+        var depth = SingularityEffectLayers.crystal(buffers);
+        try (var batch = SingularityShaderVertices.batch(depth)) {
+            StarSeaCalculationEffects.render(poses, depth, true, quality, distance, time, false);
+        }
+        var glow = SingularityEffectLayers.glow(buffers);
+        try (var batch = SingularityShaderVertices.batch(glow)) {
+            StarSeaCalculationEffects.render(poses, glow, true, quality, distance, time, true);
+        }
         poses.popPose();
     }
 

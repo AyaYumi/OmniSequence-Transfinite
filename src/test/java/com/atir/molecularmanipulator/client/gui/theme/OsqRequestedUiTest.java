@@ -43,13 +43,14 @@ class OsqRequestedUiTest {
     }
     @Test void centerQuantumRowsAndInventoryFitTheirReflowedCards() throws Exception {
         for(String root:ROOTS)for(String name:List.of("seq_center_overview","seq_center_autocraft","seq_center_colors")) {
-            var l=layout(root,name);var quantum=l.find("quantum");var inventory=l.find("inv");var slot=l.find("qes");
+            var l=layout(root,name);var quantum=l.find("quantum");var inventory=l.find("inv");
+            assertNull(l.find("qes"),name+" removes the retired quantum slot");
             boolean overview=name.equals("seq_center_overview");int dy=overview?20:0;
             if(overview) {
-                assertRect(quantum,192,165,232,87);assertRect(slot,200,173,18,18);assertRect(inventory,8,196,178,84);
+                assertRect(quantum,192,165,232,87);assertRect(inventory,8,196,178,84);
                 var environment=l.find("env");assertEquals(environment.y+environment.h+6,inventory.y);
             } else {
-                assertRect(quantum,8,145,178,87);assertRect(slot,16,153,18,18);assertRect(inventory,8,238,178,84);
+                assertRect(quantum,8,145,178,87);assertRect(inventory,8,238,178,84);
                 assertEquals(quantum.y+quantum.h+6,inventory.y);
             }
             assertEquals(inventory.y+inventory.h+8,l.height);
@@ -58,15 +59,14 @@ class OsqRequestedUiTest {
             var caption=l.findText("gui.molecularmanipulator.fab.s025");
             var upkeep=l.findText("gui.molecularmanipulator.overview_quantum_requirements");
             var frequency=l.dynamicTexts().stream().filter(e->e.x==65.39f&&e.baseline==179.5f).toList();
-            assertEquals(1,frequency.size(),name+" retains the live frequency binding");
+            assertEquals(1,frequency.size(),name+" retains the live wireless target binding");
             assertEquals(155f+dy,title.centerY);assertEquals(168f+dy,state.centerY);
             assertEquals(46f,state.x);assertEquals(165.89f,state.baseline);
             var dot=l.draw.stream().filter(e->e.sprite!=null&&e.sprite.contains("/dot_")&&e.x==39&&e.y==167).findFirst().orElseThrow();
             assertEquals(state.centerY,dot.drawY+dot.h/2);
             assertEquals(181f+dy,caption.centerY);assertEquals(caption.centerY,frequency.getFirst().centerY);assertEquals(194f+dy,upkeep.centerY);
-            assertTrue(OsqLayout.textX(title,title.w)>=slot.x+slot.w+5);
-            assertTrue(state.drawX>=slot.x+slot.w+5);assertEquals(quantum.x+quantum.w-8,state.drawX+state.w);
-            assertTrue(caption.centerY-caption.size/2>=slot.y+slot.h+6);
+            assertEquals(quantum.x+8,OsqLayout.textX(title,title.w));
+            assertEquals(quantum.x+15,state.drawX);assertEquals(quantum.x+quantum.w-8,state.drawX+state.w);
             var slots=l.draw.stream().filter(e->"inv".equals(e.id)&&"slot".equals(e.kind)).toList();
             assertEquals(36,slots.size());int[] rows=overview?new int[]{200,218,236,258}:new int[]{242,260,278,300};
             for(int i=0;i<slots.size();i++)assertRect(slots.get(i),16+18*(i%9),rows[i/9],18,18);
@@ -79,19 +79,19 @@ class OsqRequestedUiTest {
             }
         }
     }
-    @Test void singularityQuantumLabelsAlignWithTheSlotWithoutMovingLiveBindingAddresses() throws Exception {
+    @Test void singularityQuantumLabelsAlignWithoutSlotAndPreserveBindingAddresses() throws Exception {
         for(String root:ROOTS) {
-            var l=layout(root,"sing_overview");var slot=l.find("qes");assertRect(slot,16,153,18,18);
+            var l=layout(root,"sing_overview");assertNull(l.find("qes"));
             var title=l.findText("gui.molecularmanipulator.singularity.quantum_input");
             var hint=l.findText("gui.molecularmanipulator.singularity.quantum_input_hint");
             var caption=l.findText("gui.molecularmanipulator.fab.s025");var status=l.findText("gui.molecularmanipulator.sing.s001");
-            var frequency=l.dynamicTexts().stream().filter(e->e.x==66.02f&&e.baseline==187.5f).toList();
-            assertEquals(1,frequency.size());assertEquals(slot.y+slot.h/2,title.centerY);
-            assertEquals(172f,hint.centerY);assertEquals(183f,caption.centerY);assertEquals(caption.centerY,frequency.getFirst().centerY);
-            assertEquals(195f,status.centerY);assertEquals(96.72f,status.x);assertEquals(185.8f,status.baseline);
-            for(var text:List.of(title,hint))assertEquals(slot.x+slot.w+6,text.drawX);
-            assertEquals(16f,caption.drawX);assertEquals(56f,frequency.getFirst().drawX);assertEquals(16f,status.drawX);
-            assertTrue(caption.drawX+caption.w+6<=frequency.getFirst().drawX);
+            var target=l.dynamicTexts().stream().filter(e->e.x==66.02f&&e.baseline==187.5f).toList();
+            assertEquals(1,target.size());assertEquals(160f,title.centerY);
+            assertEquals(172f,hint.centerY);assertEquals(184f,caption.centerY);assertEquals(caption.centerY,target.getFirst().centerY);
+            assertEquals(196f,status.centerY);assertEquals(96.72f,status.x);assertEquals(185.8f,status.baseline);
+            for(var text:List.of(title,hint))assertEquals(16f,text.drawX);
+            assertEquals(16f,caption.drawX);assertEquals(56f,target.getFirst().drawX);assertEquals(16f,status.drawX);
+            assertTrue(caption.drawX+caption.w+6<=target.getFirst().drawX);
         }
     }
     @Test void duplicationMetricsShareTheRightCardAndTheLeftGeneratorIsVerticallyCentered() throws Exception {

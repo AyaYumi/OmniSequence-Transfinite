@@ -64,6 +64,26 @@ public final class OmniNativeSmartDoubling {
         return SCALES.get(pattern.getClass()).wrapper();
     }
 
+    public static boolean isFurnaceProcessingBatch(IPatternDetails pattern) {
+        // ScaledCraftingPattern is a subclass with its own assembly contract.
+        return USELESS_PATTERN.equals(pattern.getClass().getName());
+    }
+
+    /** Only expand processing batches whose inputs all scale with the number of operations. */
+    public static boolean canSplitFurnaceBatch(IPatternDetails pattern, Scale scale) {
+        if (!isFurnaceProcessingBatch(pattern)) return false;
+        var inputs = pattern.getInputs();
+        var base = scale.original().getInputs();
+        if (inputs.length != base.length || inputs.length == 0) return false;
+        for (int i = 0; i < inputs.length; i++) {
+            // Useless may reserve a single reusable input for the entire batch.
+            long amount = inputs[i].getMultiplier();
+            if (amount <= 0 || amount % scale.multiplier() != 0
+                    || amount / scale.multiplier() != base[i].getMultiplier()) return false;
+        }
+        return true;
+    }
+
     /** Reads one known native wrapper layer without requiring the Applied scaled-pattern interface. */
     public static Scale resolveScale(IPatternDetails pattern) {
         var access = SCALES.get(pattern.getClass());

@@ -67,22 +67,20 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         }
         scrollbar = addScreenWidget(new DirectoryScrollbar(ui.layout.findControl("scrollbar")));
         // Resizing/reopening creates new widgets, even if synchronized data is unchanged.
-        lastEntries = List.of();
-        rows.clear();
+        lastEntries = null;
         syncRows();
-        rebuildRows();
     }
 
     @Override
-    public void containerTick() {
-        super.containerTick();
+    protected void updateBeforeRender() {
+        super.updateBeforeRender();
         syncRows();
     }
 
     private void syncRows() {
         var incoming = menu.directory.entries();
-        if (incoming.equals(lastEntries)) return;
-        lastEntries = List.copyOf(incoming);
+        if (incoming == lastEntries || incoming.equals(lastEntries)) return;
+        lastEntries = incoming;
         rows.clear();
         for (var entry : lastEntries) rows.add(RowView.of(entry));
         rebuildRows();
@@ -236,7 +234,7 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
     }
 
     private void drawSummary(GuiGraphics g) {
-        long ready = lastEntries.stream().filter(entry -> entry.status() == Status.READY).count();
+        long ready = lastEntries.stream().filter(entry -> entry.status() == Status.READY || entry.status() == Status.INCOMPLETE).count();
         label(g, tr("summary"), 285, 48, 98, "feature_muted");
         text(g, Component.literal(Integer.toString(rows.size())), 284, 78, 60,
                 26, "feature_ink", "left");

@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Locale;
 
 public final class SingularityScreen extends ResponsiveContainerScreen<SingularityMenu> {
-    private Button build, preview, refresh, dismantle, cancel, overview, collectionTab, duplicationTab, embed, collectionToggle;
+    private Button refresh, dismantle, pause, cancel, overview, collectionTab, duplicationTab, collectionToggle;
     private Button motionToggle;
     private MachineEffectButton effects;
     private boolean collectionPage, duplicationPage;
@@ -44,7 +44,7 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
         ui=new OsqUi(name);
         com.atir.molecularmanipulator.client.gui.theme.OsqSingularityPages.configure(ui.layout, compact);
         imageWidth=ui.layout.width;imageHeight=ui.layout.height;super.init();
-        ui.inventory(menu);ui.slots(menu.getSlots(SingularityMenu.QUANTUM_INPUT),"qes");
+        ui.inventory(menu);
         ui.slots(menu.getSlots(SingularityMenu.DUPLICATION_SAMPLE),"sample");ui.slots(menu.getSlots(SingularityMenu.BLACK_HOLE_INPUT),"hole");
         var tabs=ui.layout.draw.stream().filter(e->e.sprite!=null&&e.sprite.contains("/tab_")).toList();
         int tabIndex = 0;
@@ -56,17 +56,13 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
         var t=tabs.get(tabIndex++);collectionTab=addScreenWidget(ui.tab(t.id,leftPos,topPos,()->tr("collection"),()->collectionPage,this::showCollection));
         t=tabs.get(tabIndex);duplicationTab=addScreenWidget(ui.tab(t.id,leftPos,topPos,()->tr("duplication"),()->duplicationPage,this::showDuplication));
         boolean secondary=collectionPage||duplicationPage;
-        build=addScreenWidget(!secondary&&!menu.getMachine().isSingleBlock()?ui.button("build",leftPos,topPos,null,()->menu.request(menu.operation != SingularityBlockEntity.Operation.IDLE ? "pause" : "build"))
-                :ui.rect(-1000,-1000,40,17,leftPos,topPos,()->tr("build"),()->menu.request("build")));
-        preview=addScreenWidget(!secondary&&!menu.getMachine().isSingleBlock()?ui.button("preview",leftPos,topPos,()->tr("preview"),()->{SingularityGhostPreview.toggle(menu.getMachine());onClose();})
-                :ui.rect(-1000,-1000,40,17,leftPos,topPos,()->tr("preview"),()->{}));
         refresh=addScreenWidget(!secondary&&!menu.getMachine().isSingleBlock()?ui.button("refresh",leftPos,topPos,()->tr("refresh"),()->menu.request("refresh"))
                 :ui.rect(-1000,-1000,40,17,leftPos,topPos,()->tr("refresh"),()->menu.request("refresh")));
         motionToggle = !secondary && !compact
                 ? addScreenWidget(ui.button("motion", leftPos, topPos, null, () -> menu.request("motion"))) : null;
         initReclaimControls(secondary);
-        // Transient actions use the free top row of the status card, not the diagnostics headings.
-        embed=addScreenWidget(ui.rect(246,40,87,17,leftPos,topPos,null,()->menu.request(menu.structureVersion==SingularityStructure.EMBEDDED_VERSION?"upgrade":"embed")));
+        // Transient legacy dismantle pause control uses the free top row of the status card.
+        pause=addScreenWidget(ui.rect(246,40,87,17,leftPos,topPos,null,()->menu.request("pause")));
         collectionToggle=addScreenWidget(collectionPage?ui.button("collection",leftPos,topPos,null,()->menu.request("collection"))
                 :ui.rect(-1000,-1000,40,17,leftPos,topPos,()->tr("collection_start"),()->menu.request("collection")));
         if(collectionPage){
@@ -88,12 +84,10 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
         ui.text("gui.molecularmanipulator.singularity.collection_running",()->tr(menu.collectionStarting?"collection_starting_status":menu.collectionActive?"collection_running":"collection_stopped"));
         ui.text("gui.molecularmanipulator.singularity.collection_network",()->tr("collection_network",tr(menu.networkOnline?"online":"offline")));
         ui.text("gui.molecularmanipulator.sing.s001",()->OsqUi.tr("gui.molecularmanipulator.quantum_state."+quantumStateKey()));
-        ui.text("gui.molecularmanipulator.singularity.quantum_input_hint", () -> OsqUi.tr(menu.wirelessBound
-                ? "gui.molecularmanipulator.wireless_hub.requirements" : "gui.molecularmanipulator.singularity.quantum_input_hint"));
-        ui.text("gui.molecularmanipulator.fab.s025", () -> OsqUi.tr(menu.wirelessBound
-                ? "gui.molecularmanipulator.remote_target" : "gui.molecularmanipulator.fab.s025"));
+        ui.text("gui.molecularmanipulator.singularity.quantum_input_hint", () -> OsqUi.tr("gui.molecularmanipulator.wireless_hub.requirements"));
+        ui.text("gui.molecularmanipulator.fab.s025", () -> OsqUi.tr("gui.molecularmanipulator.remote_target"));
         ui.at(66.02f,187.5f,this::remoteTarget);
-        ui.width(96.72f,185.8f,132);
+        ui.width(96.72f,185.8f,134);
         ui.width(24.5f,120,48);ui.width(75.02f,120,70);
         ui.sprite(243.7f,52,()->ui.sprite("dot_"+(menu.formed?"ok":"warn")));
         ui.sprite(173,67,()->ui.sprite("dot_"+(menu.networkOnline?"ok":"mute")));
@@ -102,7 +96,7 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
         ui.number(172.5f,166.5f,()->menu.missing);ui.number(225.5f,166.5f,()->menu.conflicts);ui.number(278.5f,166.5f,()->menu.unloaded);
         ui.width(172.5f,166.5f,42);ui.width(225.5f,166.5f,42);ui.width(278.5f,166.5f,48);
         ui.color("gui.molecularmanipulator.singularity.network_online",()->menu.networkOnline?ui.palette.ok:ui.palette.ink3);
-        ui.color("gui.molecularmanipulator.sing.s001",()->!menu.wirelessBound&&menu.quantumFrequency==0
+        ui.color("gui.molecularmanipulator.sing.s001",()->!menu.wirelessBound
                 ?ui.palette.ink3:quantumConnected()?ui.palette.ok:ui.palette.warn);
         bindDuplication();
         ui.sprite(17,57,()->ui.sprite("dot_"+(menu.networkOnline?"ok":"mute")));
@@ -166,59 +160,63 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
         collectionPage=false;duplicationPage=true;rebuildWidgets();
     }
 
-    private void updateWidgets() {
+    @Override
+    protected void updateBeforeRender() {
+        super.updateBeforeRender();
+        updateControlState();
+    }
+
+    private void updateControlState() {
         boolean operationActive = menu.operation != SingularityBlockEntity.Operation.IDLE;
         boolean reclaimPending = menu.packageReclaimRequested;
         boolean secondaryPage = collectionPage || duplicationPage;
-        menu.setDuplicationSlotsActive(duplicationPage);
-        menu.setQuantumSlotActive(!secondaryPage && !menu.getMachine().isSingleBlock());
-        if(ui.layout.find("qes")==null)for(var slot:menu.getSlots(SingularityMenu.QUANTUM_INPUT)){slot.x=-1000;slot.y=-1000;}
-        build.visible = !secondaryPage;
         effects.visible = !secondaryPage && !menu.getMachine().isSingleBlock();
-        preview.visible = refresh.visible = !secondaryPage;
-        preview.active = refresh.active = effects.active = !reclaimPending;
-        build.setMessage(tr(operationActive ? menu.paused ? "resume" : "pause" : "build"));
-        build.active = !secondaryPage && !menu.embedRequested && !reclaimPending
-                && (operationActive || !menu.collectionActive && !menu.formed && !menu.movingBodies);
+        refresh.visible = !secondaryPage;
+        refresh.active = effects.active = !reclaimPending;
+        pause.visible = !secondaryPage && operationActive;
+        pause.active = pause.visible && !reclaimPending;
 
-        cancel.visible = menu.embedRequested || operationActive || reclaimPending;
+        cancel.visible = operationActive || reclaimPending;
         cancel.active = cancel.visible;
-        cancel.setMessage(tr("cancel"));
 
         dismantle.visible = !secondaryPage;
-        dismantle.active = !secondaryPage && !menu.embedRequested && !operationActive && !reclaimPending
+        dismantle.active = !secondaryPage && !operationActive && !reclaimPending
                 && !menu.collectionActive && menu.correct > 1;
-        embed.visible = !secondaryPage && menu.structureVersion < SingularityStructure.VERSION;
-        embed.active = menu.formed && !operationActive && !menu.embedRequested && !reclaimPending
-                && menu.motionMode != SingularityMotionState.DOCKING
-                && !menu.collectionActive;
-        String migration = menu.structureVersion == SingularityStructure.EMBEDDED_VERSION ? "upgrade" : "embed";
-        embed.setMessage(tr(migration + (menu.embedRequested ? "_waiting" : "")));
-        embed.setTooltip(Tooltip.create(tr(migration + "_hint")));
 
         if (!dismantle.active || armedAt != 0 && Util.getMillis() - armedAt > 3000) armedAt = 0;
-        dismantle.setMessage(tr(armedAt == 0 ? "dismantle" : "confirm"));
         if (overview != null) overview.active = true;
         collectionTab.active = duplicationTab.active = true;
 
         collectionToggle.visible = collectionPage && !cancel.visible;
-        collectionToggle.setMessage(tr(menu.collectionStarting ? "collection_starting"
-                : menu.collectionActive ? "collection_stop" : "collection_start"));
-        collectionToggle.active = collectionPage && !operationActive && !menu.embedRequested && !reclaimPending
+        collectionToggle.active = collectionPage && !operationActive && !reclaimPending
                 && (menu.collectionActive || menu.formed && menu.networkOnline);
         if (motionToggle != null) {
             boolean running = menu.motionMode == SingularityMotionState.RUNNING;
             boolean docking = menu.motionMode == SingularityMotionState.DOCKING;
-            motionToggle.active = !docking && !operationActive && !menu.embedRequested && !reclaimPending
+            motionToggle.active = !docking && !operationActive && !reclaimPending
                     && (running || menu.motionStartBlockReason.isEmpty());
+        }
+        if (menu.getMachine().isSingleBlock()) {
+            refresh.visible = dismantle.visible = pause.visible = cancel.visible = false;
+        }
+    }
+
+    private void updateWidgets() {
+        updateControlState();
+        menu.setDuplicationSlotsActive(duplicationPage);
+        pause.setMessage(tr(menu.paused ? "resume" : "pause"));
+        cancel.setMessage(tr("cancel"));
+        dismantle.setMessage(tr(armedAt == 0 ? "dismantle" : "confirm"));
+        collectionToggle.setMessage(tr(menu.collectionStarting ? "collection_starting"
+                : menu.collectionActive ? "collection_stop" : "collection_start"));
+        if (motionToggle != null) {
+            boolean running = menu.motionMode == SingularityMotionState.RUNNING;
+            boolean docking = menu.motionMode == SingularityMotionState.DOCKING;
             motionToggle.setMessage(tr(docking ? "motion_docking" : running ? "motion_stop"
                     : menu.motionMode == SingularityMotionState.PAUSED ? "motion_resume" : "motion_start"));
             String reason = running || docking || menu.motionStartBlockReason.isEmpty()
                     ? menu.motionMessage : menu.motionStartBlockReason;
             motionToggle.setTooltip(Tooltip.create(tr("motion." + reason)));
-        }
-        if (menu.getMachine().isSingleBlock()) {
-            build.visible = preview.visible = refresh.visible = dismantle.visible = cancel.visible = embed.visible = false;
         }
     }
 
@@ -277,13 +275,11 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
 
     private Component remoteTarget() {
         return menu.wirelessBound ? OsqUi.tr("gui.molecularmanipulator.wireless_hub.short")
-                : Component.literal(menu.quantumFrequency == 0 ? "-"
-                        : Long.toUnsignedString(menu.quantumFrequency, 16).toUpperCase(Locale.ROOT));
+                : Component.literal("-");
     }
 
     private boolean quantumConnected() {
-        return menu.quantumLinkState == QuantumLinkState.CONNECTED
-                || menu.quantumLinkState == QuantumLinkState.CONNECTED_BUILD_ONLY;
+        return menu.quantumLinkState == QuantumLinkState.CONNECTED;
     }
 
     private String quantumStateKey() {

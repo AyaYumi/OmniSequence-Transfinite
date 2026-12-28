@@ -433,6 +433,44 @@ class OmniCapacityDispatcherTest {
 
     private static BigInteger n(long value) { return BigInteger.valueOf(value); }
 
+    /** Drives the real CPU host with the stored FE available to a tier-four furnace each tick. */
+    static List<BigInteger> dispatchFurnace(EcoOmniPlanCpuAccess cpu, IPatternDetails base, int... storedFE) throws Exception {
+        var batches = new java.util.ArrayList<BigInteger>();
+        class Furnace extends Provider implements OmniBigIntegerCraftingProvider {
+            int stored;
+            @Override public boolean usesNativeBigIntegerBatch() { return true; }
+            @Override public BigInteger getMaximumBigIntegerCrafts(IPatternDetails pattern, KeyCounter[] inputs,
+                    BigInteger requested) {
+                assertSame(base, pattern);
+                assertEquals(1, inputs[0].get(MATERIAL));
+                return requested.min(n(stored / 1250));
+            }
+            @Override public boolean pushBigIntegerCraftingPattern(IPatternDetails pattern, BigInteger count,
+                    KeyCounter[] inputs) {
+                assertSame(base, pattern);
+                stored -= count.intValueExact() * 1250;
+                assertTrue(stored >= 0);
+                batches.add(count);
+                return true;
+            }
+        }
+        var fixture = new OmniCapacityDispatcherTest();
+        fixture.enableCapacity();
+        try {
+            var dispatcher = new OmniCapacityDispatcher();
+            var furnace = new Furnace();
+            var crafting = service(furnace);
+            var energy = new Energy(1_000_000);
+            for (int stored : storedFE) {
+                furnace.stored = stored;
+                dispatcher.tick(cpu, new Allowance(Long.MAX_VALUE, 64, 0), crafting, energy.service, null);
+            }
+            return batches;
+        } finally {
+            fixture.restoreCapacity();
+        }
+    }
+
     private static OmniCapacityAdmission admission(BigInteger maximum, Function<BigInteger, BigInteger> submit) {
         return new OmniCapacityAdmission() {
             @Override public BigInteger maximumCrafts() { return maximum; }

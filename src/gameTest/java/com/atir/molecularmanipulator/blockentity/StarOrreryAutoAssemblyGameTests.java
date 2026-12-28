@@ -149,7 +149,7 @@ public final class StarOrreryAutoAssemblyGameTests {
         }
         var plan = StarOrreryAutoAssembly.plan(site.core(), 4, site.player());
         helper.assertTrue(plan.blocked() == null, "Correct preplaced anchors are accepted as existing sockets");
-        assertSupply(helper, plan, 1, 11, 48, 48);
+        assertSupply(helper, plan, 1, 11, 48, 37);
         helper.assertTrue(site.core().startUpgrade(4, site.player()), "The real action completes a partially built ring");
         helper.assertTrue(quantumCount(site) == 11, "Only the 37 missing sockets consume inventory materials");
         assertComplete(helper, site, 4, 4);

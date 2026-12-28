@@ -76,6 +76,16 @@ public final class StarComputationUpgradeGameTests {
                     helper.assertTrue(player.containerMenu instanceof StarComputationEngineMenu,
                             "Open the real server menu using the fixture's socket-free real player");
                     menu[0] = (StarComputationEngineMenu) player.containerMenu;
+                    int initialId = menu[0].containerId;
+                    helper.assertTrue(menu[0].canConfigure, "The opening broadcast already shows host permission");
+                    core.openMenu(player);
+                    helper.assertTrue(player.containerMenu == menu[0] && player.containerMenu.containerId == initialId,
+                            "Repeated interaction with the same core does not replace the live menu");
+                    player.closeContainer();
+                    core.openMenu(player);
+                    menu[0] = (StarComputationEngineMenu) player.containerMenu;
+                    helper.assertTrue(menu[0].containerId != initialId, "The core opens normally after close");
+                    menu[0].receiveClientAction("orrery_upgrade_view", "true");
                     assertReadOnly(helper, core, menu[0]);
                     helper.assertTrue(menu[0].isValidMenu() && menu[0].stillValid(player) && menu[0].canConfigure
                                     && core.getBoundTeam() != null,
@@ -106,10 +116,24 @@ public final class StarComputationUpgradeGameTests {
                 .thenExecute(() -> {
                     credit[0] = core.getUpgradeEnergy();
                     helper.assertTrue(credit[0] > 0 && credit[0] < PRICE, "The calibration is partially paid");
+                    fixture.place(StarOrreryLayout.slot(fixture.origin, Direction.NORTH, 1, 0), Blocks.AIR.defaultBlockState());
+                    player.getInventory().setItem(0, new ItemStack(ModContent.REFERENCE_STAR_POSITION_ANCHOR.get()));
+                    helper.assertTrue(core.repairStructure(2, false, player).placed() == 1, "Restore a damaged inner ring during calibration");
+                    assertState(helper, core, 4, 3, 4, credit[0], true);
+                    fixture.place(StarOrreryLayout.slot(fixture.origin, Direction.NORTH, 3, 2), Blocks.AIR.defaultBlockState());
+                    player.getInventory().setItem(0, new ItemStack(ModContent.QUANTUM_STAR_POSITION_ANCHOR.get()));
+                    menu[0].receiveClientAction("orrery_repair", "4");
+                    helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.REPAIRED
+                            && player.getInventory().getItem(0).isEmpty(), "The paid auto-build target can be repaired without recertifying");
+                    assertState(helper, core, 4, 3, 4, credit[0], true);
                     menu[0].receiveClientAction("orrery_upgrade_pause", "");
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.UPGRADE_PAUSED,
                             "The real menu action manually pauses an unfinished paid upgrade");
                     core.serverTick();
+                    assertState(helper, core, 4, 3, 4, credit[0], false);
+                    fixture.place(fixture.origin.above(), Blocks.AIR.defaultBlockState());
+                    player.getInventory().setItem(0, new ItemStack(ModContent.STAR_COMPUTATION_ENGINE_CASING.get()));
+                    helper.assertTrue(core.repairStructure(0, false, player).placed() == 1, "Body-only repair during a manual pause");
                     assertState(helper, core, 4, 3, 4, credit[0], false);
                     helper.assertTrue(core.getUpgradeRate() == 0 && core.getUpgradeStatus().equals("paused"),
                             "Pausing stops payment, not the retained target or credit");
@@ -133,6 +157,7 @@ public final class StarComputationUpgradeGameTests {
                 .thenExecute(() -> {
                     credit[0] = core.getUpgradeEnergy();
                     replaceLevelFourRule(helper, core, originalRecipes, 2, PRICE, RATE);
+                    menu[0].receiveClientAction("entropy_refresh", "");
                     var rule = StarComputationUpgrades.rule(level, 4);
                     helper.assertTrue(rule != null && !StarComputationUpgrades.evaluate(core, rule).passed(),
                             "Two required cores cannot be satisfied by this one physical owner");
@@ -153,6 +178,7 @@ public final class StarComputationUpgradeGameTests {
                     double lowerPrice = credit[0] + 17;
                     helper.assertTrue(lowerPrice < PRICE, "Reload a genuinely lower price");
                     replaceLevelFourRule(helper, core, originalRecipes, 1, lowerPrice, 7);
+                    menu[0].receiveClientAction("entropy_refresh", "");
                     assertState(helper, core, 4, 3, 4, credit[0], true);
                     assertReadOnly(helper, core, menu[0]);
                     var displayed = menu[0].upgrades.entry(4);
@@ -203,7 +229,7 @@ public final class StarComputationUpgradeGameTests {
         }
         var target = new Target(BuiltInRegistries.BLOCK.getKey(core.getBlockState().getBlock()).toString(), requiredCores, "");
         var condition = new Condition("machines", List.of(), List.of(target), "all", 1, true, true, "");
-        var replacement = new StarComputationUpgradeRecipe(4, price, rate, condition);
+        var replacement = new StarComputationUpgradeRecipe(4, price, rate, condition, true);
         helper.assertTrue(replacement.error() == null, "Use a valid formed-machines upgrade rule");
         recipes.add(new RecipeHolder<>(id, replacement));
         var manager = core.getLevel().getRecipeManager();
@@ -231,7 +257,7 @@ public final class StarComputationUpgradeGameTests {
         var before = core.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompound(UPGRADE_TAG).copy();
         double rate = core.getUpgradeRate();
         String status = core.getUpgradeStatus();
-        // Enough broadcasts to refresh the real menu's ten-broadcast catalog cache, without advancing world time.
+        // Repeated broadcasts within a tick must not change payment or upgrade intent.
         for (int repeat = 0; repeat < 12; repeat++) {
             menu.broadcastChanges();
             helper.assertTrue(menu.litRings == core.getLitRings() && menu.benefitLevel == core.getEffectiveLevel()
@@ -250,6 +276,7 @@ public final class StarComputationUpgradeGameTests {
         var expected = new CompoundTag();
         expected.putInt("version", 1);
         expected.putInt("certified_level", certified);
+        expected.putInt("built_rings_high_water", 4);
         expected.putInt("target_level", target);
         expected.putDouble("paid_ae", paid);
         expected.putBoolean("running", running);

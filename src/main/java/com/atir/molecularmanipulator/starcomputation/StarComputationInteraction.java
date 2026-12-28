@@ -13,61 +13,32 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
-/** Only verified central body members and real orrery anchors proxy the controller. */
+/** Damaged shells may open diagnostics, but only verified members proxy grid nodes. */
 public final class StarComputationInteraction {
     private StarComputationInteraction() {}
 
     public static InteractionResult open(Level level, BlockPos part, Player player) {
         var state = level.getBlockState(part);
-        if (state.getBlock() instanceof StarComputationEngineCoreBlock) {
-            if (!level.isClientSide()
-                    && level.getBlockEntity(part) instanceof StarComputationEngineCoreBlockEntity core) {
-                core.refreshStructureNow();
-                if (core.isFormed()) {
-                    core.openMenu(player);
-                    return InteractionResult.CONSUME;
-                }
-                var body = core.getCoreScan();
-                if (body != null && !body.complete()) {
-                    if (!body.resolved()) {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                                "message.molecularmanipulator.star_orrery.core_unloaded"), false);
-                    } else {
-                        var block = body.expected() == StarOrreryCoreStructure.Material.CASING
-                                ? com.atir.molecularmanipulator.registry.ModContent.STAR_COMPUTATION_ENGINE_CASING.get()
-                                : com.atir.molecularmanipulator.registry.ModContent.STAR_COMPUTATION_OBSERVATION_PORT.get();
-                        var problem = body.problem();
-                        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                                "message.molecularmanipulator.star_orrery.core_missing",
-                                block.getName(), problem.getX(), problem.getY(), problem.getZ()), false);
-                    }
-                    return InteractionResult.CONSUME;
-                }
-                var scan = core.getFoundationScan();
-                if (scan != null && !scan.complete()) {
-                    var problem = scan.problem();
-                    if (!scan.resolved()) {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                                "message.molecularmanipulator.star_orrery.foundation_unloaded"), false);
-                    } else {
-                        var block = scan.expected() == StarOrreryFoundation.Material.PLINTH
-                                ? com.atir.molecularmanipulator.registry.ModContent.STAR_ORRERY_ENGRAVED_PLINTH.get()
-                                : com.atir.molecularmanipulator.registry.ModContent.STAR_ORRERY_GILDED_PLINTH.get();
-                        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                                "message.molecularmanipulator.star_orrery.foundation_missing",
-                                block.getName(), problem.getX(), problem.getY(), problem.getZ()), false);
-                    }
-                }
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide());
-        }
         boolean central = state.getBlock() instanceof StarComputationEngineCasingBlock
                 || state.getBlock() instanceof StarComputationObservationPortBlock;
-        boolean ring = state.getBlock() instanceof StarPositionAnchorBlock && StarPositionAnchorBlock.isStarOrrery(state);
-        if ((!central && !ring) || !state.getValue(StarComputationEngineCoreBlock.FORMED)) return InteractionResult.PASS;
+        boolean direct = state.getBlock() instanceof StarComputationEngineCoreBlock;
+        boolean ring = state.getBlock() instanceof StarPositionAnchorBlock && StarPositionAnchorBlock.isStarOrrery(state)
+                && state.getValue(StarPositionAnchorBlock.FORMED);
+        if (!direct && !central && !ring) return InteractionResult.PASS;
         if (!level.isClientSide()) {
-            var core = StarComputationEngineCoreBlockEntity.findCore(level, part);
-            if (core == null) return InteractionResult.PASS;
+            StarComputationEngineCoreBlockEntity core = null;
+            if (direct && level.getBlockEntity(part) instanceof StarComputationEngineCoreBlockEntity controller) {
+                core = controller;
+            } else if (central && !state.getValue(StarComputationEngineCoreBlock.FORMED)) {
+                for (var member : StarOrreryCoreStructure.members()) {
+                    var candidate = part.subtract(member.offset());
+                    if (!level.hasChunkAt(candidate) || !(level.getBlockEntity(candidate)
+                            instanceof StarComputationEngineCoreBlockEntity nearby)) continue;
+                    if (core != null) return InteractionResult.PASS;
+                    core = nearby;
+                }
+            } else core = StarComputationEngineCoreBlockEntity.findCore(level, part);
+            if (core == null || !core.canInteract(player)) return InteractionResult.PASS;
             core.openMenu(player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide());

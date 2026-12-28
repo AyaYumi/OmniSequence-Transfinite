@@ -9,6 +9,7 @@ import net.minecraft.nbt.Tag;
 public final class StarComputationUpgradeProgress {
     public static final String TAG = "star_orrery_upgrade";
     private int certified = 3;
+    private int builtRingsHighWater;
     private int target;
     private double paid;
     private boolean running;
@@ -18,6 +19,19 @@ public final class StarComputationUpgradeProgress {
     public enum Result { PAUSED, BLOCKED, RUNNING, NO_POWER, COMPLETE }
 
     public int certifiedLevel() { return certified; }
+    public int builtRingsHighWater() { return builtRingsHighWater; }
+
+    /** Physical history selects a repair scope, never a certification or a live benefit. */
+    public boolean recordBuiltRings(int lit) {
+        int next = Math.max(builtRingsHighWater, Math.max(Math.clamp(lit, 0, 9), certified > 3 ? certified : 0));
+        if (next == builtRingsHighWater) return false;
+        builtRingsHighWater = next;
+        return true;
+    }
+
+    public int maxRepairableRing(boolean targetAutoBuild) {
+        return targetAutoBuild && target >= 4 ? target : certified;
+    }
     public int targetLevel() { return target; }
     public double paidEnergy() { return paid; }
     public boolean running() { return running; }
@@ -79,6 +93,7 @@ public final class StarComputationUpgradeProgress {
         var tag = new CompoundTag();
         tag.putInt("version", 1);
         tag.putInt("certified_level", certified);
+        tag.putInt("built_rings_high_water", builtRingsHighWater);
         tag.putInt("target_level", target);
         tag.putDouble("paid_ae", paid);
         tag.putBoolean("running", running);
@@ -90,6 +105,7 @@ public final class StarComputationUpgradeProgress {
         rate = 0;
         if (!root.contains(TAG, Tag.TAG_COMPOUND)) {
             certified = 3;
+            builtRingsHighWater = 0;
             target = 0;
             paid = 0;
             running = false;
@@ -98,6 +114,7 @@ public final class StarComputationUpgradeProgress {
         }
         var tag = root.getCompound(TAG);
         certified = Math.clamp(tag.getInt("certified_level"), 3, 9);
+        builtRingsHighWater = Math.clamp(tag.getInt("built_rings_high_water"), certified > 3 ? certified : 0, 9);
         int savedTarget = tag.getInt("target_level");
         target = savedTarget >= 4 && savedTarget <= 9 && savedTarget == certified + 1 ? savedTarget : 0;
         double savedPaid = tag.getDouble("paid_ae");

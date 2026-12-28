@@ -26,6 +26,7 @@ import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityTarget;
 import com.atir.molecularmanipulator.integration.ae2.PatternInputCapacity;
 import com.atir.molecularmanipulator.integration.ae2.PatternProviderSendQueue;
+import com.atir.molecularmanipulator.integration.extendedaeplus.ExtendedAEPlusVirtualCrafting;
 import com.atir.molecularmanipulator.item.RecoveredPatternInputItem;
 import com.atir.molecularmanipulator.recipelock.RecipeExecutionContext;
 import com.atir.molecularmanipulator.recipelock.RecipeLocks;
@@ -167,7 +168,11 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
         if (!molecularmanipulator$allowedPattern(machine, processing, level)) return OmniCapacityAdmission.UNAVAILABLE;
         var requestedCopies = request.maximumCrafts();
         if (requestedCopies.signum() <= 0) return OmniCapacityAdmission.UNAVAILABLE;
-        long boundedCopies = molecularmanipulator$queueableCopies(processing, requestedCopies);
+        // EAEP's virtual crafting card hooks PatternProviderLogic.pushPattern on the final
+        // push. Keep the last copy on the standard pushPattern path while still batching ahead.
+        long boundedCopies = ExtendedAEPlusVirtualCrafting.batchCap(
+                provider, requestedCopies, molecularmanipulator$queueableCopies(processing, requestedCopies));
+        if (boundedCopies <= 0) return null;
 
         long bestCopies = 0;
         Direction bestSide = null;

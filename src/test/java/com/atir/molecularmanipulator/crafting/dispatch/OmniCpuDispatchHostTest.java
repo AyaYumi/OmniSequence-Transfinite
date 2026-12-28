@@ -17,12 +17,19 @@ import appeng.blockentity.crafting.CraftingBlockEntity;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.CraftingPlan;
 import appeng.crafting.execution.CraftingSubmitResult;
+import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.EcoCpuDispatchJob;
 import appeng.me.service.CraftingService;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.helpers.MachineSource;
 import com.appliedenhancements.api.AelisExactCraftingPlanApi;
+import com.appliedenhancements.api.AelisBatchExecutionContext;
+import com.appliedenhancements.api.AelisCycleExecutionApi;
+import com.appliedenhancements.api.AelisCycleExecutionPlan;
+import com.appliedenhancements.api.AelisCycleRuntimeAccess;
+import com.appliedenhancements.api.AelisCycleRuntimeController;
+import com.appliedenhancements.api.AelisCycleSeedPolicy;
 import com.appliedenhancements.api.AelisPlannerControlApi;
 import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutput;
 import com.atir.molecularmanipulator.blockentity.OmniComputationCoreBlockEntity;
@@ -30,6 +37,7 @@ import com.atir.molecularmanipulator.crafting.OmniExactCraftingState;
 import com.atir.molecularmanipulator.integration.eco.EcoMolecularTestPattern;
 import com.atir.molecularmanipulator.mixin.CraftingCpuLogicMixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.ScaledProcessingPattern;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.List;
@@ -274,6 +282,154 @@ class OmniCpuDispatchHostTest {
         assertEquals(10, task.value);
     }
 
+    private IPatternDetails prepareFurnaceOrder(int crafts) throws Exception {
+        var base = new IPatternDetails() {
+            public appeng.api.stacks.AEItemKey getDefinition() { return pattern.getDefinition(); }
+            public IInput[] getInputs() { return new IInput[]{pattern.getInputs()[1]}; }
+            public List<GenericStack> getOutputs() { return List.of(new GenericStack(OUTPUT, 200)); }
+        };
+        var scaled = new ScaledProcessingPattern(base, crafts, CONTAINER, false);
+        job.tasks.clear();
+        task.value = 1;
+        job.tasks.put(scaled, task);
+        job.remaining = crafts * 200L;
+        job.output = new GenericStack(OUTPUT, job.remaining);
+        storePhysical(MATERIAL, BigInteger.valueOf(crafts));
+        return base;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void furnacePrerequisiteKeepsADispatchableDefinitionAcrossSubmissionAndReload(boolean aliases) throws Exception {
+        var base = prepareFurnaceOrder(64);
+        var wrapper = job.tasks.keySet().iterator().next();
+        var plan = new CraftingPlan(job.output, 1, false, false, new KeyCounter(), new KeyCounter(),
+                new KeyCounter(), Map.of(wrapper, 1L));
+        var runtime = bindCycle(aliases ? Set.of(CONTAINER, base.getDefinition()) : Set.of(CONTAINER),
+                List.of(new AelisCycleExecutionPlan.Step(RETURNED, 2, Map.of(), Set.of())));
+        var before = runtime.snapshot();
+        assertTrue(runtime.canDispatch(wrapper.getDefinition(), Set.of()));
+        assertEquals(aliases, runtime.canDispatch(base.getDefinition(), Set.of()));
+        assertTrue(attach(plan, CraftingSubmitResult.successful(cpu.link)).getReturnValue().successful());
+        var expected = aliases ? base : wrapper;
+        assertSame(task, job.tasks.get(expected));
+        assertEquals(aliases ? 64 : 1, task.value);
+        assertFalse(normalize());
+        assertNotNull(AelisBatchExecutionContext.acquire(runtime, expected.getDefinition(), cpu.inventory).inventory());
+        var data = save();
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
+        invoke("molecularmanipulator$migrateLoadedTasks");
+        assertSame(task, job.tasks.get(expected));
+        assertEquals(BigInteger.valueOf(aliases ? 64 : 1), cpu.omniDispatch$remaining(expected));
+        if (aliases) {
+            try (var scope = AelisCycleExecutionApi.openDispatchScope(() -> runtime)) {
+                assertEquals(List.of(BigInteger.valueOf(64)), OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 80_000));
+            }
+        }
+        assertEquals(before, runtime.snapshot());
+    }
+
+    @Test void legacyExactFurnaceTaskSplitsOnlyAfterPhaseUpgrade() throws Exception {
+        var base = prepareFurnaceOrder(64);
+        var wrapper = job.tasks.keySet().iterator().next();
+        var steps = List.of(new AelisCycleExecutionPlan.Step(RETURNED, 2, Map.of(), Set.of()));
+        var state = OmniExactCraftingState.create(Map.of(wrapper, HUGE), Map.of());
+        state.setOutputRemaining(HUGE);
+        cpu.ecoOmni$installExactState(state);
+        var data = save();
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
+        var restored = cpu.ecoOmni$exactState();
+        assertEquals(HUGE, cpu.aelis$getRemainingOutput());
+        bindCycle(Set.of(CONTAINER), steps);
+        invoke("molecularmanipulator$migrateLoadedTasks");
+        assertSame(task, job.tasks.get(wrapper));
+        assertEquals(HUGE, restored.remaining(wrapper));
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
+        restored = cpu.ecoOmni$exactState();
+        bindCycle(Set.of(CONTAINER, base.getDefinition()), steps);
+        invoke("molecularmanipulator$migrateLoadedTasks");
+        assertSame(restored, cpu.ecoOmni$exactState());
+        assertSame(task, job.tasks.get(base));
+        assertFalse(normalize());
+        assertEquals(HUGE.multiply(BigInteger.valueOf(64)), restored.remaining(base));
+    }
+
+    @Test void futureCyclicFurnaceStepStillUsesBaseCrafts() throws Exception {
+        var base = prepareFurnaceOrder(64);
+        var runtime = bindCycle(Set.of(CONTAINER), List.of(
+                new AelisCycleExecutionPlan.Step(RETURNED, 1, Map.of(), Set.of()),
+                new AelisCycleExecutionPlan.Step(base.getDefinition(), 64, Map.of(), Set.of())));
+        assertTrue(normalize());
+        assertSame(task, job.tasks.get(base));
+        assertEquals(64, task.value);
+        assertFalse(runtime.canDispatch(base.getDefinition(), Set.of()));
+    }
+
+    private AelisCycleRuntimeController bindCycle(Set<AEKey> prerequisites,
+            List<AelisCycleExecutionPlan.Step> steps) throws Exception {
+        var outputs = new LinkedHashMap<AEKey, Map<AEKey, Long>>();
+        for (var step : steps) outputs.put(step.patternDefinition(), Map.of(OUTPUT, 1L));
+        var runtime = AelisCycleRuntimeController.withCyclePhase(new AelisCycleExecutionPlan(steps,
+                Map.of(), Set.of(), AelisCycleSeedPolicy.MAX_THROUGHPUT,
+                new AelisCycleExecutionPlan.Phase(prerequisites, outputs)));
+        var cluster = (CraftingCPUCluster) get("cluster");
+        class CycleLogic extends CraftingCpuLogic implements AelisCycleRuntimeAccess {
+            CycleLogic(CraftingCPUCluster owner) { super(owner); }
+            public AelisCycleRuntimeController aelis$getCycleRuntime() { return runtime; }
+        }
+        set(CraftingCPUCluster.class, cluster, "craftingLogic", new CycleLogic(cluster));
+        return runtime;
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2560, 2561, 5125})
+    void furnaceOrderCanCommitInBaseRecipesAcrossEnergyWindows(int crafts) throws Exception {
+        var base = prepareFurnaceOrder(crafts);
+        var plan = new CraftingPlan(job.output, 1, false, false, new KeyCounter(), new KeyCounter(),
+                new KeyCounter(), Map.of(job.tasks.keySet().iterator().next(), 1L));
+        assertTrue(attach(plan, CraftingSubmitResult.successful(cpu.link)).getReturnValue().successful());
+        assertSame(task, job.tasks.get(base));
+        assertFalse(normalize());
+        assertEquals(BigInteger.valueOf(job.remaining), cpu.ecoOmni$exactState().outputProgress().remaining());
+        var batches = OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 3_200_000, 3_200_000, 3_200_000);
+        var expected = new java.util.ArrayList<BigInteger>();
+        for (int left = crafts; left > 0; left -= 2560) expected.add(BigInteger.valueOf(Math.min(left, 2560)));
+        assertEquals(expected, batches);
+        assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(MATERIAL));
+        assertTrue(job.tasks.isEmpty());
+        assertEquals(crafts * 200L, job.waiting.list.get(OUTPUT));
+    }
+
+    @Test void furnaceOrderResumesFromLegacySaveAndPartialCharge() throws Exception {
+        var base = prepareFurnaceOrder(2561);
+        var data = save();
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
+        nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
+        invoke("molecularmanipulator$migrateLoadedTasks");
+        assertSame(task, job.tasks.get(base));
+        assertEquals(List.of(BigInteger.valueOf(1280)),
+                OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 0, 1_600_000));
+        assertEquals(1281, task.value);
+        assertEquals(256_000, job.waiting.list.get(OUTPUT));
+        assertEquals(BigInteger.valueOf(1281), cpu.ecoOmni$physicalAmount(MATERIAL));
+        assertEquals(List.of(BigInteger.valueOf(1281)),
+                OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 3_200_000));
+        assertTrue(job.tasks.isEmpty());
+        assertEquals(512_200, job.waiting.list.get(OUTPUT));
+        assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(MATERIAL));
+    }
+
+    @Test void furnaceWrapperWithPinnedInputsStaysAtomic() throws Exception {
+        var scaled = new ScaledProcessingPattern(pattern, 2561, CONTAINER, true);
+        job.tasks.clear();
+        job.tasks.put(scaled, task);
+        assertFalse(normalize());
+        assertSame(task, job.tasks.get(scaled));
+    }
+
     @Test void scaledOrderMigratesPastTheLongRangeWithoutPausingOrTruncation() throws Exception {
         var scaled = new com.atir.molecularmanipulator.crafting.MolecularScaledPattern(pattern, 4);
         job.tasks.clear();
@@ -291,58 +447,95 @@ class OmniCpuDispatchHostTest {
     }
 
     @Test void nativeOutputCallbackSurvivesPhysicalTaskNormalization() throws Exception {
+        grid = (appeng.api.networking.IGrid) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{appeng.api.networking.IGrid.class}, (proxy, method, args) -> null);
         var scaled = new com.atir.molecularmanipulator.crafting.MolecularScaledPattern(pattern, 4);
         job.tasks.clear();
         job.tasks.put(scaled, task);
         var state = OmniExactCraftingState.create(Map.of(scaled, BigInteger.TEN), Map.of());
         state.setOutputRemaining(HUGE);
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$exactState", state);
+        ledger().queueWaiting(job.waiting, state, RETURNED, BigInteger.TEN);
         var callback = nativeCallback();
         assertTrue(normalize());
         assertSame(state, cpu.ecoOmni$exactState(), "In-flight native callbacks must keep their original ledger identity");
         assertEquals(BigInteger.valueOf(40), state.remaining(pattern));
         assertEquals(40, task.value);
         assertEquals(HUGE, state.outputProgress().remaining());
-        callback.onOutputs(java.util.List.of(new com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutput(
-                RETURNED, BigInteger.ONE)));
-        assertEquals(1, job.waiting.list.get(RETURNED));
+        var debited = new BigInteger[]{BigInteger.ZERO};
+        var receiver = (com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver) callback;
+        assertEquals(BigInteger.ONE, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
+                amount -> debited[0] = debited[0].add(amount)));
+        assertEquals(BigInteger.ONE, debited[0]);
+        assertEquals(9, job.waiting.list.get(RETURNED));
+        assertEquals(BigInteger.ONE, state.completedOutputs().get(RETURNED));
+        callback.onOutputs(List.of(new OmniBigIntegerOutput(RETURNED, BigInteger.ONE)));
+        assertEquals(BigInteger.ZERO, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
+                amount -> fail("Terminal callback must stop direct transfers")));
+        assertEquals(9, job.waiting.list.get(RETURNED));
     }
 
-    @Test void ordinaryOrderAcceptsAnExactProvidersAdditionalOutputOnce() throws Exception {
-        var callback = nativeCallback();
-        var outputs = java.util.List.of(new com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutput(RETURNED, HUGE));
+    @Test void terminalNativeOutputsDoNotAddUndeclaredByproductsOrBonusYieldToWaiting() throws Exception {
+        grid = (appeng.api.networking.IGrid) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{appeng.api.networking.IGrid.class}, (proxy, method, args) -> null);
+        var callback = cpu.omniDispatch$bigIntegerToken(Map.of(OUTPUT, BigInteger.TWO));
+        callback.onAdmitted(List.of(new OmniBigIntegerOutput(OUTPUT, BigInteger.TWO),
+                new OmniBigIntegerOutput(RETURNED, BigInteger.valueOf(500))));
+        callback.confirmAccepted(BigInteger.ONE);
+        var outputs = List.of(new OmniBigIntegerOutput(OUTPUT, BigInteger.valueOf(3)),
+                new OmniBigIntegerOutput(RETURNED, BigInteger.valueOf(500)));
         callback.onOutputs(outputs);
         callback.onOutputs(outputs);
-        assertEquals(Long.MAX_VALUE, job.waiting.list.get(RETURNED));
-        assertEquals(HUGE, ledger().available(job.waiting, null, RETURNED));
+        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(0, job.waiting.list.get(RETURNED));
+        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, OUTPUT));
+        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, RETURNED));
         assertEquals(10, task.value);
+        // After terminal onOutputs, direct return is closed and job completion is not blocked by undeclared byproducts.
+        var receiver = (com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver) callback;
+        assertEquals(BigInteger.ZERO, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
+                amount -> fail("Terminal callback must not debit source")));
+        job.tasks.clear();
+        job.remaining = 0;
+        var hook = CraftingCpuLogicMixin.class.getDeclaredMethod("molecularmanipulator$holdDispatchAccounting",
+                boolean.class, CallbackInfo.class);
+        hook.setAccessible(true);
+        var finish = new CallbackInfo("finishJob", true);
+        hook.invoke(cpu, true, finish);
+        assertFalse(finish.isCancelled(), "Undeclared byproducts reported on completion must not stall finishJob");
     }
 
     @Test void nativeBatchCancellationIsTerminalAndDoesNotCreditLateOutputs() throws Exception {
+        grid = (appeng.api.networking.IGrid) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{appeng.api.networking.IGrid.class}, (proxy, method, args) -> null);
         var state = OmniExactCraftingState.create(Map.of(pattern, HUGE), Map.of());
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$exactState", state);
+        ledger().queueWaiting(job.waiting, state, RETURNED, BigInteger.TEN);
         var callback = nativeCallback();
         callback.onCancelled(BigInteger.ONE);
         callback.onCancelled(BigInteger.ONE);
         callback.onOutputs(java.util.List.of(new com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutput(
                 RETURNED, BigInteger.ONE)));
+        var receiver = (com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver) callback;
+        assertEquals(BigInteger.ZERO, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
+                amount -> fail("Cancelled callback must not debit source")));
         assertEquals(HUGE, state.remaining(pattern));
         assertEquals(BigInteger.ZERO, state.uncreditedOutput(RETURNED));
         assertTrue(state.completedOutputs().isEmpty());
     }
 
-    @Test void synchronousProductionUsesTheAcceptedPrefixAndOnlyActualByproducts() throws Exception {
+    @Test void synchronousNativeOutputsBeforeConfirmAcceptedDoNotQueueByproducts() throws Exception {
         var callback = cpu.omniDispatch$bigIntegerToken(Map.of(OUTPUT, BigInteger.TWO));
         var forecast = List.of(new OmniBigIntegerOutput(OUTPUT, BigInteger.TEN), new OmniBigIntegerOutput(RETURNED, HUGE));
         callback.onAdmitted(forecast);
         var produced = List.of(new OmniBigIntegerOutput(OUTPUT, BigInteger.TWO),
                 new OmniBigIntegerOutput(OUTPUT, BigInteger.valueOf(3)), new OmniBigIntegerOutput(RETURNED, BigInteger.ONE));
         callback.onOutputs(produced);
-        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, RETURNED));
         callback.confirmAccepted(BigInteger.TWO);
         callback.onOutputs(produced);
-        assertEquals(BigInteger.ONE, ledger().available(job.waiting, null, OUTPUT));
-        assertEquals(BigInteger.ONE, ledger().available(job.waiting, null, RETURNED));
+        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, OUTPUT));
+        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, RETURNED));
+        assertTrue(job.waiting.list.isEmpty());
     }
 
     private OmniCpuDispatchHost.ExactBatchToken nativeCallback() {
@@ -626,6 +819,99 @@ class OmniCpuDispatchHostTest {
         assertEquals(OmniExactCraftingState.MAX_WINDOW, task.value);
         assertEquals(HUGE, cpu.ecoOmni$physicalAmount(MATERIAL));
     }
+    @Test void virtualFinishDuringStagedPushDefersUntilCommitAndCompletesWithPendingWaiting() throws Exception {
+        task.value = 1;
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", true);
+        var stage = cpu.omniDispatch$stage(receipt(BigInteger.ONE));
+        assertNotNull(stage);
+        assertTrue(ledger().staging());
+
+        var duringPush = holdFinish(true);
+        assertTrue(duringPush.isCancelled(), "Re-entrant finishJob(true) during pushPattern must defer");
+        assertSame(job, get("molecularmanipulator$deferredFinish"));
+        assertEquals(0, cpu.finishedSuccessCount);
+
+        stage.commit();
+        assertTrue(job.tasks.isEmpty());
+        assertFalse(ledger().staging());
+        assertEquals(1, job.waiting.list.get(OUTPUT));
+
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
+        invoke("molecularmanipulator$completeDeferredFinish");
+        assertEquals(1, cpu.finishedSuccessCount);
+        assertNull(get("job"));
+        assertFalse((boolean) get("molecularmanipulator$completingVirtualFinish"));
+    }
+
+    @Test void virtualFinishDoesNotCompleteWhenTasksRemainOrInsertTriggeredFinish() throws Exception {
+        // Remaining tasks prevent completion even if an external hook requested finishJob(true).
+        task.value = 2;
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", true);
+        var stage = cpu.omniDispatch$stage(receipt(BigInteger.ONE));
+        assertTrue(holdFinish(true).isCancelled());
+        stage.commit();
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
+        invoke("molecularmanipulator$completeDeferredFinish");
+        assertEquals(0, cpu.finishedSuccessCount);
+        assertSame(job, get("job"));
+
+        // A finishJob(true) triggered from inside CraftingCpuLogic.insert must keep strict waiting checks.
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$deferredFinish", null);
+        task.value = 1;
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", true);
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$insertDepth", 1);
+        var last = cpu.omniDispatch$stage(receipt(BigInteger.ONE));
+        assertTrue(holdFinish(true).isCancelled());
+        assertNull(get("molecularmanipulator$deferredFinish"));
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$insertDepth", 0);
+        last.commit();
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
+        assertTrue(holdFinish(true).isCancelled(), "Pending waiting outputs still block ordinary completion");
+        assertEquals(0, cpu.finishedSuccessCount);
+    }
+
+    @Test void virtualFinishSupportsExactStateWithUncreditedWaitingOutputs() throws Exception {
+        task.value = 1;
+        var state = OmniExactCraftingState.create(Map.of(pattern, BigInteger.ONE), Map.of());
+        state.setOutputRemaining(HUGE);
+        state.queueOutput(OUTPUT, HUGE);
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$exactState", state);
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", true);
+
+        var stage = cpu.omniDispatch$stage(receipt(BigInteger.ONE));
+        assertTrue(holdFinish(true).isCancelled());
+        stage.commit();
+        assertTrue(job.tasks.isEmpty());
+        assertFalse(state.uncreditedOutputs().isEmpty());
+
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
+        invoke("molecularmanipulator$completeDeferredFinish");
+        assertEquals(1, cpu.finishedSuccessCount);
+        assertNull(get("job"));
+    }
+
+    @Test void deferredCancelTakesPrecedenceOverVirtualFinish() throws Exception {
+        task.value = 1;
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", true);
+        var stage = cpu.omniDispatch$stage(receipt(BigInteger.ONE));
+        assertTrue(holdFinish(true).isCancelled());
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$deferredCancel", job);
+        stage.commit();
+        set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
+        invoke("molecularmanipulator$completeDeferredFinish");
+        assertEquals(0, cpu.finishedSuccessCount);
+        assertSame(job, get("job"));
+    }
+
+    private CallbackInfo holdFinish(boolean success) throws Exception {
+        var hook = CraftingCpuLogicMixin.class.getDeclaredMethod("molecularmanipulator$holdDispatchAccounting",
+                boolean.class, CallbackInfo.class);
+        hook.setAccessible(true);
+        var callback = new CallbackInfo("finishJob", true);
+        hook.invoke(cpu, success, callback);
+        return callback;
+    }
+
     private void storePhysical(AEKey key, BigInteger amount) throws Exception {
         ((com.atir.molecularmanipulator.crafting.OmniExactInventory) get("molecularmanipulator$exactInventory"))
                 .insertWithoutNotification(cpu.inventory, key, amount);
@@ -711,9 +997,24 @@ class OmniCpuDispatchHostTest {
         final ListCraftingInventory inventory = new ListCraftingInventory(key -> {});
         KeyCounter waiting;
         IntUnaryOperator nativeCall;
-        Link link; boolean suspended; boolean managed; int legacyAccepted; BigInteger reserve = BigInteger.ZERO;
+        Link link; boolean suspended; boolean managed; int legacyAccepted; int finishedSuccessCount;
+        BigInteger reserve = BigInteger.ZERO;
         @Override public boolean ecoOmni$managed() { return managed; }
         @Override public BigInteger omniDispatch$reservedInput(AEKey key) { return reserve; }
+        @Override protected void molecularmanipulator$finishDeferredJob(boolean success) {
+            try {
+                var hook = CraftingCpuLogicMixin.class.getDeclaredMethod("molecularmanipulator$holdDispatchAccounting",
+                        boolean.class, CallbackInfo.class);
+                hook.setAccessible(true);
+                var callback = new CallbackInfo("finishJob", true);
+                hook.invoke(this, success, callback);
+                if (callback.isCancelled()) return;
+                if (success) finishedSuccessCount++;
+                set(CraftingCpuLogicMixin.class, this, "job", null);
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+        }
         public ListCraftingInventory getInventory() { return inventory; }
         public ICraftingLink getLastLink() { return link; }
         public void setJobSuspended(boolean value) { suspended = value; }

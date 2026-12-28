@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -22,13 +23,14 @@ import org.lwjgl.system.MemoryUtil;
  */
 public final class SealedQuadSorting {
     private static final int MAX_CACHED_QUADS = 65536;
+    private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
     private static final ThreadLocal<Vector3f[]> WORKER_CENTROIDS = ThreadLocal.withInitial(() -> new Vector3f[0]);
 
     private SealedQuadSorting() {}
 
     /** Match MeshData's diagonal midpoint, including its float arithmetic (not a four-corner average). */
     static MeshData.SortState capture(ByteBuffer vertices, MeshData.DrawState draw) {
-        return capture(vertices, draw, quadCount(vertices, draw), null);
+        return capture(vertices, draw, quadCount(vertices, draw), null, true);
     }
 
     private static int quadCount(ByteBuffer vertices, MeshData.DrawState draw) {
@@ -40,9 +42,10 @@ public final class SealedQuadSorting {
     }
 
     /** A non-null positions array belongs only to the budgeted worker, never to the public SortState. */
-    private static MeshData.SortState capture(ByteBuffer vertices, MeshData.DrawState draw, int quads, float[] positions) {
+    private static MeshData.SortState capture(ByteBuffer vertices, MeshData.DrawState draw, int quads, float[] positions,
+            boolean publishState) {
         int stride = draw.format().getVertexSize();
-        var centroids = new Vector3f[quads];
+        var centroids = publishState ? new Vector3f[quads] : null;
         long start = MemoryUtil.memAddress(vertices);
         for (int quad = 0; quad < quads; quad++) {
             long first = start + (long) quad * stride * 4;
@@ -50,14 +53,14 @@ public final class SealedQuadSorting {
             float x = (MemoryUtil.memGetFloat(first) + MemoryUtil.memGetFloat(opposite)) / 2F;
             float y = (MemoryUtil.memGetFloat(first + 4) + MemoryUtil.memGetFloat(opposite + 4)) / 2F;
             float z = (MemoryUtil.memGetFloat(first + 8) + MemoryUtil.memGetFloat(opposite + 8)) / 2F;
-            centroids[quad] = new Vector3f(x, y, z);
+            if (publishState) centroids[quad] = new Vector3f(x, y, z);
             if (positions != null) {
                 positions[quad * 3] = x;
                 positions[quad * 3 + 1] = y;
                 positions[quad * 3 + 2] = z;
             }
         }
-        return new MeshData.SortState(centroids, draw.indexType());
+        return publishState ? new MeshData.SortState(centroids, draw.indexType()) : null;
     }
 
     /** A rejected enqueue still returns the captured state, so synchronous fallback need not recapture. */
@@ -70,7 +73,26 @@ public final class SealedQuadSorting {
 
     private static ByteBufferBuilder.Result write(ByteBufferBuilder destination, int[] order, VertexFormat.IndexType type) {
         long pointer = destination.reserve(indexBytes(order.length, type));
-        if (type == VertexFormat.IndexType.SHORT) {
+        // Narrow before duplicating the index so its upper bits cannot leak into the second lane.
+        if (LITTLE_ENDIAN && type == VertexFormat.IndexType.SHORT) {
+            for (int quad : order) {
+                int first = (quad * 4) & 0xFFFF;
+                int pair = first | (first << 16);
+                MemoryUtil.memPutInt(pointer, pair + 0x00010000);
+                MemoryUtil.memPutInt(pointer + 4, pair + 0x00020002);
+                MemoryUtil.memPutInt(pointer + 8, pair + 3);
+                pointer += 12;
+            }
+        } else if (LITTLE_ENDIAN && type == VertexFormat.IndexType.INT) {
+            for (int quad : order) {
+                long first = Integer.toUnsignedLong(quad * 4);
+                long pair = first | (first << 32);
+                MemoryUtil.memPutLong(pointer, pair + 0x100000000L);
+                MemoryUtil.memPutLong(pointer + 8, pair + 0x200000002L);
+                MemoryUtil.memPutLong(pointer + 16, pair + 3);
+                pointer += 24;
+            }
+        } else if (type == VertexFormat.IndexType.SHORT) {
             for (int quad : order) {
                 int first = quad * 4;
                 MemoryUtil.memPutShort(pointer, (short) first);
@@ -109,7 +131,7 @@ public final class SealedQuadSorting {
         return 4096L + quads * (96L + 6L * type.bytes);
     }
 
-    private record Snapshot(float[] positions, VertexFormat.IndexType type, VertexSorting sorting) {
+    private record Snapshot(float[] positions, int count, VertexFormat.IndexType type, VertexSorting sorting) {
         static Snapshot copy(MeshData.SortState state, VertexSorting sorting) {
             var source = state.centroids();
             float[] positions = new float[Math.multiplyExact(source.length, 3)];
@@ -119,11 +141,10 @@ public final class SealedQuadSorting {
                 positions[index * 3 + 1] = value.y;
                 positions[index * 3 + 2] = value.z;
             }
-            return new Snapshot(positions, state.indexType(), sorting);
+            return new Snapshot(positions, source.length, state.indexType(), sorting);
         }
 
         private Vector3f[] workerCentroids() {
-            int count = positions.length / 3;
             boolean reusable = count <= MAX_CACHED_QUADS && GpuEffectSorting.asyncSafe(sorting);
             var cached = reusable ? WORKER_CENTROIDS.get() : null;
             var values = cached == null ? new Vector3f[count]
@@ -168,10 +189,15 @@ public final class SealedQuadSorting {
     public static final class Job implements AutoCloseable {
         private final Pool owner;
         private final long bytes;
+        private final float[] positions;
         private final CompletableFuture<OwnedIndices> completion = new CompletableFuture<>();
         private boolean closed;
 
-        private Job(Pool owner, long bytes) { this.owner = owner; this.bytes = bytes; }
+        private Job(Pool owner, long bytes, float[] positions) {
+            this.owner = owner;
+            this.bytes = bytes;
+            this.positions = positions;
+        }
 
         private void run(Snapshot snapshot) {
             try { completion.complete(snapshot.sort()); }
@@ -210,6 +236,9 @@ public final class SealedQuadSorting {
         private final int maxJobs;
         private final long maxBytes;
         private final Set<Job> active = new HashSet<>();
+        // One idle slab per size class; no worker-visible storage is recycled
+        // until completion is joined and the owning mesh releases the job.
+        private final float[][] idle = new float[Integer.numberOfTrailingZeros(MAX_CACHED_QUADS) + 1][];
         private long reservedBytes;
         private boolean closed;
 
@@ -220,15 +249,27 @@ public final class SealedQuadSorting {
         }
 
         /** Check budget before allocating; finish capture on the caller thread before scheduling or publication. */
-        synchronized Captured tryCapture(ByteBuffer vertices, MeshData.DrawState draw, VertexSorting sorting) {
+        Captured tryCapture(ByteBuffer vertices, MeshData.DrawState draw, VertexSorting sorting) {
+            return tryCapture(vertices, draw, sorting, true);
+        }
+
+        synchronized Captured tryCapture(ByteBuffer vertices, MeshData.DrawState draw, VertexSorting sorting,
+                boolean publishState) {
             int quads = quadCount(vertices, draw);
             long bytes = reservationBytes(quads, draw.indexType());
             if (!hasCapacity(bytes)) return null;
             // Keep the monitor through capture and enqueue: neither another capture nor shutdown
             // can take this budget. Failed allocations/capture leave no registered reservation.
-            var positions = new float[Math.multiplyExact(quads, 3)];
-            var state = capture(vertices, draw, quads, positions);
-            return new Captured(state, submit(new Snapshot(positions, draw.indexType(), sorting), bytes));
+            int capacity = quads < 2 || quads > MAX_CACHED_QUADS ? quads : Integer.highestOneBit(quads - 1) << 1;
+            int slot = Integer.numberOfTrailingZeros(capacity);
+            float[] positions = null;
+            if (capacity > 0 && capacity <= MAX_CACHED_QUADS) {
+                positions = idle[slot];
+                idle[slot] = null;
+            }
+            if (positions == null) positions = new float[Math.multiplyExact(capacity, 3)];
+            var state = capture(vertices, draw, quads, positions, publishState);
+            return new Captured(state, submit(new Snapshot(positions, quads, draw.indexType(), sorting), bytes));
         }
 
         /** Compatibility entry point for already captured states; the mesh seal uses tryCapture instead. */
@@ -245,7 +286,7 @@ public final class SealedQuadSorting {
 
         /** Called only under the pool monitor, with an entirely private snapshot. */
         private Job submit(Snapshot snapshot, long bytes) {
-            var job = new Job(this, bytes);
+            var job = new Job(this, bytes, snapshot.positions);
             active.add(job);
             reservedBytes += bytes;
             try {
@@ -263,7 +304,13 @@ public final class SealedQuadSorting {
         }
 
         private synchronized void release(Job job) {
-            if (active.remove(job)) reservedBytes -= job.bytes;
+            if (!active.remove(job)) return;
+            reservedBytes -= job.bytes;
+            int capacity = job.positions.length / 3;
+            if (!closed && capacity <= MAX_CACHED_QUADS && Integer.bitCount(capacity) == 1
+                    && capacity * 12L <= maxBytes / 8) {
+                idle[Integer.numberOfTrailingZeros(capacity)] = job.positions;
+            }
         }
 
         synchronized boolean isClosed() { return closed; }
@@ -274,6 +321,7 @@ public final class SealedQuadSorting {
             ArrayList<Job> jobs;
             synchronized (this) {
                 closed = true;
+                Arrays.fill(idle, null);
                 jobs = new ArrayList<>(active);
             }
             // Join writers without invalidating index storage still owned by sealed, undrawn meshes.

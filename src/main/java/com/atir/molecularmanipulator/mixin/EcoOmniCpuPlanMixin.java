@@ -276,7 +276,9 @@ public abstract class EcoOmniCpuPlanMixin implements EcoOmniPlanCpu, EcoOmniPlan
 
     @WrapMethod(method = "finishJob")
     private void molecularmanipulator$finishEcoJob(boolean success, Operation<Void> original) {
-        if (success && molecularmanipulator$ecoExecution != null && !molecularmanipulator$ecoExecution.isComplete()) return;
+        if (success && molecularmanipulator$ecoExecution != null
+                && !molecularmanipulator$ecoExecution.isComplete()
+                && molecularmanipulator$ecoDispatch == null) return;
         original.call(success);
         // An inner ownership/waiting guard may defer completion. Preserve its live runtime.
         if (job != null || molecularmanipulator$ecoRestoring) return;

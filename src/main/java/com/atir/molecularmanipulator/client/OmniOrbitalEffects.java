@@ -4,6 +4,8 @@ import com.atir.molecularmanipulator.blockentity.OmniCrownGeometry;
 import com.atir.molecularmanipulator.blockentity.OmniComputationStructure.PartType;
 import com.atir.molecularmanipulator.client.render.ParallelEffectGeometry;
 import com.atir.molecularmanipulator.client.render.LocalColorMesh;
+import com.atir.molecularmanipulator.client.render.OmniRenderGeometry;
+import com.atir.molecularmanipulator.client.render.PreparedColorVertices;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.world.phys.Vec3;
@@ -323,10 +325,13 @@ final class OmniOrbitalEffects {
                 int steps = detailed ? 6 : 4;
                 for (int sector = 0; sector < 4; sector++) {
                     double start = sector * Math.PI / 2 + angle * (ring == 0 ? 0.006 : -0.005) + index * 0.3;
-                    for (int step = 0; step < steps; step++) line(pose, out,
-                            station.add(circle(radius, y, start + step * 1.12 / steps)),
-                            station.add(circle(radius, y, start + (step + 1) * 1.12 / steps)),
-                            glow ? 0.14F : 0.05F, VIOLET, Math.round(glow ? 22 + drive * 7 : 152 + drive * 30));
+                    var previous = station.add(circle(radius, y, start));
+                    int alpha = Math.round(glow ? 22 + drive * 7 : 152 + drive * 30);
+                    for (int step = 0; step < steps; step++) {
+                        var next = station.add(circle(radius, y, start + (step + 1) * 1.12 / steps));
+                        line(pose, out, previous, next, glow ? 0.14F : 0.05F, VIOLET, alpha);
+                        previous = next;
+                    }
                 }
             }
             Vec3 outward = new Vec3(station.x, 0, station.z).normalize();
@@ -381,6 +386,10 @@ final class OmniOrbitalEffects {
     }
 
     private static void face(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, int color) {
+        if (out instanceof PreparedColorVertices) {
+            OmniRenderGeometry.face(pose, out, a, b, c, d, color);
+            return;
+        }
         var matrix = pose.pose();
         float m00 = matrix.m00(), m01 = matrix.m01(), m02 = matrix.m02();
         float m10 = matrix.m10(), m11 = matrix.m11(), m12 = matrix.m12();

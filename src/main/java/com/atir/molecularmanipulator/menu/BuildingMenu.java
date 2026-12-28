@@ -6,9 +6,12 @@ import appeng.menu.guisync.GuiSync;
 import appeng.menu.locator.MenuHostLocator;
 import appeng.menu.locator.MenuLocators;
 import com.atir.molecularmanipulator.terminal.BuildingTerminalLocator;
+import java.util.Objects;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /** Shared terminal navigation for the mod's existing building menus. Local block interaction is unchanged. */
 public abstract class BuildingMenu extends AEBaseMenu {
@@ -17,6 +20,12 @@ public abstract class BuildingMenu extends AEBaseMenu {
     @GuiSync(30001) public boolean wirelessAvailable;
     @GuiSync(30002) public SequenceWirelessMenuState wirelessState = SequenceWirelessMenuState.EMPTY;
     private final SequenceWirelessMenu wireless = new SequenceWirelessMenu(this);
+
+    public static boolean isAlreadyOpen(Player player, MenuType<?> type, BlockEntity host, MenuHostLocator locator) {
+        return player instanceof ServerPlayer server && server.containerMenu instanceof BuildingMenu open
+                && open.getType() == type && open.isValidMenu() && open.getBlockEntity() == host
+                && Objects.equals(open.getLocator(), locator) && open.stillValid(server);
+    }
 
     protected BuildingMenu(MenuType<?> type, int id, Inventory inventory, Object host) {
         super(type, id, inventory, host);

@@ -6,17 +6,30 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.*;
 import appeng.me.helpers.MachineSource;
 import com.atir.molecularmanipulator.crafting.MatterCraftingJobContext;
+import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
+import com.atir.molecularmanipulator.crafting.MatterRecipeIndex;
 import com.atir.molecularmanipulator.crafting.MolecularBatchCancellationData;
 import com.atir.molecularmanipulator.integration.ae2.AEKeyTransferScheduler;
+import com.atir.molecularmanipulator.research.MatterResearchApi;
 import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import java.util.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.crafting.RecipeHolder;
 
 /** Job- and pattern-isolated input queues and an independent, long-valued output cache. */
 public final class MatterPatternBuffer {
     private static final int VERSION = 2;
+    private static final int MAX_CHECKS = 16;
+    private final Map<AEItemKey, Map<AEKey, Long>> patternOutputs = new HashMap<>();
+    private MatterRecipeIndex outputIndex;
+    private Object cancellationRevision;
+    private long catalystRevision;
+    private int cursor;
+    private int passEnd;
+    private long retryAt = Long.MIN_VALUE;
+    private MatterFabricationBatch.Update blocked;
     private final MatterFabricationPatternAssemblyBlockEntity assembly;
     private final List<QueuedWork> queued = new ArrayList<>();
     // Derived from the queued recipes, never persisted as a second copy of their materials.
@@ -40,7 +53,18 @@ public final class MatterPatternBuffer {
     public boolean isProcessing() { return active.hasWork(); }
     public boolean isUnavailable() { return unavailable != null || active.unavailable(); }
     public int queuedPatterns() { return queued.size(); }
-    void patternsChanged() { reconcilePatterns = true; }
+    void patternsChanged() {
+        reconcilePatterns = true;
+        resetSearch();
+    }
+
+    private void resetSearch() {
+        cursor = 0;
+        blocked = null;
+        outputIndex = null;
+        patternOutputs.clear();
+        retryAt = Long.MIN_VALUE;
+    }
 
     long capacity(IPatternDetails pattern, Map<AEKey, Long> unitInputs) {
         if (isUnavailable() || !assembly.isOperational() || unitInputs.isEmpty()) return 0;
@@ -97,6 +121,7 @@ public final class MatterPatternBuffer {
         if (merge == null) queued.add(new QueuedWork(definition, recipeId, crafts, supplied, craftingId));
         else { merge.crafts += crafts; merge(merge.inputs, supplied); }
         supplied.forEach(inputs::addTo);
+        retryAt = Long.MIN_VALUE;
         try {
             changed();
         } catch (RuntimeException error) {
@@ -109,52 +134,103 @@ public final class MatterPatternBuffer {
 
     /** Called by one controller, at most once per controller tick. */
     MatterFabricationBatch.Update process(MatterFabricationBlockEntity controller) {
+        if (queued.isEmpty() && !active.hasWork()) return null;
         reconcileCancellations();
         if (isUnavailable() || !assembly.isOperational() || assembly.getController() != controller) return null;
         reconcile();
         MatterFabricationBatch.Update waiting = null;
         if (!active.hasWork()) {
-            for (var work : List.copyOf(queued)) {
-                var pattern = PatternDetailsHelper.decodePattern(work.pattern.toStack(), controller.getLevel());
-                if (pattern == null) continue;
-                var storedRecipe = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(controller.getLevel()).fabrication(work.recipe);
-                if (storedRecipe == null || !MatterFabricationBatch.outputs(storedRecipe.value()).equals(MatterFabricationBatch.patternOutputs(pattern))) continue;
-                // enqueue already approved and acquired this entire queue entry.
-                // Revalidate its exact branch/materials, not the now-possibly-revoked
-                // shared authorization. No new inputs are acquired by this split.
-                var recipe = storedRecipe;
-                if (!MatterFabricationBatch.validInputs(recipe.value(), work.inputs, work.crafts)) continue;
+            if (queued.isEmpty()) return null;
+            var index = MatterRecipeIndex.get(controller.getLevel());
+            if (outputIndex != index) {
+                resetSearch();
+                outputIndex = index;
+            }
+            long now = controller.getLevel().getGameTime();
+            if (now < retryAt && retryAt - now <= 5 && catalystRevision == controller.catalystRevision()) return blocked;
+            if (cursor == 0) {
+                blocked = null;
+                // New arrivals must not keep extending a pass and starving its earlier jobs.
+                passEnd = queued.size();
+            }
+            int end = Math.min(cursor + MAX_CHECKS, passEnd);
+            while (cursor < end) {
+                var work = queued.get(cursor++);
+                var unitOutputs = patternOutputs.computeIfAbsent(work.pattern, key -> {
+                    var pattern = PatternDetailsHelper.decodePattern(key.toStack(), controller.getLevel());
+                    return pattern == null ? null : MatterFabricationBatch.patternOutputs(pattern);
+                });
+                if (unitOutputs == null) continue;
+                var recipe = index.fabrication(work.recipe);
+                // The original branch keeps its admission even if a shared grant has expired.
+                boolean valid = recipe != null && MatterFabricationBatch.outputs(recipe.value()).equals(unitOutputs)
+                        && MatterFabricationBatch.validInputs(recipe.value(), work.inputs, work.crafts);
+                long count = valid ? Math.min(work.crafts, active.capacity(controller, recipe, Map.of())) : 0;
+                if (count == 0) {
+                    var alternative = runnableAlternative(controller, unitOutputs, work);
+                    if (alternative != null) {
+                        recipe = alternative;
+                        count = Math.min(work.crafts, active.capacity(controller, recipe, Map.of()));
+                    } else if (!valid) {
+                        continue;
+                    }
+                }
                 if (!controller.hasCatalysts(recipe.value())) {
                     waiting = new MatterFabricationBatch.Update(MatterFabricationBlockEntity.ProcessingState.WAITING_CATALYST, 0, 0, 0, false);
                     continue;
                 }
-                long count = Math.min(work.crafts, active.capacity(controller, recipe, Map.of()));
                 if (count <= 0) { waiting = new MatterFabricationBatch.Update(MatterFabricationBlockEntity.ProcessingState.WAITING_POWER, 0, 0, 0, false); continue; }
-                var unitOutputs = MatterFabricationBatch.outputs(recipe.value());
                 for (var output : unitOutputs.entrySet()) count = Math.min(count, (Long.MAX_VALUE - stagedOutputs.storedAmount(outputs, output.getKey())) / output.getValue());
                 if (count <= 0) { waiting = new MatterFabricationBatch.Update(MatterFabricationBlockEntity.ProcessingState.OUTPUT_BLOCKED, 0, 0, 0, false); continue; }
                 var supplied = MatterFabricationBatch.takeInputs(recipe.value(), work.inputs, work.crafts, count);
                 if (supplied == null) continue;
                 if (!active.acceptAdmitted(controller, recipe, supplied, count, scaled(unitOutputs, count))) continue;
                 activeCraftingId = work.craftingId;
-                queued.remove(work);
+                queued.remove(cursor - 1);
+                cursor = 0;
                 work.crafts -= count;
                 supplied.forEach((item, amount) -> {
                     long left = work.inputs.get(item) - amount;
                     if (left == 0) work.inputs.remove(item); else work.inputs.put(item, left);
                 });
                 if (work.crafts > 0) queued.add(work);
+                if (queued.isEmpty()) resetSearch();
                 supplied.forEach((item, amount) -> subtract(inputs, item, amount));
                 changed();
                 break;
             }
+            if (!active.hasWork()) {
+                if (waiting != null) blocked = waiting;
+                if (cursor >= passEnd) {
+                    cursor = 0;
+                    // A full unsuccessful pass may sleep; new jobs and catalyst changes wake it up.
+                    catalystRevision = controller.catalystRevision();
+                    retryAt = queued.size() == passEnd ? now + 5 : Long.MIN_VALUE;
+                }
+                return blocked;
+            }
+            blocked = null;
+            retryAt = Long.MIN_VALUE;
         }
-        if (!active.hasWork()) return waiting;
         var update = active.tick(controller, this::storeOutput);
         if (!active.hasWork()) activeCraftingId = null;
         changed();
         flushToNetwork();
         return update;
+    }
+
+    // Only an unstarted slice may switch. A different ID needs its own live permission,
+    // and must consume the entire reservation for exactly the same number of crafts.
+    static RecipeHolder<MatterFabricationRecipe> runnableAlternative(MatterFabricationBlockEntity controller,
+            Map<AEKey, Long> unitOutputs, QueuedWork work) {
+        for (var candidate : MatterRecipeIndex.get(controller.getLevel()).candidates(unitOutputs)) {
+            if (candidate.id().equals(work.recipe)) continue;
+            var recipe = candidate.value();
+            if (MatterFabricationBatch.validInputs(recipe, work.inputs, work.crafts)
+                    && MatterResearchApi.canUseRecipe(controller, candidate) && controller.hasCatalysts(recipe)
+                    && MatterFabricationBatch.powerCapacity(controller, recipe.aePerTick(), 1) > 0) return candidate;
+        }
+        return null;
     }
 
     private long storeOutput(AEKey key, long amount) {
@@ -164,7 +240,11 @@ public final class MatterPatternBuffer {
     void serverTick() { reconcileCancellations(); reconcile(); flushToNetwork(); }
 
     private void reconcileCancellations() {
+        if (queued.isEmpty() && activeCraftingId == null) return;
+        var revision = MolecularBatchCancellationData.revision(assembly.getLevel());
+        if (revision != null && cancellationRevision == revision) return;
         refundCanceledInputs(id -> MolecularBatchCancellationData.isCanceled(assembly.getLevel(), id));
+        cancellationRevision = revision;
     }
 
     /** Transfer only this job's remaining ownership, never another job with the same pattern/key. */
@@ -189,15 +269,17 @@ public final class MatterPatternBuffer {
             activeCraftingId = null;
             refunded = true;
         }
-        if (refunded) changed();
+        if (refunded) { resetSearch(); changed(); }
         return refunded;
     }
 
     public boolean waitingForCatalyst() {
+        if (queued.isEmpty() && !active.hasWork()) return false;
         var controller = assembly.getController();
         if (controller == null) return false;
         if (active.waitingForCatalyst(controller)) return true;
-        var index = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(controller.getLevel());
+        if (queued.isEmpty()) return false;
+        var index = MatterRecipeIndex.get(controller.getLevel());
         for (var work : queued) {
             var recipe = index.fabrication(work.recipe);
             if (recipe != null && !controller.hasCatalysts(recipe.value())) return true;
@@ -226,15 +308,17 @@ public final class MatterPatternBuffer {
     public void refundQueuedInputs() {
         if (isUnavailable()) return;
         inputs.forEach(refunds::addTo);
-        queued.clear(); inputs.clear(); changed(); flushToNetwork();
+        queued.clear(); inputs.clear(); resetSearch(); changed(); flushToNetwork();
     }
 
     private void flushToNetwork() {
+        if (refunds.isEmpty() && outputs.isEmpty() && stagedOutputs.isEmpty()) return;
         var node = assembly.getMainNode();
         if (flushing || !node.isActive() || isUnavailable()) return;
         flushing = true;
         try {
             stagedOutputs.release(outputs, assembly.getLevel().getGameTime());
+            if (refunds.isEmpty() && outputs.isEmpty()) return;
             flushToNetwork(node.getGrid().getStorageService().getInventory());
         } finally {
             flushing = false;
@@ -317,7 +401,11 @@ public final class MatterPatternBuffer {
         return amounts;
     }
 
-    void clear() { queued.clear(); inputs.clear(); refunds.clear(); outputs.clear(); stagedOutputs.clear(); active.clear(); activeCraftingId = null; unavailable = null; reconcilePatterns = true; }
+    void clear() {
+        queued.clear(); inputs.clear(); refunds.clear(); outputs.clear(); stagedOutputs.clear(); active.clear();
+        activeCraftingId = null; unavailable = null; cancellationRevision = null;
+        patternsChanged();
+    }
     private void changed() { assembly.saveChanges(); }
     private static void subtract(Object2LongLinkedOpenHashMap<AEKey> map, AEKey key, long amount) {
         long left = map.getLong(key) - amount;

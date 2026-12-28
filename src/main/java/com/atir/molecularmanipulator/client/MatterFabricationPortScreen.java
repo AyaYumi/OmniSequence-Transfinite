@@ -74,10 +74,17 @@ public final class MatterFabricationPortScreen extends ResponsiveContainerScreen
     }
     private Direction outputSide(RelativeSide side){return OsqNeighborDirections.worldSide(menu.getPort().getBlockState(),side);}
     private void toggleDirections(){directionsOpen=!directionsOpen;refresh();}
-    private void refresh(){
-        if(menu.getPort().getPortType().isInput())directionsOpen=false;
+    @Override protected void updateBeforeRender(){
+        super.updateBeforeRender();
+        refreshControls();
+    }
+    private void refreshControls(){
         if(refund!=null){refund.active=menu.networkOnline&&menu.totalAmount>0;refund.visible=!directionsOpen;}
         if(auto!=null)auto.visible=!directionsOpen;
+    }
+    private void refresh(){
+        if(menu.getPort().getPortType().isInput())directionsOpen=false;
+        refreshControls();
         ui.slots(menu.getSlots(SlotSemantics.MACHINE_INPUT),"cache");
         ui.slots(menu.getSlots(SlotSemantics.MACHINE_OUTPUT),"cache");
         if(directionsOpen)for(var slot:menu.getSlots(SlotSemantics.MACHINE_OUTPUT)){slot.x=-1000;slot.y=-1000;}

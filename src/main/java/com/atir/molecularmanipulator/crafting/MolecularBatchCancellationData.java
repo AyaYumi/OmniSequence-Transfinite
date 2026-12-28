@@ -27,11 +27,18 @@ public final class MolecularBatchCancellationData extends SavedData {
                     MolecularBatchCancellationData::load);
 
     private final Set<UUID> canceledCrafts = new HashSet<>();
+    private Object revision = new Object();
+
+    /** A new data instance or any change invalidates providers, even within the same tick. */
+    public static Object revision(Level level) {
+        return level instanceof ServerLevel server ? get(server).revision : null;
+    }
 
     public static void markCanceled(Level level, UUID craftingId) {
         if (level instanceof ServerLevel serverLevel && craftingId != null) {
             var data = get(serverLevel);
             if (data.canceledCrafts.add(craftingId)) {
+                data.revision = new Object();
                 data.setDirty();
             }
         }
@@ -42,6 +49,7 @@ public final class MolecularBatchCancellationData extends SavedData {
         if (level instanceof ServerLevel serverLevel && craftingId != null) {
             var data = get(serverLevel);
             if (data.canceledCrafts.remove(craftingId)) {
+                data.revision = new Object();
                 data.setDirty();
             }
         }

@@ -165,6 +165,17 @@ public final class DetachedSignalRealmGameTests {
             }).thenIdle(21).thenExecute(() -> {
                 LanternSimulation.action(player, LanternPayloads.OPEN);
                 helper.assertTrue(LanternSimulation.isActive(player), "Native close/open activates simulation in " + sourceKey.location());
+                var source = player.serverLevel();
+                var floor = new BlockPos(8, 110, 8);
+                for (var pos : List.of(floor, floor.above(), floor.above(2))) {
+                    var old = source.getBlockState(pos);
+                    fixture.onCleanup(() -> source.setBlock(pos, old, 2));
+                    source.setBlock(pos, pos.equals(floor) ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
+                }
+                player.setPos(Vec3.atBottomCenterOf(floor.above()));
+                player.setOnGround(true);
+                LanternSimulation.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                player.setOnGround(false);
                 player.setHealth(1F);
                 player.setPos(.5D, player.level().getMinBuildHeight() - 33D, .5D);
                 helper.assertTrue(SimulationLanternLights.illuminates(player.level(), player.getEyePosition()),
@@ -182,9 +193,49 @@ public final class DetachedSignalRealmGameTests {
                 helper.assertTrue(!LanternSimulation.isActive(player) && !DetachedSignalRealm.canEnter(player),
                         "Dimension transition ends simulation and cannot recursively re-enter");
                 helper.assertTrue(player.position().equals(new Vec3(.5D, 65D, .5D)), "One block is directly beneath your feet");
+                var carried = sourceKey == Level.OVERWORLD ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND, 7);
+                player.setItemInHand(InteractionHand.MAIN_HAND, carried.copy());
+                player.setPos(100.5D, -96D, -80.5D);
+                DetachedSignalRealm.beforePlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Pre(player));
+                helper.assertTrue(DetachedSignalRealm.isRealm(player.level()), "The boundary itself is still in the realm");
+                player.fallDistance = 200F;
+                player.setDeltaMovement(1D, -4D, 2D);
+                player.setPos(100.5D, -97D, -80.5D);
+                DetachedSignalRealm.beforePlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Pre(player));
+                helper.assertTrue(player.level() == source && player.position().equals(Vec3.atBottomCenterOf(floor.above())),
+                        "Signal loss returns to the last footing in " + sourceKey.location() + ", got " + player.level() + player.position());
+                helper.assertTrue(player.getHealth() == 1F && player.fallDistance == 0F && player.getDeltaMovement().equals(Vec3.ZERO),
+                        "Return preserves low health and clears velocity and fall damage");
+                helper.assertTrue(ItemStack.matches(player.getMainHandItem(), carried) && !LanternSimulation.isActive(player),
+                        "No lantern, simulation or item payment is required to leave");
             });
         }
         sequence.thenSucceed();
+    }
+
+    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 100)
+    public static void signalLossRechecksRemovedFootingAndInterceptsFastVoidDamage(GameTestHelper helper) {
+        var fixture = new ServerRegressionFixture(helper);
+        var floor = fixture.origin;
+        fixture.place(floor, Blocks.STONE.defaultBlockState());
+        fixture.place(floor.east(), Blocks.STONE.defaultBlockState());
+        var player = fixture.player("signal-loss", floor.above());
+        fixture.onCleanup(player::discard);
+        fixture.level.addNewPlayer(player);
+        player.setHealth(1F);
+        helper.assertTrue(DetachedSignalRealm.enter(player), "Enter from a real platform");
+        fixture.level.removeBlock(floor, false);
+        player.setPos(0, -140, 0);
+        player.fallDistance = 300F;
+        player.setDeltaMovement(0, -50, 0);
+        var damage = new net.neoforged.neoforge.common.damagesource.DamageContainer(player.damageSources().fellOutOfWorld(), 4F);
+        var event = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(player, damage);
+        NeoForge.EVENT_BUS.post(event);
+        helper.assertTrue(event.isCanceled() && player.level() == fixture.level && player.getHealth() == 1F,
+                "A skipped threshold must cancel lethal void damage and return the player");
+        helper.assertTrue(player.blockPosition().equals(floor.east().above()) && player.fallDistance == 0F
+                && player.getDeltaMovement().equals(Vec3.ZERO), "Never trust a removed ledge or retain downward momentum");
+        helper.succeed();
     }
 
     private static int cookingProgress(net.minecraft.world.level.block.entity.FurnaceBlockEntity furnace, ServerLevel level) {

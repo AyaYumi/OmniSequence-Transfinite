@@ -2,14 +2,7 @@ package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.config.Actionable;
-import appeng.api.config.FuzzyMode;
-import appeng.api.features.Locatables;
-import appeng.api.ids.AEComponents;
-import appeng.api.networking.GridHelper;
 import appeng.api.networking.GridFlags;
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
-import appeng.api.networking.storage.IStorageService;
 import appeng.api.orientation.BlockOrientation;
 import appeng.crafting.CraftingEvent;
 import appeng.api.stacks.AEItemKey;
@@ -21,9 +14,7 @@ import appeng.api.util.AECableType;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.blockentity.crafting.PatternProviderBlockEntity;
 import appeng.helpers.patternprovider.PatternContainer;
-import appeng.items.tools.powered.WirelessTerminalItem;
 import appeng.me.helpers.MachineSource;
-import appeng.me.helpers.PlayerSource;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import com.atir.molecularmanipulator.config.ModConfig;
@@ -34,12 +25,11 @@ import com.atir.molecularmanipulator.recipelock.RecipeLocks;
 import com.atir.molecularmanipulator.starcomputation.StarComputationNetwork;
 import com.atir.molecularmanipulator.integration.ae2.AEKeyTransferScheduler;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider.ReusableValidation;
-import com.atir.molecularmanipulator.integration.ae2.EntangledQuantumFrequencyRegistry;
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainerHost;
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainers;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
-import com.atir.molecularmanipulator.integration.ae2.LiveStorageListing;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.menu.MolecularCenterMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -55,18 +45,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -106,18 +89,12 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private static final String OUTPUT_READY_TICK_TAG = "molecular_center_output_ready_tick";
     private static final String ACTIVE_REUSABLE_BATCH_TAG = "active_reusable_batch";
     private static final String REUSABLE_BATCH_REFUNDS_TAG = "reusable_batch_refunds";
-    private static final String REPAIR_ONLY_BUILD_TAG = "molecular_center_repair_only_build";
-    private static final String STRUCTURE_UPDATING_TAG = "molecular_center_structure_updating";
-    private static final String STRUCTURE_UPDATE_SOURCE_TAG = "molecular_center_structure_update_source";
     private static final String CENTERED_CONTROLLER_TAG = "molecular_center_centered_controller";
     private static final String CONTROLLER_ANCHOR_TAG = "molecular_center_controller_anchor";
     private static final String DISMANTLE_LAYOUT_TAG = "molecular_center_dismantle_layout";
     private static final String DISMANTLE_PLAN_TAG = "molecular_center_dismantle_plan";
     private static final String DISMANTLE_UPGRADE_TAG = "molecular_center_dismantle_upgrade";
     private static final String LAST_KNOWN_LAYOUT_TAG = "molecular_center_last_known_layout";
-    private static final String CONTROLLER_MOVE_RECOVERY_TAG = "molecular_center_controller_move_recovery";
-    private static final String LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG =
-            "molecular_center_legacy_structure_update_dismissed";
     private static final String MATRIX_UPLOAD_CORE_TAG = "matrix_upload_core_inventory";
     private static final String AUTOMATIC_PATTERN_UPLOAD_TAG = "automatic_pattern_upload";
     private static final String QUANTUM_INVENTORY_TAG = "molecular_center_quantum_inventory";
@@ -128,7 +105,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private static final String LATTICE_COLOR_TAG = "visual_lattice_color";
     private static final int VISUAL_ACTIVITY_EVENT = 91;
     private static final int CROWN_ACTIVITY_EVENT = 92;
-    public static final double QUANTUM_LINK_POWER = 512.0;
     public static final int DEFAULT_FIELD_COLOR = 0xB6AEFF;
     public static final int DEFAULT_CORE_COLOR = 0xDFFFFF;
     public static final int DEFAULT_PRIMARY_RING_COLOR = 0x90EAFF;
@@ -138,7 +114,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private final MachineSource actionSource = new MachineSource(this);
     private final SegmentedPatternContainers terminalPatternContainers =
             new SegmentedPatternContainers(this);
-    private final AppEngInternalInventory quantumInventory = new AppEngInternalInventory(this, 1);
     private final SequenceWirelessLink wirelessLink = new SequenceWirelessLink(this, () -> ModConfig.IDLE_POWER.get());
     private final MachineEffectSettings machineEffects = new MachineEffectSettings();
     // Undecodable legacy items (e.g. EAEP temporarily absent) must survive saves and recovery drops.
@@ -159,7 +134,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private boolean formed;
     private MolecularCenterStructure.StructureLayout structureLayout =
             MolecularCenterStructure.StructureLayout.INCOMPLETE;
-    private boolean legacyStructureUpdateDismissed;
     private boolean pipelineBlocked;
     private long craftingEventTick = Long.MIN_VALUE;
     private long bufferDirtyTick = Long.MIN_VALUE;
@@ -176,10 +150,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private int primaryRingColor = DEFAULT_PRIMARY_RING_COLOR;
     private int secondaryRingColor = DEFAULT_SECONDARY_RING_COLOR;
     private int latticeColor = DEFAULT_LATTICE_COLOR;
-    private IGridConnection quantumConnection;
-    private IGridNode quantumRemoteNode;
-    private long quantumConnectionFrequency;
-    private long claimedQuantumFrequency;
     private QuantumLinkState quantumLinkState = QuantumLinkState.EMPTY;
     private int visualModeAnnounced = -1;
     private int clientVisualMode;
@@ -189,10 +159,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private int crownWorkingAnnounced = -1;
     private long visualSuccessTick = Long.MIN_VALUE;
     private long visualPulseTick = Long.MIN_VALUE;
-    private boolean building;
     private boolean dismantling;
-    private boolean repairOnlyBuild;
-    private boolean structureUpdating;
     private ControllerAnchor controllerAnchor = ControllerAnchor.LOWERED;
     private MolecularCenterStructure.StructureLayout dismantleLayout =
             MolecularCenterStructure.StructureLayout.CURRENT;
@@ -200,18 +167,12 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             MolecularCenterStructure.StructureLayout.INCOMPLETE;
     private DismantlePlan dismantlePlan;
     private boolean dismantleIncludesUpgrade;
-    private MolecularCenterStructure.StructureLayout structureUpdateSourceLayout =
-            MolecularCenterStructure.StructureLayout.INCOMPLETE;
-    private boolean buildQueueInitialized;
-    private List<MolecularCenterStructure.Part> buildWorkParts = List.of();
     private int workCursor;
     private int workTotal;
-    private int workConflicts;
     private UUID workOwner;
 
     public MolecularCenterBlockEntity(BlockPos pos, BlockState state) {
         super(ModContent.MOLECULAR_CENTER_CONTROLLER_BE.get(), pos, state);
-        quantumInventory.setMaxStackSize(0, 1);
         getMainNode()
                 .setFlags(GridFlags.REQUIRE_CHANNEL)
                 .setIdlePowerUsage(ModConfig.IDLE_POWER.get());
@@ -239,7 +200,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
 
     boolean canAccessExternalPatterns() {
         return level != null && !level.isClientSide() && !isRemoved() && patternStorageReady
-                && !restoringPatternInventory && !building && !dismantling && !structureUpdating
+                && !restoringPatternInventory && !dismantling
                 && (!patternsInCrystals || usesPatternShards())
                 && !com.atir.molecularmanipulator.building.BuildingTransfer.restoring(this);
     }
@@ -280,10 +241,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     @Override
     public AEItemKey getTerminalIcon() {
         return AEItemKey.of(ModContent.MOLECULAR_CENTER_CONTROLLER_ITEM.get());
-    }
-
-    public AppEngInternalInventory getQuantumInventory() {
-        return quantumInventory;
     }
 
     @Override
@@ -329,10 +286,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
 
     @Override
     public void onChangeInventory(AppEngInternalInventory inventory, int slot) {
-        if (inventory == quantumInventory && slot == 0 && level != null && !level.isClientSide()) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            updateQuantumLink();
-        }
     }
 
     @Override
@@ -356,7 +309,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         super.onReady();
         refreshStructure();
         normalizeIsolatedControllerAnchor();
-        restoreBuildQueue();
         syncShellConnections(formed);
         loadPatternShards();
         if (!patternsInCrystals && !usesPatternShards()) patternStorageReady = true;
@@ -367,8 +319,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     public void onChunkUnloaded() {
         patternStorageReady = false;
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval(QuantumLinkState.SEARCHING);
+        quantumLinkState = QuantumLinkState.SEARCHING;
         super.onChunkUnloaded();
     }
 
@@ -376,8 +327,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     public void setRemoved() {
         patternStorageReady = false;
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval(QuantumLinkState.SEARCHING);
+        quantumLinkState = QuantumLinkState.SEARCHING;
         super.setRemoved();
     }
 
@@ -390,7 +340,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                 || !pendingByproducts.isEmpty()
                 || !reusableBatchRefunds.isEmpty()
                 || RetainedBlockContents.hasPatternContents(this)
-                || !quantumInventory.isEmpty()
                 || retiredUploadCoreData != null
                 || !autoCrafter.getPatternInventory().isEmpty();
     }
@@ -410,7 +359,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         patternStorageReady = false;
         super.clearContent();
         wirelessLink.clear();
-        quantumInventory.clear();
         retiredUploadCoreData = null;
         unfinishedPrimary = null;
         pendingPrimaryOutputs.clear();
@@ -438,12 +386,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        tag.putInt("molecular_center_work_revision", 1);
         tag.putBoolean("molecular_center_formed", formed);
-        tag.putBoolean("molecular_center_building", building);
         tag.putBoolean("molecular_center_dismantling", dismantling);
-        tag.putBoolean(REPAIR_ONLY_BUILD_TAG, repairOnlyBuild);
-        tag.putBoolean(STRUCTURE_UPDATING_TAG, structureUpdating);
         tag.putBoolean(CENTERED_CONTROLLER_TAG, controllerAnchor != ControllerAnchor.RIM);
         tag.putString(CONTROLLER_ANCHOR_TAG, controllerAnchor.name());
         if (dismantling) {
@@ -456,13 +400,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         if (lastKnownStructureLayout.isFormed()) {
             tag.putString(LAST_KNOWN_LAYOUT_TAG, lastKnownStructureLayout.name());
         }
-        if (structureUpdating) {
-            tag.putString(STRUCTURE_UPDATE_SOURCE_TAG, structureUpdateSourceLayout.name());
-        }
-        tag.putBoolean(LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG, legacyStructureUpdateDismissed);
         tag.putInt("molecular_center_work_cursor", workCursor);
         tag.putInt("molecular_center_work_total", workTotal);
-        tag.putInt("molecular_center_work_conflicts", workConflicts);
         if (workOwner != null) {
             tag.putUUID("molecular_center_work_owner", workOwner);
         }
@@ -493,7 +432,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         tag.putLong(OUTPUT_READY_TICK_TAG, outputReadyTick);
         autoCrafter.save(tag, registries);
         wirelessLink.save(tag);
-        quantumInventory.writeToNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+        tag.remove(QUANTUM_INVENTORY_TAG);
         if (retiredUploadCoreData != null) tag.put(MATRIX_UPLOAD_CORE_TAG, retiredUploadCoreData.copy());
         else tag.remove(MATRIX_UPLOAD_CORE_TAG);
         tag.putBoolean(AUTOMATIC_PATTERN_UPLOAD_TAG, automaticPatternUpload);
@@ -512,54 +451,20 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         patternsInCrystals = tag.getBoolean(PATTERNS_IN_CRYSTALS_TAG)
                 || formed && !tag.contains(MolecularCenterPatternShards.PATTERNS_TAG, Tag.TAG_LIST)
                 && MolecularCenterStructure.StructureLayout.CURRENT.name().equals(tag.getString(LAST_KNOWN_LAYOUT_TAG));
-        building = tag.getBoolean("molecular_center_building");
         dismantling = tag.getBoolean("molecular_center_dismantling");
         lastKnownStructureLayout = MolecularCenterStructure.StructureLayout.fromSavedName(tag.getString(LAST_KNOWN_LAYOUT_TAG));
         dismantleIncludesUpgrade = tag.getBoolean(DISMANTLE_UPGRADE_TAG);
         dismantlePlan = dismantling && tag.contains(DISMANTLE_PLAN_TAG, Tag.TAG_COMPOUND)
                 ? DismantlePlan.load(tag.getCompound(DISMANTLE_PLAN_TAG)) : null;
-        // A failed final relocation pauses while retaining its source blueprint.
-        structureUpdating = !dismantling && tag.getBoolean(STRUCTURE_UPDATING_TAG);
         controllerAnchor = readEnum(tag.getString(CONTROLLER_ANCHOR_TAG), ControllerAnchor.RIM);
         dismantleLayout = MolecularCenterStructure.StructureLayout.fromSavedName(tag.getString(DISMANTLE_LAYOUT_TAG));
-        structureUpdateSourceLayout = structureUpdating
-                ? MolecularCenterStructure.StructureLayout.fromSavedName(tag.getString(STRUCTURE_UPDATE_SOURCE_TAG))
-                : MolecularCenterStructure.StructureLayout.INCOMPLETE;
-        if (structureUpdateSourceLayout == MolecularCenterStructure.StructureLayout.CURRENT
-                || structureUpdateSourceLayout == MolecularCenterStructure.StructureLayout.INCOMPLETE) {
-            if (structureUpdating) building = false;
-            structureUpdating = false;
-            structureUpdateSourceLayout = MolecularCenterStructure.StructureLayout.INCOMPLETE;
-        }
-        repairOnlyBuild = building && !structureUpdating && tag.getBoolean(REPAIR_ONLY_BUILD_TAG);
-        if (building && !structureUpdating && controllerAnchor != ControllerAnchor.LOWERED) {
-            // Pre-anchor-change saves may contain an unfinished generic build.
-            // Its numeric cursor must not resume against a different blueprint.
-            building = false;
-            repairOnlyBuild = false;
-        }
-        legacyStructureUpdateDismissed = tag.getBoolean(LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG);
-        buildQueueInitialized = false;
-        buildWorkParts = List.of();
-        workCursor = tag.getInt("molecular_center_work_cursor");
-        // Earlier generic build cursors indexed a union of experimental blueprints.
-        // Re-check completed placements safely instead of applying that index to the smaller work list.
-        if (building && !structureUpdating && tag.getInt("molecular_center_work_revision") < 1) workCursor = 0;
-        workTotal = repairOnlyBuild
-                ? Math.max(0, tag.getInt("molecular_center_work_total"))
-                : structureUpdating
-                        ? MolecularCenterStructure.updateWorkParts(structureUpdateSourceLayout).size()
-                        : MolecularCenterStructure.workParts().size();
-        if (building) {
-            dismantling = false;
-            workCursor = Math.max(0, Math.min(workCursor, workTotal));
-        } else if (dismantling) {
-            // The former counter walked a historical AIR union backwards. It
-            // cannot address the new actual-block snapshot and is never reused.
+        if (dismantling) {
             workCursor = dismantlePlan == null ? 0 : dismantlePlan.completed();
             workTotal = dismantlePlan == null ? 0 : dismantlePlan.total();
+        } else {
+            workCursor = 0;
+            workTotal = 0;
         }
-        workConflicts = tag.getInt("molecular_center_work_conflicts");
         workOwner = tag.hasUUID("molecular_center_work_owner") ? tag.getUUID("molecular_center_work_owner") : null;
         pendingPrimaryOutputs.clear();
         pendingByproducts.clear();
@@ -612,8 +517,16 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                 ? tag.getBoolean(AUTOMATIC_PATTERN_UPLOAD_TAG)
                 : legacyCoreData instanceof ListTag cores && !cores.isEmpty();
         machineEffects.load(tag);
-        quantumInventory.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
-        RetiredMatterRewriteContents.migrate(tag, registries, quantumInventory, pendingPrimaryOutputs);
+        if (tag.contains(QUANTUM_INVENTORY_TAG)) {
+            var legacyQuantum = new AppEngInternalInventory(1);
+            legacyQuantum.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+            var leftover = legacyQuantum.getStackInSlot(0);
+            if (!leftover.isEmpty()) {
+                var key = AEItemKey.of(leftover);
+                if (key != null) pendingPrimaryOutputs.addTo(key, leftover.getCount());
+            }
+        }
+        RetiredMatterRewriteContents.migrate(tag, registries, pendingPrimaryOutputs);
         fieldColor = readColor(tag, FIELD_COLOR_TAG, DEFAULT_FIELD_COLOR);
         coreColor = readColor(tag, CORE_COLOR_TAG, DEFAULT_CORE_COLOR);
         primaryRingColor = readColor(tag, PRIMARY_RING_COLOR_TAG, DEFAULT_PRIMARY_RING_COLOR);
@@ -960,22 +873,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
     }
 
-    public long getQuantumFrequency() {
-        var stack = quantumInventory.getStackInSlot(0);
-        if (!isValidQuantumSingularity(stack)) {
-            return 0;
-        }
-        return stack.getOrDefault(AEComponents.ENTANGLED_SINGULARITY_ID, 0L);
-    }
-
     public QuantumLinkState getQuantumLinkState() {
         return quantumLinkState;
-    }
-
-    public static boolean isValidQuantumSingularity(ItemStack stack) {
-        return !stack.isEmpty()
-                && stack.has(AEComponents.ENTANGLED_SINGULARITY_ID)
-                && stack.getOrDefault(AEComponents.ENTANGLED_SINGULARITY_ID, 0L) > 0;
     }
 
     @Override
@@ -989,140 +888,14 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     private void updateQuantumLink() {
-        if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel)) {
+        if (!(level instanceof net.minecraft.server.level.ServerLevel)) {
             return;
         }
-        if (wirelessLink.isBound()) {
-            releaseQuantumFrequency();
-            if (quantumConnection != null) disconnectQuantumLink(QuantumLinkState.EMPTY);
-            quantumLinkState = wirelessLink.update(getQuantumFrequency() != 0, connectedQuantumLinkState());
-            return;
-        }
-        wirelessLink.disconnect();
-        long frequency = getQuantumFrequency();
-        if (frequency == 0) {
-            releaseQuantumFrequency();
-            disconnectQuantumLink(QuantumLinkState.EMPTY);
-            return;
-        }
-        if (!claimQuantumFrequency(serverLevel, frequency)) {
-            disconnectQuantumLink(QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        if (!getMainNode().isReady()) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            return;
-        }
-        var localNode = getMainNode().getNode();
-        if (localNode == null) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            return;
-        }
-        if (!localNode.getInWorldConnections().isEmpty()) {
-            disconnectQuantumLink(QuantumLinkState.WIRED_CONFLICT);
-            return;
-        }
-
-        var positiveEndpoint = Locatables.quantumNetworkBridges().get(serverLevel, frequency);
-        var negativeEndpoint = Locatables.quantumNetworkBridges().get(serverLevel, -frequency);
-        if (positiveEndpoint != null && negativeEndpoint != null && positiveEndpoint != negativeEndpoint) {
-            disconnectQuantumLink(QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        var remoteHost = positiveEndpoint != null ? positiveEndpoint : negativeEndpoint;
-        if (remoteHost == null) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        var remoteNode = remoteHost.getActionableNode();
-        if (remoteNode == null || remoteNode == localNode) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        if (!remoteNode.isOnline()) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_OFFLINE);
-            return;
-        }
-        if (isQuantumConnectionCurrent(localNode, remoteNode, frequency)) {
-            quantumLinkState = localNode.isOnline()
-                    ? connectedQuantumLinkState()
-                    : QuantumLinkState.REMOTE_OFFLINE;
-            return;
-        }
-
-        disconnectQuantumLink(QuantumLinkState.SEARCHING);
-        try {
-            quantumConnection = GridHelper.createConnection(localNode, remoteNode);
-            quantumRemoteNode = remoteNode;
-            quantumConnectionFrequency = frequency;
-            getMainNode().setIdlePowerUsage(ModConfig.IDLE_POWER.get() + QUANTUM_LINK_POWER);
-            quantumLinkState = connectedQuantumLinkState();
-            getLogic().updatePatterns();
-            saveChanges();
-        } catch (IllegalStateException exception) {
-            disconnectQuantumLink(QuantumLinkState.CONNECTION_ERROR);
-        }
-    }
-
-    private boolean isQuantumConnectionCurrent(IGridNode localNode, IGridNode remoteNode, long frequency) {
-        return quantumConnection != null
-                && quantumRemoteNode == remoteNode
-                && quantumConnectionFrequency == frequency
-                && localNode.getConnections().contains(quantumConnection)
-                && remoteNode.getConnections().contains(quantumConnection);
+        quantumLinkState = wirelessLink.update(connectedQuantumLinkState());
     }
 
     private QuantumLinkState connectedQuantumLinkState() {
-        return formed ? QuantumLinkState.CONNECTED : QuantumLinkState.CONNECTED_BUILD_ONLY;
-    }
-
-    private void disconnectQuantumLink(QuantumLinkState nextState) {
-        var connection = quantumConnection;
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = nextState;
-        var mainNode = getMainNode();
-        if (mainNode.getNode() != null) {
-            mainNode.setIdlePowerUsage(ModConfig.IDLE_POWER.get());
-        }
-        if (connection != null) {
-            try {
-                connection.destroy();
-            } catch (RuntimeException ignored) {
-                // AE2 may already have invalidated the connection while one endpoint was unloading.
-            }
-            getLogic().updatePatterns();
-        }
-    }
-
-    private void clearQuantumLinkForRemoval(QuantumLinkState nextState) {
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = nextState;
-    }
-
-    private boolean claimQuantumFrequency(net.minecraft.server.level.ServerLevel serverLevel, long frequency) {
-        if (claimedQuantumFrequency != 0 && claimedQuantumFrequency != frequency) {
-            releaseQuantumFrequency();
-        }
-        if (!EntangledQuantumFrequencyRegistry.claim(serverLevel, worldPosition, frequency)) {
-            return false;
-        }
-        claimedQuantumFrequency = frequency;
-        return true;
-    }
-
-    private void releaseQuantumFrequency() {
-        if (claimedQuantumFrequency == 0 || level == null || level.getServer() == null) {
-            claimedQuantumFrequency = 0;
-            return;
-        }
-        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            EntangledQuantumFrequencyRegistry.release(serverLevel, worldPosition, claimedQuantumFrequency);
-        }
-        claimedQuantumFrequency = 0;
+        return formed ? QuantumLinkState.CONNECTED : QuantumLinkState.STRUCTURE_INCOMPLETE;
     }
 
     public int getFieldColor() {
@@ -1280,11 +1053,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
         structureLayout = newLayout;
         boolean stateChanged = anchorChanged || knownLayoutChanged;
-        if (newLayout == MolecularCenterStructure.StructureLayout.CURRENT
-                && legacyStructureUpdateDismissed) {
-            legacyStructureUpdateDismissed = false;
-            stateChanged = true;
-        }
         if (newFormed != formed) {
             formed = newFormed;
             level.setBlock(worldPosition, getBlockState().setValue(
@@ -1311,10 +1079,10 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         var result = new HashSet<ChunkPos>();
         var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         if (formed) result.addAll(MolecularCenterStructure.chunkFootprint(worldPosition, facing, structureLayout, structureLayout));
-        if (building || dismantling || structureUpdating) {
+        if (dismantling) {
             var origin = getConstructionOriginLayout();
             result.addAll(MolecularCenterStructure.chunkFootprint(worldPosition, facing, origin, origin));
-            if (building || structureUpdating || dismantleIncludesUpgrade) {
+            if (dismantleIncludesUpgrade) {
                 result.addAll(MolecularCenterStructure.chunkFootprint(worldPosition, facing,
                         MolecularCenterStructure.StructureLayout.CURRENT, origin));
             }
@@ -1328,7 +1096,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         if (level == null || level.isClientSide()) {
             return;
         }
-        if (building || dismantling || structureUpdating) MultiblockChunkLoading.maintain(this);
+        if (dismantling) MultiblockChunkLoading.maintain(this);
         long gameTime = level.getGameTime();
         processWorkQueue();
         if (isRemoved()) {
@@ -1339,7 +1107,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         finishPrimaryOutput(gameTime);
         autoCrafter.tick(gameTime);
         syncVisualActivity(gameTime, false);
-        if (structureCheckTick != gameTime && gameTime % 20 == 0) {
+        if (structureCheckTick != gameTime && MachineScanSchedule.due(worldPosition, gameTime, 20)) {
             structureCheckTick = gameTime;
             refreshStructure();
             updateQuantumLink();
@@ -1366,27 +1134,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
     }
 
-    public int getBuildProgress() {
-        return workCursor;
-    }
-
-    public int getBuildTotal() {
-        return workTotal;
-    }
-
-    public boolean isBuilding() {
-        return building;
-    }
-
     public boolean isDismantling() {
         return dismantling;
-    }
-
-    public boolean isStructureUpdating() { return structureUpdating; }
-
-    public boolean hasLegacyStructure() {
-        return structureUpdating
-                || formed && structureLayout != MolecularCenterStructure.StructureLayout.CURRENT;
     }
 
     public MolecularCenterStructure.StructureLayout getStructureLayout() {
@@ -1408,9 +1157,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     public MolecularCenterStructure.StructureLayout getConstructionOriginLayout() {
-        if (structureUpdating) {
-            return structureUpdateSourceLayout;
-        }
         if (dismantling) {
             return dismantleLayout;
         }
@@ -1420,7 +1166,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     /** Reinterpret an unused pre-migration controller in place; never move world blocks. */
     public boolean normalizeIsolatedControllerAnchor() {
         if (level == null || level.isClientSide() || controllerAnchor == ControllerAnchor.LOWERED || formed
-                || building || dismantling || structureUpdating) {
+                || dismantling) {
             return false;
         }
         var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
@@ -1437,627 +1183,20 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         return true;
     }
 
-    public boolean isLegacyStructureUpdateDismissed() {
-        return legacyStructureUpdateDismissed;
-    }
-
-    public void startBuild(ServerPlayer player) {
-        if (level == null || level.isClientSide() || !player.mayBuild() || building || dismantling) {
-            return;
-        }
-        normalizeIsolatedControllerAnchor();
-        if (structureUpdating) {
-            startStructureUpdate(player);
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        structureLayout = MolecularCenterStructure.detectLayout(level, worldPosition, facing);
-        if (structureLayout.isFormed()
-                && structureLayout != MolecularCenterStructure.StructureLayout.CURRENT) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_requires_confirmation"), false);
-            return;
-        }
-        if (controllerAnchor != ControllerAnchor.LOWERED && !structureLayout.isFormed()) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.controller_anchor_unknown"), false);
-            return;
-        }
-        if (!MolecularCenterStructure.isWithinBuildHeight(level, worldPosition)) {
-            showBuildHeightFailure(player);
-            return;
-        }
-        if (!MolecularCenterStructure.areRequiredChunksLoaded(level, worldPosition, facing)) {
-            player.displayClientMessage(
-                    Component.translatable("message.molecularmanipulator.build_area_unavailable"), false);
-            return;
-        }
-        var missingParts = findMissingOnlyParts(facing);
-        if (missingParts != null && missingParts.isEmpty()) {
-            building = false;
-            dismantling = false;
-            repairOnlyBuild = false;
-            structureUpdating = false;
-            structureUpdateSourceLayout = MolecularCenterStructure.StructureLayout.INCOMPLETE;
-            buildQueueInitialized = false;
-            buildWorkParts = List.of();
-            workCursor = 0;
-            workTotal = 0;
-            workConflicts = 0;
-            workOwner = player.getUUID();
-            refreshStructure();
-            player.displayClientMessage(
-                    Component.translatable("message.molecularmanipulator.build_already_complete"), false);
-            saveChanges();
-            return;
-        }
-        building = true;
-        dismantling = false;
-        repairOnlyBuild = missingParts != null;
-        lastKnownStructureLayout = MolecularCenterStructure.StructureLayout.CURRENT;
-        structureUpdating = false;
-        structureUpdateSourceLayout = MolecularCenterStructure.StructureLayout.INCOMPLETE;
-        buildQueueInitialized = true;
-        buildWorkParts = repairOnlyBuild ? missingParts : MolecularCenterStructure.workParts();
-        workCursor = 0;
-        workTotal = buildWorkParts.size();
-        workConflicts = 0;
-        workOwner = player.getUUID();
-        player.displayClientMessage(Component.translatable(
-                repairOnlyBuild
-                        ? "message.molecularmanipulator.build_repair_missing"
-                        : "message.molecularmanipulator.build_full_calibration",
-                workTotal), false);
-        saveChanges();
-    }
-
-    public void startStructureUpdate(ServerPlayer player) {
-        if (level == null || level.isClientSide() || !player.mayBuild() || building || dismantling) {
-            return;
-        }
-        normalizeIsolatedControllerAnchor();
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var detected = structureUpdating ? structureUpdateSourceLayout
-                : MolecularCenterStructure.detectLayout(level, worldPosition, facing);
-        if (!structureUpdating) {
-            structureLayout = detected;
-        }
-        if (!detected.isFormed()
-                || detected == MolecularCenterStructure.StructureLayout.CURRENT
-                || !MolecularCenterStructure.areUpdateChunksLoaded(level, worldPosition, facing, detected)
-                || !MolecularCenterStructure.isWithinUpdateHeight(level, worldPosition, detected)) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_unavailable"), false);
-            return;
-        }
-
-        if (!canRelocateController(player, facing, detected)) {
-            return;
-        }
-        controllerAnchor = controllerAnchorFor(detected);
-        building = true;
-        dismantling = false;
-        repairOnlyBuild = false;
-        structureUpdating = true;
-        structureUpdateSourceLayout = detected;
-        buildQueueInitialized = true;
-        buildWorkParts = MolecularCenterStructure.updateWorkParts(detected);
-        workCursor = 0;
-        workTotal = buildWorkParts.size();
-        workConflicts = 0;
-        workOwner = player.getUUID();
-        formed = false;
-        legacyStructureUpdateDismissed = false;
-        deactivateStructureForWork();
-        player.displayClientMessage(Component.translatable(
-                "message.molecularmanipulator.structure_update_started"), false);
-        saveChanges();
-    }
-
-    public void keepLegacyStructure(ServerPlayer player) {
-        if (level == null || level.isClientSide() || !player.mayBuild() || building || dismantling) {
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        structureLayout = MolecularCenterStructure.detectLayout(level, worldPosition, facing);
-        if (!structureLayout.isFormed()
-                || structureLayout == MolecularCenterStructure.StructureLayout.CURRENT) {
-            return;
-        }
-        legacyStructureUpdateDismissed = true;
-        player.displayClientMessage(Component.translatable(
-                "message.molecularmanipulator.legacy_structure_retained"), false);
-        saveChanges();
-    }
-
     /** New recovery requests seal the controller and actual members together, including the crystal library. */
     public void startDismantle(ServerPlayer player) {
         com.atir.molecularmanipulator.building.BuildingTransfer.seal(player, this);
     }
 
-    private void deactivateStructureForWork() {
-        formed = false;
-        discardPatternMirror();
-        level.setBlock(worldPosition, getBlockState().setValue(
-                net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false), 3);
-        onGridConnectableSidesChanged();
-        syncShellConnections(false);
-        updateQuantumLink();
-        getLogic().updatePatterns();
-    }
-
-    private List<MolecularCenterStructure.Part> findMissingOnlyParts(Direction facing) {
-        if (level == null) {
-            return null;
-        }
-        var missing = new ArrayList<MolecularCenterStructure.Part>();
-        for (var part : MolecularCenterStructure.workParts()) {
-            if (MolecularCenterStructure.isController(part)) {
-                continue;
-            }
-            var state = level.getBlockState(MolecularCenterStructure.worldPos(worldPosition, facing, part));
-            if (part.partType() == MolecularCenterStructure.PartType.AIR) {
-                continue;
-            }
-            if (state.is(MolecularCenterStructure.partState(part.partType()).getBlock())) {
-                continue;
-            }
-            if (state.isAir() || state.canBeReplaced()) {
-                missing.add(part);
-                continue;
-            }
-            return null;
-        }
-        return List.copyOf(missing);
-    }
-
-    private void restoreBuildQueue() {
-        if (!building || level == null || level.isClientSide() || buildQueueInitialized) {
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        if (!(structureUpdating
-                ? MolecularCenterStructure.areUpdateChunksLoaded(level, worldPosition, facing,
-                        structureUpdateSourceLayout)
-                : MolecularCenterStructure.areRequiredChunksLoaded(level, worldPosition, facing,
-                        getConstructionOriginLayout()))) {
-            return;
-        }
-        if (structureUpdating) {
-            buildWorkParts = MolecularCenterStructure.updateWorkParts(structureUpdateSourceLayout);
-            if (buildWorkParts.isEmpty()) {
-                building = false;
-                structureUpdating = false;
-                structureUpdateSourceLayout = MolecularCenterStructure.StructureLayout.INCOMPLETE;
-                workCursor = 0;
-                workTotal = 0;
-                saveChanges();
-                return;
-            }
-            workCursor = Math.max(0, Math.min(workCursor, buildWorkParts.size()));
-        } else if (repairOnlyBuild) {
-            var remaining = findMissingOnlyParts(facing);
-            if (remaining != null) {
-                buildWorkParts = remaining;
-                workCursor = 0;
-            } else {
-                repairOnlyBuild = false;
-                buildWorkParts = MolecularCenterStructure.workParts();
-                workCursor = 0;
-            }
-        } else {
-            buildWorkParts = MolecularCenterStructure.workParts();
-            workCursor = Math.max(0, Math.min(workCursor, buildWorkParts.size()));
-        }
-        workTotal = buildWorkParts.size();
-        buildQueueInitialized = true;
-    }
-
-    public void showPreview(ServerPlayer player) {
-        if (level == null) {
-            return;
-        }
-        normalizeIsolatedControllerAnchor();
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        player.displayClientMessage(Component.translatable("message.molecularmanipulator.preview_legend"), false);
-        var originLayout = getConstructionOriginLayout();
-        if (!MolecularCenterStructure.areUpdateChunksLoaded(level, worldPosition, facing, originLayout)) {
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.preview_cross_chunk"),
-                    false);
-        }
-        if (!MolecularCenterStructure.isWithinUpdateHeight(level, worldPosition, originLayout)) {
-            showBuildHeightFailure(player);
-        }
-    }
-
-    private void showBuildHeightFailure(ServerPlayer player) {
-        var originLayout = getConstructionOriginLayout();
-        var anchor = MolecularCenterStructure.controllerPart(originLayout);
-        var blueprint = MolecularCenterStructure.parts(originLayout);
-        int below = anchor.y() - blueprint.stream().mapToInt(MolecularCenterStructure.Part::y)
-                .min().orElse(MolecularCenterStructure.CURRENT_MIN_Y);
-        int above = blueprint.stream().mapToInt(MolecularCenterStructure.Part::y)
-                .max().orElse(MolecularCenterStructure.CURRENT_MAX_Y) - anchor.y();
-        int controllerY = worldPosition.getY();
-        player.displayClientMessage(Component.translatable("message.molecularmanipulator.preview_build_height",
-                controllerY, below, above, controllerY - below, controllerY + above,
-                level.getMinBuildHeight(), level.getMaxBuildHeight() - 1,
-                MolecularCenterStructure.minimumControllerY(level.getMinBuildHeight(), originLayout),
-                MolecularCenterStructure.maximumControllerY(level.getMaxBuildHeight(), originLayout)), false);
-    }
-
     private void processWorkQueue() {
-        if (level == null || level.isClientSide() || (!building && !dismantling) || workOwner == null) {
+        if (level == null || level.isClientSide() || !dismantling || workOwner == null) {
             return;
         }
         var player = level.getServer() == null ? null : level.getServer().getPlayerList().getPlayer(workOwner);
         if (player == null || !player.mayBuild()) {
             return;
         }
-        if (dismantling) {
-            processDismantleQueue(player);
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        if (!(structureUpdating
-                ? MolecularCenterStructure.areUpdateChunksLoaded(level, worldPosition, facing,
-                        structureUpdateSourceLayout)
-                : MolecularCenterStructure.areRequiredChunksLoaded(level, worldPosition, facing,
-                        getConstructionOriginLayout()))) {
-            return;
-        }
-        restoreBuildQueue();
-        if (building && !buildQueueInitialized) {
-            return;
-        }
-        int budget = ModConfig.BUILD_BLOCKS_PER_TICK.get();
-        var workParts = buildWorkParts;
-        int partCount = workParts.size();
-        var materialSources = findBuildMaterialSources(player);
-        workTotal = partCount;
-        List<BlockPos> placedFlashes = null;
-        while (budget-- > 0 && building) {
-            if (workCursor >= partCount) {
-                finishBuilding(player);
-                break;
-            }
-            if (workCursor < 0 || workCursor >= partCount) {
-                building = false;
-                dismantling = false;
-                repairOnlyBuild = false;
-                structureUpdating = false;
-                structureUpdateSourceLayout = MolecularCenterStructure.StructureLayout.INCOMPLETE;
-                buildQueueInitialized = false;
-                buildWorkParts = List.of();
-                refreshStructure();
-                break;
-            }
-            var part = workParts.get(workCursor);
-            var originLayout = structureUpdating ? structureUpdateSourceLayout
-                    : MolecularCenterStructure.StructureLayout.CURRENT;
-            var pos = MolecularCenterStructure.worldPos(worldPosition, facing, part, originLayout);
-            if (MolecularCenterStructure.isController(part, originLayout)
-                    || structureUpdating && MolecularCenterStructure.isController(part)) {
-                advanceWork();
-                continue;
-            }
-            int previousCursor = workCursor;
-            var beforeState = level.getBlockState(pos);
-            processBuildPart(player, part, pos, materialSources);
-            if (part.partType() != MolecularCenterStructure.PartType.AIR && !level.getBlockState(pos).equals(beforeState)) {
-                if (placedFlashes == null) placedFlashes = new ArrayList<>();
-                placedFlashes.add(pos);
-            }
-            if (workCursor == previousCursor) break;
-            if (building && workCursor >= workTotal) {
-                finishBuilding(player);
-                break;
-            }
-        }
-        if (building && level instanceof net.minecraft.server.level.ServerLevel serverLevel
-                && (placedFlashes != null || serverLevel.getGameTime() % 2 == 0)) {
-            var originLayout = structureUpdating ? structureUpdateSourceLayout
-                    : MolecularCenterStructure.StructureLayout.CURRENT;
-            var bounds = buildEffectBounds(facing, originLayout);
-            float progress = workTotal <= 0 ? 1.0F : Math.min(1.0F, workCursor / (float) workTotal);
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition, bounds,
-                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
-                    progress, placedFlashes == null ? List.of() : placedFlashes);
-        }
-        if (!isRemoved()) {
-            setChanged();
-        }
-    }
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds(
-            Direction facing, MolecularCenterStructure.StructureLayout originLayout) {
-        if (buildEffectBounds == null) {
-            var positions = new ArrayList<BlockPos>();
-            for (var part : MolecularCenterStructure.parts(originLayout)) {
-                if (part.partType() == MolecularCenterStructure.PartType.AIR) continue;
-                positions.add(MolecularCenterStructure.worldPos(worldPosition, facing, part, originLayout));
-            }
-            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
-                    worldPosition, positions);
-        }
-        return buildEffectBounds;
-    }
-
-    private void finishBuilding(ServerPlayer player) {
-        boolean completedStructureUpdate = structureUpdating;
-        if (completedStructureUpdate) {
-            var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-            building = false;
-            repairOnlyBuild = false;
-            buildQueueInitialized = false;
-            buildWorkParts = List.of();
-            if (!MolecularCenterStructure.matchesUpdateTarget(level, worldPosition, facing,
-                    structureUpdateSourceLayout)) {
-                player.displayClientMessage(Component.translatable(
-                        "message.molecularmanipulator.structure_update_incomplete", Math.max(1, workConflicts)), false);
-                saveChanges();
-                return;
-            }
-            var destination = MolecularCenterStructure.relocatedControllerPos(worldPosition, facing,
-                    structureUpdateSourceLayout);
-            if (!destination.equals(worldPosition)) {
-                relocateController(player, facing, destination);
-                return;
-            }
-        }
-        building = false;
-        repairOnlyBuild = false;
-        structureUpdating = false;
-        structureUpdateSourceLayout = MolecularCenterStructure.StructureLayout.INCOMPLETE;
-        buildQueueInitialized = false;
-        buildWorkParts = List.of();
-        refreshStructure();
-        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-            var bounds = buildEffectBounds(facing, MolecularCenterStructure.StructureLayout.CURRENT);
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition, bounds,
-                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
-        }
-        buildEffectBounds = null;
-        if (completedStructureUpdate) {
-            var message = structureLayout == MolecularCenterStructure.StructureLayout.CURRENT
-                    && workConflicts == 0
-                    ? Component.translatable("message.molecularmanipulator.structure_update_complete")
-                    : Component.translatable("message.molecularmanipulator.structure_update_incomplete",
-                            workConflicts);
-            player.displayClientMessage(message, false);
-        }
-    }
-
-    private boolean canRelocateController(ServerPlayer player, Direction facing,
-            MolecularCenterStructure.StructureLayout sourceLayout) {
-        var destination = MolecularCenterStructure.relocatedControllerPos(worldPosition, facing, sourceLayout);
-        if (destination.equals(worldPosition)) {
-            return true;
-        }
-        var target = MolecularCenterStructure.controllerPart(MolecularCenterStructure.StructureLayout.CURRENT);
-        var state = level.getBlockState(destination);
-        boolean sourceMatches = MolecularCenterStructure.matchesSourcePart(sourceLayout, target, state);
-        var existing = level.getBlockEntity(destination);
-        boolean knownShell = existing instanceof MolecularCenterShellBlockEntity && sourceMatches;
-        boolean unobstructed = level.isUnobstructed(null,
-                net.minecraft.world.phys.shapes.Shapes.block().move(
-                        destination.getX(), destination.getY(), destination.getZ()));
-        if (!level.hasChunkAt(destination) || !sourceMatches && !state.canBeReplaced()
-                || existing != null && !knownShell || !unobstructed
-                || !player.mayUseItemAt(destination, Direction.UP, ItemStack.EMPTY)
-                || !player.mayUseItemAt(worldPosition, Direction.UP, ItemStack.EMPTY)) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.controller_move_blocked",
-                    destination.getX(), destination.getY(), destination.getZ()), false);
-            return false;
-        }
-        return true;
-    }
-
-    private void relocateController(ServerPlayer player, Direction facing, BlockPos destination) {
-        if (!canRelocateController(player, facing, structureUpdateSourceLayout)) {
-            saveChanges();
-            return;
-        }
-        var sourceAnchor = MolecularCenterStructure.controllerPart(structureUpdateSourceLayout);
-        var replacement = MolecularCenterStructure.partAt(sourceAnchor.x(), sourceAnchor.y(), sourceAnchor.z());
-        if (replacement == null || replacement.partType() == MolecularCenterStructure.PartType.AIR) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.controller_move_failed"), false);
-            saveChanges();
-            return;
-        }
-        var replacementState = MolecularCenterStructure.partState(replacement.partType());
-        var material = new ItemStack(replacementState.getBlock());
-        var destinationState = level.getBlockState(destination);
-        var recovered = MolecularCenterStructure.matchesSourcePart(structureUpdateSourceLayout,
-                MolecularCenterStructure.controllerPart(MolecularCenterStructure.StructureLayout.CURRENT),
-                destinationState) ? new ItemStack(destinationState.getBlock()) : ItemStack.EMPTY;
-        // Moving down into the existing coil reuses that exact block to decorate
-        // the old socket; no extra coil is charged or returned to the player.
-        boolean reuseRecovered = !recovered.isEmpty()
-                && ItemStack.isSameItemSameComponents(recovered, material);
-        if (!reuseRecovered && !recovered.isEmpty() && !canReceiveRelocationItem(player, recovered)) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.controller_move_materials"), false);
-            saveChanges();
-            return;
-        }
-        var registries = level.registryAccess();
-        var originalState = level.getBlockState(worldPosition);
-        var originalData = saveWithFullMetadata(registries);
-        var destinationEntity = level.getBlockEntity(destination);
-        var destinationData = destinationEntity == null ? null : destinationEntity.saveWithFullMetadata(registries);
-        var transferData = originalData.copy();
-        transferData.putInt("x", destination.getX());
-        transferData.putInt("y", destination.getY());
-        transferData.putInt("z", destination.getZ());
-        transferData.putBoolean(CENTERED_CONTROLLER_TAG, true);
-        transferData.putString(CONTROLLER_ANCHOR_TAG, ControllerAnchor.LOWERED.name());
-        transferData.putBoolean("molecular_center_formed", false);
-        transferData.putBoolean("molecular_center_building", false);
-        transferData.putBoolean("molecular_center_dismantling", false);
-        transferData.putBoolean(STRUCTURE_UPDATING_TAG, false);
-        transferData.remove(STRUCTURE_UPDATE_SOURCE_TAG);
-        transferData.putBoolean(LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG, false);
-        var controllerState = originalState.setValue(
-                net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false);
-
-        // Decode before touching either world position. The prepared controller's
-        // managed AE node is still uncreated and cannot duplicate an active node.
-        final MolecularCenterBlockEntity relocated;
-        try {
-            relocated = new MolecularCenterBlockEntity(destination, controllerState);
-            relocated.loadWithComponents(transferData, registries);
-        } catch (RuntimeException exception) {
-            com.atir.molecularmanipulator.diagnostics.RateLimitedLog.error("Unable to prepare molecular controller relocation at {}", worldPosition, exception);
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.controller_move_failed"), false);
-            saveChanges();
-            return;
-        }
-        if (!reuseRecovered && extractBuildMaterial(player, material.getItem(), findBuildMaterialSources(player),
-                false).isEmpty()) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.controller_move_materials"), false);
-            saveChanges();
-            return;
-        }
-        var journal = player.getPersistentData().getCompound(CONTROLLER_MOVE_RECOVERY_TAG);
-        String transaction = UUID.randomUUID().toString();
-        var backup = new CompoundTag();
-        backup.putString("dimension", level.dimension().location().toString());
-        backup.putLong("source_pos", worldPosition.asLong());
-        backup.putLong("target_pos", destination.asLong());
-        backup.put("source_state", net.minecraft.nbt.NbtUtils.writeBlockState(originalState));
-        backup.put("target_state", net.minecraft.nbt.NbtUtils.writeBlockState(destinationState));
-        backup.put("source_data", originalData.copy());
-        if (destinationData != null) {
-            backup.put("target_data", destinationData.copy());
-        }
-        journal.put(transaction, backup);
-        player.getPersistentData().put(CONTROLLER_MOVE_RECOVERY_TAG, journal);
-        try {
-            // AEBaseEntityBlock.onRemove drops every internal inventory even for
-            // setBlock. Remove the old BE first so that hook cannot see its data.
-            level.removeBlockEntity(worldPosition);
-            if (destinationEntity != null) {
-                level.removeBlockEntity(destination);
-            }
-            level.setBlock(destination, controllerState, 3);
-            if (!level.getBlockState(destination).equals(controllerState)) {
-                throw new IllegalStateException("Destination refused the controller block");
-            }
-            level.removeBlockEntity(destination); // discard the empty auto-created BE
-            level.setBlockEntity(relocated);
-            level.setBlock(worldPosition, replacementState, 3);
-            if (!level.getBlockState(worldPosition).equals(replacementState)
-                    || level.getBlockEntity(destination) != relocated
-                    || MolecularCenterStructure.detectLayout(level, destination, facing)
-                            != MolecularCenterStructure.StructureLayout.CURRENT) {
-                throw new IllegalStateException("Relocated controller failed final structure validation");
-            }
-        } catch (RuntimeException exception) {
-            com.atir.molecularmanipulator.diagnostics.RateLimitedLog.error("Molecular controller relocation {} failed; restoring both positions",
-                    transaction, exception);
-            boolean targetRestored = restoreRelocationBlock(destination, destinationState, destinationData);
-            boolean detached = detachRelocatedController(destination, relocated);
-            boolean restored = detached && restoreRelocationBlock(worldPosition, originalState, originalData)
-                    && targetRestored;
-            if (!reuseRecovered && !player.getAbilities().instabuild) {
-                player.getInventory().placeItemBackInInventory(material.copy());
-            }
-            if (restored) {
-                journal.remove(transaction);
-                player.displayClientMessage(Component.translatable(
-                        "message.molecularmanipulator.controller_move_failed"), false);
-            } else {
-                // Keep the full, non-itemized payload in persistent player data;
-                // never spawn a second usable controller during failed recovery.
-                com.atir.molecularmanipulator.diagnostics.RateLimitedLog.error("Controller recovery retained in player {} tag {} transaction {}",
-                        player.getUUID(), CONTROLLER_MOVE_RECOVERY_TAG, transaction);
-                player.displayClientMessage(Component.translatable(
-                        "message.molecularmanipulator.controller_move_recovery_failed"), false);
-            }
-            return;
-        }
-        journal.remove(transaction);
-        structureUpdating = false;
-        relocated.structureLayout = MolecularCenterStructure.StructureLayout.CURRENT;
-        relocated.lastKnownStructureLayout = MolecularCenterStructure.StructureLayout.CURRENT;
-        relocated.saveChanges();
-        relocated.markForUpdate();
-        if (!reuseRecovered && !recovered.isEmpty()) {
-            player.getInventory().placeItemBackInInventory(recovered);
-        }
-        player.displayClientMessage(Component.translatable(
-                workConflicts == 0 ? "message.molecularmanipulator.structure_update_complete"
-                        : "message.molecularmanipulator.structure_update_incomplete", workConflicts), false);
-        player.closeContainer();
-    }
-
-    private static boolean canReceiveRelocationItem(ServerPlayer player, ItemStack stack) {
-        return player.getInventory().items.stream().anyMatch(slot -> slot.isEmpty()
-                || ItemStack.isSameItemSameComponents(slot, stack)
-                        && slot.getCount() + stack.getCount() <= slot.getMaxStackSize());
-    }
-
-    private boolean detachRelocatedController(BlockPos pos, MolecularCenterBlockEntity relocated) {
-        try {
-            if (level.getBlockEntity(pos) == relocated) {
-                level.removeBlockEntity(pos);
-            }
-            if (!relocated.isRemoved()) {
-                relocated.setRemoved();
-            }
-            return relocated.isRemoved();
-        } catch (RuntimeException exception) {
-            com.atir.molecularmanipulator.diagnostics.RateLimitedLog.error("Cannot detach the failed relocated controller at {}", pos, exception);
-            // Do not create another controller from the same payload while this
-            // node might still be alive. The persistent recovery journal remains.
-            return false;
-        }
-    }
-
-    private boolean restoreRelocationBlock(BlockPos pos, BlockState state, CompoundTag data) {
-        try {
-            var present = level.getBlockEntity(pos);
-            if (present != null && !(present instanceof MolecularCenterBlockEntity)
-                    && !(present instanceof MolecularCenterShellBlockEntity)) {
-                return false;
-            }
-            level.removeBlockEntity(pos);
-            level.setBlock(pos, state, 3);
-            if (!level.getBlockState(pos).equals(state)) {
-                return false;
-            }
-            if (data != null) {
-                var restored = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(
-                        pos, state, data.copy(), level.registryAccess());
-                if (restored == null) {
-                    return false;
-                }
-                level.removeBlockEntity(pos);
-                level.setBlockEntity(restored);
-                restored.setChanged();
-                if (restored instanceof MolecularCenterBlockEntity center) {
-                    center.markForUpdate();
-                }
-            }
-            return true;
-        } catch (RuntimeException exception) {
-            com.atir.molecularmanipulator.diagnostics.RateLimitedLog.error("Unable to restore controller relocation position {}", pos, exception);
-            return false;
-        }
+        processDismantleQueue(player);
     }
 
     private void savePatternShards(HolderLookup.Provider registries) {
@@ -2233,109 +1372,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
     }
 
-    private void processBuildPart(ServerPlayer player, MolecularCenterStructure.Part part, BlockPos pos,
-            List<NetworkMaterialSource> materialSources) {
-        if (part.partType() == MolecularCenterStructure.PartType.AIR) {
-            if (MolecularCenterStructure.isVisualCenter(part) && !structureUpdating) {
-                advanceWork();
-                return;
-            }
-            var current = level.getBlockState(pos);
-            if (current.isAir()) {
-                advanceWork();
-                return;
-            }
-            if (structureUpdating) {
-                if (MolecularCenterStructure.matchesSourcePart(
-                        structureUpdateSourceLayout, part, current)) {
-                    if (removeLegacyStructurePart(player, pos)) {
-                        advanceWork();
-                    }
-                } else {
-                    // The exact old block changed after preflight. Never sweep
-                    // an unrelated player block merely because it is an AE or
-                    // multiblock decoration block.
-                    workConflicts++;
-                    advanceWork();
-                }
-                return;
-            }
-            if (MolecularCenterStructure.isStructurePart(current)) {
-                if (removeLegacyStructurePart(player, pos)) {
-                    advanceWork();
-                }
-                return;
-            }
-            if (current.canBeReplaced()
-                    && player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)
-                    && level.removeBlock(pos, false)) {
-                advanceWork();
-                return;
-            }
-            workConflicts++;
-            advanceWork();
-            return;
-        }
-        var current = level.getBlockState(pos);
-        var expected = MolecularCenterStructure.partState(part.partType());
-        if (current.is(expected.getBlock())) {
-            advanceWork();
-            return;
-        }
-        if (structureUpdating) {
-            if (MolecularCenterStructure.matchesSourcePart(
-                    structureUpdateSourceLayout, part, current)) {
-                if (!removeLegacyStructurePart(player, pos)) {
-                    return;
-                }
-            } else if (!current.canBeReplaced()) {
-                workConflicts++;
-                advanceWork();
-                return;
-            }
-        } else if (MolecularCenterStructure.isStructurePart(current)
-                    && !removeLegacyStructurePart(player, pos)) {
-                return;
-        }
-        current = level.getBlockState(pos);
-        if (!current.canBeReplaced() || !player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-            workConflicts++;
-            advanceWork();
-            return;
-        }
-        var material = extractBuildMaterial(player, expected.getBlock().asItem(), materialSources,
-                part.partType() == MolecularCenterStructure.PartType.COIL);
-        if (material.isEmpty()) {
-            return;
-        }
-        if (!placeBlock(player, pos, material, expected)) {
-            refundBuildMaterial(player, material, materialSources);
-            workConflicts++;
-        }
-        advanceWork();
-    }
-
-    private boolean removeLegacyStructurePart(ServerPlayer player, BlockPos pos) {
-        var current = level.getBlockState(pos);
-        if (!MolecularCenterStructure.isStructurePart(current)
-                || pos.equals(worldPosition)) {
-            return true;
-        }
-        if (!player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-            return false;
-        }
-        var recovered = new ItemStack(current.getBlock().asItem());
-        if (recovered.isEmpty()) {
-            return level.destroyBlock(pos, true, player);
-        }
-        if (!canStoreDismantled(player, recovered)
-                || !level.destroyBlock(pos, false, player)) {
-            return false;
-        }
-        storeDismantled(player, recovered);
-        return true;
-    }
-
     private void processDismantleQueue(ServerPlayer player) {
         if (dismantlePlan == null) {
             var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
@@ -2383,131 +1419,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         setChanged();
     }
 
-    private ItemStack extractBuildMaterial(ServerPlayer player, Item item,
-            List<NetworkMaterialSource> materialSources, boolean preferPatternedCrystal) {
-        var blank = new ItemStack(item);
-        if (player.getAbilities().instabuild) return blank;
-        for (var source : materialSources) source.liveListing = null;
-        if (preferPatternedCrystal) {
-            var patterned = extractMatchingBuildMaterial(player, materialSources, item, true);
-            if (!patterned.isEmpty()) return patterned;
-        }
-        return extractMatchingBuildMaterial(player, materialSources, item, false);
-    }
-
-    private ItemStack extractMatchingBuildMaterial(ServerPlayer player,
-            List<NetworkMaterialSource> materialSources, Item item, boolean patterned) {
-        var inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.items.size(); slot++) {
-            var stack = inventory.items.get(slot);
-            if (stack.is(item) && isPatternedCrystal(stack) == patterned && !stack.isEmpty()) {
-                var taken = stack.split(1);
-                if (stack.isEmpty()) inventory.items.set(slot, ItemStack.EMPTY);
-                return taken;
-            }
-        }
-        for (var source : materialSources) {
-            var taken = source.take(item, patterned, player.level().getGameTime());
-            if (!taken.isEmpty()) return taken;
-        }
-        return ItemStack.EMPTY;
-    }
-
-    private static boolean isPatternedCrystal(ItemStack stack) {
-        return stack.is(ModContent.MOLECULAR_CENTER_COIL_ITEM.get())
-                && !MolecularCenterCrystalBlockEntity.patternsFromItem(stack).isEmpty();
-    }
-
-    private void refundBuildMaterial(ServerPlayer player, ItemStack template,
-            List<NetworkMaterialSource> materialSources) {
-        if (player.getAbilities().instabuild) {
-            return;
-        }
-        if (player.getInventory().add(template.copy())) {
-            return;
-        }
-        var key = AEItemKey.of(template);
-        if (key == null) {
-            return;
-        }
-        for (var source : materialSources) {
-            if (source.service.getInventory().insert(key, 1, Actionable.MODULATE, source.player) == 1) {
-                return;
-            }
-        }
-    }
-
-    private List<NetworkMaterialSource> findBuildMaterialSources(ServerPlayer player) {
-        var sources = new ArrayList<NetworkMaterialSource>();
-        var seenStorages = new ReferenceOpenHashSet<MEStorage>();
-        var playerSource = new PlayerSource(player);
-        var inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            var stack = inventory.getItem(slot);
-            if (!(stack.getItem() instanceof WirelessTerminalItem terminal)) {
-                continue;
-            }
-            var linkedGrid = terminal.getLinkedGrid(stack, player.level(), null);
-            if (linkedGrid == null) {
-                continue;
-            }
-            var storage = linkedGrid.getStorageService().getInventory();
-            if (seenStorages.add(storage)) {
-                sources.add(new NetworkMaterialSource(linkedGrid.getStorageService(), playerSource));
-            }
-        }
-        var controllerGrid = getMainNode().isActive() ? getMainNode().getGrid() : null;
-        if (controllerGrid != null) {
-            var storage = controllerGrid.getStorageService().getInventory();
-            if (seenStorages.add(storage)) {
-                sources.add(new NetworkMaterialSource(controllerGrid.getStorageService(), playerSource));
-            }
-        }
-        return sources;
-    }
-
-    private static final class NetworkMaterialSource {
-        private final IStorageService service;
-        private final PlayerSource player;
-        private KeyCounter liveListing;
-
-        NetworkMaterialSource(IStorageService service, PlayerSource player) {
-            this.service = service;
-            this.player = player;
-        }
-
-        ItemStack take(Item item, boolean patterned, long gameTime) {
-            var template = AEItemKey.of(item);
-            if (liveListing == null) {
-                var taken = takeVariant(service.getCachedInventory(), template, patterned);
-                if (!taken.isEmpty()) return taken;
-                // A higher-priority source or a newly patterned crystal can precede the index refresh.
-                liveListing = LiveStorageListing.read(service.getInventory(), gameTime, template);
-            }
-            return takeVariant(liveListing, template, patterned);
-        }
-
-        private ItemStack takeVariant(KeyCounter listing, AEItemKey template, boolean patterned) {
-            for (var entry : listing.findFuzzy(template, FuzzyMode.IGNORE_ALL)) {
-                if (entry.getKey() instanceof AEItemKey key && isPatternedCrystal(key.toStack()) == patterned
-                        && service.getInventory().extract(key, 1, Actionable.MODULATE, player) == 1) {
-                    return key.toStack(1);
-                }
-            }
-            return ItemStack.EMPTY;
-        }
-    }
-
-    private boolean placeBlock(ServerPlayer player, BlockPos pos, ItemStack stack, BlockState expected) {
-        if (!(stack.getItem() instanceof BlockItem)) {
-            return false;
-        }
-        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-        var context = new BlockPlaceContext(player, net.minecraft.world.InteractionHand.MAIN_HAND, stack, hit);
-        var result = ((BlockItem) stack.getItem()).place(context);
-        return result.consumesAction() && level.getBlockState(pos).is(expected.getBlock());
-    }
-
     private boolean canStoreDismantled(ServerPlayer player, ItemStack stack) {
         var grid = getMainNode().getGrid();
         var key = AEItemKey.of(stack);
@@ -2540,10 +1451,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         if (!player.getInventory().add(remainder)) {
             player.drop(remainder, false);
         }
-    }
-
-    private void advanceWork() {
-        workCursor++;
     }
 
     boolean acceptPattern(IPatternDetails patternDetails, KeyCounter[] inputs) {
@@ -2932,6 +1839,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     public void openMenu(Player player, appeng.menu.locator.MenuHostLocator locator) {
+        if (BuildingMenu.isAlreadyOpen(player, MolecularCenterMenu.TYPE, this, locator)) return;
         appeng.menu.MenuOpener.open(MolecularCenterMenu.TYPE, player, locator);
     }
 
@@ -2949,12 +1857,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         SEARCHING,
         REMOTE_MISSING,
         REMOTE_OFFLINE,
-        FREQUENCY_OCCUPIED,
         WIRED_CONFLICT,
         CONNECTED,
         CONNECTION_ERROR,
-        CONNECTED_BUILD_ONLY,
-        QUANTUM_CONFLICT,
         ACCESS_DENIED
     }
 

@@ -48,6 +48,7 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             Comparator.comparingLong(block -> block.pos().asLong());
 
     private final int projectionAlpha;
+    private final boolean repair;
     private final Map<SectionKey, SectionMesh> sections = new HashMap<>();
     private record PendingSection(AABB bounds, List<GhostBlock> blocks) {}
     private final Map<SectionKey, PendingSection> pendingSections = new LinkedHashMap<>();
@@ -57,7 +58,12 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             (left, right) -> Double.compare(right.distanceToSqr(sortCamera), left.distanceToSqr(sortCamera));
 
     SectionedGhostPreviewRenderer(int projectionAlpha) {
+        this(projectionAlpha, false);
+    }
+
+    SectionedGhostPreviewRenderer(int projectionAlpha, boolean repair) {
         this.projectionAlpha = projectionAlpha;
+        this.repair = repair;
     }
 
     boolean isEmpty() {
@@ -254,6 +260,7 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         var models = new IdentityHashMap<BlockState, BakedModel>();
         var poseStack = new PoseStack();
         for (var block : blocks) {
+            if (repair && block.conflict()) continue;
             var pos = block.pos();
             poseStack.pushPose();
             poseStack.translate(
@@ -278,6 +285,11 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
                 var vertices = mesh.vertexBuffer();
                 int stride = format.getVertexSize();
                 for (int offset = vertices.position() + colorOffset + 3; offset < vertices.limit(); offset += stride) {
+                    if (repair) {
+                        vertices.put(offset - 3, (byte) 128);
+                        vertices.put(offset - 2, (byte) 215);
+                        vertices.put(offset - 1, (byte) 255);
+                    }
                     if (Byte.toUnsignedInt(vertices.get(offset)) > projectionAlpha) vertices.put(offset, (byte) projectionAlpha);
                 }
             }

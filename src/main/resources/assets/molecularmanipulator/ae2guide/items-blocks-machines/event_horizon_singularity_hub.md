@@ -45,13 +45,13 @@ Structure blocks unlock in **Tier IV: Event Horizon Materials**; the controller 
 
 - **Dimensions:** **97 × 97 × 129** blocks. Controller sits at **Base Y + 65** (7 blocks forward of center).
 - **Mandatory open light well:** The central vertical shaft (`3 × 3`, `Y + 57` to `Y + 119` around the White Hole Resource Core at `Y + 64`, **566 air blocks**) must remain completely clear.
-- **Building:** Ordering a complete package via a [Spatial Folding Assembler](folded_buildings.md) and deploying with a **Star Chart Calibrator** is strongly recommended. You can also place the controller and use **Projection** + **Auto-Build** (64 blocks/tick). Base Stairs and Slabs craft on a standard crafting table from Singularity Base Casings.
+- **Building:** Order a complete package via a [Spatial Folding Assembler](folded_buildings.md) and deploy with a **Star Chart Calibrator**, or build manually using JEI's structure preview. Base Stairs and Slabs craft on a standard crafting table from Singularity Base Casings.
 - **Kinetic rings & towers:** The Overview tab controls **Start / Resume Motion** and **Dock & Stop** for the hub's **11 moving assemblies** (3 rotating rings + 8 oscillating crystal towers). Motion sweeps a **101 × 101** (`±50`) chunk footprint and automatically pauses if any motion chunk unloads or an obstacle enters its path. Resource collection and duplication run independently of motion.
 
 ## Power, Channels & Relocation
 
 - **Power & channels:** **4 AE/t** base idle, **1 AE2 channel**.
-- **Remote ME links:** Supports either a [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**) or a paired Quantum Entangled Singularity in the Overview quantum slot (+**512 AE/t**, works during construction). Use only one connection method at a time.
+- **Remote ME link:** Supports a [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**).
 - **Chunk loading:** If the server allows automatic chunk loading, the hub keeps the structure and the area its parts move through loaded.
 - **Relocation:** Stop Resource Collection, settle external ME crafting CPU jobs, click **Reclaim Package**, and confirm within **0.25–3 s**. Active moving parts dock automatically before sealing (keep motion chunks loaded and unobstructed). See [Folded Buildings](folded_buildings.md). For a creative-only single-block variant, see [Compact Singularity Hub](compact_singularity_hub.md).
 

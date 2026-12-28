@@ -55,6 +55,30 @@ base {
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// Opt-in for distribution builds: ordinary Java builds need no C++ toolchain.
+def nativeEffects = providers.gradleProperty('nativeEffects').map { it.toBoolean() }.orElse(false).get()
+if (nativeEffects) {
+    def nativeDir = layout.buildDirectory.dir('native-effects').get().asFile
+    def jdk = javaToolchains.compilerFor(java.toolchain).get().metadata.installationPath.asFile
+    def configureEffects = tasks.register('configureEffects', Exec) {
+        inputs.file('src/main/cpp/CMakeLists.txt')
+        outputs.file(new File(nativeDir, 'CMakeCache.txt'))
+        commandLine 'cmake', '-S', 'src/main/cpp', '-B', nativeDir, '-G', 'Visual Studio 17 2022',
+                '-A', 'x64', "-DJDK_HOME=${jdk}"
+    }
+    def library = new File(nativeDir, 'Release/omni_effects.dll')
+    def buildEffects = tasks.register('buildEffects', Exec) {
+        dependsOn configureEffects
+        inputs.dir('src/main/cpp')
+        outputs.file(library)
+        commandLine 'cmake', '--build', nativeDir, '--config', 'Release'
+    }
+    tasks.named('processResources') {
+        dependsOn buildEffects
+        from(library) { into 'natives/omni/windows-x86_64' }
+    }
+}
+
 // Real-server transfer regressions stay outside the published mod JAR.
 sourceSets {
     gameTest {
@@ -263,6 +287,7 @@ tasks.named('test', Test).configure {
     inputs.file(minecraftAssetPropertiesFile)
     useJUnitPlatform()
     systemProperty 'starOrrery.gpuTests', providers.gradleProperty('starOrreryGpuTests').orElse('false').get()
+    systemProperty 'omni.test.nativeEffects', nativeEffects
     // Use the resource cache prepared by ModDev instead of assuming a pre-populated local cache.
     doFirst { testTask ->
         def assets = new Properties()

@@ -16,12 +16,14 @@ final class AutoCrafterAmountDraft {
         this.text = text;
     }
 
-    void sync(long value) {
+    boolean sync(long value) {
+        if (initialized && serverValue == value) return false;
         if (!initialized || !isDirty()) {
             text = Long.toString(value);
         }
         serverValue = value;
         initialized = true;
+        return true;
     }
 
     boolean isDirty() {

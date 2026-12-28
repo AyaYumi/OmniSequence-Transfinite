@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration>
+    <Appenders>
+        <Console name="TestConsole" target="SYSTEM_ERR">
+            <PatternLayout pattern="%level %logger{1}: %msg%ex{short.message}%n"/>
+        </Console>
+    </Appenders>
+    <Loggers>
+        <Root level="warn">
+            <AppenderRef ref="TestConsole"/>
+        </Root>
+    </Loggers>
+</Configuration>

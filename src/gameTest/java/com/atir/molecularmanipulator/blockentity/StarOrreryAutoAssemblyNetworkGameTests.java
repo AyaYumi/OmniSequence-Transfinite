@@ -83,8 +83,8 @@ public final class StarOrreryAutoAssemblyNetworkGameTests {
                 var plan = StarOrreryAutoAssembly.plan(core, 4, player);
                 var supply = plan.supplies().get(1);
                 helper.assertTrue(plan.blocked() == null && supply.tier() == 1 && supply.placed() == 0
-                                && supply.required() == 48 && supply.available() == 75,
-                        "Preview combines exactly 11 backpack anchors and 64 extractable anchors on this ME grid");
+                                && supply.required() == 48 && supply.available() == 48,
+                        "Preview caps the combined backpack and ME stock at the 48 missing anchors");
                 helper.assertTrue(player.getInventory().countItem(item) == 11
                                 && storage.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, source) == 64
                                 && drive.getOriginalCellInventory(0).getAvailableStacks().get(key) == 64,
@@ -94,6 +94,7 @@ public final class StarOrreryAutoAssemblyNetworkGameTests {
             helper.assertTrue(player.containerMenu instanceof StarComputationEngineMenu,
                     "Open the real server menu for the nearby survival player");
             menu[0] = (StarComputationEngineMenu) player.containerMenu;
+            menu[0].receiveClientAction("orrery_upgrade_view", "true");
             menu[0].broadcastChanges();
             helper.assertTrue(menu[0].canConfigure && menu[0].upgrades.entry(4).conditionsMet(),
                     "The synchronized upgrade conditions see the combined backpack and ME supply");
@@ -118,7 +119,7 @@ public final class StarOrreryAutoAssemblyNetworkGameTests {
                     "Subsequent native ticks neither debit the disk again nor synthesize a material refund");
             var plan = StarOrreryAutoAssembly.plan(core, 4, player);
             var quantum = plan.supplies().get(1);
-            helper.assertTrue(quantum.placed() == 48 && quantum.required() == 48 && quantum.available() == 27,
+            helper.assertTrue(quantum.placed() == 48 && quantum.required() == 48 && quantum.available() == 0,
                     "The completed preview credits 48 installed anchors while leaving the remaining disk inventory untouched");
             assertFourthRing(helper, fixture, core);
             helper.assertTrue(fixture.level.getEntitiesOfClass(ItemEntity.class, new AABB(fixture.origin).inflate(100)).isEmpty(),

@@ -20,11 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 public final class MolecularCenterLogic extends PatternProviderLogic implements MolecularBatchCraftingProvider {
@@ -33,8 +29,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
     private final MolecularCenterBlockEntity machine;
     private final IManagedGridNode node;
     private final AppEngInternalInventory fullPatternInventory;
-    private final List<IPatternDetails> availablePatterns = new ArrayList<>();
-    private final Set<IPatternDetails> availablePatternSet = new HashSet<>();
+    private final PatternSlotIndex<IPatternDetails> patterns = new PatternSlotIndex<>();
     private boolean rebuildScheduled;
     private int patternRevision;
     private final PatternUploadIndex uploadIndex = new PatternUploadIndex();
@@ -67,6 +62,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
 
     public void invalidateUploadIndex() {
         uploadIndex.invalidate();
+        patterns.invalidate();
     }
 
     /**
@@ -84,7 +80,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
 
     @Override
     public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
-        if (!machine.isOperational() || !availablePatternSet.contains(patternDetails)) {
+        if (!machine.isOperational() || !patterns.contains(patternDetails)) {
             return false;
         }
         var context = MolecularBatchDispatchContext.current(patternDetails, inputHolder);
@@ -102,7 +98,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
     public boolean molecularmanipulator$supportsBatching(IPatternDetails patternDetails) {
         return machine.isOperational() && !machine.hasActiveBatch()
                 && machine.getRemainingAssemblerBudget() > 0
-                && availablePatternSet.contains(patternDetails)
+                && patterns.contains(patternDetails)
                 && patternDetails instanceof IMolecularAssemblerSupportedPattern;
     }
 
@@ -113,7 +109,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
 
     @Override
     public long molecularmanipulator$getBatchLimit(IPatternDetails patternDetails, KeyCounter unitOutputs) {
-        return availablePatternSet.contains(patternDetails)
+        return patterns.contains(patternDetails)
                 ? machine.getBatchLimit(patternDetails, unitOutputs) : 0;
     }
 
@@ -143,38 +139,31 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
 
     @Override
     public void updatePatterns() {
-        availablePatterns.clear();
-        availablePatternSet.clear();
-        if (!machine.isFormed()) {
-            ICraftingProvider.requestUpdate(node);
-            return;
-        }
-        Level level = machine.getLevel();
-        if (level != null) {
-            int activeSlots = Math.min(ModConfig.activePatternSlots(), fullPatternInventory.size());
-            for (int slot = 0; slot < activeSlots; slot++) {
-                var stack = fullPatternInventory.getStackInSlot(slot);
-                if (!isSupportedPattern(stack)) {
-                    continue;
-                }
-                var details = PatternDetailsHelper.decodePattern(stack, level);
-                if (details instanceof IMolecularAssemblerSupportedPattern) {
-                    availablePatterns.add(details);
-                    availablePatternSet.add(details);
-                }
-            }
-        }
+        patterns.invalidate();
+        refreshPatterns();
+    }
+
+    private void refreshPatterns() {
+        Level level = machine.isFormed() ? machine.getLevel() : null;
+        int size = level == null ? 0 : Math.min(ModConfig.activePatternSlots(), fullPatternInventory.size());
+        patterns.refresh(size, level == null ? null : level.getRecipeManager().getRecipes(), slot -> {
+            var stack = fullPatternInventory.getStackInSlot(slot);
+            if (!isSupportedPattern(stack)) return null;
+            var details = PatternDetailsHelper.decodePattern(stack, level);
+            return details instanceof IMolecularAssemblerSupportedPattern ? details : null;
+        });
         ICraftingProvider.requestUpdate(node);
     }
 
     @Override
     public List<IPatternDetails> getAvailablePatterns() {
-        return Collections.unmodifiableList(availablePatterns);
+        return patterns.values();
     }
 
     @Override
     public void onChangeInventory(AppEngInternalInventory inventory, int slot) {
         if (inventory == fullPatternInventory) {
+            patterns.changed(slot);
             uploadIndex.slotChanged(inventory, slot);
             machine.onPatternInventoryChanged(slot);
         }
@@ -187,7 +176,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
         if (!machine.schedulePatternRebuild(() -> {
             rebuildScheduled = false;
             if (!machine.isRemoved()) {
-                updatePatterns();
+                refreshPatterns();
             }
         })) {
             rebuildScheduled = false;

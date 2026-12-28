@@ -71,6 +71,12 @@ public final class MolecularManipulatorScreen extends ResponsiveContainerScreen<
     }
 
     @Override
+    protected void updateBeforeRender() {
+        super.updateBeforeRender();
+        refreshPageButtons();
+    }
+
+    @Override
     public void containerTick() {
         super.containerTick();
         if (patternSearchDebounce > 0 && --patternSearchDebounce == 0) {

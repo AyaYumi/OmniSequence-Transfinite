@@ -2,7 +2,7 @@
 
 整合包作者与模组开发者可通过标准数据包、KubeJS `ServerEvents.recipes` 或 Java API 为**物质构筑井**添加加工配方、多轮研究树以及整机配方导入。搭建与日常操作见[中文 README](../README.zh-CN.md)或在控制器按 **G**。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.2`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。
+当前对应 **OmniSequence: Transfinite `21.3.1.4`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。
 [English](matter-research-api.md) · [API 索引](README.zh-CN.md) · [万物演算供应器 API](omni-provider-api.zh-CN.md)
 
 | 配方类型 | 作用 |
@@ -85,7 +85,7 @@ ServerEvents.recipes(event => {
 
 | 字段 | 要求与默认值 |
 | --- | --- |
-| `title` | 必填非空字符串或翻译键 |
+| `title` | 必填字符串或翻译键，不能为空或仅含空白字符 |
 | `stage` | 可选非负显示阶段，默认 `1`（`0` 为特殊研究，无罗马阶数前缀） |
 | `sort_order` | 可选排序整数，默认 `0`（相同时按 ID 排序） |
 | `prerequisites` | 可选前置研究 ID 列表，默认 `[]`（自引用／循环无效） |
@@ -95,7 +95,7 @@ ServerEvents.recipes(event => {
 | `ae_per_tick` | 可选有限非负功耗，默认 `256.0` |
 | `required_mods` | 可选必需模组 ID 列表，默认 `[]` |
 | `unlocks` | 可选解锁的完整构筑**配方 ID**（非物品 ID），默认 `[]` |
-| `depths` | 可选每轮深度表，省略时采用下表默认九轮 |
+| `depths` | 省略时使用下表的默认 9 轮。显式提供时，数组必须至少包含 1 项，不能为 `[]`。 |
 
 `depths` 单项字段：
 - `material_multiplier`：正 long，默认 `1`（若提供 `ingredients` 则忽略倍率）

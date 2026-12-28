@@ -230,7 +230,7 @@ final class MatterResearchPanel {
             action.setTooltip(Tooltip.create(text(!notice.isEmpty() ? notice : "action_hint")));
             action.active = !ordered && !preparing && (task != null || !maxed)
                     && prerequisitesMet(holder.value())
-                    && (task != null && !paused || menu.formed && !menu.building && !menu.dismantling && !menu.updatingStructure
+                    && (task != null && !paused || menu.formed && !menu.dismantling
                         && liveForSelected() && live.get("online").getAsBoolean() && live.has("affordable") && live.get("affordable").getAsBoolean());
             order.setMessage(text(preparing ? "stop_current" : task!=null ? "research_locked" : Screen.hasShiftDown() ? "order_max" : "order"));
             order.setTooltip(Tooltip.create(text(preparing?"stop_current_hint":task!=null?"research_locked_hint":Screen.hasShiftDown()?"order_max_hint":"order_hint")));

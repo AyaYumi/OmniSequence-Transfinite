@@ -19,6 +19,7 @@ public final class MolecularAutoCrafterScreen extends ResponsiveContainerScreen<
     private boolean directionsOpen;
     private final List<Button> sideButtons=new ArrayList<>();
     private final Button[] configs=new Button[9],runs=new Button[9];
+    private List<? extends Slot> patternSlots;
     private Button directionControl, outputModeControl;
     private Component outputModeTooltip, directionTooltip;
     private final Component[] sideTooltips=new Component[6];
@@ -28,7 +29,9 @@ public final class MolecularAutoCrafterScreen extends ResponsiveContainerScreen<
         Arrays.fill(sideTooltips,null);
         if(!adjacent())directionsOpen=false;
         ui=new OsqUi("seq_autocrafter");configureDirectionPage();super.init();
-        ui.inventory(menu);ui.slots(menu.getPatternSlots(),"res");sideButtons.clear();
+        patternSlots=menu.getPatternSlots();
+        ui.inventory(menu);ui.slots(patternSlots,"res");sideButtons.clear();
+        if(directionsOpen)for(var slot:patternSlots){slot.x=-1000;slot.y=-1000;}
         ui.text("block.molecularmanipulator.molecular_auto_crafter",()->directionsOpen?tr("output_directions")
                 :menu.getMachine().getBlockState().getBlock().getName());
         for(int i=0;i<9;i++){final int index=i;
@@ -74,9 +77,23 @@ public final class MolecularAutoCrafterScreen extends ResponsiveContainerScreen<
     private void openGuide(){
         OsqGuide.open("molecular_auto_crafter");
     }
+    @Override public void render(GuiGraphics g,int mx,int my,float pt){
+        if(!adjacent()&&directionsOpen){directionsOpen=false;rebuildWidgets();}
+        super.render(g,mx,my,pt);
+    }
+    @Override protected void updateBeforeRender(){
+        super.updateBeforeRender();
+        refreshControls();
+    }
+    private void refreshControls(){
+        directionControl.active=adjacent();
+        for(int i=0;i<configs.length;i++){
+            configs[i].active=runs[i].active=patternSlots.get(i).hasItem();
+            configs[i].visible=runs[i].visible=!directionsOpen;
+        }
+    }
     private void refresh(){boolean adjacent=adjacent();
-        if(!adjacent&&directionsOpen){directionsOpen=false;rebuildWidgets();return;}
-        directionControl.active=adjacent;
+        refreshControls();
         var directionHint=tr(adjacent?"output_directions_hint":"directions_network_hint");
         if(!directionHint.equals(directionTooltip)){directionControl.setTooltip(Tooltip.create(directionHint));directionTooltip=directionHint;}
         var tooltip=outputModeLabel().copy().append("\n").append(tr("output_mode_hint"));
@@ -88,14 +105,11 @@ public final class MolecularAutoCrafterScreen extends ResponsiveContainerScreen<
             var hint=OsqNeighborDirections.tooltip(menu.getMachine().getLevel(),menu.getMachine().getBlockPos(),side,outputSide(side),menu.outputSides);
             if(!hint.equals(sideTooltips[i])){b.setTooltip(Tooltip.create(hint));sideTooltips[i]=hint;}
         }
-        for(int i=0;i<9;i++){boolean present=menu.getPatternSlots().get(i).hasItem();configs[i].active=runs[i].active=present;
-            configs[i].visible=runs[i].visible=!directionsOpen;}
-        ui.slots(menu.getPatternSlots(),"res");
-        if(directionsOpen)for(var slot:menu.getPatternSlots()){slot.x=-1000;slot.y=-1000;}}
+    }
     @Override public void containerTick(){super.containerTick();refresh();}
     boolean directionsOpen(){return directionsOpen;}
     @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(key==256&&directionsOpen){directionsOpen=false;rebuildWidgets();return true;}return super.keyPressed(key,scan,mods);}
-    @Override protected void slotClicked(Slot slot,int id,int button,ClickType type){int i=menu.getPatternSlots().indexOf(slot);if(i>=0&&button==1&&type==ClickType.PICKUP){menu.requestConfig(i);return;}super.slotClicked(slot,id,button,type);}
+    @Override protected void slotClicked(Slot slot,int id,int button,ClickType type){int i=patternSlots.indexOf(slot);if(i>=0&&button==1&&type==ClickType.PICKUP){menu.requestConfig(i);return;}super.slotClicked(slot,id,button,type);}
     @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
     @Override public void drawFG(GuiGraphics g,int ox,int oy,int mx,int my){if(ui!=null)ui.foreground(g,font);}
     private static Component tr(String key,Object... args){return OsqUi.tr("gui.molecularmanipulator.auto_craft_"+key,args);}

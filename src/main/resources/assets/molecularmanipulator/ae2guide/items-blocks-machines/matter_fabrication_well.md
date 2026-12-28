@@ -30,17 +30,15 @@ The **Matter Fabrication Well** is the foundational multiblock of OmniSequence. 
 
 - **Dimensions:** **41 × 41** footprint, **27 blocks** tall (controller sits at local Y + 2, 15 blocks forward of center).
 - **Interior clearance:** The central fabrication field must remain empty. Check JEI's structure preview for exact material counts.
-- **Auto-build:** Place the controller, enable **Projection** to inspect conflicts, and click **Build** (places up to **64 blocks/tick**, pulling from player inventory first and connected ME storage second). Alternatively, order a complete building package via a [Spatial Folding Assembler](folded_buildings.md).
+- **Construction:** Order a complete building package via a [Spatial Folding Assembler](folded_buildings.md) and deploy it with a **Star Chart Calibrator**, or build manually using JEI's structure preview.
 - **44 service bays:** Replace specific highlighted casings with [Ports](matter_fabrication_ports.md) or [Pattern Assemblies](matter_fabrication_pattern_assembly.md) — **24** along the front step row and **20** around the central collar (5 per side). Holding a port or assembly highlights valid bays in cyan and occupied bays in orange. Placing them outside designated bays does not connect them.
 
 ## Power, Channels & Network Links
 
 - **Channels:** **1 AE2 channel** on the controller for the entire well. Pattern Assemblies consume **0 channels** and bridge directly through the formed structure.
 - **Idle power:** **16 AE/t** base. Research and fabrication draw additional AE/t while active; research and fabrication can run concurrently when power allows.
-- **Wireless & Quantum links:**
-  - **Remote Connection sidebar:** Bind to a same-team [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t** on the controller node; ports and assemblies manage the same controller binding).
-  - **Quantum slot:** Insert a paired Quantum Entangled Singularity linked to a powered [Quantum Bridge](ae2:items-blocks-machines/quantum_bridge.md) (+**512 AE/t**, works even before formation to pull construction blocks).
-- **Chunk loading:** If the server allows automatic chunk loading, the well keeps its chunks loaded during construction and while the structure is complete.
+- **Remote link:** Bind to a same-team [Sequence Wireless Hub](sequence_array_controller.md) in the Remote Connection sidebar (+**512 AE/t** on the controller node; ports and assemblies manage the same controller binding).
+- **Chunk loading:** If the server allows automatic chunk loading, the well keeps its chunks loaded while the structure is complete.
 
 ## Effects & Relocation
 
@@ -57,9 +55,8 @@ The controller, structure blocks, and manual ports require no research unlock.
 
 | Symptom | Cause & Fix |
 | --- | --- |
-| Build stalls | Check missing materials, clear red projection conflicts, verify world height bounds (`Y - 2` to `Y + 24`), and keep chunks loaded. |
 | Structure incomplete | Run **Check** in the controller; ensure ports and assemblies replace highlighted bay casings rather than sitting adjacent. |
-| Offline / unpowered | Verify wired cable, wireless binding, or quantum singularity link, plus 1 free channel and sufficient ME power. |
+| Offline / unpowered | Verify wired cable or wireless hub binding, plus 1 free channel and sufficient ME power. |
 | Fabrication will not start | Confirm the recipe's research branch is unlocked on this well, ingredients/catalysts are present, and output storage has space. |
 
 ## Related Pages

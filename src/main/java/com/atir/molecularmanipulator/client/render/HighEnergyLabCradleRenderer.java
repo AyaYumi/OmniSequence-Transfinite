@@ -4,6 +4,7 @@ import com.atir.molecularmanipulator.block.LabPlatformGeometry;
 import com.atir.molecularmanipulator.blockentity.HighEnergyLabCradleBlockEntity;
 import com.atir.molecularmanipulator.world.LabCrystallization;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -101,7 +102,11 @@ public final class HighEnergyLabCradleRenderer implements BlockEntityRenderer<Hi
     }
 
     private static void startup(PoseStack poses, MultiBufferSource buffers, float age, boolean advancing) {
-        var out = buffers.getBuffer(OmniRenderLayers.additiveDepthColor());
+        PreparedColorVertices.render(buffers.getBuffer(OmniRenderLayers.additiveDepthColor()),
+                out -> startup(poses, out, age, advancing));
+    }
+
+    private static void startup(PoseStack poses, VertexConsumer out, float age, boolean advancing) {
         float charge = LabCrystallization.portion(age, 0, LabCrystallization.INTAKE_START);
         float pulse = .5F + .5F * (float) Math.sin(age * .3);
         int color = OmniRenderGeometry.argb(advancing ? 0xB9A0FF : 0xFFD58A, 130 + (int) (60 * pulse));
@@ -116,13 +121,17 @@ public final class HighEnergyLabCradleRenderer implements BlockEntityRenderer<Hi
     }
 
     private static void trail(PoseStack poses, MultiBufferSource buffers, float age, boolean output) {
-        var out = buffers.getBuffer(OmniRenderLayers.additiveDepthColor());
+        PreparedColorVertices.render(buffers.getBuffer(OmniRenderLayers.additiveDepthColor()),
+                out -> trail(poses, out, age, output));
+    }
+
+    private static void trail(PoseStack poses, VertexConsumer out, float age, boolean output) {
         float start = Math.max(output ? LabCrystallization.ABSORBED : LabCrystallization.INTAKE_START, age - 10);
+        Vec3 second = output ? LabCrystallization.outputPosition(start) : LabCrystallization.inputPosition(start);
         for (int i = 0; i < 10; i++) {
-            float a = start + (age - start) * i / 10;
             float b = start + (age - start) * (i + 1) / 10;
-            Vec3 first = output ? LabCrystallization.outputPosition(a) : LabCrystallization.inputPosition(a);
-            Vec3 second = output ? LabCrystallization.outputPosition(b) : LabCrystallization.inputPosition(b);
+            Vec3 first = second;
+            second = output ? LabCrystallization.outputPosition(b) : LabCrystallization.inputPosition(b);
             if (first.distanceToSqr(second) < .000001) continue;
             int color = OmniRenderGeometry.argb(output ? 0x9FF5CF : 0xACB5FF, 20 + i * 12);
             OmniRenderGeometry.beam(poses.last(), out, first, second, .035F, .035F, color);

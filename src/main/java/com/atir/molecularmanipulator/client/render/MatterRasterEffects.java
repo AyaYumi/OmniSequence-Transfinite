@@ -96,13 +96,14 @@ public final class MatterRasterEffects {
             double sweep=-4.2+fraction(time*0.023)*8.4;
             line(pose,output,new Vec3(-4.2,scan+0.018,sweep),new Vec3(4.2,scan+0.018,sweep),stroke*0.65F,GOLD,glow?22:205);
             for(int stream=0;stream<4;stream++) {
+                var path = motePath(frame, stream);
                 int count=detailed?18:8;
                 for(int particle=0;particle<count;particle++){
                     double travel=fraction(time*0.011+particle/(double)count+stream*0.17);
-                    var point=mote(frame,stream,travel);
+                    var point=path.at(travel);
                     double size=0.045+0.035*(0.5+0.5*Math.sin(particle*2.7));
                     OmniRenderGeometry.orientedBox(pose,output,point,new Vec3(size,0,0),new Vec3(0,size,0),new Vec3(0,0,size),OmniRenderGeometry.argb(GOLD,glow?24:210));
-                    if(detailed)line(pose,output,mote(frame,stream,Math.max(0,travel-0.023)),point,stroke*0.45F,MILK,glow?8:75);
+                    if(detailed)line(pose,output,path.at(Math.max(0,travel-0.023)),point,stroke*0.45F,MILK,glow?8:75);
                 }
             }
         }
@@ -148,6 +149,19 @@ public final class MatterRasterEffects {
     }
 
     public static Vec3 mote(Frame frame,int stream,double travel){
+        return motePath(frame, stream).at(travel);
+    }
+
+    private record MotePath(Vec3 start, Vec3 control, Vec3 end) {
+        Vec3 at(double travel) {
+            double t = Math.clamp(travel, 0, 1);
+            double a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+            return new Vec3(start.x * a + control.x * b + end.x * c,
+                    start.y * a + control.y * b + end.y * c, start.z * a + control.z * b + end.z * c);
+        }
+    }
+
+    private static MotePath motePath(Frame frame, int stream) {
         var emitter=MatterPearlGeometry.fieldEmitters().get(stream);
         var start=new Vec3(emitter.getX(),emitter.getY()-MatterPearlGeometry.CENTER_Y+0.56,emitter.getZ());
         int sx=emitter.getX()<0?-1:1,sz=emitter.getZ()<0?-1:1;
@@ -155,7 +169,7 @@ public final class MatterRasterEffects {
         double radiusX=bounds.radiusX()*0.68,radiusZ=bounds.radiusZ()*0.68;
         var end=new Vec3(sx*radiusX,frame.scanHeight(),sz*radiusZ).yRot((float)Math.toRadians(frame.rotation()));
         var control=new Vec3(sx*5.1,-1.8,sz*4.3);
-        double t=Math.clamp(travel,0,1);return start.scale((1-t)*(1-t)).add(control.scale(2*t*(1-t))).add(end.scale(t*t));
+        return new MotePath(start, control, end);
     }
     private static Vec3 polar(double radius,double angle,double y){return new Vec3(Math.cos(angle)*radius,y,Math.sin(angle)*radius);}
     private static void line(PoseStack.Pose pose,VertexConsumer out,Vec3 a,Vec3 b,float width,int rgb,int alpha){OmniRenderGeometry.beam(pose,out,a,b,width,width,OmniRenderGeometry.argb(rgb,alpha));}

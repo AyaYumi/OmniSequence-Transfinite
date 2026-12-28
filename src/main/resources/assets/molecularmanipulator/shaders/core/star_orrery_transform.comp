@@ -5,16 +5,13 @@
 layout(local_size_x = 64) in;
 layout(std430, binding = 0) readonly buffer SourceVertices { uint sourceWords[]; };
 layout(std430, binding = 1) buffer TransformedVertices { uint targetWords[]; };
-uniform mat4 Pose;
-uniform mat3 NormalPose;
+uniform mat4 Pose[8];
+uniform mat3 NormalPose[8];
 uniform ivec4 Layout; // stride, color, light, normal
 uniform ivec3 Extended; // material IDs, midpoint UV, tangent
 uniform uint QuadCount;
-uniform uint SceneLight;
-uniform uint Color;
-uniform uvec2 Material;
-uniform bool NormalizeNormal;
-uniform bool Mirrored;
+uniform uvec4 Appearance[8]; // light, color, material (low, high)
+uniform uint Flags[8]; // normalize, mirrored
 
 uint read32(uint offset) {
     uint word = offset >> 2u, shift = (offset & 3u) * 8u;
@@ -49,36 +46,81 @@ void writeDirection(uint offset, uint value) {
     write8(offset, value); write8(offset + 1u, value >> 8u); write8(offset + 2u, value >> 16u);
 }
 
+uint lit(uint scene, uint baked) {
+    return max(scene & 65535u, baked & 65535u) | (max(scene >> 16u, baked >> 16u) << 16u);
+}
+uint halves(uint left, uint right) { return (left >> 16u) | (right << 16u); }
+
+// Two 54-byte vertices share a word at the tangent/position boundary. Merge
+// the animated fields in registers; preserve every seeded byte outside them.
+void transformPair(uint src, uint dst, mat4 pose, uvec4 app, uint n, uint t) {
+    vec3 a = uintBitsToFloat(uvec3(sourceWords[src], sourceWords[src+1u], sourceWords[src+2u]));
+    uvec3 p = floatBitsToUint((pose * vec4(a, 1.0)).xyz);
+    targetWords[dst] = p.x;
+    targetWords[dst+1u] = p.y;
+    targetWords[dst+2u] = p.z;
+    targetWords[dst+3u] = app.y;
+    targetWords[dst+7u] = lit(app.x, sourceWords[src+7u]);
+    targetWords[dst+8u] = (targetWords[dst+8u] & 0xff000000u) | n;
+    targetWords[dst+9u] = app.z;
+    targetWords[dst+10u] = (targetWords[dst+10u] & 0xffff0000u) | (app.w & 65535u);
+    targetWords[dst+12u] = (targetWords[dst+12u] & 65535u) | (t << 16u);
+
+    vec3 b = uintBitsToFloat(uvec3(halves(sourceWords[src+13u], sourceWords[src+14u]),
+            halves(sourceWords[src+14u], sourceWords[src+15u]), halves(sourceWords[src+15u], sourceWords[src+16u])));
+    p = floatBitsToUint((pose * vec4(b, 1.0)).xyz);
+    targetWords[dst+13u] = (targetWords[dst+13u] & 0xff00u) | halves(t, p.x);
+    targetWords[dst+14u] = halves(p.x, p.y);
+    targetWords[dst+15u] = halves(p.y, p.z);
+    targetWords[dst+16u] = halves(p.z, app.y);
+    targetWords[dst+17u] = (targetWords[dst+17u] & 0xffff0000u) | (app.y >> 16u);
+    uint light = lit(app.x, halves(sourceWords[src+20u], sourceWords[src+21u]));
+    targetWords[dst+20u] = (targetWords[dst+20u] & 65535u) | (light << 16u);
+    targetWords[dst+21u] = halves(light, n);
+    targetWords[dst+22u] = (targetWords[dst+22u] & 0xff00u) | halves(n, app.z);
+    targetWords[dst+23u] = halves(app.z, app.w);
+    targetWords[dst+26u] = (targetWords[dst+26u] & 0xff000000u) | t;
+}
+
 void main() {
     uint quad = gl_GlobalInvocationID.x;
     if (quad >= QuadCount) return;
+    uint instance = gl_GlobalInvocationID.y;
+    uvec4 appearance = Appearance[instance];
+    uint flags = Flags[instance];
     uint stride = uint(Layout.x), start = quad * stride * 4u;
+    uint destination = instance * QuadCount * stride * 4u;
     // The resident output was seeded from source once at allocation. UVs, overlay, mid-UV,
     // normal padding and tangent handedness stay intact; only dynamic bytes are rewritten.
     // Keep read/modify/write for unaligned words, and keep the Java inter-draw storage barrier.
-    vec3 normal = NormalPose * direction(start + uint(Layout.w));
-    if (NormalizeNormal) normal = normalize(normal);
-    if (Mirrored) normal = -normal;
+    vec3 normal = NormalPose[instance] * direction(start + uint(Layout.w));
+    if ((flags & 1u) != 0u) normal = normalize(normal);
+    if ((flags & 2u) != 0u) normal = -normal;
     uint faceNormal = packDirection(normal);
-    vec3 tangent = mat3(Pose) * direction(start + uint(Extended.z));
+    vec3 tangent = mat3(Pose[instance]) * direction(start + uint(Extended.z));
     if (dot(tangent, tangent) > 0.0) tangent = normalize(tangent);
     uint faceTangent = packDirection(tangent);
+    if (Layout == ivec4(54, 12, 28, 32) && Extended == ivec3(36, 42, 50)) {
+        uint src = quad * 54u, dst = src + instance * QuadCount * 54u;
+        transformPair(src, dst, Pose[instance], appearance, faceNormal, faceTangent);
+        transformPair(src + 27u, dst + 27u, Pose[instance], appearance, faceNormal, faceTangent);
+        return;
+    }
     for (uint corner = 0u; corner < 4u; ++corner) {
-        uint vertex = start + corner * stride;
-        vec3 local = vec3(uintBitsToFloat(read32(vertex)), uintBitsToFloat(read32(vertex + 4u)),
-                          uintBitsToFloat(read32(vertex + 8u)));
-        vec3 position = (Pose * vec4(local, 1.0)).xyz;
+        uint source = start + corner * stride, vertex = destination + source;
+        vec3 local = vec3(uintBitsToFloat(read32(source)), uintBitsToFloat(read32(source + 4u)),
+                          uintBitsToFloat(read32(source + 8u)));
+        vec3 position = (Pose[instance] * vec4(local, 1.0)).xyz;
         write32(vertex, floatBitsToUint(position.x));
         write32(vertex + 4u, floatBitsToUint(position.y));
         write32(vertex + 8u, floatBitsToUint(position.z));
-        write32(vertex + uint(Layout.y), Color);
-        uint baked = read32(vertex + uint(Layout.z));
-        write32(vertex + uint(Layout.z), max(SceneLight & 65535u, baked & 65535u)
-                | (max(SceneLight >> 16u, baked >> 16u) << 16u));
+        write32(vertex + uint(Layout.y), appearance.y);
+        uint baked = read32(source + uint(Layout.z));
+        write32(vertex + uint(Layout.z), lit(appearance.x, baked));
         writeDirection(vertex + uint(Layout.w), faceNormal);
         writeDirection(vertex + uint(Extended.z), faceTangent);
-        write32(vertex + uint(Extended.x), Material.x);
-        write8(vertex + uint(Extended.x) + 4u, Material.y);
-        write8(vertex + uint(Extended.x) + 5u, Material.y >> 8u);
+        write32(vertex + uint(Extended.x), appearance.z);
+        write8(vertex + uint(Extended.x) + 4u, appearance.w);
+        write8(vertex + uint(Extended.x) + 5u, appearance.w >> 8u);
     }
 }

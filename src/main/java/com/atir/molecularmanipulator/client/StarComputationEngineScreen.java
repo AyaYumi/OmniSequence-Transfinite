@@ -7,6 +7,7 @@ import appeng.client.gui.style.ScreenStyle;
 import com.atir.molecularmanipulator.client.gui.theme.OsqFonts;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
+import com.atir.molecularmanipulator.starcomputation.StarOrreryRepairSummary;
 import com.atir.molecularmanipulator.starcomputation.StarComputationRecipeCatalog.Entry;
 import com.atir.molecularmanipulator.starcomputation.StarComputationBenefits;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeCatalog;
@@ -57,6 +58,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     private int selectedUpgradeLevel;
     private double upgradeScroll;
     private Button overclock, unlock, refresh, prerequisites, reclaim, guide, startUpgrade, pauseUpgrade;
+    private Button repair, repairBody, preview, align;
+    private MachineEffectButton effects;
     private UpgradeRequirements upgradeRequirements;
     private final List<Button> nodeButtons = new ArrayList<>();
     private final List<Button> levelButtons = new ArrayList<>();
@@ -78,7 +81,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         ui.hide(entry -> "ctl".equals(entry.kind) || "edge".equals(entry.kind));
         configureRecipePage();
         imageWidth = ui.layout.width;
-        imageHeight = ui.layout.height - (recipesPage ? RECIPE_COMPACT : 0);
+        imageHeight = ui.layout.height - (recipesPage ? RECIPE_COMPACT : 0) + 24;
         super.init();
         ui.inventory(menu);
         nodeButtons.clear();
@@ -91,21 +94,31 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     private void initControls() {
+        effects = addScreenWidget(new MachineEffectButton(ui, ui.buttonBox(imageWidth - 128, imageHeight - 21, 120, 18),
+                leftPos, topPos, () -> menu.dynamicEffectOverride, menu::requestDynamicEffectLevel));
         overclock = addScreenWidget(new EngineButton("overclock", this::overclockLabel,
                 () -> request(menu::requestToggleOverclock)));
-        overclock.setTooltip(Tooltip.create(tr("overclock_help")));
+        repair = addScreenWidget(new EngineButton("ov_repair", () -> repairLabel(summary().target(), false),
+                () -> repair(summary().target())));
+        repairBody = addScreenWidget(new EngineButton("ov_body", () -> tr(scope(0).partial() ? "repair.batch_body" : "repair.body"),
+                () -> repair(0)));
+        preview = addScreenWidget(new EngineButton("ov_preview", () -> tr(projecting() ? "repair.hide" : "repair.preview"),
+                () -> menu.requestPreview(projecting() ? -1 : summary().target())));
+        align = addScreenWidget(new EngineButton("ov_align", () -> tr("repair.align"), () -> request(menu::requestAlign)));
         unlock = addScreenWidget(new EngineButton("unlock", this::unlockLabel,
                 () -> request(() -> menu.requestUnlock(selected().id()))));
         refresh = addScreenWidget(new EngineButton("refresh", () -> tr("refresh"),
                 () -> request(menu::requestRefresh)));
         reclaim = addScreenWidget(new EngineButton("reclaim", this::reclaimLabel,
                 () -> request(menu::requestReclaim)));
-        reclaim.setTooltip(Tooltip.create(tr("reclaim_help")));
         prerequisites = addScreenWidget(new EngineButton("prerequisites", () -> tr("view_prerequisites"),
                 this::selectPrerequisite));
         guide = addScreenWidget(new EngineButton("guide", () -> tr("guide"), () -> OsqGuide.open("star_computation_engine")));
         startUpgrade = addScreenWidget(new EngineButton("upgrade_start", this::startUpgradeLabel,
-                () -> { if (upgradeState().canStart()) request(() -> menu.requestStartUpgrade(selectedUpgradeLevel)); }));
+                () -> {
+                    if (repairSelected()) repair(selectedUpgradeLevel);
+                    else if (upgradeState().canStart()) request(() -> menu.requestStartUpgrade(selectedUpgradeLevel));
+                }));
         pauseUpgrade = addScreenWidget(new EngineButton("upgrade_pause", this::pauseUpgradeLabel,
                 () -> { if (upgradeState().canPause()) request(menu::requestPauseUpgrade); }));
         upgradeRequirements = addScreenWidget(new UpgradeRequirements(ui.layout.findControl("up_requirements")));
@@ -154,6 +167,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
 
     private void setPage(boolean recipes) {
         if (recipesPage == recipes && !upgradePage) return;
+        if (upgradePage) menu.setUpgradeView(false);
         recipesPage = recipes;
         upgradePage = false;
         rebuildWidgets();
@@ -213,6 +227,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     /** Local navigation only. Neither switching pages nor closing the screen changes calibration. */
     private void setUpgradePage() {
         if (upgradePage) return;
+        menu.setUpgradeView(true);
         recipesPage = false;
         upgradePage = true;
         if (selectedUpgradeLevel == 0) selectedUpgradeLevel = menu.upgradeTarget >= 4 ? menu.upgradeTarget
@@ -326,47 +341,128 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         updateControls();
     }
 
-    private void updateControls() {
+    private StarOrreryRepairSummary summary() {
+        return menu.repairSummary == null ? StarOrreryRepairSummary.EMPTY : menu.repairSummary;
+    }
+
+    private StarOrreryRepairSummary.Scope scope(int level) { return summary().scope(level); }
+    private boolean damaged() {
+        return !menu.formed || litRings() < summary().target() || summary().facing() != null;
+    }
+    private boolean repairSelected() {
+        return selectedUpgradeLevel > 0 && selectedUpgradeLevel <= summary().limit()
+                && (!menu.formed || litRings() < selectedUpgradeLevel);
+    }
+    private boolean projecting() {
+        return menu.repairSummary != null && StarOrreryRepairPreviewClient.active(menu.corePosition());
+    }
+    private void repair(int level) {
+        boolean partial = scope(level).partial();
+        request(() -> menu.requestRepair(level, partial));
+    }
+    private Component repairLabel(int level, boolean selected) {
+        if (scope(level).partial()) return tr(selected ? "repair.batch_level" : "repair.batch", level);
+        return tr(selected ? "repair.level" : "repair.start", level);
+    }
+    private Component damageLine(StarOrreryRepairSummary.Scope scope, int level) {
+        return tr("repair.counts", scope.body(), scope.base(), level, scope.rings());
+    }
+    private Component issueLine(StarOrreryRepairSummary.Scope scope) {
+        return scope.first() == null ? tr("repair.available", scope.available(), scope.total())
+                : tr("repair.blocked", scope.blocked(), scope.unloaded(), scope.first().toShortString());
+    }
+    private Component materialLine(StarOrreryRepairSummary.Demand demand) {
+        return tr("repair.material", demand.part().block().getName(), demand.missing(), demand.available());
+    }
+    private Component repairTooltip(int level) {
+        var scope = scope(level);
+        var tooltip = damageLine(scope, level).copy().append("\n").append(issueLine(scope));
+        for (var demand : scope.demands()) {
+            tooltip.append("\n").append(materialLine(demand).copy().withStyle(demand.available() < demand.missing()
+                    ? net.minecraft.ChatFormatting.RED : net.minecraft.ChatFormatting.GREEN));
+        }
+        return tooltip.append("\n").append(tr("repair.help"));
+    }
+    private Component facingHint() {
+        return tr("repair.facing", tr("repair." + summary().facing().getName()), summary().hits());
+    }
+
+    @Override
+    protected void updateBeforeRender() {
+        super.updateBeforeRender();
+        updateControlState();
+    }
+
+    private void updateControlState() {
         if (overclock == null) return;
-        selected();
+        effects.active = menu.canConfigure;
+        var node = selected();
         researchScroll = Math.clamp(researchScroll, 0, Math.max(0, menu.nodes().size() - RESEARCH_ROWS));
         boolean overviewPage = !recipesPage && !upgradePage;
+        repair.visible = overviewPage && damaged();
+        repair.active = !waiting() && menu.canConfigure && summary().limit() > 0;
+        preview.visible = overviewPage && (damaged() || projecting());
+        preview.active = !waiting() && menu.canConfigure;
+        align.visible = repair.visible && summary().facing() != null;
+        align.active = repair.active;
+        repairBody.visible = repair.visible && !menu.formed && summary().target() > 0;
+        repairBody.active = repair.active;
         overclock.visible = overviewPage;
         overclock.active = !waiting() && menu.canToggleOverclock();
         refresh.visible = overviewPage;
         refresh.active = !waiting() && menu.canConfigure;
         reclaim.visible = overviewPage;
-        reclaim.active = !waiting() && menu.canConfigure;
+        reclaim.active = !waiting() && menu.canConfigure && menu.formed;
         unlock.visible = recipesPage;
-        unlock.active = !waiting() && menu.canUnlock(selected());
+        unlock.active = recipesPage && !waiting() && menu.canUnlock(node);
         prerequisites.visible = recipesPage;
-        prerequisites.active = selected().prerequisites().stream().anyMatch(parent -> menu.indexOf(parent.id()) >= 0);
-        prerequisites.setTooltip(Tooltip.create(nodeTooltip(selected())));
+        prerequisites.active = recipesPage && node.prerequisites().stream().anyMatch(parent -> menu.indexOf(parent.id()) >= 0);
         guide.visible = !upgradePage;
-        var state = upgradeState();
-        startUpgrade.visible = upgradePage && !state.automatic() && !state.certified();
-        startUpgrade.active = state.canStart();
-        startUpgrade.setTooltip(Tooltip.create(upgradeActionTooltip()));
-        pauseUpgrade.visible = upgradePage && state.serverTarget() >= 4;
-        pauseUpgrade.active = state.canPause();
-        pauseUpgrade.setTooltip(Tooltip.create(up("pause_help", state.serverTarget())));
-        upgradeRequirements.visible = upgradePage;
-        if (upgradePage) upgradeRequirements.syncRows();
-        for (int i = 0; i < levelButtons.size(); i++) {
-            int level = i + 1;
-            var button = levelButtons.get(i);
-            button.visible = upgradePage;
-            button.setTooltip(Tooltip.create(up("level_tooltip", level, number(menu.levelThreshold(level)),
-                    levelState(level)).copy().append("\n").append(up("preview_help"))));
+        if (upgradePage) {
+            var state = upgradeState();
+            startUpgrade.visible = repairSelected() || !state.automatic() && !state.certified();
+            startUpgrade.active = repairSelected() ? menu.canConfigure && !waiting() : state.canStart();
+            pauseUpgrade.visible = state.serverTarget() >= 4;
+            pauseUpgrade.active = state.canPause();
+        } else {
+            startUpgrade.visible = pauseUpgrade.visible = false;
         }
+        upgradeRequirements.visible = upgradePage;
+        for (var button : levelButtons) button.visible = upgradePage;
         for (int row = 0; row < nodeButtons.size(); row++) {
             int index = researchScroll + row;
             var button = nodeButtons.get(row);
             button.visible = recipesPage && index < menu.nodes().size();
             button.active = button.visible;
-            if (button.visible) button.setTooltip(Tooltip.create(nodeTooltip(menu.node(index))));
         }
         researchScrollbar.visible = recipesPage && menu.nodes().size() > RESEARCH_ROWS;
+    }
+
+    private void updateControls() {
+        if (overclock == null) return;
+        updateControlState();
+        if (repair.visible) repair.setTooltip(Tooltip.create(repairTooltip(summary().target())));
+        if (repairBody.visible) repairBody.setTooltip(Tooltip.create(repairTooltip(0)));
+        if (align.visible) align.setTooltip(Tooltip.create(facingHint()));
+        overclock.setTooltip(Tooltip.create(tr(menu.formed ? "overclock_help" : "result.structure_incomplete")));
+        reclaim.setTooltip(Tooltip.create(tr(menu.formed ? "reclaim_help" : "result.structure_incomplete")));
+        if (recipesPage) {
+            prerequisites.setTooltip(Tooltip.create(nodeTooltip(selected())));
+            for (int row = 0; row < nodeButtons.size(); row++) {
+                var button = nodeButtons.get(row);
+                if (button.visible) button.setTooltip(Tooltip.create(nodeTooltip(menu.node(researchScroll + row))));
+            }
+        }
+        if (upgradePage) {
+            startUpgrade.setTooltip(Tooltip.create(upgradeActionTooltip()));
+            pauseUpgrade.setTooltip(Tooltip.create(up("pause_help", upgradeState().serverTarget())));
+            upgradeRequirements.syncRows();
+            for (int i = 0; i < levelButtons.size(); i++) {
+                int level = i + 1;
+                levelButtons.get(i).setTooltip(Tooltip.create(up("level_tooltip", level, number(menu.levelThreshold(level)),
+                        levelState(level)).copy().append("\n").append(up("preview_help"))));
+            }
+        }
     }
 
     @Override
@@ -428,7 +524,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             g.drawManaged(() -> {
                 drawRings(g);
                 drawLevel(g);
-                drawBenefitIcons(g);
+                if (!damaged() && !projecting()) drawBenefitIcons(g);
             });
         }
         g.pose().popPose();
@@ -449,7 +545,9 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         if (recipesPage) drawRecipes(g); else drawOverview(g);
         boolean feedback = waiting() || Util.getMillis() < resultUntil && menu.actionResult != ActionResult.NONE;
         int networkOffset = recipesPage ? RECIPE_COMPACT : 0;
-        if (!feedback) {
+        if (!feedback && !menu.formed && menu.networkOnline) {
+            centeredText(g, tr("repair.online"), 213, 258 - networkOffset, 170, 7.5f, "accent", "left");
+        } else if (!feedback) {
             centeredText(g, tr(menu.networkOnline ? "network_online" : "network_offline"), 213, 258 - networkOffset, 82,
                     7.5f, menu.networkOnline ? "ink2" : "muted", "left");
             if (!recipesPage) centeredText(g, tr("consumption", number(menu.infoConsumption)), 299, 258, 84,
@@ -465,7 +563,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                 result = tr("node_result", nodeLabel(menu.node(menu.resultNode)), result);
             }
             boolean success = switch (menu.actionResult) {
-                case UNLOCKED, ALREADY_UNLOCKED, OVERCLOCK_ENABLED, OVERCLOCK_DISABLED, STRUCTURE_REFRESHED -> true;
+                case UNLOCKED, ALREADY_UNLOCKED, OVERCLOCK_ENABLED, OVERCLOCK_DISABLED, STRUCTURE_REFRESHED,
+                        REPAIRED, PARTIAL, ALIGNED -> true;
                 default -> false;
             };
             centeredText(g, result, 213, 258 - networkOffset, 170, 7.5f,
@@ -515,6 +614,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     private Component levelState(int level) {
+        if (level <= summary().limit() && litRings() < level) return tr("repair.level", level);
         if (level <= 3) {
             if (!upgradeCatalog().entry(level).autoBuild()) return up("automatic_short");
             if (litRings() >= level) return up("certified_short");
@@ -536,6 +636,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     private Component selectedUpgradeStatus() {
+        if (repairSelected()) return issueLine(scope(selectedUpgradeLevel));
         var state = upgradeState();
         if (state.restoring()) return up("status." + knownUpgradeStatus(state.status()));
         if (state.automatic()) return up("status.automatic");
@@ -558,6 +659,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
 
     private Component startUpgradeLabel() {
         if (waiting()) return tr("waiting");
+        if (repairSelected()) return repairLabel(selectedUpgradeLevel, true);
         var state = upgradeState();
         if (state.preview()) return up("preview_button", state.selectedLevel());
         if (state.running() && state.serverTarget() == state.selectedLevel()) return up("running_button", state.selectedLevel());
@@ -569,6 +671,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     private Component pauseUpgradeLabel() { return waiting() ? tr("waiting") : up("pause", menu.upgradeTarget); }
 
     private Component upgradeActionTooltip() {
+        if (repairSelected()) return repairTooltip(selectedUpgradeLevel);
         var entry = selectedUpgrade();
         var tooltip = selectedUpgradeStatus().copy();
         if (entry.autoBuild()) tooltip.append("\n").append(up("auto_build_help"));
@@ -624,7 +727,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         fill(g, 352, 51, 31, 25, color("accent_fill"));
         centeredText(g, Component.literal("L" + level), 353, 63, 30, 13, "inverse", "center");
         centeredText(g, levelState(level), 213, 83, 170, 7.5f, "accent", "left");
-        centeredText(g, up(upgradeState().certified() ? "requirements_reference" : "requirements"),
+        centeredText(g, repairSelected() ? tr("repair.start") : up(upgradeState().certified() ? "requirements_reference" : "requirements"),
                 213, 108, 103, 7.5f, "ink", "left");
         centeredText(g, upgradeRequirements.rangeLabel(), 316, 108, 67, 7.5f, "ink2", "right");
         centeredText(g, up("hover_help"), 213, 233, 170, 6.5f, "ink2", "left");
@@ -671,6 +774,15 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     private List<Row> upgradeRows() {
         int level = selectedUpgrade().level();
         var rows = new ArrayList<Row>();
+        if (repairSelected()) {
+            var scope = scope(level);
+            var details = List.of(issueLine(scope), tr("repair.help"));
+            rows.add(new Row(0, false, damageLine(scope, level), details));
+            if (scope.first() != null) rows.add(new Row(0, false, issueLine(scope), details));
+            for (var demand : scope.demands()) rows.add(new Row(0, demand.available() >= demand.missing(),
+                    materialLine(demand), details));
+            return rows;
+        }
         rows.add(new Row(0, menu.formed, up("row.core"), List.of(
                 up("core", tr(menu.formed ? "formed" : "incomplete")), up("help.core"))));
         var entry = selectedUpgrade();
@@ -749,6 +861,19 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         small(g, Component.literal(number(menu.effectiveEntropy) + " / " + number(menu.levelThreshold(next))),
                 286, 103, 97, "feature_ink", "right");
 
+        if (damaged() || projecting()) {
+            var scope = scope(summary().target());
+            label(g, tr("repair.title", summary().target()), 213, 135, 170, "ink");
+            small(g, damageLine(scope, summary().target()), 213, 146, 170, "ink2");
+            if (scope.first() != null) {
+                small(g, tr("repair.conflicts", scope.blocked(), scope.unloaded()), 213, 156, 170, "warning");
+                small(g, Component.literal(scope.first().toShortString()), 213, 166, 170, "warning");
+            } else {
+                small(g, issueLine(scope), 213, 160, 170, scope.total() > scope.available() ? "warning" : "accent");
+            }
+            if (summary().facing() != null) small(g, facingHint(), 213, 177, 170, "accent");
+            return;
+        }
         label(g, tr("network_benefits"), 213, 132, 106, "ink");
         small(g, tr(benefit.infinite() ? "infinite_overclock" : benefit.overclocked() ? "overclock_double" : "base_benefits"),
                 318, 132, 65, "accent", "right");

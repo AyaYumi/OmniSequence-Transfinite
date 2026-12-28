@@ -1,7 +1,6 @@
 package com.atir.molecularmanipulator.menu;
 
 import appeng.menu.SlotSemantics;
-import appeng.menu.slot.RestrictedInputSlot;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import com.atir.molecularmanipulator.MolecularManipulator;
@@ -14,14 +13,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.ItemStack;
 
 /** Status and structure-management terminal; all material I/O lives in service ports. */
 public final class MatterFabricationMenu extends BuildingMenu {
     private static final String ACTION_REFRESH = "refresh_structure";
-    private static final String ACTION_BUILD = "build_structure";
     private static final String ACTION_DISMANTLE = "dismantle_structure";
-    private static final String ACTION_UPDATE_STRUCTURE = "update_structure";
     private static final String ACTION_RESEARCH = "toggle_research";
     private static final String ACTION_RESEARCH_ORDER = "order_research_materials";
     private static final String ACTION_RESEARCH_ORDER_MAX = "order_research_max";
@@ -54,20 +50,12 @@ public final class MatterFabricationMenu extends BuildingMenu {
     public int missingParts;
     @GuiSync(19)
     public int conflictParts;
-    @GuiSync(20)
-    public boolean building;
     @GuiSync(21)
     public int operationProgress;
     @GuiSync(22)
     public boolean dismantling;
     @GuiSync(23)
     public int operationTotal;
-    @GuiSync(24)
-    public boolean legacyStructure;
-    @GuiSync(25)
-    public boolean updatingStructure;
-    @GuiSync(26)
-    public long quantumFrequency;
     @GuiSync(27)
     public MolecularCenterBlockEntity.QuantumLinkState quantumLinkState =
             MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
@@ -98,20 +86,8 @@ public final class MatterFabricationMenu extends BuildingMenu {
             hotbarSlots.get(index).x = 85 + index * 18;
             hotbarSlots.get(index).y = 340;
         }
-        var quantumSlot = new RestrictedInputSlot(RestrictedInputSlot.PlacableItemType.QE_SINGULARITY,
-                machine.getQuantumInventory(), 0) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return MolecularCenterBlockEntity.isValidQuantumSingularity(stack) && super.mayPlace(stack);
-            }
-        };
-        quantumSlot.x = 22;
-        quantumSlot.y = 169;
-        addSlot(quantumSlot, SlotSemantics.MACHINE_INPUT);
         registerClientAction(ACTION_REFRESH, this::refreshStructure);
-        registerClientAction(ACTION_BUILD, this::buildStructure);
         registerClientAction(ACTION_DISMANTLE, this::dismantleStructure);
-        registerClientAction(ACTION_UPDATE_STRUCTURE, this::updateStructure);
         registerClientAction(ACTION_RESEARCH, String.class, this::toggleResearch);
         registerClientAction(ACTION_RESEARCH_ORDER, String.class, this::orderResearchMaterials);
         registerClientAction(ACTION_RESEARCH_ORDER_MAX,String.class,researchId->orderResearchMaterials(researchId,true));
@@ -130,9 +106,6 @@ public final class MatterFabricationMenu extends BuildingMenu {
     public void showResearchPage(boolean visible) {
         researchVisible = visible;
         lastResearchSync = Long.MIN_VALUE;
-        getSlots(SlotSemantics.MACHINE_INPUT).forEach(slot -> {
-            if (slot instanceof appeng.menu.slot.AppEngSlot aeSlot) aeSlot.setActive(!visible);
-        });
         if (isClientSide()) sendClientAction(ACTION_RESEARCH_PAGE, visible);
     }
 
@@ -193,21 +166,9 @@ public final class MatterFabricationMenu extends BuildingMenu {
         }
     }
 
-    public void requestBuild() {
-        if (isClientSide()) {
-            sendClientAction(ACTION_BUILD);
-        }
-    }
-
     public void requestDismantle() {
         if (isClientSide()) {
             sendClientAction(ACTION_DISMANTLE);
-        }
-    }
-
-    public void requestStructureUpdate() {
-        if (isClientSide()) {
-            sendClientAction(ACTION_UPDATE_STRUCTURE);
         }
     }
 
@@ -217,21 +178,9 @@ public final class MatterFabricationMenu extends BuildingMenu {
         }
     }
 
-    private void buildStructure() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            machine.startBuild(player);
-        }
-    }
-
     private void dismantleStructure() {
         if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
             machine.startDismantle(player);
-        }
-    }
-
-    private void updateStructure() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            machine.startStructureUpdate(player);
         }
     }
 
@@ -249,13 +198,9 @@ public final class MatterFabricationMenu extends BuildingMenu {
             correctParts = inspection.correct();
             missingParts = inspection.missing();
             conflictParts = inspection.conflicts();
-            building = machine.isBuilding();
             dismantling = machine.isDismantling();
             operationProgress = machine.getOperationProgress();
             operationTotal = machine.getOperationTotal();
-            legacyStructure = machine.hasLegacyStructure();
-            updatingStructure = machine.isUpdatingStructure();
-            quantumFrequency = machine.getQuantumFrequency();
             quantumLinkState = machine.getQuantumLinkState();
             wirelessBound = machine.getWirelessLink().isBound();
             dynamicEffectOverride = machine.getMachineEffects().getOverride();

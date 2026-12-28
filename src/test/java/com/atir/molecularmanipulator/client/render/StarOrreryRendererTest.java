@@ -99,7 +99,7 @@ class StarOrreryRendererTest {
             assertTrue(source.contains("\"" + part + "\", packedLight, false, 1)"));
             assertFalse(source.contains("\"" + part + "\", FULL"));
         }
-        assertTrue(source.contains("tierForm, \"ring_\" + (ring + 1), packedLight, false, 1)"),
+        assertTrue(source.contains("tierForm, belt, packedLight, false, 1)"),
                 "Keep the visible belts lit by the scene");
     }
 

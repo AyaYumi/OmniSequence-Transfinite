@@ -61,10 +61,9 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     private ItemStack cachedPatternStack = ItemStack.EMPTY;
     private IPatternDetails cachedPatternDetails;
     private boolean uiRebuilding;
-    private net.minecraft.client.gui.components.Button buildControl, dismantleControl;
+    private net.minecraft.client.gui.components.Button dismantleControl;
     private final net.minecraft.client.gui.components.Button[] runControls=new net.minecraft.client.gui.components.Button[9], reserveControls=new net.minecraft.client.gui.components.Button[9];
     private net.minecraft.client.gui.components.Button limitControl;
-    private final StructureUpdateConfirmation colorUpdateConfirmation=new StructureUpdateConfirmation();
     private MachineEffectButton effectsButton;
     private net.minecraft.client.gui.components.Button patternUploadButton;
     private net.minecraft.client.gui.components.Button migratePatternsButton;
@@ -113,7 +112,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         imageWidth=ui.layout.width;imageHeight=ui.layout.height;super.init();
         menu.setPatternSearchIndexListener(this::acceptPatternSearchIndexChunk);
         ui.inventory(menu);ui.slots(menu.getPatternSlots(),"pat");
-        ui.slot(menu.getQuantumSlot(),"qes");
         patternSearch=addScreenWidget(ui.field("search",leftPos,topPos,font,OsqUi.tr("gui.molecularmanipulator.pattern_search")));
         patternSearch.setValue(patternSearchQuery);patternSearch.setResponder(this::patternSearchChanged);
         if(!patternSearchQuery.isBlank())patternSearchDebounce=1;
@@ -124,8 +122,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         String[] tabs={"tab_overview","tab_auto_craft","tab_colors"};
         for(int i=0;i<3;i++){final int tab=i;addScreenWidget(ui.tab("tab"+i,leftPos,topPos,
                 ()->OsqUi.tr("gui.molecularmanipulator."+tabs[tab]),()->detailTab==tab,()->selectTab(tab)));}
-        addScreenWidget(ui.button("projection",leftPos,topPos,this::previewLabel,()->{MolecularCenterGhostPreview.toggle(menu.getCenter());menu.requestPreview();}));
-        buildControl=addScreenWidget(ui.button("build",leftPos,topPos,()->OsqUi.tr("gui.molecularmanipulator.build"),menu::requestBuild));
         var dismantle=addScreenWidget(ui.button("dismantle",leftPos,topPos,this::dismantleLabel,this::dismantleClicked));
         dismantleControl=dismantle;
         ui.state(dismantle,()->dismantleConfirming()?"confirm":"danger");
@@ -134,7 +130,7 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         bindQuantumLink();
         ui.sprite(201,42.5f,()->ui.sprite("dot_"+(menu.formed?"ok":"warn")));
         ui.sprite(240.95f,228,()->ui.sprite("dot_"+(menu.operational?"ok":"mute")));
-        ui.sprite(39,167,()->ui.sprite("dot_"+(!menu.wirelessBound&&menu.quantumFrequency==0
+        ui.sprite(39,167,()->ui.sprite("dot_"+(!menu.wirelessBound
                 ?"mute":quantumConnected()?"ok":"warn")));
         ui.color("gui.molecularmanipulator.formed",()->menu.formed?ui.palette.ok:ui.palette.warn);
         ui.color("gui.molecularmanipulator.overview_online",()->menu.operational?ui.palette.ok:ui.palette.ink3);
@@ -172,8 +168,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
             if("tip".equals(e.kind))return false;
             if(detailTab==TAB_AUTO_CRAFT&&e.requiresSelection&&!hasSelectedAutoCraftDetails())return false;
             if(detailTab==TAB_AUTO_CRAFT&&"selection_hint".equals(e.kind))return !hasSelectedAutoCraftDetails();
-            if(detailTab==TAB_COLORS&&!menu.legacyStructure&&e.x>=192&&e.y>=192&&e.y<282)return false;
-            if(detailTab==TAB_COLORS&&!menu.legacyStructure&&"text".equals(e.type)&&e.x>=192&&e.baseline>=192&&e.baseline<282)return false;
             if(detailTab==TAB_AUTO_CRAFT&&e.id!=null&&e.id.startsWith("rsv"))
                 return autoCraftReserveVisible(e,hasSelectedAutoCraftDetails());
             return true;
@@ -199,14 +193,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
             }
             addScreenWidget(ui.button("reset", leftPos, topPos,
                     () -> OsqUi.tr("gui.molecularmanipulator.visual_color_reset"), menu::requestResetVisualColors));
-            if (menu.legacyStructure) {
-                final var confirm = colorUpdateConfirmation;
-                addScreenWidget(ui.button("update", leftPos, topPos,
-                        () -> OsqUi.tr("gui.molecularmanipulator.structure_update_confirm"),
-                        () -> { if (confirm.click()) menu.requestStructureUpdate(); }));
-                addScreenWidget(ui.button("keep", leftPos, topPos,
-                        () -> OsqUi.tr("gui.molecularmanipulator.structure_update_keep_legacy"), menu::requestKeepLegacyStructure));
-            }
         }
         // The effects selector shares the reset row, below all five RGB rows.
         effectsButton = addScreenWidget(new MachineEffectButton(ui, ui.buttonBox(200, 177, 136, 22), leftPos, topPos,
@@ -305,19 +291,21 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         for (var slot : menu.getAutoCraftPatternSlots()) {
             slot.setActive(autoCraftVisible);
         }
-        menu.getQuantumSlot().setActive(ui.layout.find("qes") != null);
         effectsButton.visible = detailTab == TAB_COLORS;
         refreshPatternTransferControls();
         refreshAutoCraftFields();
         refreshAutoCraftIconButtons();
-        if(buildControl!=null)buildControl.active=!menu.formed&&!menu.building&&!menu.dismantling;
-        if(dismantleControl!=null)dismantleControl.active=!menu.building&&!menu.dismantling&&menu.formed;
+    }
+
+    @Override
+    protected void updateBeforeRender() {
+        super.updateBeforeRender();
+        refreshPatternTransferControls();
     }
 
     @Override
     public void containerTick() {
         super.containerTick();
-        colorUpdateConfirmation.tick(menu.legacyStructure&&!menu.building&&!menu.dismantling);
         if (patternSearchDebounce > 0 && --patternSearchDebounce == 0) {
             applyPatternSearchQuery();
         }
@@ -334,8 +322,6 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         refreshAutoCraftFields();
         refreshAutoCraftIconButtons();
 
-        if(buildControl!=null)buildControl.active=!menu.formed&&!menu.building&&!menu.dismantling;
-        if(dismantleControl!=null)dismantleControl.active=!menu.building&&!menu.dismantling&&menu.formed;
         refreshPatternTransferControls();
     }
 
@@ -359,18 +345,16 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     private void bindQuantumLink() {
         ui.text("gui.molecularmanipulator.quantum_state.connected", () -> OsqUi.tr(
                 "gui.molecularmanipulator.quantum_state." + menu.quantumLinkState.name().toLowerCase(Locale.ROOT)));
-        ui.text("gui.molecularmanipulator.fab.s025", () -> OsqUi.tr(menu.wirelessBound
-                ? "gui.molecularmanipulator.remote_target" : "gui.molecularmanipulator.fab.s025"));
+        ui.text("gui.molecularmanipulator.fab.s025", () -> OsqUi.tr("gui.molecularmanipulator.remote_target"));
         ui.at(65.39f, 179.5f, () -> menu.wirelessBound
                 ? OsqUi.tr("gui.molecularmanipulator.wireless_hub.short")
-                : Component.literal(formatFrequency(menu.quantumFrequency)));
-        ui.color("gui.molecularmanipulator.quantum_state.connected", () -> !menu.wirelessBound && menu.quantumFrequency == 0
+                : Component.literal("-"));
+        ui.color("gui.molecularmanipulator.quantum_state.connected", () -> !menu.wirelessBound
                 ? ui.palette.ink3 : quantumConnected() ? ui.palette.ok : ui.palette.warn);
         var state=ui.layout.findText("gui.molecularmanipulator.quantum_state.connected");var panel=ui.layout.find("quantum");
         ui.width(46,165.89f,panel.x+panel.w-8-(state.drawX==null?state.x:state.drawX));
-        ui.text("gui.molecularmanipulator.overview_quantum_requirements", () -> menu.wirelessBound
-                ? OsqUi.tr("gui.molecularmanipulator.wireless_hub.requirements")
-                : OsqUi.tr("gui.molecularmanipulator.overview_quantum_requirements", 512));
+        ui.text("gui.molecularmanipulator.overview_quantum_requirements",
+                () -> OsqUi.tr("gui.molecularmanipulator.wireless_hub.requirements"));
     }
 
     /** Shared by all three pages; layout-owned controls never cover overview status text. */
@@ -389,8 +373,9 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     }
 
     private void refreshPatternTransferControls() {
+        if (dismantleControl != null) dismantleControl.active = menu.formed && !menu.dismantling;
         if (migratePatternsButton != null) {
-            migratePatternsButton.active = menu.operational && !menu.building && !menu.dismantling;
+            migratePatternsButton.active = menu.operational && !menu.dismantling;
         }
     }
 
@@ -639,20 +624,8 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         }
     }
 
-    Component previewLabel() {
-        return Component.translatable(MolecularCenterGhostPreview.isShowing(menu.getCenter())
-                ? "gui.molecularmanipulator.preview_hide"
-                : "gui.molecularmanipulator.preview");
-    }
-
-
     private boolean quantumConnected() {
-        return menu.quantumLinkState == MolecularCenterBlockEntity.QuantumLinkState.CONNECTED
-                || menu.quantumLinkState == MolecularCenterBlockEntity.QuantumLinkState.CONNECTED_BUILD_ONLY;
-    }
-
-    private static String formatFrequency(long frequency) {
-        return Long.toUnsignedString(frequency, 16).toUpperCase(Locale.ROOT);
+        return menu.quantumLinkState == MolecularCenterBlockEntity.QuantumLinkState.CONNECTED;
     }
 
     int visualColor(int target) {

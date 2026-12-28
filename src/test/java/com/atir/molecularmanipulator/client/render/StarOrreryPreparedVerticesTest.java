@@ -22,6 +22,28 @@ class StarOrreryPreparedVerticesTest {
             SingularityVertexLayout.of(DefaultVertexFormat.NEW_ENTITY), 0, false);
     private static final long MATERIAL_A = 0x0000123456789ABCL, MATERIAL_B = 0x0000FEDCBA987654L;
 
+    @Test void packedAnchorFacesMatchImmediateVerticesAcrossGrowthAndFormatChanges() {
+        var poses = new PoseStack();
+        poses.translate(-7.5, 3.75, 2.125);
+        poses.mulPose(new org.joml.Quaternionf().rotationY(.43F));
+        try (var prepared = new PreparedColorVertices()) {
+            for (int stride : new int[]{16, 24}) {
+                for (boolean glow : new boolean[]{false, true}) {
+                    var expected = new RecordingColorConsumer();
+                    StarOrreryAnchorEffects.render(poses, expected, 9, 2, Vec3.ZERO, 21.37F, glow);
+                    if (stride == 24) prepared.captureTarget(compact(MATERIAL_A).consumer);
+                    StarOrreryAnchorEffects.render(poses, prepared.begin(), 9, 2, Vec3.ZERO, 21.37F, glow);
+                    assertEquals(stride, prepared.stride());
+                    var target = compact(MATERIAL_A);
+                    prepared.submit(target.consumer);
+                    assertEquals(expected.vertices(), target.vertices());
+                    target.assertMaterials(MATERIAL_A);
+                    prepared.captureTarget(new RecordingColorConsumer());
+                }
+            }
+        }
+    }
+
     @Test void fullAttributesPackIntoCompactBatchesWithTheCurrentTargetMaterial() {
         var expected = new RecordingColorConsumer();
         quads(expected, 131);

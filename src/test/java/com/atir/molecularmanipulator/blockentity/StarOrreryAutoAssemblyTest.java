@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.storage.MEStorage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -87,46 +91,50 @@ class StarOrreryAutoAssemblyTest {
         var backpack = new Source(key, 3);
         var network = new Source(key, 9);
         var sources = List.<StarOrreryAutoAssembly.MaterialSource>of(backpack, network);
-        assertEquals(12, StarOrreryAutoAssembly.available(sources, Items.DIAMOND));
+        assertEquals(12, StarOrreryAutoAssembly.available(sources, key, 16));
         assertEquals(3, backpack.count(key));
         assertEquals(9, network.count(key));
         assertEquals(0, backpack.modulations + network.modulations);
         var taken = new ArrayList<StarOrreryAutoAssembly.Withdrawal>();
-        assertTrue(StarOrreryAutoAssembly.withdraw(sources, Items.DIAMOND, 5, taken));
+        assertTrue(StarOrreryAutoAssembly.withdraw(sources, key, 5, taken));
         assertEquals(0, backpack.count(key));
         assertEquals(7, network.count(key));
         assertEquals(5, taken.stream().mapToLong(StarOrreryAutoAssembly.Withdrawal::amount).sum());
     }
 
-    @Test void aShortRealExtractionCanRefundEveryTierAndRetainsItemComponents() {
+    @Test void aShortRealExtractionRefundsEveryTierAndLeavesNamedItemsAlone() {
         var plain = AEItemKey.of(new ItemStack(Items.DIAMOND));
         var namedStack = new ItemStack(Items.GOLD_INGOT);
         namedStack.set(DataComponents.CUSTOM_NAME, Component.literal("Original anchor component"));
         var named = AEItemKey.of(namedStack);
         var first = new Source(plain, 8);
-        var second = new Source(named, 12);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        var second = new Source(gold, 12);
+        second.items.put(named, 6L);
         second.modulationLimit = 2;
         var sources = List.<StarOrreryAutoAssembly.MaterialSource>of(first, second);
-        assertEquals(12, StarOrreryAutoAssembly.available(sources, Items.GOLD_INGOT));
+        assertEquals(12, StarOrreryAutoAssembly.available(sources, gold, 20));
         var taken = new ArrayList<StarOrreryAutoAssembly.Withdrawal>();
-        assertTrue(StarOrreryAutoAssembly.withdraw(sources, Items.DIAMOND, 6, taken));
-        assertFalse(StarOrreryAutoAssembly.withdraw(sources, Items.GOLD_INGOT, 7, taken));
+        assertTrue(StarOrreryAutoAssembly.withdraw(sources, plain, 6, taken));
+        assertFalse(StarOrreryAutoAssembly.withdraw(sources, gold, 7, taken));
         assertEquals(1, second.modulations);
-        assertEquals(10, second.count(named));
+        assertEquals(10, second.count(gold));
+        assertEquals(6, second.count(named));
         StarOrreryAutoAssembly.refund(taken, ignored -> fail("Original stores accept the complete refund"));
         assertEquals(8, first.count(plain));
-        assertEquals(12, second.count(named));
+        assertEquals(12, second.count(gold));
         assertTrue(taken.isEmpty());
         assertEquals(Component.literal("Original anchor component"), named.toStack().get(DataComponents.CUSTOM_NAME));
         StarOrreryAutoAssembly.refund(taken, ignored -> fail("A cleared transaction cannot refund twice"));
-        assertEquals(12, second.count(named));
+        assertEquals(12, second.count(gold));
+        assertEquals(6, second.count(named));
     }
 
     @Test void rejectedRefundsReturnOnlyTheUnacceptedRemainderAndDoNotLoseOrCopyItems() {
         var key = AEItemKey.of(new ItemStack(Items.DIAMOND));
         var source = new Source(key, 20);
         var taken = new ArrayList<StarOrreryAutoAssembly.Withdrawal>();
-        assertTrue(StarOrreryAutoAssembly.withdraw(List.of(source), Items.DIAMOND, 11, taken));
+        assertTrue(StarOrreryAutoAssembly.withdraw(List.of(source), key, 11, taken));
         source.insertionLimit = 4;
         var leftovers = new ArrayList<ItemStack>();
         StarOrreryAutoAssembly.refund(taken, leftovers::add);
@@ -136,6 +144,42 @@ class StarOrreryAutoAssemblyTest {
         assertTrue(leftovers.stream().allMatch(key::matches));
     }
 
+    @Test void exactNetworkRequestsAreCappedAtTheShortfallWithoutListing() {
+        var key = AEItemKey.of(Items.DIAMOND);
+        var calls = new ArrayList<Actionable>();
+        var storage = new MEStorage() {
+            @Override public long extract(AEKey requested, long amount, Actionable mode, IActionSource source) {
+                assertEquals(key, requested);
+                assertEquals(4, amount);
+                calls.add(mode);
+                return amount;
+            }
+            @Override public void getAvailableStacks(KeyCounter keys) { fail("Never enumerate ME inventory"); }
+            @Override public Component getDescription() { return Component.empty(); }
+        };
+        var sources = List.<StarOrreryAutoAssembly.MaterialSource>of(new Source(key, 3),
+                new StarOrreryAutoAssembly.NetworkSource(storage, null));
+        assertEquals(0, StarOrreryAutoAssembly.available(sources, key, 0));
+        assertEquals(2, StarOrreryAutoAssembly.available(sources, key, 2));
+        assertEquals(7, StarOrreryAutoAssembly.available(sources, key, 7));
+        assertTrue(StarOrreryAutoAssembly.withdraw(sources, key, 7, new ArrayList<>()));
+        assertEquals(List.of(Actionable.SIMULATE, Actionable.MODULATE), calls);
+    }
+
+    @Test void onlyUniqueStrongHorizontalMatchesSuggestRealignment() {
+        var origin = new BlockPos(200, 100, -30);
+        for (var facing : Direction.Plane.HORIZONTAL) {
+            var slots = new HashSet<>(StarOrreryAutoAssembly.slots(origin, facing, 9).stream()
+                    .map(StarOrreryAutoAssembly.Slot::pos).toList());
+            var result = StarOrreryRepair.detect(origin, facing.getClockWise(), (pos, ring) -> slots.contains(pos));
+            assertEquals(facing, result.facing());
+            assertEquals(504, result.hits());
+            assertNull(StarOrreryRepair.detect(origin, facing, (pos, ring) -> slots.contains(pos)).facing());
+            assertNull(StarOrreryRepair.detect(origin, facing, (pos, ring) -> ring == 0).facing());
+            assertNull(StarOrreryRepair.detect(origin, facing, (pos, ring) -> false).facing());
+        }
+    }
+
     private static final class Source implements StarOrreryAutoAssembly.MaterialSource {
         private final Map<AEItemKey, Long> items = new LinkedHashMap<>();
         long modulationLimit = Long.MAX_VALUE;
@@ -143,7 +187,6 @@ class StarOrreryAutoAssemblyTest {
         int modulations;
         Source(AEItemKey key, long count) { items.put(key, count); }
         long count(AEItemKey key) { return items.getOrDefault(key, 0L); }
-        @Override public List<AEItemKey> keys() { return List.copyOf(items.keySet()); }
         @Override public long extract(AEItemKey key, long amount, Actionable mode) {
             long taken = Math.min(amount, count(key));
             if (mode == Actionable.MODULATE) {

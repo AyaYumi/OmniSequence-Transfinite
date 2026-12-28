@@ -35,13 +35,9 @@ import java.util.function.Consumer;
 
 public final class MolecularCenterMenu extends BuildingMenu implements PatternSearchIndexReceiver {
     private static final String ACTION_SET_PAGE = "set_page";
-    private static final String ACTION_PREVIEW = "preview";
-    private static final String ACTION_BUILD = "build";
     private static final String ACTION_DISMANTLE = "dismantle";
     private static final String ACTION_ADJUST_VISUAL_COLOR = "adjust_visual_color";
     private static final String ACTION_RESET_VISUAL_COLORS = "reset_visual_colors";
-    private static final String ACTION_UPDATE_STRUCTURE = "update_structure";
-    private static final String ACTION_KEEP_LEGACY_STRUCTURE = "keep_legacy_structure";
     private static final String ACTION_REQUEST_PATTERN_SEARCH_INDEX = "request_pattern_search_index";
     private static final String ACTION_SET_PATTERN_SEARCH_PAGE = "set_pattern_search_page";
     private static final String ACTION_SELECT_AUTO_CRAFT_SLOT = "select_auto_craft_slot";
@@ -55,8 +51,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
     public static final int PLAYER_X = 17;
     public static final int PLAYER_MAIN_Y = 188;
     public static final int PLAYER_HOTBAR_Y = 246;
-    public static final int QUANTUM_SLOT_X = 252;
-    public static final int QUANTUM_SLOT_Y = 210;
     public static final int AUTO_CRAFT_PATTERN_X = 233;
     public static final int AUTO_CRAFT_PATTERN_Y = 50;
     public static final SlotSemantic AUTO_CRAFT_PATTERN_SEMANTIC = SlotSemantics.register(
@@ -68,10 +62,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
 
     @GuiSync(10)
     public boolean formed;
-    @GuiSync(11)
-    public int buildProgress;
-    @GuiSync(12)
-    public int buildTotal;
     @GuiSync(23)
     public int fieldColor = MolecularCenterBlockEntity.DEFAULT_FIELD_COLOR;
     @GuiSync(24)
@@ -85,14 +75,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
     @GuiSync(33)
     public MolecularCenterBlockEntity.QuantumLinkState quantumLinkState =
             MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
-    @GuiSync(34)
-    public long quantumFrequency;
-    @GuiSync(48)
-    public boolean legacyStructure;
-    @GuiSync(49)
-    public boolean legacyStructureUpdateDismissed;
-    @GuiSync(50)
-    public boolean building;
     @GuiSync(51)
     public boolean dismantling;
     @GuiSync(52)
@@ -162,7 +144,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
     private final MolecularCenterBlockEntity center;
     private final PagedInventory pageInventory;
     private final List<Slot> patternSlots;
-    private final AppEngSlot quantumSlot;
     private final List<AppEngSlot> autoCraftPatternSlots;
     private long patternSearchIndexGeneration;
     private int countedPatternRevision = -1;
@@ -173,7 +154,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
         super(TYPE, id, playerInventory, host);
         this.center = (MolecularCenterBlockEntity) host.getBlockEntity();
         createPlayerSlots(playerInventory);
-        this.quantumSlot = addQuantumSlot();
         this.autoCraftPatternSlots = addAutoCraftPatternSlots();
         this.pageInventory = isClientSide()
                 ? PagedInventory.clientView()
@@ -186,13 +166,9 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
             patternSlots.add(added);
         }
         registerClientAction(ACTION_SET_PAGE, Integer.class, this::applyPage);
-        registerClientAction(ACTION_PREVIEW, this::preview);
-        registerClientAction(ACTION_BUILD, this::build);
         registerClientAction(ACTION_DISMANTLE, this::dismantle);
         registerClientAction(ACTION_ADJUST_VISUAL_COLOR, Integer.class, this::adjustVisualColor);
         registerClientAction(ACTION_RESET_VISUAL_COLORS, this::resetVisualColors);
-        registerClientAction(ACTION_UPDATE_STRUCTURE, this::updateStructure);
-        registerClientAction(ACTION_KEEP_LEGACY_STRUCTURE, this::keepLegacyStructure);
         registerClientAction(ACTION_REQUEST_PATTERN_SEARCH_INDEX, this::sendPatternSearchIndex);
         registerClientAction(ACTION_SET_PATTERN_SEARCH_PAGE, PatternSearchPageRequest.class,
                 this::applyPatternSearchPage);
@@ -209,7 +185,8 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
         dynamicEffectOverride = center.getMachineEffects().getOverride();
         automaticPatternUpload = center.isAutomaticPatternUploadEnabled();
         if (isServerSide()) patternCapacity = getActivePatternSlots();
-        applyPage(0);
+        // ServerPlayer sends the open-screen packet only after this constructor returns.
+        selectSequentialPage(0);
     }
 
     private void createPlayerSlots(Inventory inventory) {
@@ -220,22 +197,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
             addSlot(new Slot(inventory, inventoryIndex, x, y),
                     index < 27 ? SlotSemantics.PLAYER_INVENTORY : SlotSemantics.PLAYER_HOTBAR);
         }
-    }
-
-
-    private AppEngSlot addQuantumSlot() {
-        var slot = new AppEngSlot(center.getQuantumInventory(), 0) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return MolecularCenterBlockEntity.isValidQuantumSingularity(stack)
-                        && super.mayPlace(stack);
-            }
-        };
-        slot.setIcon(appeng.client.gui.Icon.BACKGROUND_SINGULARITY);
-        addSlot(slot, SlotSemantics.CONFIG);
-        slot.x = QUANTUM_SLOT_X;
-        slot.y = QUANTUM_SLOT_Y;
-        return slot;
     }
 
 
@@ -269,11 +230,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
         if (isClientSide() && patternSearchIndexListener != null) {
             patternSearchIndexListener.accept(chunk);
         }
-    }
-
-
-    public AppEngSlot getQuantumSlot() {
-        return quantumSlot;
     }
 
 
@@ -388,14 +344,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
         }
     }
 
-    public void requestPreview() {
-        if (isClientSide()) sendClientAction(ACTION_PREVIEW);
-    }
-
-    public void requestBuild() {
-        if (isClientSide()) sendClientAction(ACTION_BUILD);
-    }
-
     public void requestDismantle() {
         if (isClientSide()) sendClientAction(ACTION_DISMANTLE);
     }
@@ -471,14 +419,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
 
 
 
-    public void requestStructureUpdate() {
-        if (isClientSide()) sendClientAction(ACTION_UPDATE_STRUCTURE);
-    }
-
-    public void requestKeepLegacyStructure() {
-        if (isClientSide()) sendClientAction(ACTION_KEEP_LEGACY_STRUCTURE);
-    }
-
     @Override
     public ItemStack quickMoveStack(Player player, int slotIndex) {
         if (isClientSide() || slotIndex < 0 || slotIndex >= slots.size()) {
@@ -532,14 +472,16 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
     }
 
     private void applyPage(int requestedPage) {
+        selectSequentialPage(requestedPage);
+        if (isServerSide()) sendAllDataToRemote();
+    }
+
+    private void selectSequentialPage(int requestedPage) {
         patternSearchActive = false;
         patternSearchResultCount = 0;
         page = clampPage(requestedPage);
         pageInventory.setSequentialPage(page);
         setPatternSlotsActive(MolecularCenterBlockEntity.PATTERNS_PER_PAGE);
-        if (!isClientSide()) {
-            sendAllDataToRemote();
-        }
     }
 
     private void applyPatternSearchPage(PatternSearchPageRequest request) {
@@ -622,19 +564,6 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
 
     private int clampPage(int requestedPage) {
         return Math.max(0, Math.min(getPageCount() - 1, requestedPage));
-    }
-
-    private void preview() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            center.showPreview(player);
-            player.closeContainer();
-        }
-    }
-
-    private void build() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            center.startBuild(player);
-        }
     }
 
     private void dismantle() {
@@ -777,37 +706,19 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
 
 
 
-    private void updateStructure() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            center.startStructureUpdate(player);
-        }
-    }
-
-    private void keepLegacyStructure() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            center.keepLegacyStructure(player);
-        }
-    }
-
     @Override
     public void broadcastChanges() {
         if (isServerSide()) {
             dynamicEffectOverride = center.getMachineEffects().getOverride();
             automaticPatternUpload = center.isAutomaticPatternUploadEnabled();
             formed = center.isFormed();
-            buildProgress = center.getBuildProgress();
-            buildTotal = center.getBuildTotal();
             fieldColor = center.getFieldColor();
             coreColor = center.getCoreColor();
             primaryRingColor = center.getPrimaryRingColor();
             secondaryRingColor = center.getSecondaryRingColor();
             latticeColor = center.getLatticeColor();
             quantumLinkState = center.getQuantumLinkState();
-            quantumFrequency = center.getQuantumFrequency();
             wirelessBound = center.getWirelessLink().isBound();
-            legacyStructure = center.hasLegacyStructure();
-            legacyStructureUpdateDismissed = center.isLegacyStructureUpdateDismissed();
-            building = center.isBuilding();
             dismantling = center.isDismantling();
             patternRevision = center.getLogic().getPatternRevision();
             patternCapacity = getActivePatternSlots();

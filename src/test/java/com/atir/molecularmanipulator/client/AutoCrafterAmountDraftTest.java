@@ -6,6 +6,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AutoCrafterAmountDraftTest {
     @Test
+    void unchangedFramesDoNotRewriteTheTextBeingEdited() {
+        var draft = new AutoCrafterAmountDraft();
+        assertTrue(draft.sync(64));
+        draft.edit("064");
+        assertFalse(draft.sync(64));
+        assertEquals("064", draft.text());
+        draft.edit("128");
+        assertTrue(draft.sync(72));
+        assertEquals("128", draft.text());
+        assertTrue(draft.isDirty());
+    }
+
+    @Test
     void editsSurviveRepeatedSyncsUntilTheServerAcknowledgesThem() {
         var draft = new AutoCrafterAmountDraft();
         draft.sync(64);

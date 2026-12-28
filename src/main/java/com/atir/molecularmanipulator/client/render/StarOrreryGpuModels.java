@@ -26,6 +26,9 @@ import org.lwjgl.system.MemoryUtil;
 /** GPU transforms local meshes, then the original Iris render phase draws ordinary world-space vertices. */
 final class StarOrreryGpuModels implements AutoCloseable {
     static final IrisApi IRIS = IrisApi.load();
+    private static final int MAX_INSTANCES = 8;
+    private static final int EXTRA_OUTPUT_BUDGET = 24 << 20;
+    private int extraOutputBytes;
     private final Map<ModelResourceLocation, Model> models = new HashMap<>();
     private int program;
     private Uniforms uniforms;
@@ -70,7 +73,9 @@ final class StarOrreryGpuModels implements AutoCloseable {
         final SingularityVertexLayout layout;
         final VertexBuffer output;
         final int source, outputId, count;
+        int capacity = 1;
         final ArrayDeque<Command> commands = new ArrayDeque<>();
+        boolean firstReady;
         final GpuType type;
 
         Model(List<BakedQuad> quads, RenderType base) {
@@ -98,16 +103,62 @@ final class StarOrreryGpuModels implements AutoCloseable {
             type = new GpuType(base, this);
         }
 
-        void transform(Command command) {
+        private void grow(int requested) {
+            if (requested <= capacity) return;
+            int bytes = count * layout.stride;
+            int instances = Math.min(Math.min(MAX_INSTANCES, requested),
+                    capacity + (EXTRA_OUTPUT_BUDGET - extraOutputBytes) / bytes);
+            if (instances <= capacity) return;
+            seedInstances(source, outputId, bytes, instances);
+            extraOutputBytes += (instances - capacity) * bytes;
+            capacity = instances;
+        }
+
+        int transform(int remaining) {
+            if (firstReady) {
+                firstReady = false;
+                return 1;
+            }
             try (var stack = MemoryStack.stackPush();
                     var bindings = new StarOrreryComputeBindings(stack, 2, false)) {
-                // The output may have been read by an earlier main/shadow draw of this same model.
+                // Each model owns a distinct VBO. Prime other single-command models in
+                // this same compute scope, without touching Iris's marker/draw order.
                 GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
                 GlStateManager._glUseProgram(program);
+                int transformed = dispatch(remaining);
+                for (var other : models.values()) {
+                    if (other == this || other.firstReady || other.commands.size() != 1) continue;
+                    other.dispatch(1);
+                    other.firstReady = true;
+                }
+                GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
+                return transformed;
+            }
+        }
+
+        private int dispatch(int remaining) {
+            try (var stack = MemoryStack.stackPush()) {
+                grow(remaining);
+                int instances = Math.min(remaining, capacity);
+                var poses = stack.mallocFloat(instances * 16);
+                var normals = stack.mallocFloat(instances * 9);
+                var appearances = stack.mallocInt(instances * 4);
+                var flags = stack.mallocInt(instances);
+                for (int index = 0; index < instances; index++) {
+                    var command = commands.removeFirst();
+                    command.pose.pose().get(index * 16, poses);
+                    command.pose.normal().get(index * 9, normals);
+                    int channel = (int) (command.brightness * 255F) & 255, opacity = (int) (command.alpha * 255F) & 255;
+                    appearances.put(command.light).put(channel * 0x010101 | opacity << 24)
+                            .put((int) command.materials).put((int) (command.materials >>> 32));
+                    flags.put((IRIS.trusted(command.pose) ? 0 : 1) | (command.pose.pose().determinant3x3() < 0F ? 2 : 0));
+                }
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, source);
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, outputId);
-                GL20.glUniformMatrix4fv(uniforms.pose, false, command.pose.pose().get(stack.mallocFloat(16)));
-                GL20.glUniformMatrix3fv(uniforms.normalPose, false, command.pose.normal().get(stack.mallocFloat(9)));
+                GL20.glUniformMatrix4fv(uniforms.pose, false, poses);
+                GL20.glUniformMatrix3fv(uniforms.normalPose, false, normals);
+                GL30.glUniform4uiv(uniforms.appearance, appearances.flip());
+                GL30.glUniform1uiv(uniforms.flags, flags.flip());
                 // This private program retains its uniforms across graphics draws and Iris phases.
                 if (configuredLayout != layout) {
                     GL20.glUniform4i(uniforms.layout, layout.stride, layout.color, layout.light, layout.normal);
@@ -118,14 +169,8 @@ final class StarOrreryGpuModels implements AutoCloseable {
                     GL30.glUniform1ui(uniforms.quadCount, count / 4);
                     configuredQuads = count / 4;
                 }
-                GL30.glUniform1ui(uniforms.sceneLight, command.light);
-                int channel = (int) (command.brightness * 255F) & 255, opacity = (int) (command.alpha * 255F) & 255;
-                GL30.glUniform1ui(uniforms.color, channel * 0x010101 | opacity << 24);
-                GL30.glUniform2ui(uniforms.material, (int) command.materials, (int) (command.materials >>> 32));
-                GL20.glUniform1i(uniforms.normalizeNormal, IRIS.trusted(command.pose) ? 0 : 1);
-                GL20.glUniform1i(uniforms.mirrored, command.pose.pose().determinant3x3() < 0F ? 1 : 0);
-                GL43.glDispatchCompute((count / 4 + 63) / 64, 1, 1);
-                GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
+                GL43.glDispatchCompute((count / 4 + 63) / 64, instances, 1);
+                return instances;
             }
         }
 
@@ -134,6 +179,19 @@ final class StarOrreryGpuModels implements AutoCloseable {
             output.close();
             GlStateManager._glDeleteBuffers(source);
         }
+    }
+
+    /** Grow only on demand. The enclosing compute scope restores the generic SSBO binding. */
+    static void seedInstances(int source, int output, int bytes, int instances) {
+        int previous = GL11.glGetInteger(GL31.GL_COPY_READ_BUFFER);
+        try {
+            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, source);
+            GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, output);
+            GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) bytes * instances, GL15.GL_DYNAMIC_DRAW);
+            for (int i = 0; i < instances; i++) {
+                GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL43.GL_SHADER_STORAGE_BUFFER, 0, (long) i * bytes, bytes);
+            }
+        } finally { GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, previous); }
     }
 
     private final class GpuType extends RenderType {
@@ -157,12 +215,15 @@ final class StarOrreryGpuModels implements AutoCloseable {
                     shader.apply();
                     try {
                         model.output.bind();
-                        // Every command has the same layer, shader and world-space draw matrices.
-                        // ComputeBindings restores the active graphics program after each transform;
-                        // do not rebind Iris framebuffers/uniforms for every instance in this segment.
-                        for (int draw = 0; draw < draws; draw++) {
-                            model.transform(model.commands.removeFirst());
-                            model.output.draw();
+                        // This marker covers one opaque model in one Iris segment only. Keep its
+                        // original instance order, including partial batches and shadow passes.
+                        while (draws > 0) {
+                            int instances = model.transform(draws);
+                            int indices = model.count / 4 * 6 * instances;
+                            var sequential = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
+                            sequential.bind(indices);
+                            GlStateManager._drawElements(GL11.GL_TRIANGLES, indices, sequential.type().asGLType, 0L);
+                            draws -= instances;
                         }
                     } finally {
                         try { VertexBuffer.unbind(); }
@@ -174,19 +235,16 @@ final class StarOrreryGpuModels implements AutoCloseable {
     }
 
     private static final class Uniforms {
-        final int pose, normalPose, layout, extended, quadCount, sceneLight, color, material, normalizeNormal, mirrored;
+        final int pose, normalPose, layout, extended, quadCount, appearance, flags;
 
         Uniforms(int program) {
-            pose = GL20.glGetUniformLocation(program, "Pose");
-            normalPose = GL20.glGetUniformLocation(program, "NormalPose");
+            pose = GL20.glGetUniformLocation(program, "Pose[0]");
+            normalPose = GL20.glGetUniformLocation(program, "NormalPose[0]");
             layout = GL20.glGetUniformLocation(program, "Layout");
             extended = GL20.glGetUniformLocation(program, "Extended");
             quadCount = GL20.glGetUniformLocation(program, "QuadCount");
-            sceneLight = GL20.glGetUniformLocation(program, "SceneLight");
-            color = GL20.glGetUniformLocation(program, "Color");
-            material = GL20.glGetUniformLocation(program, "Material");
-            normalizeNormal = GL20.glGetUniformLocation(program, "NormalizeNormal");
-            mirrored = GL20.glGetUniformLocation(program, "Mirrored");
+            appearance = GL20.glGetUniformLocation(program, "Appearance[0]");
+            flags = GL20.glGetUniformLocation(program, "Flags[0]");
         }
     }
 
@@ -234,6 +292,7 @@ final class StarOrreryGpuModels implements AutoCloseable {
         uniforms = null;
         configuredLayout = null;
         configuredQuads = -1;
+        extraOutputBytes = 0;
         unavailable = false;
         used = false;
     }

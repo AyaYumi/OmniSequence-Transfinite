@@ -72,6 +72,7 @@ public final class StarOrreryCoreEffects {
         boolean detailed = StarOrreryEffects.isDetailed(quality, distanceSqr);
         var columns = StarOrreryRainGeometry.columns(lit, detailed);
         int rows = glow ? 1 : detailed ? 12 : 7;
+        var glyphs = new NativeEffects.Glyphs(poses.last(), out);
         for (int column = 0; column < (detailed ? 12 : 6); column++) {
             var lane = columns.get(column);
             Vec3 tangent = new Vec3(lane.tangentX(), 0, lane.tangentZ());
@@ -81,11 +82,11 @@ public final class StarOrreryCoreEffects {
                 int alpha = (int) ((glow ? 32 : 240-row*12)*Math.max(0, edge));
                 if (alpha <= 0) continue;
                 int mask = glyphMask(column*7+row*11+(int)Math.floor(flowTime*2D));
-                Vec3 origin = new Vec3(lane.x(), y, lane.z());
                 int color = row == 0 ? ICE : lane.rgb();
-                glyph(poses.last(), out, origin, tangent, mask, glow ? .13D : .105D, color, alpha);
+                glyphs.add(lane.x(), y, lane.z(), tangent, mask, glow ? .13D : .105D, color, alpha);
             }
         }
+        glyphs.flush();
     }
 
     /**
@@ -98,14 +99,15 @@ public final class StarOrreryCoreEffects {
         if (out == null || lit <= 0 || !StarOrreryEffects.effectsVisible(quality, distanceSqr)) return;
         boolean detailed = StarOrreryEffects.isDetailed(quality, distanceSqr);
         int rows = glow ? 1 : detailed ? 6 : 3;
-        var pose = poses.last();
+        var glyphs = new NativeEffects.Glyphs(poses.last(), out);
         var lanes = StarOrreryRainGeometry.columns(lit, detailed);
         for (int index = detailed ? 12 : 6; index < lanes.size(); index++) {
-            rainColumn(pose, out, lanes.get(index), flowTime, rows, glow);
+            rainColumn(glyphs, lanes.get(index), flowTime, rows, glow);
         }
+        glyphs.flush();
     }
 
-    private static void rainColumn(PoseStack.Pose pose, VertexConsumer out, StarOrreryRainGeometry.Column lane,
+    private static void rainColumn(NativeEffects.Glyphs glyphs, StarOrreryRainGeometry.Column lane,
             float flowTime, int rows, boolean glow) {
         double top = lane.top(), bottom = lane.bottom();
         int sequence = lane.sequence(), column = lane.column();
@@ -119,8 +121,7 @@ public final class StarOrreryCoreEffects {
             int alpha = (int) ((glow ? 20 : 196 - row * 17) * Math.max(0D, edge));
             if (alpha <= 0) continue;
             int glyph = glyphMask(sequence * 11 + column * 7 + row * 13 + (int) Math.floor(flowTime * 2D));
-            Vec3 origin = new Vec3(lane.x(), y, lane.z());
-            glyph(pose, out, origin, tangent, glyph, glow ? 0.115D : 0.09D, lane.rgb(), alpha);
+            glyphs.add(lane.x(), y, lane.z(), tangent, glyph, glow ? 0.115D : 0.09D, lane.rgb(), alpha);
         }
     }
 

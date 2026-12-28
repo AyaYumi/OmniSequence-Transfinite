@@ -1,8 +1,12 @@
 package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IManagedGridNode;
+import appeng.api.networking.energy.IEnergyService;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.blockentity.grid.AENetworkedInvBlockEntity;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
@@ -12,10 +16,14 @@ import com.atir.molecularmanipulator.crafting.MolecularReusableBatchPlan.DamageG
 import com.atir.molecularmanipulator.crafting.MolecularReusableBatchPlan.InputMode;
 import com.atir.molecularmanipulator.crafting.MolecularReusableBatchPlan.InputPlan;
 import com.atir.molecularmanipulator.integration.eco.EcoMolecularTestPattern;
+import com.atir.molecularmanipulator.research.MatterResearchProgress;
+import com.atir.molecularmanipulator.research.MatterResearchRecipe;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -23,6 +31,7 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.junit.jupiter.api.Test;
 
@@ -313,8 +322,112 @@ class EcoMolecularBatchOwnershipTest {
         }
     }
 
+    @Test
+    void blockedQueuePagesBeforeSleepingAndWakesOnCatalystChange() throws Exception {
+        try (var fixture = new MatterQueueFixture(null)) {
+            var buffer = fixture.buffer;
+            var level = fixture.level;
+            var pattern = new EcoMolecularTestPattern(MATERIAL, ignored -> null);
+            for (int i = 0; i < 33; i++) {
+                assertTrue(buffer.enqueue(pattern, Map.of(MATERIAL, 2L), 1, UUID.randomUUID()));
+            }
+            var index = MatterRecipeIndex.get(level);
+            var lookups = new java.util.HashMap<ResourceLocation, RecipeHolder<MatterFabricationRecipe>>() {
+                int count;
+                @Override public RecipeHolder<MatterFabricationRecipe> get(Object key) { count++; return null; }
+            };
+            // Simulate a removed recipe, leaving the already admitted inputs owned by their jobs.
+            set(MatterRecipeIndex.class, index, "fabricationById", lookups);
+            set(MatterRecipeIndex.class, index, "byOutput", Map.of());
+            set(MatterPatternBuffer.class, buffer, "reconcilePatterns", false);
+            set(MatterPatternBuffer.class, buffer, "outputIndex", index);
+            set(MatterPatternBuffer.class, buffer, "patternOutputs", new java.util.HashMap<>(
+                    Map.of(pattern.getDefinition(), Map.of(OUTPUT, 1L))));
+            for (int expected : new int[]{16, 32, 33, 33}) {
+                level.time++;
+                assertNull(buffer.process(level.controller));
+                assertEquals(expected, lookups.count);
+            }
+            level.controller.invalidateCatalysts();
+            level.time++;
+            assertNull(buffer.process(level.controller));
+            assertEquals(49, lookups.count);
+            assertEquals(33, buffer.queuedPatterns());
+            assertEquals(66, buffer.contents(false).getFirst().amount());
+        }
+    }
+
+    @Test
+    void plannerPublishesOnlyTheUnlockedInputBranchAndRefreshesAfterResearch() throws Exception {
+        try (var fixture = new MatterQueueFixture(null)) {
+            var controller = fixture.level.controller;
+            var index = MatterRecipeIndex.get(fixture.level);
+            var basic = index.candidates(Map.of(OUTPUT, 1L)).getFirst();
+            var imported = new RecipeHolder<>(ResourceLocation.parse("test:reaction"), new MatterFabricationRecipe(
+                    List.of(new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.IRON_INGOT), 1),
+                            new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.COPPER_INGOT), 1)),
+                    List.of(OUTPUT.toStack()), FluidStack.EMPTY, FluidStack.EMPTY, 400, 256, true));
+            var research = new RecipeHolder<>(ResourceLocation.parse("test:reaction_chamber"),
+                    new MatterResearchRecipe("Chamber", List.of(), List.of(), 1, 0, List.of(imported.id()), List.of(), 0, 4));
+            set(MatterRecipeIndex.class, index, "byOutput", Map.of(Map.of(OUTPUT, 1L), List.of(imported, basic)));
+            set(MatterRecipeIndex.class, index, "researchByRecipe", Map.of(imported.id(), List.of(research)));
+            var first = new EcoMolecularTestPattern(MATERIAL, ignored -> null);
+            var second = new EcoMolecularTestPattern(AEItemKey.of(Items.COPPER_INGOT), ignored -> null);
+            var logic = (MatterFabricationPatternLogic) fixture.unsafe.allocateInstance(MatterFabricationPatternLogic.class);
+            set(MatterFabricationPatternLogic.class, logic, "assembly", fixture.assembly);
+            set(MatterFabricationPatternLogic.class, logic, "patterns", List.of(first, second));
+            set(MatterFabricationPatternLogic.class, logic, "matches", new java.util.LinkedHashMap<>());
+            logic.refreshAvailablePatterns(true);
+            assertEquals(List.of(first), logic.getAvailablePatterns());
+            var counts = new CompoundTag();
+            counts.putInt(research.id().toString(), 1);
+            var saved = new CompoundTag();
+            saved.put("completions", counts);
+            controller.getResearch().load(saved, registries());
+            logic.refreshAvailablePatterns(false);
+            assertEquals(List.of(first, second), logic.getAvailablePatterns());
+            controller.getResearch().load(new CompoundTag(), registries());
+            logic.refreshAvailablePatterns(false);
+            assertEquals(List.of(first), logic.getAvailablePatterns());
+        }
+    }
+
+    @Test
+    void quantumAlloyQueueCanOnlySwitchToAnAuthorizedExactAndPoweredDuplicate() throws Exception {
+        try (var fixture = new MatterQueueFixture(null)) {
+            var controller = fixture.level.controller;
+            // Use vanilla keys for the two singularities and infusion fluid in the headless registry.
+            var ingredients = List.of(new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.COPPER_INGOT), 4),
+                    new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.IRON_INGOT), 4),
+                    new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.REDSTONE), 4));
+            var nativeId = ResourceLocation.parse("test:quantum_alloy");
+            var work = new MatterPatternBuffer.QueuedWork(AEItemKey.of(Items.PAPER), nativeId, 512,
+                    Map.of(AEItemKey.of(Items.COPPER_INGOT), 2048L, MATERIAL, 2048L,
+                            AEItemKey.of(Items.REDSTONE), 2048L, AEFluidKey.of(Fluids.WATER), 512000L), UUID.randomUUID());
+            var candidates = List.of(alloy(ingredients, "quantum_alloy", 1000, 1000, false),
+                    alloy(ingredients, "locked", 1000, 256, true), alloy(ingredients, "wrong_fluid_amount", 999, 256, false),
+                    alloy(ingredients, "too_expensive", 1000, 512, false), alloy(ingredients, "reaction", 1000, 256, false));
+            var index = MatterRecipeIndex.get(fixture.level);
+            Map<AEKey, Long> output = Map.of(OUTPUT, 1L);
+            set(MatterRecipeIndex.class, index, "byOutput", Map.of(output, candidates.subList(0, 4)));
+            assertNull(MatterPatternBuffer.runnableAlternative(controller, output, work));
+            set(MatterRecipeIndex.class, index, "byOutput", Map.of(output, candidates));
+            assertNull(MatterPatternBuffer.runnableAlternative(controller, Map.of(OUTPUT, 2L), work));
+            assertSame(candidates.getLast(), MatterPatternBuffer.runnableAlternative(controller, output, work));
+            assertEquals(0, MatterFabricationBatch.powerCapacity(controller, 1000, 1));
+            assertEquals(1, MatterFabricationBatch.powerCapacity(controller, 256, 1));
+        }
+    }
+
+    private static RecipeHolder<MatterFabricationRecipe> alloy(List<MatterFabricationRecipe.CountedIngredient> inputs,
+            String path, int fluid, double power, boolean locked) {
+        return new RecipeHolder<>(ResourceLocation.parse("test:" + path), new MatterFabricationRecipe(inputs,
+                List.of(OUTPUT.toStack()), new FluidStack(Fluids.WATER, fluid), FluidStack.EMPTY, 400, power, locked));
+    }
+
     /** Real queue, recipe validation and serialization with only unused world infrastructure omitted. */
     private static final class MatterQueueFixture implements AutoCloseable {
+        final Unsafe unsafe;
         final MatterQueueLevel level;
         final MatterFabricationPatternAssemblyBlockEntity assembly;
         final MatterPatternBuffer buffer;
@@ -325,7 +438,7 @@ class EcoMolecularBatchOwnershipTest {
         MatterQueueFixture(RuntimeException notificationFailure) throws Exception {
             var unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
             unsafeField.setAccessible(true);
-            var unsafe = (Unsafe) unsafeField.get(null);
+            unsafe = (Unsafe) unsafeField.get(null);
             level = (MatterQueueLevel) unsafe.allocateInstance(MatterQueueLevel.class);
             assembly = (MatterFabricationPatternAssemblyBlockEntity) unsafe.allocateInstance(
                     MatterFabricationPatternAssemblyBlockEntity.class);
@@ -335,9 +448,22 @@ class EcoMolecularBatchOwnershipTest {
             level.controller = controller;
             level.notificationFailure = notificationFailure;
             set(Level.class, level, "isClientSide", true);
+            var energy = Proxy.newProxyInstance(IEnergyService.class.getClassLoader(), new Class<?>[] {IEnergyService.class},
+                    (proxy, method, arguments) -> {
+                        assertEquals("extractAEPower", method.getName());
+                        assertEquals(appeng.api.config.Actionable.SIMULATE, arguments[1]);
+                        return Math.min(256.0, (double) arguments[0]);
+                    });
+            var grid = Proxy.newProxyInstance(IGrid.class.getClassLoader(), new Class<?>[] {IGrid.class},
+                    (proxy, method, arguments) -> {
+                        assertEquals("getEnergyService", method.getName());
+                        return energy;
+                    });
             var activeNode = Proxy.newProxyInstance(IManagedGridNode.class.getClassLoader(),
                     new Class<?>[] {IManagedGridNode.class}, (proxy, method, arguments) -> {
                         if (method.getName().equals("isActive")) return true;
+                        if (method.getName().equals("getNode")) return null;
+                        if (method.getName().equals("getGrid")) return grid;
                         throw new UnsupportedOperationException(method.getName());
                     });
             for (var machine : List.of(assembly, controller)) {
@@ -348,6 +474,7 @@ class EcoMolecularBatchOwnershipTest {
             set(AENetworkedBlockEntity.class, assembly, "mainNode", activeNode);
             set(AENetworkedInvBlockEntity.class, controller, "mainNode", activeNode);
             set(MatterFabricationBlockEntity.class, controller, "structureFormed", true);
+            set(MatterFabricationBlockEntity.class, controller, "research", new MatterResearchProgress());
             set(MatterFabricationPatternAssemblyBlockEntity.class, assembly, "controllerPos", BlockPos.ZERO);
             buffer = new MatterPatternBuffer(assembly);
             set(MatterFabricationPatternAssemblyBlockEntity.class, assembly, "buffer", buffer);
@@ -377,6 +504,7 @@ class EcoMolecularBatchOwnershipTest {
         private MatterFabricationBlockEntity controller;
         private RuntimeException notificationFailure;
         private int notifications;
+        private long time;
 
         private MatterQueueLevel() {
             super(null, null, null, null, 0, 0, null, null, false, 0);
@@ -384,11 +512,12 @@ class EcoMolecularBatchOwnershipTest {
         }
 
         @Override public RecipeManager getRecipeManager() { return recipes; }
+        @Override public long getGameTime() { return time; }
         @Override public boolean hasChunkAt(BlockPos pos) { return true; }
         @Override public BlockEntity getBlockEntity(BlockPos pos) { return controller; }
         @Override public void blockEntityChanged(BlockPos pos) {
             notifications++;
-            throw notificationFailure;
+            if (notificationFailure != null) throw notificationFailure;
         }
     }
 

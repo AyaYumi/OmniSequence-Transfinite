@@ -1,8 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
-import appeng.api.ids.AEComponents;
 import appeng.core.definitions.AEBlocks;
-import appeng.core.definitions.AEItems;
 import appeng.core.network.clientbound.GuiDataSyncPacket;
 import appeng.menu.guisync.DataSynchronization;
 import appeng.menu.guisync.GuiSync;
@@ -69,9 +67,6 @@ public final class SingularityCollectionRegressionGameTests {
                 ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.set(List.of());
                 ModConfig.SINGULARITY_COLLECTION_BATCH_SIZE.set(37);
                 ModConfig.SINGULARITY_COLLECTION_INTERVAL_TICKS.set(7);
-                var quantum = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-                quantum.set(AEComponents.ENTANGLED_SINGULARITY_ID, 91_361_004L);
-                machine.getQuantumInventory().setItemDirect(0, quantum);
                 var authoritative = machine.collectionResources();
                 helper.assertTrue(authoritative.equals(all), "Use actual bound server tags, not synthetic unregistered item IDs");
                 var server = menu(510, player, machine);
@@ -81,7 +76,7 @@ public final class SingularityCollectionRegressionGameTests {
                 server.broadcastChanges();
                 helper.assertTrue(server.isValidMenu() && server.stillValid(player), "Real current menu stays valid");
                 readScalars(helper, fixture, packets, server, receiver, true);
-                helper.assertTrue(receiver.formed && receiver.networkOnline && receiver.quantumFrequency == 91_361_004L
+                helper.assertTrue(receiver.formed && receiver.networkOnline
                                 && receiver.quantumLinkState == server.quantumLinkState
                                 && receiver.collectionBatchSize == 37 && receiver.collectionIntervalTicks == 7,
                         "The first actual AE2 GuiDataSyncPacket delivers scalar state independently of the list");

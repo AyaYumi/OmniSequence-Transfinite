@@ -17,11 +17,15 @@ class MachineEffectWiringTest {
     private static final String SETTINGS = ROOT + "blockentity/MachineEffectSettings";
     private static final String LEVELS = ROOT + "blockentity/MachineEffectLevels";
     private static final String ACCESS = ROOT + "menu/MachineEffectMenuAccess";
-    private static final List<String> MACHINES = List.of("MolecularCenter", "MatterFabrication", "OmniComputation", "Singularity");
+    private static final List<String> MACHINES = List.of("MolecularCenter", "MatterFabrication", "OmniComputation",
+            "Singularity", "StarComputationEngine");
 
     @Test void allControllersPersistAndStreamTheOverrideInBothDirections() throws IOException {
         for (var prefix : MACHINES) {
-            String name = prefix.equals("OmniComputation") ? prefix + "Core" : prefix;
+            String name = switch (prefix) {
+                case "OmniComputation", "StarComputationEngine" -> prefix + "Core";
+                default -> prefix;
+            };
             var type = read(ROOT + "blockentity/" + name + "BlockEntity");
             assertTrue(type.interfaces.contains(ROOT + "blockentity/MachineEffectHost"), name);
             assertCall(method(type, prefix.equals("MolecularCenter") ? "saveStoredContents" : "saveAdditional"),
@@ -60,6 +64,7 @@ class MachineEffectWiringTest {
         assertTrue(index(calls, "hasChunkAt") < index(calls, "getBlockEntity"));
         assertTrue(index(calls, "hasChunkAt") < index(calls, "stillValid"));
         assertCall(method, ROOT + "terminal/BuildingTerminalLocator", "isValid");
+        assertCall(method, ROOT + "blockentity/StarComputationEngineCoreBlockEntity", "isNearManagedAnchor");
         assertTrue(index(calls, "setOverride") < index(calls, "saveChanges"));
         assertTrue(index(calls, "saveChanges") < index(calls, "markForClientUpdate"));
         assertTrue(calls.stream().noneMatch(c -> c.owner.contains("ModConfig")));
@@ -75,6 +80,10 @@ class MachineEffectWiringTest {
             boolean earlyFrame = type.interfaces.contains(ROOT + "client/render/EarlyFrameGeometry$Source");
             assertCall(method(type, earlyFrame ? "capture" : "render"), LEVELS, "forMachine");
         }
+        var orrery = read(ROOT + "client/render/StarOrreryRenderer");
+        assertCall(method(orrery, "capture"), LEVELS, "forMachine");
+        assertCall(method(orrery, "renderFrame"), LEVELS, "forMachine");
+        assertFalse(fields(orrery).stream().anyMatch(f -> f.name.equals("DYNAMIC_EFFECT_LEVEL")));
         assertCall(method(read(ROOT + "client/SingularityCoreRenderer"), "render"), LEVELS, "forSingularityPart");
         assertCall(method(read(ROOT + "block/SingularityPartBlock"), "animateTick"), LEVELS, "forSingularityPart");
         assertCall(method(read(ROOT + "block/MolecularCenterCoreBlock"), "animateTick"), LEVELS, "forMolecularCore");
@@ -121,6 +130,9 @@ class MachineEffectWiringTest {
             } else if (prefix.equals("Singularity")) {
                 assertCall(method(screen, "init"), screen.name, "initEffectControl");
                 assertCall(method(screen, "initEffectControl"), ROOT + "client/MachineEffectButton", "<init>");
+            } else if (prefix.equals("StarComputationEngine")) {
+                assertCall(method(screen, "init"), screen.name, "initControls");
+                assertCall(method(screen, "initControls"), ROOT + "client/MachineEffectButton", "<init>");
             } else {
                 assertCall(method(screen, "init"), ROOT + "client/MachineEffectButton", "<init>");
             }
@@ -227,7 +239,7 @@ class MachineEffectWiringTest {
         assertCall(method(type, "loadTag"), "net/minecraft/nbt/CompoundTag", "getUUID");
         assertCall(method(type, "saveAdditional"), ROOT + "blockentity/SingularityDuplicationProcessor", "save");
         assertCall(method(type, "loadTag"), ROOT + "blockentity/SingularityDuplicationProcessor", "load");
-        for (var hook : List.of("startBuild", "toggleCollection", "requestEmbedding", "requestSuspendedUpgrade")) {
+        for (var hook : List.of("toggleCollection")) {
             assertCall(method(type, hook), type.name, "packageReclaimRequested");
         }
         var motion = read(ROOT + "blockentity/SingularityMotionState");
@@ -243,7 +255,7 @@ class MachineEffectWiringTest {
         assertCall(guard, type.name, "isSingleBlock");
         assertCall(guard, type.name, "packageReclaimRequested");
         assertCall(guard, motion.name, "hasBodies");
-        for (var field : List.of("operation", "IDLE", "collectionActive", "embedRequested")) {
+        for (var field : List.of("operation", "IDLE", "collectionActive")) {
             assertTrue(fields(guard).stream().anyMatch(access -> access.name.equals(field)), field);
         }
         assertTrue(calls(guard).stream().noneMatch(call -> List.of("hasPortable", "isEmpty", "hasContents").contains(call.name)),

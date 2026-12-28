@@ -50,13 +50,15 @@ public final class DetachedSignalRenderer {
             var mesh = Tesselator.getInstance().begin(layer.mode(), layer.format());
             VertexConsumer out = layer.format() == DefaultVertexFormat.NEW_ENTITY
                     ? new SingularityShaderVertices(mesh) : mesh;
-            for (int x = cellX - radius; x <= cellX + radius; x++) {
-                for (int z = cellZ - radius; z <= cellZ + radius; z++) {
-                    for (int band = bandY - 1; band <= bandY + 1; band++) {
-                        var bounds = new AABB(x * (double) CELL - 2D, band * (double) HEIGHT - 1D, z * (double) CELL - 2D,
-                                (x + 1D) * CELL + 2D, (band + 1D) * HEIGHT + 1D, (z + 1D) * CELL + 2D);
-                        if (!event.getFrustum().isVisible(bounds)) continue;
-                        renderCell(poses, out, camera, x, band, z, seconds, reduced ? 1 : 2);
+            try (var batch = SingularityShaderVertices.batch(out)) {
+                for (int x = cellX - radius; x <= cellX + radius; x++) {
+                    for (int z = cellZ - radius; z <= cellZ + radius; z++) {
+                        for (int band = bandY - 1; band <= bandY + 1; band++) {
+                            var bounds = new AABB(x * (double) CELL - 2D, band * (double) HEIGHT - 1D, z * (double) CELL - 2D,
+                                    (x + 1D) * CELL + 2D, (band + 1D) * HEIGHT + 1D, (z + 1D) * CELL + 2D);
+                            if (!event.getFrustum().isVisible(bounds)) continue;
+                            renderCell(poses, out, camera, x, band, z, seconds, reduced ? 1 : 2);
+                        }
                     }
                 }
             }
@@ -74,6 +76,7 @@ public final class DetachedSignalRenderer {
         poses.pushPose();
         // Subtract in double precision before the reusable glyph writer emits float vertices.
         poses.translate(cellX * (double) CELL - camera.x, bandY * (double) HEIGHT - camera.y, cellZ * (double) CELL - camera.z);
+        var glyphs = new NativeEffects.Glyphs(poses.last(), out);
         for (int column = 0; column < columns; column++) {
             long seed = mix(cellX * 73428767L ^ cellZ * 912931L ^ bandY * 438289L ^ column * 19349663L);
             double x = 1D + unit(seed) * 14D, z = 1D + unit(mix(seed)) * 14D;
@@ -85,6 +88,7 @@ public final class DetachedSignalRenderer {
             // Cylindrical billboards preserve upright glyphs, including while looking up or down.
             var towardCamera = new Vec3(camera.x - (cellX * (double) CELL + x), 0D,
                     camera.z - (cellZ * (double) CELL + z));
+            if (towardCamera.lengthSqr() >= 64D * 64D) continue;
             var tangent = towardCamera.lengthSqr() < .001D ? new Vec3(1D, 0D, 0D)
                     : new Vec3(towardCamera.z, 0D, -towardCamera.x).normalize();
             for (int row = 0; row < 7; row++) {
@@ -100,10 +104,11 @@ public final class DetachedSignalRenderer {
                 var origin = new Vec3(x + Math.sin(seconds * .23D + seed % 127 + row * .19D) * spread,
                         y, z + Math.cos(seconds * .19D + seed % 83 + row * .17D) * spread);
                 int glyph = StarOrreryCoreEffects.glyphMask((int) seed + row * 11 + (int) Math.floor(seconds * 2D));
-                StarOrreryCoreEffects.glyph(poses.last(), out, origin, tangent, glyph, pixel,
+                glyphs.add(origin, tangent, glyph, pixel,
                         row == 0 ? 0xE6F4FF : rgb, alpha);
             }
         }
+        glyphs.flush();
         poses.popPose();
     }
 

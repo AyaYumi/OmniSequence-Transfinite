@@ -172,6 +172,9 @@ public final class BuildingTransferGameTests {
                 }).thenWaitUntil(() -> assertRestored(helper, player, BuildingType.STAR_ORRERY_L8, target, Direction.WEST))
                 .thenExecute(() -> {
                     assertOrreryContents(helper, player, target);
+                    var restored = (StarComputationEngineCoreBlockEntity) level.getBlockEntity(target);
+                    helper.assertTrue(restored.getBuiltRingsHighWater() == 9 && restored.getCertifiedLevel() == 9,
+                            "Relocating the damaged L8 footprint preserves the L9 repair ceiling");
                     assertOpensMenu(helper, player, BuildingType.STAR_ORRERY_L8, target);
                     helper.assertTrue(player.getInventory().getItem(0).isEmpty(), "The actual-grade archive must commit exactly once");
                 }).thenSucceed();
@@ -408,10 +411,6 @@ public final class BuildingTransferGameTests {
         machine.getMainNode().setOwningPlayer(player);
     }
     private static void seedSingularityContents(ServerLevel level, SingularityBlockEntity machine) {
-        var quantum = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-        quantum.set(AEComponents.ENTANGLED_SINGULARITY_ID, (UUID.randomUUID().getLeastSignificantBits() & Long.MAX_VALUE) | 1L);
-        quantum.set(DataComponents.CUSTOM_DATA, catalyst().get(DataComponents.CUSTOM_DATA));
-        machine.getQuantumInventory().setItemDirect(0, quantum);
         machine.getDuplicationInventory().setItemDirect(0, catalyst());
         machine.getDuplicationInventory().setItemDirect(1, new ItemStack(ModContent.BLACK_HOLE.get(), 11));
         machine.getInternalInventory().setItemDirect(0, new ItemStack(Items.EMERALD, 37));
@@ -440,12 +439,12 @@ public final class BuildingTransferGameTests {
     }
     private static void assertSingularityContents(GameTestHelper helper, SingularityBlockEntity machine, CompoundTag expected) {
         var actual = machine.saveWithFullMetadata(helper.getLevel().registryAccess());
-        for (var key : List.of("inv", "singularity_quantum_inventory", "singularity_duplication_inventory", "singularityDuplication", MachineEffectSettings.NBT_KEY))
+        for (var key : List.of("inv", "singularity_duplication_inventory", "singularityDuplication", MachineEffectSettings.NBT_KEY))
             helper.assertTrue(expected.contains(key) && expected.get(key).equals(actual.get(key)), "Native singularity contents/settings must be exact for " + key);
         helper.assertTrue(ItemStack.matches(catalyst(), machine.getDuplicationInventory().getStackInSlot(0)) && machine.blackHoleCount() == 11
                 && machine.getInternalInventory().getStackInSlot(0).is(Items.EMERALD) && machine.getInternalInventory().getStackInSlot(0).getCount() == 37,
                 "Actual inventory slots must retain their samples, black holes and buffered recovery items");
-        helper.assertTrue(machine.operation() == SingularityBlockEntity.Operation.IDLE && !machine.collectionActive() && !machine.embedRequested()
+        helper.assertTrue(machine.operation() == SingularityBlockEntity.Operation.IDLE && !machine.collectionActive()
                 && !machine.motion().hasBodies() && !machine.packageReclaimRequested() && !actual.contains("singularityPackageReclaimRequester"),
                 "The deployed controller must be idle with no source reclaim request");
     }
@@ -480,7 +479,7 @@ public final class BuildingTransferGameTests {
             var data = store.readEntry(id, controller, helper.getLevel().registryAccess()).data();
             helper.assertTrue(data != null && !data.contains("singularityPackageReclaimRequester"), "The source pending marker must never enter the sealed controller snapshot");
             if (contents != null) {
-                for (var key : List.of("inv", "singularity_quantum_inventory", "singularity_duplication_inventory", "singularityDuplication", MachineEffectSettings.NBT_KEY))
+                for (var key : List.of("inv", "singularity_duplication_inventory", "singularityDuplication", MachineEffectSettings.NBT_KEY))
                     helper.assertTrue(contents.get(key).equals(data.get(key)), "Disk archive must preserve the native serializer output for " + key);
                 helper.assertTrue(data.getCompound("proxy").getDouble("e") == energy, "Disk archive must retain the exact native AE energy share at sealing");
             }
@@ -529,8 +528,9 @@ public final class BuildingTransferGameTests {
                     "Normal AE initialization, powered channels and all swept entity chunks must be ready");
         }).thenExecute(() -> {
             machine[0].toggleCollection(player);
+            machine[0].motion().toggle(player);
             helper.assertTrue(machine[0].collectionActive() && machine[0].motion().mode() == SingularityMotionState.RUNNING
-                    && singularityBodyCount(level, origin) == SingularityMotionGeometry.GROUP_COUNT, "Real collection must convert the actual blueprint into eleven world bodies");
+                    && singularityBodyCount(level, origin) == SingularityMotionGeometry.GROUP_COUNT, "Starting motion must convert the actual blueprint into eleven world bodies");
             helper.assertTrue(!machine[0].canSealPackage() && !BuildingTransfer.seal(player, machine[0]), "Active collection must reject immediate sealing");
             machine[0].startDismantle(player);
             helper.assertTrue(!machine[0].packageReclaimRequested() && machine[0].collectionActive(), "The new reclaim entry must also reject active collection");
@@ -538,8 +538,9 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(machine[0].motion().hasBodies() && machine[0].collectionActive(), "Stop an actual running collection session");
             level.setBlock(obstruction, Blocks.STONE.defaultBlockState(), 2 | 16);
             machine[0].toggleCollection(player);
+            machine[0].motion().toggle(player);
             helper.assertTrue(!machine[0].collectionActive() && machine[0].motion().mode() == SingularityMotionState.DOCKING,
-                    "Stopping collection must retain bodies and begin docking");
+                    "Stopping motion must retain bodies and begin docking");
             var stopped = machine[0].motion().save();
             helper.assertTrue(stopped.getBoolean("dockingFrozen"), "A real obstruction in a tower's home cell must keep docking pending");
             helper.assertTrue(BuildingTransfer.seal(player, machine[0]), "Static seal must adopt stopped bodies as a persistent package request");
@@ -568,7 +569,7 @@ public final class BuildingTransferGameTests {
             var menu = (SingularityMenu) player.containerMenu; menu.broadcastChanges();
             helper.assertTrue(menu.packageReclaimRequested && menu.movingBodies && menu.motionMode == SingularityMotionState.DOCKING,
                     "The real menu must synchronize the recovered pending request and docking bodies");
-            menu.receiveClientAction("build", ""); menu.receiveClientAction("collection", ""); menu.receiveClientAction("dismantle", "");
+            menu.receiveClientAction("collection", ""); menu.receiveClientAction("dismantle", "");
             helper.assertTrue(machine[0].packageReclaimRequested() && machine[0].operation() == SingularityBlockEntity.Operation.IDLE && !machine[0].collectionActive(),
                     "Pending reclaim must reject competing menu actions");
             if (cancel) {
@@ -622,7 +623,7 @@ public final class BuildingTransferGameTests {
         for (var air : SingularityStructure.requiredAir())
             helper.assertTrue(level.getBlockState(SingularityStructure.worldPos(origin, facing, air)).isAir(), "The light well must remain empty");
         helper.assertTrue(!machine.isSingleBlock() && !machine.collectionActive() && !machine.motion().hasBodies(), "Fresh construction must await the player's collection command");
-        helper.assertTrue(machine.getQuantumInventory().isEmpty() && machine.getDuplicationInventory().isEmpty(), "Complete construction must not mint production supplies");
+        helper.assertTrue(machine.getDuplicationInventory().isEmpty(), "Complete construction must not mint production supplies");
     }
 
     @GameTest(template = "transfer_site")
@@ -725,7 +726,7 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(core.saveWithFullMetadata(level.registryAccess()).getLong("entropy_refund") == 17, "Migration must preserve native refund debt");
             assertOrreryCentralBody(helper, origin, Direction.NORTH, false);
             for (var pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1)))
-                if (!pos.equals(origin)) assertDoesNotProxy(helper, player, pos);
+                if (!pos.equals(origin)) assertDiagnosticShell(helper, player, pos, origin);
             helper.assertTrue(!level.getBlockState(column).getValue(StarPositionAnchorBlock.FORMED), "Old columns must lose stale formation flags");
             assertDoesNotProxy(helper, player, column);
             // Keep all 22 original casings, all four original ports and the original BE/data in place.
@@ -847,6 +848,12 @@ public final class BuildingTransferGameTests {
     }
     private static void seedOrreryContents(ServerLevel level, ServerPlayer player, BlockPos origin) {
         var core = (StarComputationEngineCoreBlockEntity) level.getBlockEntity(origin);
+        // Placing the archive fixture's physical anchors alone does not certify the corresponding bonuses.
+        player.setPos(origin.getX(), origin.getY() + 2, origin.getZ());
+        core.refreshStructureNow();
+        for (int target = 4; target <= core.getLitRings(); target++) {
+            if (!core.startUpgrade(target, player)) throw new IllegalStateException("Fixture certification: " + core.getUpgradeStatus());
+        }
         var data = core.saveWithFullMetadata(level.registryAccess());
         var proxy = data.getCompound("proxy"); proxy.putInt("p", IPlayerRegistry.getPlayerId(player)); data.put("proxy", proxy);
         data.putInt("entropy_unlocks", 5); data.putLong("entropy_refund", 17); data.putUUID("entropy_team", player.getUUID());
@@ -936,14 +943,25 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(state.is(entry.state().getBlock()) && !state.getValue(StarPositionAnchorBlock.FORMED), "The physical ring must remain present but unformed without a complete center");
             members.add(pos);
         }
-        for (var pos : members) assertDoesNotProxy(helper, player, pos);
+        for (var pos : members) {
+            if (level.getBlockState(pos).hasProperty(StarComputationEngineCasingBlock.INVISIBLE)) {
+                assertDiagnosticShell(helper, player, pos, origin);
+            } else assertDoesNotProxy(helper, player, pos);
+        }
     }
-    private static void assertDoesNotProxy(GameTestHelper helper, ServerPlayer player, BlockPos pos) {
+    private static void assertDiagnosticShell(GameTestHelper helper, ServerPlayer player, BlockPos pos, BlockPos origin) {
+        assertNoGridProxy(helper, pos);
+        assertOpensMenu(helper, player, BuildingType.STAR_ORRERY_L0, pos, origin);
+    }
+    private static void assertNoGridProxy(GameTestHelper helper, BlockPos pos) {
         var level = helper.getLevel();
         helper.assertTrue(StarComputationEngineCoreBlockEntity.findCore(level, pos) == null, "Invalid, loose or retired members must not resolve a controller at " + pos);
         var host = level.getCapability(AECapabilities.IN_WORLD_GRID_NODE_HOST, pos, null);
         for (var side : Direction.values())
             helper.assertTrue(host == null || host.getGridNode(side) == null, "Invalid members must expose no AE node on any side at " + pos);
+    }
+    private static void assertDoesNotProxy(GameTestHelper helper, ServerPlayer player, BlockPos pos) {
+        assertNoGridProxy(helper, pos);
         clickBlock(helper, player, pos);
         helper.assertTrue(player.containerMenu == player.inventoryMenu, "Invalid members must not open a controller menu at " + pos);
     }

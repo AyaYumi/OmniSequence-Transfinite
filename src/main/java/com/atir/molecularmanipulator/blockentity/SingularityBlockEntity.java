@@ -2,21 +2,13 @@ package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
-import appeng.api.features.Locatables;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.GridFlags;
-import appeng.api.networking.GridHelper;
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
-import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.orientation.BlockOrientation;
-import appeng.api.ids.AEComponents;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEFluidKey;
 import appeng.blockentity.grid.AENetworkedInvBlockEntity;
-import appeng.core.definitions.AEItems;
-import appeng.me.cluster.implementations.QuantumCluster;
 import appeng.me.helpers.MachineSource;
 import appeng.me.helpers.PlayerSource;
 import appeng.menu.MenuOpener;
@@ -24,10 +16,10 @@ import appeng.menu.locator.MenuLocators;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.filter.IAEItemFilter;
 import com.atir.molecularmanipulator.building.BuildingTransfer;
-import com.atir.molecularmanipulator.integration.ae2.EntangledQuantumFrequencyRegistry;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
 import com.atir.molecularmanipulator.config.ModConfig;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.registry.ModFluids;
 import com.atir.molecularmanipulator.registry.SingularityContent;
@@ -48,7 +40,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 import java.util.*;
@@ -58,16 +49,15 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         implements MachineEffectHost, SequenceWirelessHost {
     private final MachineEffectSettings machineEffects = new MachineEffectSettings();
     @Override public MachineEffectSettings getMachineEffects() { return machineEffects; }
-    public enum Operation { IDLE, BUILD, DISMANTLE }
-    public enum Status { IDLE, STARTING, COLLECTING, BUILDING, DISMANTLING, PAUSED, MATERIAL, CONFLICT, UNLOADED,
+    public enum Operation { IDLE, DISMANTLE }
+    public enum Status { IDLE, STARTING, COLLECTING, DISMANTLING, PAUSED, MATERIAL, CONFLICT, UNLOADED,
         OWNER_OFFLINE, PROTECTED, STORAGE_FULL, OUT_OF_BOUNDS, COMPLETE, VERSION_CHANGED }
     private final AppEngInternalInventory recovery = new AppEngInternalInventory(this, 1);
     private static final String QUANTUM_INVENTORY_TAG = "singularity_quantum_inventory";
     private static final String DUPLICATION_INVENTORY_TAG = "singularity_duplication_inventory";
     private static final String PACKAGE_RECLAIM_REQUESTER_TAG = "singularityPackageReclaimRequester";
-    private static final double QUANTUM_LINK_POWER = 512.0;
-    private final AppEngInternalInventory quantumInventory = new AppEngInternalInventory(this, 1);
     private final SequenceWirelessLink wirelessLink = new SequenceWirelessLink(this, () -> 4);
+    private ItemStack legacyQuantumRecovery = ItemStack.EMPTY;
     private final AppEngInternalInventory duplicationInventory = new AppEngInternalInventory(this, 2);
     private final SingularityDuplicationProcessor duplication = new SingularityDuplicationProcessor(this::saveChanges);
     private final SingularityMotionState motion = new SingularityMotionState(this);
@@ -85,34 +75,24 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     private int duplicationGenerationInterval;
     private long lastDuplicationFeConsumed;
     private double lastDuplicationAeConsumed;
-    private int cursor;
     private int structureVersion = SingularityStructure.VERSION;
-    private boolean embedRequested;
+    private Set<ChunkPos> motionChunks;
+    private Direction motionFacing;
+    private int motionVersion;
     private long nextInspection;
     private DismantlePlan dismantle;
     private BlockPos problem;
-    private SingularityStructure.Type neededMaterial;
     private SingularityStructure.Inspection inspection = new SingularityStructure.Inspection(
             0, 0, 0, SingularityStructure.parts().size(), Map.of(), null);
-    private IGridConnection quantumConnection;
-    private IGridNode quantumRemoteNode;
-    private long quantumConnectionFrequency;
-    private long claimedQuantumFrequency;
     private QuantumLinkState quantumLinkState = QuantumLinkState.EMPTY;
 
     public SingularityBlockEntity(BlockPos pos, BlockState state) {
         super(SingularityContent.CONTROLLER_BE.get(), pos, state);
-        quantumInventory.setFilter(new IAEItemFilter() {
-            @Override public boolean allowInsert(InternalInventory inventory, int slot, ItemStack stack) {
-                return isQuantumEntangledSingularity(stack);
-            }
-        });
         duplicationInventory.setFilter(new IAEItemFilter() {
             @Override public boolean allowInsert(InternalInventory inventory, int slot, ItemStack stack) {
                 return !stack.isEmpty() && (slot == 0 || slot == 1 && stack.is(ModContent.BLACK_HOLE.get()));
             }
         });
-        quantumInventory.setMaxStackSize(0, 1);
         duplicationInventory.setMaxStackSize(0, 1);
         duplicationInventory.setMaxStackSize(1, 64);
         getMainNode().setFlags(GridFlags.REQUIRE_CHANNEL).setIdlePowerUsage(4);
@@ -127,10 +107,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     @Override public InternalInventory getInternalInventory() { return recovery; }
     @Override protected InternalInventory getExposedInventoryForSide(Direction side) { return InternalInventory.empty(); }
     @Override public void onChangeInventory(AppEngInternalInventory inv, int slot) {
-        if (inv == quantumInventory && level != null && !level.isClientSide()) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            updateQuantumLink();
-        }
         saveChanges();
     }
     @Override public void onReady() {
@@ -144,28 +120,28 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     }
     @Override public void onChunkUnloaded() {
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval();
+        quantumLinkState = QuantumLinkState.SEARCHING;
         super.onChunkUnloaded();
     }
     @Override public void setRemoved() {
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval();
+        quantumLinkState = QuantumLinkState.SEARCHING;
         super.setRemoved();
     }
     public void openMenu(Player player) {
+        var locator = MenuLocators.forBlockEntity(this);
+        var type = SingularityContent.MENU.get();
+        if (BuildingMenu.isAlreadyOpen(player, type, this, locator)) return;
         if (player instanceof ServerPlayer server && operation == Operation.IDLE && !packageReclaimRequested()
                 && motion.hasPortable()) setRecoveryOwner(server);
-        MenuOpener.open(SingularityContent.MENU.get(), player, MenuLocators.forBlockEntity(this));
+        MenuOpener.open(type, player, locator);
     }
     public SingularityMotionState motion() { return motion; }
     public int structureVersion() { return structureVersion; }
-    public boolean embedRequested() { return embedRequested; }
     public boolean packageReclaimRequested() { return packageReclaimRequester != null || motion.reclaimAfterDock(); }
     /** Native buffers and portable materials are archive contents, not reasons to reject sealing. */
     public boolean canSealPackage() {
-        return !isSingleBlock() && operation == Operation.IDLE && !collectionActive && !embedRequested
+        return !isSingleBlock() && operation == Operation.IDLE && !collectionActive
                 && !packageReclaimRequested() && !motion.hasBodies();
     }
     public List<SingularityStructure.Part> structureParts() { return isSingleBlock() ? List.of() : SingularityStructure.parts(structureVersion); }
@@ -176,7 +152,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     public Direction facing() { return getBlockState().getValue(HorizontalDirectionalBlock.FACING); }
     public boolean formed() { return formed; }
     public boolean networkOnline() { return getMainNode().isActive(); }
-    public AppEngInternalInventory getQuantumInventory() { return quantumInventory; }
     public AppEngInternalInventory getDuplicationInventory() { return duplicationInventory; }
     public int blackHoleCount() { return duplicationInventory.getStackInSlot(1).getCount(); }
     /** Each black hole contributes one base fluid-production rate. */
@@ -211,14 +186,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
                 .map(value -> value.trim().toUpperCase(Locale.ROOT))
                 .collect(java.util.stream.Collectors.joining(" → "));
     }
-    public static boolean isQuantumEntangledSingularity(ItemStack stack) {
-        return !stack.isEmpty() && AEItems.QUANTUM_ENTANGLED_SINGULARITY.is(stack);
-    }
-    public long getQuantumFrequency() {
-        var stack = quantumInventory.getStackInSlot(0);
-        return isQuantumEntangledSingularity(stack)
-                ? Math.max(0L, stack.getOrDefault(AEComponents.ENTANGLED_SINGULARITY_ID, 0L)) : 0;
-    }
     public QuantumLinkState getQuantumLinkState() { return quantumLinkState; }
     @Override public SequenceWirelessLink getWirelessLink() { return wirelessLink; }
     @Override public void refreshRemoteConnection() { updateQuantumLink(); }
@@ -245,9 +212,8 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     public Status status() { return status; }
     public boolean paused() { return paused; }
     public BlockPos problem() { return problem; }
-    public SingularityStructure.Type neededMaterial() { return neededMaterial; }
     public SingularityStructure.Inspection inspection() { return inspection; }
-    public int progress() { return operation == Operation.DISMANTLE && dismantle != null ? dismantle.completed() : cursor; }
+    public int progress() { return operation == Operation.DISMANTLE && dismantle != null ? dismantle.completed() : 0; }
     public int operationTotal() { return isSingleBlock() ? 1 : operation == Operation.DISMANTLE && dismantle != null ? dismantle.total() : structureParts().size(); }
     public Set<ChunkPos> getChunkLoadingChunks() {
         if (isSingleBlock()) return Set.of();
@@ -258,142 +224,22 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
 
     /** Full motion footprint, including clearance beyond the static blueprint. */
     Set<ChunkPos> getMotionChunks() {
-        return MultiblockChunkLoading.rectangle(
-                worldPos(new BlockPos(-50, 0, -50)), worldPos(new BlockPos(50, 128, 50)));
+        if (motionChunks == null || motionFacing != facing() || motionVersion != structureVersion) {
+            motionFacing = facing();
+            motionVersion = structureVersion;
+            motionChunks = Set.copyOf(MultiblockChunkLoading.rectangle(
+                    worldPos(new BlockPos(-50, 0, -50)), worldPos(new BlockPos(50, 128, 50))));
+        }
+        return motionChunks;
     }
 
     private void updateQuantumLink() {
-        if (!(level instanceof ServerLevel serverLevel)) return;
-        if (wirelessLink.isBound()) {
-            releaseQuantumFrequency();
-            if (quantumConnection != null) disconnectQuantumLink(QuantumLinkState.EMPTY);
-            quantumLinkState = wirelessLink.update(getQuantumFrequency() != 0, connectedQuantumLinkState());
-            return;
-        }
-        wirelessLink.disconnect();
-        long frequency = getQuantumFrequency();
-        if (frequency == 0) {
-            releaseQuantumFrequency();
-            disconnectQuantumLink(QuantumLinkState.EMPTY);
-            return;
-        }
-        if (!claimQuantumFrequency(serverLevel, frequency)) {
-            disconnectQuantumLink(QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        if (!getMainNode().isReady()) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            return;
-        }
-        var localNode = getMainNode().getNode();
-        if (localNode == null) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            return;
-        }
-        if (!localNode.getInWorldConnections().isEmpty()) {
-            disconnectQuantumLink(QuantumLinkState.WIRED_CONFLICT);
-            return;
-        }
-        var positiveEndpoint = findQuantumEndpoint(serverLevel, frequency);
-        var negativeEndpoint = findQuantumEndpoint(serverLevel, -frequency);
-        if (positiveEndpoint != null && negativeEndpoint != null && positiveEndpoint != negativeEndpoint) {
-            disconnectQuantumLink(QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        var remoteHost = positiveEndpoint != null ? positiveEndpoint : negativeEndpoint;
-        if (remoteHost == null) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        var remoteNode = remoteHost.getActionableNode();
-        if (remoteNode == null || remoteNode == localNode) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        if (!remoteNode.isOnline()) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_OFFLINE);
-            return;
-        }
-        if (isQuantumConnectionCurrent(localNode, remoteNode, frequency)) {
-            quantumLinkState = localNode.isOnline() ? connectedQuantumLinkState() : QuantumLinkState.REMOTE_OFFLINE;
-            return;
-        }
-        disconnectQuantumLink(QuantumLinkState.SEARCHING);
-        try {
-            quantumConnection = GridHelper.createConnection(localNode, remoteNode);
-            quantumRemoteNode = remoteNode;
-            quantumConnectionFrequency = frequency;
-            getMainNode().setIdlePowerUsage(4 + QUANTUM_LINK_POWER);
-            quantumLinkState = connectedQuantumLinkState();
-            saveChanges();
-        } catch (IllegalStateException exception) {
-            disconnectQuantumLink(QuantumLinkState.CONNECTION_ERROR);
-        }
-    }
-
-    private static IActionHost findQuantumEndpoint(ServerLevel localLevel, long key) {
-        var endpoint = Locatables.quantumNetworkBridges().get(localLevel, key);
-        if (!(endpoint instanceof QuantumCluster cluster)) return endpoint;
-
-        // Locatables is only an index, not a live-frequency check. In AE2 19.2,
-        // retuning a bridge to a fully occupied pair can re-register its old key.
-        // Validate before counting either sign as occupied or resolving its node.
-        var center = cluster.getCenter();
-        if (cluster.isDestroyed() || center == null || center.isRemoved()
-                || !(center.getLevel() instanceof ServerLevel remoteLevel)
-                || remoteLevel.getServer() != localLevel.getServer()
-                || remoteLevel.getServer().getLevel(remoteLevel.dimension()) != remoteLevel
-                || !remoteLevel.hasChunkAt(center.getBlockPos())
-                || remoteLevel.getBlockEntity(center.getBlockPos()) != center
-                || center.getCluster() != cluster) return null;
-        long actualFrequency = center.getQEFrequency();
-        return actualFrequency == key || actualFrequency == -key ? endpoint : null;
-    }
-
-    private boolean isQuantumConnectionCurrent(IGridNode localNode, IGridNode remoteNode, long frequency) {
-        return quantumConnection != null && quantumRemoteNode == remoteNode
-                && quantumConnectionFrequency == frequency
-                && localNode.getConnections().contains(quantumConnection)
-                && remoteNode.getConnections().contains(quantumConnection);
+        if (!(level instanceof ServerLevel)) return;
+        quantumLinkState = wirelessLink.update(connectedQuantumLinkState());
     }
 
     private QuantumLinkState connectedQuantumLinkState() {
-        return formed ? QuantumLinkState.CONNECTED : QuantumLinkState.CONNECTED_BUILD_ONLY;
-    }
-
-    private void disconnectQuantumLink(QuantumLinkState nextState) {
-        var connection = quantumConnection;
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = nextState;
-        getMainNode().setIdlePowerUsage(4);
-        if (connection != null) {
-            try { connection.destroy(); } catch (RuntimeException ignored) { }
-        }
-    }
-
-    private void clearQuantumLinkForRemoval() {
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = QuantumLinkState.SEARCHING;
-    }
-
-    private boolean claimQuantumFrequency(ServerLevel serverLevel, long frequency) {
-        if (claimedQuantumFrequency != 0 && claimedQuantumFrequency != frequency) releaseQuantumFrequency();
-        if (!EntangledQuantumFrequencyRegistry.claim(serverLevel, worldPosition, frequency)) return false;
-        claimedQuantumFrequency = frequency;
-        return true;
-    }
-
-    private void releaseQuantumFrequency() {
-        if (claimedQuantumFrequency == 0 || !(level instanceof ServerLevel serverLevel)) {
-            claimedQuantumFrequency = 0;
-            return;
-        }
-        EntangledQuantumFrequencyRegistry.release(serverLevel, worldPosition, claimedQuantumFrequency);
-        claimedQuantumFrequency = 0;
+        return formed ? QuantumLinkState.CONNECTED : QuantumLinkState.STRUCTURE_INCOMPLETE;
     }
 
     public void toggleCollection(ServerPlayer player) {
@@ -406,7 +252,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
             saveChanges(); markForClientUpdate();
             return;
         }
-        if (!canManage(player) || operation != Operation.IDLE || embedRequested || packageReclaimRequested()
+        if (!canManage(player) || operation != Operation.IDLE || packageReclaimRequested()
                 || !collectionActive && (!formed || !networkOnline())) return;
         if (collectionActive) {
             collectionActive = false;
@@ -432,37 +278,22 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         if (isSingleBlock() || !canManage(player)) return;
         scanRequested = true; nextInspection = 0;
     }
-    public void startBuild(ServerPlayer player) {
-        if (isSingleBlock() || !canManage(player) || operation != Operation.IDLE || collectionActive || motion.hasBodies()
-                || motion.hasPortable() || embedRequested || packageReclaimRequested()) return;
-        if (!SingularityStructure.fits(level, worldPosition, facing(), structureVersion)) { status = Status.OUT_OF_BOUNDS; return; }
-        operation = Operation.BUILD; owner = player.getUUID(); operationFacing = facing();
-        cursor = 0; paused = false; problem = null; status = Status.BUILDING; saveChanges();
-    }
     public void togglePause(ServerPlayer player) {
         if (isSingleBlock() || !canManage(player) || operation == Operation.IDLE
                 || !player.getUUID().equals(owner) && !player.hasPermissions(2)) return;
         paused = !paused;
         if (!paused) owner = player.getUUID();
-        status = paused ? Status.PAUSED : operation == Operation.BUILD ? Status.BUILDING : Status.DISMANTLING;
+        status = paused ? Status.PAUSED : Status.DISMANTLING;
         saveChanges();
     }
     public void cancel(ServerPlayer player) {
-        if (isSingleBlock() || operation == Operation.IDLE && !embedRequested && !packageReclaimRequested()) return;
+        if (isSingleBlock() || operation == Operation.IDLE && !packageReclaimRequested()) return;
         var requester = packageReclaimRequester != null ? packageReclaimRequester : owner;
         if (!canManage(player) || !player.getUUID().equals(requester) && !player.hasPermissions(2)) return;
-        boolean wasBuilding = operation == Operation.BUILD;
-        operation = Operation.IDLE; paused = false; dismantle = null; embedRequested = false;
+        operation = Operation.IDLE; paused = false; dismantle = null;
         packageReclaimRequester = null;
         motion.cancelReclaimAfterDock();
         status = Status.IDLE;
-        buildEffectBounds = null;
-        if (wasBuilding && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.cancel(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition);
-        }
         nextInspection = 0; saveChanges(); markForClientUpdate();
     }
     /** New requests archive the whole machine; persisted native dismantles still resume below. */
@@ -471,7 +302,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     }
     public boolean requestPackageReclaim(ServerPlayer player) {
         if (isSingleBlock() || !canManage(player) || operation != Operation.IDLE || collectionActive
-                || embedRequested || packageReclaimRequested()) return false;
+                || packageReclaimRequested()) return false;
         if (!motion.hasBodies()) return BuildingTransfer.seal(player, this);
         // Record the authorized requester before docking can save or change motion ownership.
         packageReclaimRequester = player.getUUID(); owner = packageReclaimRequester;
@@ -518,9 +349,9 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     }
     public void serverTick() {
         if (level == null || level.isClientSide() || isRemoved() || BuildingTransfer.restoring(this)) return;
+        flushLegacyQuantumRecovery();
         if (isSingleBlock()) {
             // Compact hubs never inspect, build, move or force-load a multiblock footprint.
-            repairMisplacedBlackHoles();
             if (level.getGameTime() % 20 == 0) updateQuantumLink();
             if (collectionActive && networkOnline()) {
                 collectResource();
@@ -533,7 +364,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         }
         if (level.getGameTime() % 20 == 0 || nextInspection == 0) MultiblockChunkLoading.maintain(this);
         if (level.getGameTime() >= nextInspection) refreshInspection();
-        repairMisplacedBlackHoles();
         if (level.getGameTime() % 20 == 0) updateQuantumLink();
         motion.serverTick();
         if (isRemoved()) return;
@@ -547,7 +377,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         boolean waitingForNetworkBoot = !networkOnline() && !getMainNode().hasGridBooted();
         if (collectionActive) {
             if ((!formed && !waitingForStructureChunks) || (!networkOnline() && !waitingForNetworkBoot)
-                    || operation != Operation.IDLE || embedRequested) {
+                    || operation != Operation.IDLE) {
                 collectionActive = false;
                 collectionStartTick = Long.MIN_VALUE;
                 nextCollectionTick = Long.MIN_VALUE;
@@ -574,20 +404,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
             status = Status.COLLECTING;
             saveChanges();
         }
-        if (embedRequested) {
-            var relocatingPlayer = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
-            if (relocatingPlayer != null && canManage(relocatingPlayer)) {
-                if (motion.hasBodies()) {
-                    if (motion.mode() != SingularityMotionState.DOCKING) motion.dock(relocatingPlayer, false);
-                } else {
-                    embedRequested = false;
-                    if (structureVersion == SingularityStructure.LEGACY_VERSION) SingularityControllerEmbedding.move(this, relocatingPlayer);
-                    else SingularitySuspendedUpgrade.begin(this, relocatingPlayer);
-                    if (isRemoved()) return;
-                    saveChanges(); markForClientUpdate();
-                }
-            }
-        }
         if (operation == Operation.IDLE && recovery.isEmpty() && !motion.hasPortable()) return;
         var player = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
         if (player == null || player.level() != level || !player.mayBuild()) {
@@ -595,24 +411,24 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
             return;
         }
         flushRecovery(player);
-        if (operation != Operation.BUILD && recovery.isEmpty() && motion.hasPortable()) { recovery.setItemDirect(0, motion.nextPortableStack()); flushRecovery(player); }
+        if (recovery.isEmpty() && motion.hasPortable()) { recovery.setItemDirect(0, motion.nextPortableStack()); flushRecovery(player); }
         if (operation == Operation.IDLE || paused) return;
         if (operationFacing != facing()) { paused = true; status = Status.CONFLICT; saveChanges(); return; }
         // Retry environmental/material waits once per second, not every tick.
-        if (status != Status.BUILDING && status != Status.DISMANTLING && level.getGameTime() % 20 != 0) return;
+        if (status != Status.DISMANTLING && level.getGameTime() % 20 != 0) return;
         if (!recovery.isEmpty()) { status = Status.STORAGE_FULL; return; }
-        if (operation == Operation.BUILD) build(player); else dismantle(player);
+        dismantle(player);
     }
-    /** Move black holes left in the quantum slot by older menu versions into the matter-generation slot. */
-    private void repairMisplacedBlackHoles() {
-        ItemStack misplaced = quantumInventory.getStackInSlot(0);
-        if (!misplaced.is(ModContent.BLACK_HOLE.get())) return;
-        ItemStack rejected = duplicationInventory.insertItem(1, misplaced.copy(), false);
-        int moved = misplaced.getCount() - rejected.getCount();
-        if (moved > 0) {
-            quantumInventory.extractItem(0, moved, false);
-            saveChanges();
+
+    private void flushLegacyQuantumRecovery() {
+        if (legacyQuantumRecovery.isEmpty()) return;
+        int before = legacyQuantumRecovery.getCount();
+        if (legacyQuantumRecovery.is(ModContent.BLACK_HOLE.get())) {
+            legacyQuantumRecovery = duplicationInventory.insertItem(1, legacyQuantumRecovery, false);
         }
+        var grid = networkOnline() ? getMainNode().getGrid() : null;
+        LegacyQuantumRecovery.deliver(legacyQuantumRecovery, grid, new MachineSource(this), level, worldPosition);
+        if (legacyQuantumRecovery.getCount() != before) saveChanges();
     }
 
     private void tickDuplication() {
@@ -622,7 +438,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         var storage = grid.getStorageService().getInventory();
         var key = AEFluidKey.of(ModFluids.SEQUENCE_MATTER.get());
         var source = new MachineSource(this);
-        boolean canCopy = formed && operation == Operation.IDLE && !embedRequested;
+        boolean canCopy = formed && operation == Operation.IDLE;
         var sample = canCopy ? duplicationInventory.getStackInSlot(0) : ItemStack.EMPTY;
         // Spend stored fluid and return the copied item to ME. Pending outputs/refunds
         // are also returned when the sample is removed or the structure is dismantled.
@@ -782,87 +598,13 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         boolean value = inspection.formed();
         if (formed != value) { formed = value; markForClientUpdate(); saveChanges(); }
         if (inspection.unloaded() == 0) scanRequested = false;
-        nextInspection = level.getGameTime() + 40;
+        nextInspection = MachineScanSchedule.next(worldPosition, level.getGameTime(), 40);
     }
     boolean allowed(ServerPlayer player, BlockPos pos) {
         return !level.isOutsideBuildHeight(pos) && level.getWorldBorder().isWithinBounds(pos)
                 && level.mayInteract(player, pos) && player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY);
     }
     private void waitAt(Status reason, BlockPos pos) { status = reason; problem = pos; saveChanges(); }
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds() {
-        if (buildEffectBounds == null) {
-            var positions = new ArrayList<BlockPos>(structureParts().size());
-            for (var part : structureParts()) {
-                positions.add(SingularityStructure.worldPos(worldPosition, operationFacing, part, structureVersion));
-            }
-            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
-                    worldPosition, positions);
-        }
-        return buildEffectBounds;
-    }
-
-    private void build(ServerPlayer player) {
-        if (!SingularityStructure.fits(level, worldPosition, operationFacing, structureVersion)) { waitAt(Status.OUT_OF_BOUNDS, worldPosition); return; }
-        status = Status.BUILDING; neededMaterial = null; problem = null;
-        var bounds = buildEffectBounds();
-        List<BlockPos> placedFlashes = null;
-        int placed = 0, visited = 0;
-        while (cursor < structureParts().size() && placed < 64 && visited++ < 512) {
-            var part = structureParts().get(cursor);
-            if (SingularityStructure.isController(part)) { cursor++; continue; }
-            var pos = SingularityStructure.worldPos(worldPosition, operationFacing, part, structureVersion);
-            if (!level.hasChunkAt(pos)) { waitAt(Status.UNLOADED, pos); return; }
-            var current = level.getBlockState(pos);
-            if (SingularityStructure.matches(current, part, operationFacing)) { cursor++; continue; }
-            if (!current.canBeReplaced() || current.hasBlockEntity()) { waitAt(Status.CONFLICT, pos); return; }
-            if (!allowed(player, pos)) { waitAt(Status.PROTECTED, pos); return; }
-            var material = new ItemStack(SingularityStructure.block(part.type()));
-            if (!takeMaterial(player, material, part.type())) { neededMaterial = part.type(); waitAt(Status.MATERIAL, pos); return; }
-            var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
-            var expected = SingularityStructure.state(part, operationFacing);
-            boolean changed = level.setBlock(pos, expected, Block.UPDATE_CLIENTS);
-            boolean rejected = changed && NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(
-                    snapshot, current, player)).isCanceled();
-            if (!changed || rejected) {
-                if (changed) snapshot.restore();
-                if (!player.getAbilities().instabuild) recovery.setItemDirect(0, material);
-                waitAt(rejected ? Status.PROTECTED : Status.CONFLICT, pos); return;
-            }
-            level.updateNeighborsAt(pos, expected.getBlock());
-            if (placedFlashes == null) placedFlashes = new ArrayList<>();
-            placedFlashes.add(pos);
-            cursor++; placed++;
-        }
-        if (cursor >= structureParts().size()) {
-            refreshInspection();
-            if (inspection.unloaded() > 0) { waitAt(Status.UNLOADED, inspection.problem()); return; }
-            if (!inspection.formed()) {
-                if (inspection.missing() > 0) cursor = 0;
-                waitAt(Status.CONFLICT, inspection.problem()); return;
-            }
-            if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                        serverLevel,
-                        com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                        worldPosition, bounds,
-                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
-            }
-            buildEffectBounds = null;
-            finish();
-        } else if (level instanceof net.minecraft.server.level.ServerLevel serverLevel
-                && (placedFlashes != null || serverLevel.getGameTime() % 2 == 0)) {
-            float progress = structureParts().isEmpty() ? 1.0F : Math.min(1.0F, cursor / (float) structureParts().size());
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition, bounds,
-                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
-                    progress, placedFlashes == null ? List.of() : placedFlashes);
-        }
-        saveChanges();
-    }
     private void dismantle(ServerPlayer player) {
         status = Status.DISMANTLING; problem = null;
         for (int budget = 0; budget < 64 && dismantle != null && !dismantle.isComplete(); budget++) {
@@ -894,16 +636,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     private SingularityStructure.Part partAt(BlockPos pos) {
         return SingularityStructure.partAt(worldPosition, operationFacing, pos, structureVersion);
     }
-    private boolean takeMaterial(ServerPlayer player, ItemStack template, SingularityStructure.Type type) {
-        if (player.getAbilities().instabuild) return true;
-        if (motion.takePortable(type)) return true;
-        for (var stack : player.getInventory().items) if (ItemStack.isSameItemSameComponents(stack, template)) {
-            stack.shrink(1); player.getInventory().setChanged(); return true;
-        }
-        var grid = getMainNode().getGrid();
-        return networkOnline() && grid != null && grid.getStorageService().getInventory().extract(
-                AEItemKey.of(template), 1, Actionable.MODULATE, new PlayerSource(player)) == 1;
-    }
     private void flushRecovery(ServerPlayer player) {
         var stack = recovery.getStackInSlot(0).copy();
         if (stack.isEmpty()) return;
@@ -922,7 +654,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         super.saveAdditional(tag, registries);
         wirelessLink.save(tag);
         machineEffects.save(tag);
-        quantumInventory.writeToNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+        LegacyQuantumRecovery.save(tag, QUANTUM_INVENTORY_TAG, registries, legacyQuantumRecovery);
         duplicationInventory.writeToNBT(tag, DUPLICATION_INVENTORY_TAG, registries);
         tag.put("singularityDuplication", duplication.save(registries));
         tag.remove(PACKAGE_RECLAIM_REQUESTER_TAG);
@@ -934,8 +666,8 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         tag.put("singularityMotion", motion.save());
         tag.putInt("singularityMaterialVersion", SingularityStructure.MATERIAL_VERSION);
         tag.putInt("singularityVersion", structureVersion); tag.putInt("singularityLayout", structureVersion);
-        tag.putBoolean("singularityEmbedRequested", embedRequested); tag.putString("operation", operation.name());
-        tag.putInt("cursor", cursor); tag.putBoolean("paused", paused); tag.putBoolean("formed", formed);
+        tag.putString("operation", operation.name());
+        tag.putBoolean("paused", paused); tag.putBoolean("formed", formed);
         tag.putBoolean("singularityCollectionActive", collectionActive);
         tag.putString("operationFacing", operationFacing.getName());
         if (owner != null) tag.putUUID("owner", owner);
@@ -947,7 +679,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         super.loadTag(tag, registries);
         machineEffects.load(tag);
         collectionInterval = 0;
-        quantumInventory.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+        legacyQuantumRecovery = LegacyQuantumRecovery.load(tag, QUANTUM_INVENTORY_TAG, registries);
         duplicationInventory.readFromNBT(tag, DUPLICATION_INVENTORY_TAG, registries);
         duplication.load(tag.getCompound("singularityDuplication"), registries);
         nextDuplicationGenerationTick = Long.MIN_VALUE;
@@ -956,7 +688,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         packageReclaimRequester = null;
         if (isSingleBlock()) {
             // Only production inventories/settings are portable; no construction or motion state.
-            formed = true; operation = Operation.IDLE; paused = false; embedRequested = false;
+            formed = true; operation = Operation.IDLE; paused = false;
             structureVersion = SingularityStructure.VERSION; motion.clear();
             inspection = new SingularityStructure.Inspection(1, 0, 0, 0, Map.of(), null);
             collectionActive = tag.getBoolean("singularityCollectionActive");
@@ -967,7 +699,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         int storedLayout = tag.contains("singularityLayout") ? tag.getInt("singularityLayout") : tag.getInt("singularityVersion");
         structureVersion = storedLayout == SingularityStructure.LEGACY_VERSION || storedLayout == SingularityStructure.EMBEDDED_VERSION
                 ? storedLayout : SingularityStructure.VERSION;
-        embedRequested = structureVersion < SingularityStructure.VERSION && tag.getBoolean("singularityEmbedRequested");
         packageReclaimRequester = tag.hasUUID(PACKAGE_RECLAIM_REQUESTER_TAG) ? tag.getUUID(PACKAGE_RECLAIM_REQUESTER_TAG) : null;
         if (tag.contains("singularityPortableMaterials")) motion.loadPortable(SingularityStructure.readMaterialCounts(tag, "singularityPortableMaterials"));
         else if (tag.contains("singularityMotion")) motion.load(tag.getCompound("singularityMotion"));
@@ -975,8 +706,6 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
         operationFacing = Direction.byName(tag.getString("operationFacing"));
         if (operationFacing == null || operationFacing.getAxis().isVertical()) operationFacing = facing();
-        cursor = tag.getInt("singularityMaterialVersion") < SingularityStructure.MATERIAL_VERSION
-                && operation == Operation.BUILD ? 0 : Math.clamp(tag.getInt("cursor"), 0, structureParts().size());
         paused = tag.getBoolean("paused"); formed = tag.getBoolean("formed");
         collectionActive = tag.getBoolean("singularityCollectionActive");
         collectionStartTick = Long.MIN_VALUE;
@@ -990,15 +719,18 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         nextInspection = 0;
     }
     public boolean hasRemovalRecovery() {
-        return wirelessLink.isBound() || !recovery.isEmpty() || !quantumInventory.isEmpty() || !duplicationInventory.isEmpty()
+        return wirelessLink.isBound() || !recovery.isEmpty() || !duplicationInventory.isEmpty()
                 || duplication.hasContents() || motion.hasBodies() || motion.hasPortable();
     }
     @Override public void addAdditionalDrops(net.minecraft.world.level.Level level, BlockPos pos, List<ItemStack> drops) {
+        if (!legacyQuantumRecovery.isEmpty()) {
+            drops.add(legacyQuantumRecovery.copy());
+            legacyQuantumRecovery = ItemStack.EMPTY;
+        }
         if (!hasRemovalRecovery()) return;
         var data = new CompoundTag(); super.saveAdditional(data, level.registryAccess());
         var portable = new CompoundTag(); portable.put("inv", data.getCompound("inv"));
         wirelessLink.save(portable);
-        quantumInventory.writeToNBT(portable, QUANTUM_INVENTORY_TAG, level.registryAccess());
         duplicationInventory.writeToNBT(portable, DUPLICATION_INVENTORY_TAG, level.registryAccess());
         portable.put("singularityDuplication", duplication.save(level.registryAccess()));
         SingularityStructure.writeMaterialCounts(portable, "singularityPortableMaterials", motion.portableCounts());
@@ -1006,50 +738,20 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     }
     @Override public void clearContent() {
         wirelessLink.clear();
-        super.clearContent(); quantumInventory.clear(); duplicationInventory.clear(); duplication.clear(); motion.clear();
+        legacyQuantumRecovery = ItemStack.EMPTY;
+        super.clearContent(); duplicationInventory.clear(); duplication.clear(); motion.clear();
         packageReclaimRequester = null;
     }
     @Override protected void writeToStream(RegistryFriendlyByteBuf data) {
         super.writeToStream(data); data.writeBoolean(formed); data.writeVarInt(motion.mask());
-        data.writeVarInt(structureVersion); data.writeBoolean(embedRequested);
+        data.writeVarInt(structureVersion);
         machineEffects.write(data);
     }
     @Override protected boolean readFromStream(RegistryFriendlyByteBuf data) {
         boolean changed = super.readFromStream(data); boolean previous = formed; formed = data.readBoolean();
         int previousMask = motion.mask(); motion.setClientMask(data.readVarInt());
         int previousVersion = structureVersion; structureVersion = data.readVarInt();
-        boolean previousRequest = embedRequested; embedRequested = data.readBoolean();
         changed |= machineEffects.read(data);
-        return changed || previous != formed || previousMask != motion.mask() || previousVersion != structureVersion || previousRequest != embedRequested;
+        return changed || previous != formed || previousMask != motion.mask() || previousVersion != structureVersion;
     }
-
-    public void requestEmbedding(ServerPlayer player) {
-        if (isSingleBlock() || !canManage(player) || operation != Operation.IDLE || structureVersion != SingularityStructure.LEGACY_VERSION
-                || collectionActive || embedRequested || packageReclaimRequested() || motion.mode() == SingularityMotionState.DOCKING || motion.hasPortable()) return;
-        refreshInspection();
-        if (!formed) { status = Status.CONFLICT; problem = inspection.problem(); return; }
-        owner = player.getUUID(); embedRequested = true;
-        if (motion.hasBodies()) motion.dock(player, false);
-        saveChanges(); markForClientUpdate();
-    }
-
-    public void requestSuspendedUpgrade(ServerPlayer player) {
-        if (isSingleBlock() || !canManage(player) || operation != Operation.IDLE || structureVersion != SingularityStructure.EMBEDDED_VERSION
-                || collectionActive || embedRequested || packageReclaimRequested() || motion.mode() == SingularityMotionState.DOCKING || motion.hasPortable()) return;
-        refreshInspection();
-        if (!formed) { status = Status.CONFLICT; problem = inspection.problem(); return; }
-        owner = player.getUUID(); embedRequested = true;
-        if (motion.hasBodies()) motion.dock(player, false);
-        saveChanges(); markForClientUpdate();
-    }
-    void beginSuspendedConstruction(ServerPlayer player, int[] refunds) {
-        structureVersion = SingularityStructure.VERSION; embedRequested = false;
-        motion.loadPortable(player.getAbilities().instabuild ? new int[refunds.length] : refunds);
-        owner = player.getUUID(); operationFacing = facing(); cursor = 0; paused = false;
-        operation = Operation.BUILD; status = Status.BUILDING; problem = null; neededMaterial = null;
-        refreshInspection(); saveChanges(); markForClientUpdate();
-    }
-
-    void embeddingFailed(Status reason, BlockPos pos) { waitAt(reason, pos); markForClientUpdate(); }
-    void embeddingComplete() { refreshInspection(); status = Status.COMPLETE; saveChanges(); markForClientUpdate(); }
 }

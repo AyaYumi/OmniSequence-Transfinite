@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.blockentity;
 import com.atir.molecularmanipulator.entity.SingularityAssemblyEntity;
 import com.atir.molecularmanipulator.registry.SingularityContent;
 import com.atir.molecularmanipulator.world.SingularityMotionWorld;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
@@ -20,6 +19,7 @@ import java.util.*;
 public final class SingularityMotionState {
     public static final int OFF = 0, RUNNING = 1, PAUSED = 2, DOCKING = 3;
     private final SingularityBlockEntity machine;
+    private final BitSet sweepCells = new BitSet();
     private int mask, mode, geometryVersion = SingularityMotionGeometry.VERSION;
     private UUID token = UUID.randomUUID(), operator;
     private long phase, epoch;
@@ -34,7 +34,11 @@ public final class SingularityMotionState {
     boolean reclaimAfterDock() { return reclaimAfterDock && mode == DOCKING && hasBodies(); }
     void cancelReclaimAfterDock() { reclaimAfterDock = false; }
     public boolean hasPortable() { return Arrays.stream(portable).anyMatch(n -> n > 0); }
-    public boolean owns(SingularityStructure.Part part) { int group = SingularityMotionGeometry.groupOf(part, machine.structureVersion(), geometryVersion); return group >= 0 && (mask & 1 << group) != 0; }
+    public boolean owns(SingularityStructure.Part part) {
+        if (mask == 0) return false;
+        int group = SingularityMotionGeometry.groupOf(part, machine.structureVersion(), geometryVersion);
+        return group >= 0 && (mask & 1 << group) != 0;
+    }
     public boolean owns(int group, UUID token) { return this.token.equals(token) && (mask & 1 << group) != 0; }
     public void setClientMask(int mask) { this.mask = mask; }
     private long now() { return machine.getLevel().getGameTime(); }
@@ -48,7 +52,7 @@ public final class SingularityMotionState {
     }
     public boolean startForCollection(ServerPlayer player) {
         if (machine.isSingleBlock() || !machine.canManage(player) || machine.operation() != SingularityBlockEntity.Operation.IDLE
-                || mode == DOCKING || machine.embedRequested() || machine.packageReclaimRequested()) return false;
+                || mode == DOCKING || machine.packageReclaimRequested()) return false;
         if (mode != RUNNING) toggleInternal(player);
         return mode == RUNNING;
     }
@@ -64,7 +68,7 @@ public final class SingularityMotionState {
 
     private void toggleInternal(ServerPlayer player) {
         if (machine.isSingleBlock() || !machine.canManage(player) || machine.operation() != SingularityBlockEntity.Operation.IDLE
-                || mode == DOCKING || machine.embedRequested() || machine.packageReclaimRequested()) return;
+                || mode == DOCKING || machine.packageReclaimRequested()) return;
         if (mode == RUNNING) {
             dock(player, false);
             return;
@@ -131,7 +135,7 @@ public final class SingularityMotionState {
             if (blockedAhead()) { mode = PAUSED; message = "obstacle"; } else message = "running";
             configureBodies(); changed();
         }
-        if (mode == RUNNING && now() % 10 == 0 && blockedAhead()) {
+        if (mode == RUNNING && MachineScanSchedule.due(machine.getBlockPos(), now() + 5, 10) && blockedAhead()) {
             phase = clock(); epoch = now(); mode = PAUSED; message = "obstacle"; configureBodies(); changed();
         }
         if (mode == DOCKING && now() % 10 == 0) {
@@ -192,35 +196,33 @@ public final class SingularityMotionState {
         // once per group instead of once per authored block removes thousands
         // of identical runningPose/dockingPose trig evaluations per check.
         long ticks = mode == DOCKING ? dockingElapsed() : clock();
-        var poses = new SingularityMotionGeometry.Pose[5];
-        var frames = new SingularityMotionGeometry.Frame[poses.length];
-        var checked = new LongOpenHashSet();
+        var frames = new SingularityMotionGeometry.Frame[5];
         var probe = new BlockPos.MutableBlockPos();
+        var border = level.getWorldBorder();
+        var obstacle = new SingularityMotionGeometry.Obstacle() {
+            private net.minecraft.world.level.chunk.LevelChunk chunk;
+
+            @Override public boolean test(int x, int y, int z) {
+                probe.set(x, y, z);
+                if (!border.isWithinBounds(probe)) return true;
+                if (chunk == null || chunk.getPos().x != x >> 4 || chunk.getPos().z != z >> 4) {
+                    if (!level.hasChunkAt(x, z)) return true;
+                    chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+                }
+                var state = chunk == null ? level.getBlockState(probe) : chunk.getBlockState(probe);
+                return !state.isAir() && !state.getCollisionShape(level, probe).isEmpty() && !isFixedJoint(probe);
+            }
+        };
         for (var group : SingularityMotionGeometry.groups(version)) {
             if ((mask & 1 << group.id()) == 0) continue;
-            checked.clear();
-            for (int sample = 0; sample < poses.length; sample++) {
+            for (int sample = 0; sample < frames.length; sample++) {
                 int step = sample * 3;
-                poses[sample] = mode == DOCKING
+                var pose = mode == DOCKING
                         ? SingularityMotionGeometry.dockingPose(group.id(), phase, ticks + step)
                         : SingularityMotionGeometry.runningPose(group.id(), ticks + step);
-                frames[sample] = SingularityMotionGeometry.frame(origin, facing, poses[sample]);
+                frames[sample] = SingularityMotionGeometry.frame(origin, facing, pose);
             }
-            for (var part : group.parts()) {
-                var bounds = SingularityMotionGeometry.sweepBlock(part.x(), part.y(), part.z(), frames).inflate(.02);
-                int minX = (int) Math.floor(bounds.minX), minY = (int) Math.floor(bounds.minY), minZ = (int) Math.floor(bounds.minZ);
-                int maxX = (int) Math.floor(bounds.maxX), maxY = (int) Math.floor(bounds.maxY), maxZ = (int) Math.floor(bounds.maxZ);
-                for (int x = minX; x <= maxX; x++) for (int y = minY; y <= maxY; y++) for (int z = minZ; z <= maxZ; z++) {
-                    if (!checked.add(BlockPos.asLong(x, y, z))) continue;
-                    probe.set(x, y, z);
-                    if (!level.hasChunkAt(x, z) || !level.getWorldBorder().isWithinBounds(probe)) return true;
-                    var state = level.getBlockState(probe);
-                    if (state.isAir() || state.getCollisionShape(level, probe).isEmpty()) continue;
-                    // Fixed access joints remain stationary and participate in ordinary rider collision.
-                    if (isFixedJoint(probe)) continue;
-                    return true;
-                }
-            }
+            if (SingularityMotionGeometry.blocked(group, version, frames, sweepCells, obstacle)) return true;
         }
         return false;
     }

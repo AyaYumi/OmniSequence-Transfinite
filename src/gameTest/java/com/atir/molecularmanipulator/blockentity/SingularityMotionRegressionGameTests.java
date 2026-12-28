@@ -72,7 +72,10 @@ public final class SingularityMotionRegressionGameTests {
                         ModConfig.SINGULARITY_COLLECTION_INTERVAL_TICKS.set(2);
                         MultiblockChunkLoading.maintain(machine);
                         helper.assertTrue(MultiblockChunkLoading.ownedChunks(level, fixture.origin).isEmpty(), "Disabled option releases Hub tickets");
-                        machine.toggleCollection(player); // Public production lifecycle, not direct mask/formed writes.
+                        machine.toggleCollection(player);
+                        helper.assertTrue(machine.collectionActive() && !machine.motion().hasBodies(),
+                                "Starting collection alone leaves the structure stationary");
+                        machine.motion().toggle(player);
                         helper.assertTrue(machine.collectionActive() && machine.motion().mode() == SingularityMotionState.RUNNING,
                                 "Already-loaded geometry starts collection with force-loading disabled: " + machine.motion().message());
                         advance(level, machine, 80);
@@ -139,6 +142,9 @@ public final class SingularityMotionRegressionGameTests {
                         helper.assertTrue(machine.motion().mode() == SingularityMotionState.RUNNING,
                                 "An old chunks_required save also resumes while force-loading remains disabled");
                         machine.toggleCollection(player);
+                        helper.assertTrue(!machine.collectionActive() && machine.motion().mode() == SingularityMotionState.RUNNING,
+                                "Stopping collection does not stop the moving parts");
+                        machine.motion().toggle(player);
                         helper.assertTrue(!machine.collectionActive() && machine.motion().mode() == SingularityMotionState.DOCKING,
                                 "The public stop action begins docking without forced tickets");
                         // Advance to a completed, ten-tick-aligned docking pose without a thousand expensive scans.

@@ -120,11 +120,9 @@ class MatterResearchPrerequisitesTest {
             var parent = parent("parent", "Parent", 9);
             var child = definition("child", "Gated study", List.of(parent.id()), List.of(), 9, Map.of());
             var input = panel(fonts, child, parent);
-            for (String blocker : List.of("none", "unformed", "building", "dismantling", "updating", "offline", "unaffordable", "stale_live")) {
+            for (String blocker : List.of("none", "unformed", "dismantling", "offline", "unaffordable", "stale_live")) {
                 input.menu.formed = !blocker.equals("unformed");
-                input.menu.building = blocker.equals("building");
                 input.menu.dismantling = blocker.equals("dismantling");
-                input.menu.updatingStructure = blocker.equals("updating");
                 var state = state(child);
                 state.getAsJsonObject("counts").addProperty(parent.id().toString(), 1);
                 var live = state.getAsJsonObject("live");

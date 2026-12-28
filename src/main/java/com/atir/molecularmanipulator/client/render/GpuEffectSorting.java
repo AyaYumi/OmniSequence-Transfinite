@@ -22,6 +22,11 @@ public final class GpuEffectSorting {
 
     private GpuEffectSorting() {}
 
+    /** Only the Iris segment seal discards the return value of sortQuads. */
+    public interface Segment {
+        boolean omni$trySortIndices(VertexSorting sorting);
+    }
+
     public static boolean owns(MeshData.DrawState draw) {
         // Do not match by layout equality: other renderers/mods may use an equivalent format.
         return draw.format() == SingularityVertexLayout.COLOR_MATERIAL_FORMAT
@@ -90,13 +95,27 @@ public final class GpuEffectSorting {
             // Unknown sorters, tiny domains and a full pool use the same sorting object on the
             // caller thread. The destination is NEVER passed to a task.
             var result = next == null ? SealedQuadSorting.sortNow(state, destination, sorting) : null;
+            replace(next, result);
+            return state; // A real, independently mutable compatibility SortState, never a placeholder.
+        }
+
+        public boolean trySortIndices(ByteBuffer vertices, MeshData.DrawState draw, VertexSorting sorting) {
+            checkOpen();
+            var selected = poolSelector.apply(draw, sorting);
+            if (selected == null) return false;
+            var captured = selected.tryCapture(vertices, draw, sorting, false);
+            if (captured == null || captured.job() == null) return false;
+            replace(captured.job(), null);
+            return true;
+        }
+
+        private void replace(SealedQuadSorting.Job next, ByteBufferBuilder.Result result) {
             var previous = pending;
             var previousIndices = indices;
             pending = next;
             indices = result;
             if (previous != null) previous.close();
             else if (previousIndices != null) previousIndices.close();
-            return state; // A real, independently mutable compatibility SortState, never a placeholder.
         }
 
         /** Non-blocking field update after sort(); the async result is published only by result(). */

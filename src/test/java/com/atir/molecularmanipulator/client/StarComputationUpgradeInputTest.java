@@ -320,9 +320,10 @@ class StarComputationUpgradeInputTest {
         screen.width = width;
         screen.height = height;
         ResponsiveScreenTestFixture.set(screen, "imageWidth", 400);
-        ResponsiveScreenTestFixture.set(screen, "imageHeight", 344);
+        int imageHeight = ui.layout.height + 24;
+        ResponsiveScreenTestFixture.set(screen, "imageHeight", imageHeight);
         ResponsiveScreenTestFixture.set(screen, "leftPos", (width - 400) / 2);
-        ResponsiveScreenTestFixture.set(screen, "topPos", (height - 344) / 2);
+        ResponsiveScreenTestFixture.set(screen, "topPos", (height - imageHeight) / 2);
         ResponsiveScreenTestFixture.set(screen, "pendingVersion", -1);
         ResponsiveScreenTestFixture.set(screen, "upgradePage", true);
         ResponsiveScreenTestFixture.set(screen, "selectedUpgradeLevel", 4);
@@ -348,7 +349,7 @@ class StarComputationUpgradeInputTest {
         entries.set(3, new StarComputationUpgradeCatalog.Entry(4, true, 100000, 256, false, rows));
         menu.upgrades = new StarComputationUpgradeCatalog(entries);
         ui.hide(entry -> "ctl".equals(entry.kind) || "edge".equals(entry.kind));
-        invoke(screen, "initControls");
+        ResponsiveScreenTestFixture.initEngineControls(screen);
         invoke(screen, "updateControls");
         var list = (AbstractWidget) field(screen, "upgradeRequirements");
         var viewport = (RequirementViewport) field(list, "viewport");

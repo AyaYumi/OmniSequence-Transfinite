@@ -43,10 +43,14 @@ public final class MatterResearchProgress {
     private Object cachedLiveIndex, cachedLiveGrid;
     private int cachedLiveRound;
     private long cachedLiveTick = Long.MIN_VALUE;
+    private static final long SEED_FLOOR_CACHE_TICKS = 60L;
     private Map<AEItemKey,Long> preparationStock;
     private Map<net.minecraft.world.item.Item, List<AEItemKey>> preparationKeyIndex;
     private long preparationStockTick=Long.MIN_VALUE;
     private Object preparationStockGrid,preparationStockIndex;
+    private Map<AEItemKey, Long> seedFloorCache;
+    private long seedFloorCacheTick = Long.MIN_VALUE;
+    private Object seedFloorCacheCrafting;
     public long permissionRevision() { return permissionRevision; }
 
     public Set<ResourceLocation> completed() { return Set.copyOf(completions.keySet()); }
@@ -56,7 +60,7 @@ public final class MatterResearchProgress {
     public boolean hasStoredMaterials() { return !tasks.isEmpty() || !unavailableTasks.isEmpty() || !autoStart.isEmpty() || !preparations.isEmpty() || !unavailablePreparations.isEmpty() || hasRefunds(); }
     /** Clears material ownership after it has been packed into a dismantled controller. */
     public void clearStoredMaterials() {
-        tasks.clear(); unavailableTasks.clear(); refunds.clear(); unavailableRefunds.clear(); autoStart.clear(); preparations.clear(); unavailablePreparations.clear(); lastError = "";cachedLive=null;preparationStock=null;
+        tasks.clear(); unavailableTasks.clear(); refunds.clear(); unavailableRefunds.clear(); autoStart.clear(); preparations.clear(); unavailablePreparations.clear(); lastError = "";cachedLive=null;preparationStock=null;seedFloorCache=null;seedFloorCacheTick=Long.MIN_VALUE;seedFloorCacheCrafting=null;
     }
     private boolean hasRefunds() { return !refunds.isEmpty() || !unavailableRefunds.isEmpty(); }
     public boolean hasTask(ResourceLocation id) { return tasks.containsKey(id); }
@@ -80,6 +84,7 @@ public final class MatterResearchProgress {
                         toMaximum ? holder.value().depths().size() : completed+1);
                 preparations.put(id,prep); autoStart.add(id); cachedLive = null;
                 preparationStock = null;
+                seedFloorCache = null;
                 machine.saveChanges();
             }
             replenish(machine,id);
@@ -101,15 +106,46 @@ public final class MatterResearchProgress {
         }
         return preparationStock;
     }
+    private Map<AEItemKey, Long> orderedSeedFloors(MatterFabricationBlockEntity machine,
+            appeng.api.networking.crafting.ICraftingService crafting, Set<AEItemKey> keys) {
+        long tick = machine.getLevel().getGameTime();
+        if (seedFloorCache == null || seedFloorCacheCrafting != crafting
+                || tick < seedFloorCacheTick || tick - seedFloorCacheTick >= SEED_FLOOR_CACHE_TICKS) {
+            seedFloorCache = new LinkedHashMap<>();
+            seedFloorCacheTick = tick;
+            seedFloorCacheCrafting = crafting;
+        }
+        var result = new LinkedHashMap<AEItemKey, Long>();
+        for (var key : keys) {
+            long floor = seedFloorCache.computeIfAbsent(key,
+                    candidate -> ResearchCycleSeedFloors.seedFloor(crafting, candidate));
+            if (floor > 0) result.put(key, floor);
+        }
+        return result;
+    }
+
+    static Map<AEItemKey, Long> deductSeedFloors(Map<AEItemKey, Long> stock, Map<AEItemKey, Long> seedFloors) {
+        if (seedFloors == null || seedFloors.isEmpty()) return stock;
+        var adjusted = new LinkedHashMap<AEItemKey, Long>(stock.size());
+        stock.forEach((key, available) -> {
+            long floor = seedFloors.getOrDefault(key, 0L);
+            long usable = available > floor ? available - floor : 0L;
+            if (usable > 0) adjusted.put(key, usable);
+        });
+        return adjusted;
+    }
+
     private void replenish(MatterFabricationBlockEntity machine, ResourceLocation id) {
         var prep = preparations.get(id);
         if (prep == null || !ready(machine) || hasRefunds()) return;
         var current = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel()).research(id);
         if (current == null || !prerequisitesMet(machine, current.value())) return;
+        var crafting = machine.getMainNode().getGrid().getCraftingService();
         var sharedStock = preparationStock(machine);
         var costs = prep.costs;
         var matches = prep.matcher.matches(sharedStock, preparationKeyIndex);
-        var stock = amountsFor(sharedStock, matches.keySet());
+        var seedFloors = orderedSeedFloors(machine, crafting, matches.keySet());
+        var stock = deductSeedFloors(amountsFor(sharedStock, matches.keySet()), seedFloors);
         var reservedMatches = prep.matcher.matches(prep.reserved);
         reservedMatches.forEach((key, rows) -> {
             matches.put(key, rows); stock.merge(key, prep.reserved.get(key), MatterResearchProgress::saturatedAdd);
@@ -118,7 +154,7 @@ public final class MatterResearchProgress {
                 stock, (row, key) -> matches.get(key).get(row));
         var requested = new LinkedHashMap<AEItemKey,Long>();
         var failures=new LinkedHashMap<AEItemKey,Long>();
-        var crafting=machine.getMainNode().getGrid().getCraftingService();boolean uncraftable=false;
+        boolean uncraftable=false;
         for(int index=0;index<costs.size();index++) {
             if(deficits.get(index)<=0)continue;
             AEItemKey selected=null;
@@ -135,7 +171,7 @@ public final class MatterResearchProgress {
         failures.forEach((key,amount)->machine.getResearchOrders().reportUncraftable(id,key,amount));
         lastError=uncraftable ? "not_craftable" : "orders_submitted";
         // Pay only after all requirements can be allocated simultaneously, including reserved output.
-        if (deficits.stream().allMatch(amount -> amount == 0)) start(machine, id, stock);
+        if (deficits.stream().allMatch(amount -> amount == 0)) start(machine, id, stock, seedFloors);
     }
 
     public long acceptOrderedMaterial(MatterFabricationBlockEntity machine, ResourceLocation id, AEItemKey key,
@@ -162,10 +198,11 @@ public final class MatterResearchProgress {
     }
 
     public boolean start(MatterFabricationBlockEntity machine, ResourceLocation id) {
-        return start(machine, id, null);
+        return start(machine, id, null, null);
     }
 
-    private boolean start(MatterFabricationBlockEntity machine, ResourceLocation id, Map<AEItemKey, Long> preparedStock) {
+    private boolean start(MatterFabricationBlockEntity machine, ResourceLocation id, Map<AEItemKey, Long> preparedStock,
+            Map<AEItemKey, Long> orderedSeedFloors) {
         if (tasks.containsKey(id)) return resume(machine, id);
         if (!ready(machine) || unavailableTasks.containsKey(id) || unavailablePreparations.containsKey(id) || hasRefunds()) return false;
         var definition = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel()).research(id);
@@ -178,7 +215,7 @@ public final class MatterResearchProgress {
             var task=prep==null ? new Task(definition.value(),encode(definition.value(),registries),count+1)
                     :new Task(prep.definition,prep.terms,prep.firstRound,prep.round,true);
             task.legacyStageTerms = prep != null && prep.legacyStageTerms;
-            if (!pay(machine, task, prep, preparedStock)) return false;
+            if (!pay(machine, task, prep, preparedStock, orderedSeedFloors)) return false;
             tasks.put(id, task);
             autoStart.remove(id);
             preparations.remove(id);
@@ -208,7 +245,7 @@ public final class MatterResearchProgress {
 
     private boolean ready(MatterFabricationBlockEntity machine) {
         return machine.getLevel() != null && !machine.getLevel().isClientSide() && machine.isStructureFormed()
-                && !machine.isBuilding() && !machine.isDismantling() && machine.getMainNode().isActive();
+                && !machine.isDismantling() && machine.getMainNode().isActive();
     }
     private boolean prerequisitesMet(MatterFabricationBlockEntity machine, MatterResearchRecipe definition) {
         var index = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel());
@@ -248,8 +285,9 @@ public final class MatterResearchProgress {
         return amounts;
     }
 
-    private boolean pay(MatterFabricationBlockEntity machine, Task task) { return pay(machine, task, null, null); }
-    private boolean pay(MatterFabricationBlockEntity machine, Task task, Preparation prep, Map<AEItemKey, Long> preparedStock) {
+    private boolean pay(MatterFabricationBlockEntity machine, Task task) { return pay(machine, task, null, null, null); }
+    private boolean pay(MatterFabricationBlockEntity machine, Task task, Preparation prep, Map<AEItemKey, Long> preparedStock,
+            Map<AEItemKey, Long> orderedSeedFloors) {
         registries = machine.getLevel().registryAccess();
         var service = machine.getMainNode().getGrid().getStorageService();
         var storage = service.getInventory();
@@ -264,7 +302,7 @@ public final class MatterResearchProgress {
                 if (prep != null) prep.reserved.forEach((key, amount) -> candidates.merge(key, amount, MatterResearchProgress::saturatedAdd));
                 stock = candidates;
             }
-            payment = preparePayment(task, prep, matcher, stock, storage, source);
+            payment = preparePayment(task, prep, matcher, stock, orderedSeedFloors, storage, source);
             if (payment == null) return false;
             preparationStock = null;
             for (var entry : payment.withdrawals.entrySet()) {
@@ -297,7 +335,7 @@ public final class MatterResearchProgress {
     private record Payment(Map<AEItemKey, Long> allocated, Map<AEItemKey, Long> withdrawals) {}
 
     private Payment preparePayment(Task task, Preparation prep, ResearchIngredientIndex matcher,
-            Map<AEItemKey, Long> stock, MEStorage storage, MachineSource source) {
+            Map<AEItemKey, Long> stock, Map<AEItemKey, Long> orderedSeedFloors, MEStorage storage, MachineSource source) {
         var allocated = plan(task.costs, matcher, task.paid, stock);
         if (allocated == null) { lastError = "insufficient"; return null; }
         var withdrawals = new LinkedHashMap<AEItemKey, Long>();
@@ -306,7 +344,9 @@ public final class MatterResearchProgress {
             long reserved = prep == null ? 0 : prep.reserved.getOrDefault(key, 0L);
             long needed = entry.getValue() - Math.min(reserved, entry.getValue());
             if (needed == 0) continue;
-            if (storage.extract(key, needed, Actionable.SIMULATE, source) != needed) {
+            long seedFloor = orderedSeedFloors == null ? 0L : orderedSeedFloors.getOrDefault(key, 0L);
+            long requiredLive = saturatedAdd(needed, seedFloor);
+            if (storage.extract(key, requiredLive, Actionable.SIMULATE, source) < requiredLive) {
                 preparationStock = null;
                 lastError = "stock_changed";
                 return null;
@@ -360,7 +400,7 @@ public final class MatterResearchProgress {
             if (!task.supplied()) { task.paused = true; task.status = "legacy_materials"; continue; }
             if (task.paused) { task.status = "paused"; continue; }
             if (!prerequisitesMet(machine, holder.value())) { task.status = "prerequisite"; continue; }
-            if (!machine.isStructureFormed() || machine.isBuilding() || machine.isDismantling()) { task.status = "structure"; continue; }
+            if (!machine.isStructureFormed() || machine.isDismantling()) { task.status = "structure"; continue; }
             if (!machine.getMainNode().isActive()) { task.status = "network"; continue; }
             if (!machine.consumeResearchPower(task.definition.aePerTick())) { task.status = "power"; continue; }
             task.status = "running"; task.progress++; machine.saveChanges();
@@ -411,6 +451,7 @@ public final class MatterResearchProgress {
         this.registries = registries;
         completions.clear(); tasks.clear(); unavailableTasks.clear(); unavailablePreparations.clear(); preparations.clear(); refunds.clear(); unavailableRefunds.clear(); autoStart.clear(); lastError = "";
         preparationStock=null;preparationStockTick=Long.MIN_VALUE;
+        seedFloorCache=null;seedFloorCacheTick=Long.MIN_VALUE;seedFloorCacheCrafting=null;
         permissionRevision++;
         cachedLive = null;
         var counts = tag.getCompound("completions");

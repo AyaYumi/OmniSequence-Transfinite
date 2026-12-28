@@ -44,11 +44,15 @@ The **Simulation Lantern** requires no fuel or AE power. It initiates a personal
 
 ## Entering the Detached Signal Realm
 
-The **Detached Signal Realm** is a persistent void dimension ideal for [Star Sea Calculation Mainframes](star_sea_calculation_mainframe.md). It generates a **single Bedrock block** at `(0, 64, 0)` on first arrival — **bring building blocks and a cross-dimensional return method before entering.**
+The **Detached Signal Realm** is a persistent void dimension ideal for [Star Sea Calculation Mainframes](star_sea_calculation_mainframe.md). It generates a **single Bedrock block** at `(0, 64, 0)` on first arrival, so bring building blocks.
 
 1. Enter simulation, place your lantern down (**V**), and step **outside all lit Simulation Lanterns' 10-block radii** (including other players' lanterns) while keeping simulation active.
 2. Jump into the bottom void of your current dimension (`Y < minBuildHeight - 32`). You arrive safely before taking void damage and exit simulation automatically.
 3. **Realm physics:** Permanent midnight with no weather; local simulation speed alternates between **0.5×** and **2×** every random **5–15 seconds** (100–300 global ticks), affecting players, mobs, and machines in that dimension.
+
+## Returning Home
+
+Jump into the void in the realm. Below **`Y = -96`**, **Signal Lost** returns you and your items to your previous dimension before you take void damage. You need neither a lantern nor an active simulation. You land near your last footing when possible. If there is no safe landing or no return record, the realm looks for a safe spot near the Overworld spawn.
 
 ## Recipe
 

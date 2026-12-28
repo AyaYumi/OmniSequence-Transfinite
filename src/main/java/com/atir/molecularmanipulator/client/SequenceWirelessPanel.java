@@ -225,7 +225,7 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
     }
 
     private static boolean connected(QuantumLinkState state) {
-        return state == QuantumLinkState.CONNECTED || state == QuantumLinkState.CONNECTED_BUILD_ONLY;
+        return state == QuantumLinkState.CONNECTED;
     }
 
     private void text(GuiGraphics g, Component value, float left, float centerY, float width, float size, int color) {

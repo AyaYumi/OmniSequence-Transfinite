@@ -225,31 +225,37 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     }
 
     @Unique private boolean molecularmanipulator$deliveringFinal;
+    @Unique private int molecularmanipulator$insertDepth;
 
     @WrapMethod(method = "insert")
     private long molecularmanipulator$settleNativeReturn(AEKey key, long amount, Actionable mode, Operation<Long> original) {
         if (molecularmanipulator$deliveringFinal || molecularmanipulator$dispatchLedger.paused()) return 0L;
-        if (job == null || key == null || mode != Actionable.MODULATE || !molecularmanipulator$ownsJobMaterials()) {
-            return original.call(key, amount, mode);
-        }
-        var currentJob = job;
-        var waiting = ((ExactExecutingJobAccessor) currentJob).molecularmanipulator$getWaitingFor();
-        long before = waiting.list.get(key);
-        long accepted = original.call(key, amount, mode);
-        long settled = before - waiting.list.get(key);
-        if (job == currentJob && settled > 0) {
-            var state = molecularmanipulator$exactState;
-            molecularmanipulator$dispatchLedger.received(key);
-            if (molecularmanipulator$reservingNativeReturns) {
-                molecularmanipulator$returnedDuringPush = true;
-                molecularmanipulator$pendingNativeRefills.add(key);
-            } else {
-                molecularmanipulator$dispatchLedger.refill(waiting, state, key);
+        molecularmanipulator$insertDepth++;
+        try {
+            if (job == null || key == null || mode != Actionable.MODULATE || !molecularmanipulator$ownsJobMaterials()) {
+                return original.call(key, amount, mode);
             }
-            if (state != null) state.recordCompleted(key, settled);
-            molecularmanipulator$notifyOwnedOutput(key);
+            var currentJob = job;
+            var waiting = ((ExactExecutingJobAccessor) currentJob).molecularmanipulator$getWaitingFor();
+            long before = waiting.list.get(key);
+            long accepted = original.call(key, amount, mode);
+            long settled = before - waiting.list.get(key);
+            if (job == currentJob && settled > 0) {
+                var state = molecularmanipulator$exactState;
+                molecularmanipulator$dispatchLedger.received(key);
+                if (molecularmanipulator$reservingNativeReturns) {
+                    molecularmanipulator$returnedDuringPush = true;
+                    molecularmanipulator$pendingNativeRefills.add(key);
+                } else {
+                    molecularmanipulator$dispatchLedger.refill(waiting, state, key);
+                }
+                if (state != null) state.recordCompleted(key, settled);
+                molecularmanipulator$notifyOwnedOutput(key);
+            }
+            return accepted;
+        } finally {
+            molecularmanipulator$insertDepth--;
         }
-        return accepted;
     }
 
     @WrapOperation(method = "insert", at = @At(value = "INVOKE",
@@ -334,7 +340,8 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     @Unique
     private OmniExactCraftingState molecularmanipulator$exactState;
 
-    @Inject(method = "trySubmitJob", at = @At("RETURN"), cancellable = true)
+    // Bind task identities after AELIS's default-order RETURN hook installs the live controller.
+    @Inject(method = "trySubmitJob", at = @At("RETURN"), cancellable = true, order = 1100)
     private void molecularmanipulator$attachExactCraftingState(
             IGrid grid, ICraftingPlan plan, IActionSource source,
             ICraftingRequester requester,
@@ -377,7 +384,8 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
         }
     }
 
-    @Inject(method = "readFromNBT", at = @At("RETURN"))
+    // Expose the exact ledger before AELIS reconciles native long windows, even before CPU registration.
+    @Inject(method = "readFromNBT", at = @At("RETURN"), order = 900)
     private void molecularmanipulator$readExactCraftingState(
             CompoundTag data, HolderLookup.Provider registries,
             CallbackInfo callback) {
@@ -416,11 +424,9 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
             if (state.outputProgress() == null) state.setOutputRemaining(java.math.BigInteger.valueOf(
                     ((ExactExecutingJobAccessor) job).molecularmanipulator$getRemaining()));
             molecularmanipulator$exactState = state;
-            if (!molecularmanipulator$normalizeExternalScaledTasks(job, null, Map.of(), null)) {
-                molecularmanipulator$installExactState(state);
-            }
+            // Keep the saved units until migrateLoadedTasks can see the restored cycle controller.
+            molecularmanipulator$installExactState(state);
             ((ExactExecutingJobAccessor) job).molecularmanipulator$setRemaining(state.outputProgress().window());
-            molecularmanipulator$migrateLoadedTasks = false;
         } catch (RuntimeException | LinkageError exception) {
             if (molecularmanipulator$exactState != null || ecoOmni$managed()) {
                 omniDispatch$pause(null, "Could not restore saved exact crafting tasks");
@@ -458,6 +464,17 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
             setJobSuspended(false);
             return;
         }
+        if (job != null && molecularmanipulator$ownsJobMaterials() && molecularmanipulator$executing
+                && molecularmanipulator$insertDepth == 0
+                && job == molecularmanipulator$dispatchJob && job != molecularmanipulator$deferredCancel
+                && !molecularmanipulator$dispatchLedger.paused()) {
+            // External pushPattern hooks (e.g. EAEP's virtual crafting card) can request job
+            // completion synchronously before AE2 or the capacity dispatcher finishes committing
+            // the current push. Defer completion until the dispatch transaction unwinds cleanly.
+            molecularmanipulator$deferredFinish = job;
+            callback.cancel();
+            return;
+        }
         if (molecularmanipulator$dispatchLedger.paused() || molecularmanipulator$dispatchLedger.staging()
                 || molecularmanipulator$dispatchLedger.hasFinalStock()) {
             callback.cancel();
@@ -465,9 +482,10 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
         }
         if (job != null && molecularmanipulator$ownsJobMaterials()
                 && (molecularmanipulator$executing || job == molecularmanipulator$deferredCancel
-                    || !((ExactExecutingJobAccessor) job).molecularmanipulator$getWaitingFor().list.isEmpty()
-                    || (molecularmanipulator$exactState != null
-                        && !molecularmanipulator$exactState.uncreditedOutputs().isEmpty())
+                    || (!molecularmanipulator$completingVirtualFinish
+                        && (!((ExactExecutingJobAccessor) job).molecularmanipulator$getWaitingFor().list.isEmpty()
+                            || (molecularmanipulator$exactState != null
+                                && !molecularmanipulator$exactState.uncreditedOutputs().isEmpty())))
                     || !molecularmanipulator$getTasks(job).isEmpty())) {
             callback.cancel();
         }
@@ -486,6 +504,8 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     @Unique private OmniDispatchAllowance molecularmanipulator$allowance;
     @Unique private ExecutingCraftingJob molecularmanipulator$dispatchJob;
     @Unique private ExecutingCraftingJob molecularmanipulator$deferredCancel;
+    @Unique private ExecutingCraftingJob molecularmanipulator$deferredFinish;
+    @Unique private boolean molecularmanipulator$completingVirtualFinish;
     @Unique private OmniCapacityDispatcher molecularmanipulator$capacityDispatcher;
     @Unique private ICraftingInventory molecularmanipulator$nativeMaterial;
     @Unique private IPatternDetails molecularmanipulator$nativePattern;
@@ -517,16 +537,42 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
                 if (job != molecularmanipulator$deferredCancel) molecularmanipulator$flushFinalStock();
                 if (job != null && job == molecularmanipulator$deferredCancel) {
                     ((CraftingCpuLogic) (Object) this).cancel();
+                } else if (job != null && job == molecularmanipulator$deferredFinish) {
+                    molecularmanipulator$completeDeferredFinish();
                 }
             } finally {
                 var allowance = molecularmanipulator$allowance;
                 molecularmanipulator$allowance = null;
                 molecularmanipulator$dispatchJob = null;
                 molecularmanipulator$deferredCancel = null;
+                molecularmanipulator$deferredFinish = null;
                 molecularmanipulator$ticking = false;
                 if (allowance != null) allowance.close();
             }
         }
+    }
+
+    @Unique
+    private void molecularmanipulator$completeDeferredFinish() {
+        if (job == null || job != molecularmanipulator$deferredFinish || job == molecularmanipulator$deferredCancel
+                || !molecularmanipulator$ownsJobMaterials() || molecularmanipulator$executing
+                || molecularmanipulator$dispatchLedger.paused() || molecularmanipulator$dispatchLedger.staging()
+                || molecularmanipulator$dispatchLedger.hasFinalStock() || ecoOmni$paused()
+                || !molecularmanipulator$getTasks(job).isEmpty()) {
+            return;
+        }
+        molecularmanipulator$completingVirtualFinish = true;
+        try {
+            molecularmanipulator$finishDeferredJob(true);
+            if (job == null) cluster.updateOutput(null);
+        } finally {
+            molecularmanipulator$completingVirtualFinish = false;
+        }
+    }
+
+    @Unique
+    protected void molecularmanipulator$finishDeferredJob(boolean success) {
+        finishJob(success);
     }
 
     // This point is reached only after AE2's active, live job, cancellation and suspension checks.
@@ -856,7 +902,8 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     }
 
     @Unique
-    private OmniExactCraftingState.TaskScale molecularmanipulator$unwrapCountedTask(IPatternDetails pattern) {
+    private OmniExactCraftingState.TaskScale molecularmanipulator$unwrapCountedTask(
+            IPatternDetails pattern, AelisCycleRuntimeController runtime) {
         var current = pattern;
         var multiplier = BigInteger.ONE;
         var visited = new IdentityHashMap<IPatternDetails, Boolean>();
@@ -867,11 +914,20 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
                 current = scale.get().original();
                 continue;
             }
-            // A wrapper with its own encoded definition can be restored as an atomic provider task.
-            // A wrapper sharing the base definition must use base crafts in the persistent ledger.
+            // The furnace quotes capacity in base recipes. Keeping its entire scaled order as
+            // one task would round any smaller energy-limited offer down to zero forever.
             var nativeScale = OmniNativeSmartDoubling.resolveScale(current);
-            if (nativeScale == null || !current.getDefinition().equals(nativeScale.original().getDefinition())) {
-                return new OmniExactCraftingState.TaskScale(current, multiplier);
+            if (nativeScale == null) return new OmniExactCraftingState.TaskScale(current, multiplier);
+            var definition = current.getDefinition();
+            var base = nativeScale.original().getDefinition();
+            if (!definition.equals(base)) {
+                // Older AELIS phases authorize only the encoded prerequisite. Keep its task unit
+                // intact, but never mistake a later cycle step for a blocked prerequisite.
+                if (!OmniNativeSmartDoubling.canSplitFurnaceBatch(current, nativeScale)
+                        || (runtime != null && !runtime.isCyclePattern(base)
+                            && runtime.canDispatch(definition, Set.of()) && !runtime.canDispatch(base, Set.of()))) {
+                    return new OmniExactCraftingState.TaskScale(current, multiplier);
+                }
             }
             multiplier = multiplier.multiply(BigInteger.valueOf(nativeScale.multiplier()));
             current = nativeScale.original();
@@ -904,13 +960,15 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
 
         var previous = molecularmanipulator$exactState;
         if (submittedCounts == null && previous == null && tasks.keySet().stream()
-                .noneMatch(pattern -> AelisSmartDoublingApi.readAppliedScale(pattern).isPresent())) return false;
+                .noneMatch(pattern -> OmniNativeSmartDoubling.isFurnaceProcessingBatch(pattern)
+                        || AelisSmartDoublingApi.readAppliedScale(pattern).isPresent())) return false;
 
         var bindings = new IdentityHashMap<IPatternDetails, OmniExactCraftingState.TaskScale>();
         var originals = new HashMap<AEItemKey, IPatternDetails>();
+        var runtime = molecularmanipulator$aelisRuntime();
         boolean scaled = false;
         for (var pattern : tasks.keySet()) {
-            var binding = molecularmanipulator$unwrapCountedTask(pattern);
+            var binding = molecularmanipulator$unwrapCountedTask(pattern, runtime);
             bindings.put(pattern, binding);
             if (binding.patternDetails() == pattern) originals.putIfAbsent(pattern.getDefinition(), pattern);
             else scaled = true;
@@ -1255,20 +1313,19 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     }
 
     @Override public ExactBatchToken omniDispatch$bigIntegerToken(Map<AEKey, BigInteger> outputsPerCraft) {
-        return omniDispatch$stopped() ? null : new NativeBigIntegerBatchCallback(outputsPerCraft);
+        return omniDispatch$stopped() ? null : new NativeBigIntegerBatchCallback();
     }
 
     /**
-     * The capacity dispatcher stages declared outputs. This receipt transfers live intermediate stock
-     * and corrects the waiting window for additional dynamic outputs from the provider.
+     * The capacity dispatcher stages pattern-declared outputs. This receipt transfers live
+     * intermediate stock directly and closes direct return once the provider completes or cancels
+     * the batch. Terminal completion notifications must not add undeclared byproducts or bonus
+     * yields to {@code waitingFor}, since providers notify after outputs have drained to storage.
      */
     @Unique
     private final class NativeBigIntegerBatchCallback implements ExactBatchToken, OmniBigIntegerOutputReceiver {
         private final OmniExactCraftingState acceptedState = molecularmanipulator$exactState;
         private final UUID jobId = omniDispatch$jobId();
-        private final Map<AEKey, BigInteger> outputsPerCraft;
-        private BigInteger acceptedCrafts;
-        private List<OmniBigIntegerOutput> earlyOutputs;
         private final Set<AEKey> changedKeys = new LinkedHashSet<>();
         private boolean terminal;
 
@@ -1337,52 +1394,23 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
             changedKeys.clear();
         }
 
-        NativeBigIntegerBatchCallback(Map<AEKey, BigInteger> outputsPerCraft) {
-            this.outputsPerCraft = outputsPerCraft;
-        }
-
         @Override
         public void confirmAccepted(BigInteger crafts) {
-            if (terminal || acceptedCrafts != null) return;
-            acceptedCrafts = crafts;
-            if (earlyOutputs != null) {
-                var outputs = earlyOutputs;
-                earlyOutputs = null;
-                onOutputs(outputs);
-            }
+            // Declared outputs are already staged by OmniCapacityDispatcher before commit.
         }
 
         @Override
         public void onOutputs(List<OmniBigIntegerOutput> outputs) {
-            if (terminal || earlyOutputs != null) return;
-            if (acceptedCrafts == null) {
-                // Providers can finish inside push, before reporting how many copies they actually accepted.
-                earlyOutputs = outputs == null ? List.of() : List.copyOf(outputs);
-                return;
+            if (!terminal) {
+                terminal = true;
+                flushChangedKeys();
             }
-            boolean credit = live();
-            terminal = true;
-            if (credit && outputs != null && !outputs.isEmpty()) {
-                var produced = new HashMap<AEKey, BigInteger>();
-                for (var output : outputs) produced.merge(output.key(), output.amount(), BigInteger::add);
-                var waiting = ((ExactExecutingJobAccessor) job).molecularmanipulator$getWaitingFor();
-                produced.forEach((key, amount) -> {
-                    var staged = outputsPerCraft.getOrDefault(key, BigInteger.ZERO).multiply(acceptedCrafts);
-                    var additional = amount.subtract(staged);
-                    if (additional.signum() > 0) {
-                        molecularmanipulator$dispatchLedger.queueWaiting(waiting, acceptedState, key, additional);
-                        changedKeys.add(key);
-                    }
-                });
-            }
-            flushChangedKeys();
         }
 
         @Override
         public void onCancelled(BigInteger plannedAmount) {
             if (!terminal) {
                 terminal = true;
-                earlyOutputs = null;
                 flushChangedKeys();
             }
         }

@@ -59,6 +59,12 @@ public final class StarOrreryAnchorEffects {
         return distanceSqr >= DETAIL_DISTANCE * DETAIL_DISTANCE ? 1 : 2;
     }
 
+    static int detailLevel(int effects, Vec3 camera, BlockPos p) {
+        if (effects <= 0) return 0;
+        double dx = camera.x - p.getX(), dy = camera.y - p.getY(), dz = camera.z - p.getZ();
+        return Math.min(effects, detailLevel(dx * dx + dy * dy + dz * dz));
+    }
+
     /** Scheduling only: keep small distant passes synchronous when GPU models already leave little overlap. */
     static boolean hasParallelWork(int lit, Vec3 camera) {
         int detailed = 0;
@@ -101,6 +107,13 @@ public final class StarOrreryAnchorEffects {
     static void renderRange(PoseStack poses, VertexConsumer out, int ringFrom, int ringTo, int effects,
             Vec3 camera, float time, boolean glow, FrustumIntersection view) {
         if (out == null || glow && effects < 2) return;
+        renderPair(poses, glow ? null : out, glow ? out : null, ringFrom, ringTo, effects, camera, time, view);
+    }
+
+    // The two worker-owned streams have independent write cursors. Determine the
+    // anchor's visibility, detail and animation once without interleaving draws.
+    static void renderPair(PoseStack poses, VertexConsumer depth, VertexConsumer glow, int ringFrom, int ringTo,
+            int effects, Vec3 camera, float time, FrustumIntersection view) {
         var pose = poses.last();
         boolean animated = effects > 0;
         for (int ring = ringFrom; ring < ringTo; ring++) {
@@ -110,40 +123,44 @@ public final class StarOrreryAnchorEffects {
             for (int slot = 0; slot < MARKERS[ring].length; slot++) {
                 var p = MARKERS[ring][slot];
                 if (view != null && !view.testSphere(p.getX(), p.getY(), p.getZ(), .4F)) continue;
-                double dx = camera.x - p.getX(), dy = camera.y - p.getY(), dz = camera.z - p.getZ();
-                int detail = detailLevel(dx * dx + dy * dy + dz * dz);
-                if (glow && detail != 2) continue;
+                int detail = detailLevel(effects, camera, p);
+                if (depth == null && detail != 2) continue;
                 float x = p.getX(), y = p.getY(), z = p.getZ();
                 float phase = animated ? scanProgress(ring, slot, time) : 0F;
-                if (glow) {
-                    scan(pose, out, x, y, z, phase, .009F, accent, 28);
-                    continue;
-                }
-                float pulse = animated ? .5F - .5F * (float) Math.cos(phase * Math.PI * 2D) : 0F;
-                cell(pose, out, x, y, z, .033F + pulse * .009F, accent, pulse);
-                if (detail == 2) {
-                    float travel = phase * FRAME.length;
-                    for (int segment = 0; segment < FRAME.length; segment++) {
-                        var bar = FRAME[segment];
-                        float distance = Math.abs(segment - travel);
-                        distance = Math.min(distance, FRAME.length - distance);
-                        int color = animated && distance < 3F ? mix(body, bright, 1F - distance / 3F) : body;
-                        line(pose, out, x + bar.ax, y + bar.ay, z + bar.az,
-                                x + bar.bx, y + bar.by, z + bar.bz, WIDTH, color, 255);
-                    }
-                    line(pose, out, x + .13F, y + EXTENT, z, x + .19F, y + EXTENT, z,
-                            WIDTH, accent, 255);
-                    // The moving scan has a real colored depth-pass body: it remains
-                    // readable without additive bloom or a particular shader pack.
-                    if (animated) scan(pose, out, x, y, z, phase, .005F,
-                            mix(accent, 0xFFF5DE, .22F), 255);
-                } else if (detail == 1) {
-                    int color = mix(accent, 0xFFF5DE, pulse * .25F);
-                    line(pose, out, x - .11F, y, z, x + .11F, y, z, WIDTH, color, 255);
-                    line(pose, out, x, y - .11F, z, x, y + .11F, z, WIDTH, color, 255);
-                    line(pose, out, x, y, z - .11F, x, y, z + .11F, WIDTH, color, 255);
-                }
+                if (depth != null) markerBody(pose, depth, x, y, z, detail, phase, accent, body, bright);
+                if (glow != null && detail == 2) scan(pose, glow, x, y, z, phase, .009F, accent, 28);
             }
+        }
+    }
+
+    // The instanced path bakes these same local positions once at phase zero.
+    static void template(VertexConsumer out, int detail) {
+        var pose = new PoseStack().last();
+        if (detail == 3) scan(pose, out, 0, 0, 0, 0, .009F, 0, 28);
+        else markerBody(pose, out, 0, 0, 0, detail, 0, 0, 0, 0);
+    }
+
+    private static void markerBody(PoseStack.Pose pose, VertexConsumer out, float x, float y, float z,
+            int detail, float phase, int accent, int body, int bright) {
+        float pulse = phase == 0F ? 0F : .5F - .5F * (float) Math.cos(phase * Math.PI * 2D);
+        cell(pose, out, x, y, z, .033F + pulse * .009F, accent, pulse);
+        if (detail == 2) {
+            float travel = phase * FRAME.length;
+            for (int segment = 0; segment < FRAME.length; segment++) {
+                var bar = FRAME[segment];
+                float distance = Math.abs(segment - travel);
+                distance = Math.min(distance, FRAME.length - distance);
+                int color = distance < 3F ? mix(body, bright, 1F - distance / 3F) : body;
+                line(pose, out, x + bar.ax, y + bar.ay, z + bar.az,
+                        x + bar.bx, y + bar.by, z + bar.bz, WIDTH, color, 255);
+            }
+            line(pose, out, x + .13F, y + EXTENT, z, x + .19F, y + EXTENT, z, WIDTH, accent, 255);
+            scan(pose, out, x, y, z, phase, .005F, mix(accent, 0xFFF5DE, .22F), 255);
+        } else if (detail == 1) {
+            int color = mix(accent, 0xFFF5DE, pulse * .25F);
+            line(pose, out, x - .11F, y, z, x + .11F, y, z, WIDTH, color, 255);
+            line(pose, out, x, y - .11F, z, x, y + .11F, z, WIDTH, color, 255);
+            line(pose, out, x, y, z - .11F, x, y, z + .11F, WIDTH, color, 255);
         }
     }
 
@@ -203,6 +220,10 @@ public final class StarOrreryAnchorEffects {
             float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,
             float dx,float dy,float dz,int rgb,int alpha) {
         int color = OmniRenderGeometry.argb(rgb, alpha);
+        if (out instanceof PreparedColorVertices prepared) {
+            prepared.quad(pose.pose(), color, ax,ay,az, bx,by,bz, cx,cy,cz, dx,dy,dz);
+            return;
+        }
         out.addVertex(pose,ax,ay,az).setColor(color); out.addVertex(pose,bx,by,bz).setColor(color);
         out.addVertex(pose,cx,cy,cz).setColor(color); out.addVertex(pose,dx,dy,dz).setColor(color);
     }

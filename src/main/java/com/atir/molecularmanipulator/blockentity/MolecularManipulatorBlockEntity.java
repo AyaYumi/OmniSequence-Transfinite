@@ -27,6 +27,7 @@ import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainerHost;
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainers;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.menu.MolecularManipulatorMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.recipelock.RecipeLocks;
@@ -81,7 +82,7 @@ public final class MolecularManipulatorBlockEntity extends PatternProviderBlockE
 
     @Override public SequenceWirelessLink getWirelessLink() { return wirelessLink; }
     @Override public void refreshRemoteConnection() {
-        wirelessLink.update(false, MolecularCenterBlockEntity.QuantumLinkState.CONNECTED);
+        wirelessLink.update(MolecularCenterBlockEntity.QuantumLinkState.CONNECTED);
     }
     @Override public void onReady() { super.onReady(); refreshRemoteConnection(); }
     @Override public void onChunkUnloaded() { wirelessLink.disconnect(); super.onChunkUnloaded(); }
@@ -518,6 +519,7 @@ public final class MolecularManipulatorBlockEntity extends PatternProviderBlockE
 
     @Override
     public void openMenu(Player player, MenuHostLocator locator) {
+        if (BuildingMenu.isAlreadyOpen(player, MolecularManipulatorMenu.TYPE, this, locator)) return;
         MenuOpener.open(MolecularManipulatorMenu.TYPE, player, locator);
     }
 

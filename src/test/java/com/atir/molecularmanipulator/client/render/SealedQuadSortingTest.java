@@ -32,6 +32,30 @@ import org.lwjgl.system.MemoryUtil;
 class SealedQuadSortingTest {
     private static final VertexFormat COMPACT = SingularityVertexLayout.COLOR_MATERIAL_FORMAT;
 
+    @Test void discardedIrisStateNeedsOnlyThePrivateSnapshotAndPreservesIndexBytes() {
+        for (int count : new int[]{1024, 16383, 16384}) {
+            try (var pool = pool(1, 1, 64L << 20); var source = mesh(count, 37);
+                 var sorting = new GpuEffectSorting.MeshState(null, (draw, sorter) -> pool)) {
+                var draw = source.mesh.drawState();
+                var vertices = source.mesh.vertexBuffer();
+                var sorter = VertexSorting.DISTANCE_TO_ORIGIN;
+                var expected = reference(SealedQuadSorting.capture(vertices, draw), sorter);
+                var captured = pool.tryCapture(vertices, draw, sorter, false);
+                try (var job = captured.job()) {
+                    assertNull(captured.state());
+                    assertArrayEquals(expected, bytes(job.result()));
+                }
+                assertTrue(sorting.trySortIndices(vertices, draw, sorter));
+                assertNull(sorting.currentResult());
+                assertFalse(sorting.trySortIndices(vertices, draw, VertexSorting.ORTHOGRAPHIC_Z));
+                MemoryUtil.memSet(MemoryUtil.memAddress(vertices), 0, vertices.remaining());
+                assertArrayEquals(expected, bytes(sorting.result()));
+                sorting.close();
+                assertEquals(0, pool.reservedBytes());
+            }
+        }
+    }
+
     @Test void formatScopeIsIdentityNotAnEquivalentForeignLayout() {
         var foreign = VertexFormat.builder().add("Position", VertexFormatElement.POSITION)
                 .add("Color", VertexFormatElement.COLOR).add("UV1", VertexFormatElement.UV1)
@@ -603,6 +627,12 @@ class SealedQuadSortingTest {
                         try (var source = mesh(Math.max(1, count), 73)) {
                             var draw = draw(COMPACT, count * 4, VertexFormat.Mode.QUADS, type);
                             var expected = SealedQuadSorting.capture(source.mesh.vertexBuffer(), draw);
+                            var segment = pool.tryCapture(source.mesh.vertexBuffer(), draw, sorter, false);
+                            try (var job = segment.job()) {
+                                assertNull(segment.state());
+                                assertArrayEquals(reference(expected, sorter), bytes(job.result()),
+                                        "Iris index-only capture: " + count + " / " + type + " / " + sorter);
+                            }
                             var captured = pool.tryCapture(source.mesh.vertexBuffer(), draw, sorter);
                             assertNotNull(captured);
                             assertCentroids(expected, captured.state());

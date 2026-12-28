@@ -51,6 +51,12 @@ Even at **L0**, the Orrery requires both the **27-block central body** and the *
 - **Recommended shortcut:** Order a complete **Star Orrery L1 / L2 / L3** package (**979 / 1,011 / 1,051 blocks** total) via a [Spatial Folding Assembler](folded_buildings.md) and deploy it with a **Star Chart Calibrator**.
 - **ME connection:** Attach ME cables to the core, casings, observation ports, or valid ring anchors (**1 channel**, **16 AE/t** idle; foundation blocks do not accept cables), or bind a [Sequence Wireless Hub](sequence_array_controller.md) (+**512 AE/t**). Visual rings rotate for appearance only; physical anchor positions never move.
 
+## Repairs
+
+Open the core, a nearby casing or observation port, or a bound Building Terminal. Replace a lost core in its original position and use **Align core** if offered. While incomplete, connect a cable directly to the core or select your team's Sequence Wireless Hub in the side panel. This connection supplies building materials only. Bonuses, research sharing, overclocking and packaging remain disabled.
+
+In **Overview**, repair the body and base alone or restore the highest previously built ring allowed by your certification and current calibration. In **Upgrade**, select a specific ring to repair through. Repairs preserve certification and paid calibration energy. They use only missing, unmodified blocks, taking inventory before ME. Choose **Partial repair** if supplies run short. **Show gaps** marks missing blocks in blue and obstructions in red. Clear obstructions and load the affected chunks before retrying.
+
 ## Ring Expansion (L1–L9)
 
 Open **Upgrade** to build one ring at a time. Correctly placed anchors already count. The engine takes missing anchors from your inventory first, then from ME storage. If a block is in the way, the build stops and returns the materials.

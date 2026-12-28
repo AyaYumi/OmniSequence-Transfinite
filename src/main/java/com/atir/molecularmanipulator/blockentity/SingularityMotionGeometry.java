@@ -18,6 +18,8 @@ public final class SingularityMotionGeometry {
     private static final Map<BlockPos, Integer> CLASSIC_TOWERS = towerIndex(SingularityStructure.EMBEDDED_VERSION);
     private static final List<Group> GROUPS = createGroups(SingularityStructure.VERSION, VERSION);
     private static final List<Group> CLASSIC_GROUPS = createGroups(SingularityStructure.EMBEDDED_VERSION, VERSION);
+    private static final List<List<AABB>> COLUMNS = columns(GROUPS);
+    private static final List<List<AABB>> CLASSIC_COLUMNS = columns(CLASSIC_GROUPS);
     private static final List<Group> PREVIOUS_GROUPS = createGroups(SingularityStructure.VERSION, 2);
     private static final List<Group> PREVIOUS_CLASSIC_GROUPS = createGroups(SingularityStructure.EMBEDDED_VERSION, 2);
     public static List<Group> groups() { return GROUPS; }
@@ -169,6 +171,50 @@ public final class SingularityMotionGeometry {
     public static AABB sweepBlock(int x, int y, int z, Frame... frames) {
         return sweep(new AABB(x, y, z, x + 1, y + 1, z + 1), frames);
     }
+
+    // Rotation is around Y only. Adjacent blocks in one column have identical X/Z sweeps
+    // and overlapping Y intervals, so their union is exactly the sweep of the run.
+    private static List<List<AABB>> columns(List<Group> groups) {
+        return groups.stream().map(group -> {
+            var runs = new ArrayList<AABB>();
+            for (var part : group.parts()) {
+                var pos = part.pos();
+                if (group.index().containsKey(pos.below())) continue;
+                var top = pos;
+                while (group.index().containsKey(top.above())) top = top.above();
+                runs.add(new AABB(pos.getX(), pos.getY(), pos.getZ(), top.getX() + 1, top.getY() + 1, top.getZ() + 1));
+            }
+            return List.copyOf(runs);
+        }).toList();
+    }
+
+    @FunctionalInterface
+    interface Obstacle { boolean test(int x, int y, int z); }
+
+    static boolean blocked(Group group, int version, Frame[] frames, BitSet cells, Obstacle obstacle) {
+        var columns = version >= SingularityStructure.VERSION ? COLUMNS : CLASSIC_COLUMNS;
+        var bounds = sweep(group.bounds(), frames).inflate(.02);
+        int x0 = (int) Math.floor(bounds.minX), y0 = (int) Math.floor(bounds.minY), z0 = (int) Math.floor(bounds.minZ);
+        int height = (int) Math.floor(bounds.maxY) - y0 + 1;
+        int depth = (int) Math.floor(bounds.maxZ) - z0 + 1;
+        cells.clear();
+        for (var column : columns.get(group.id())) {
+            var box = sweep(column, frames).inflate(.02);
+            int minY = (int) Math.floor(box.minY) - y0, maxY = (int) Math.floor(box.maxY) - y0;
+            for (int x = (int) Math.floor(box.minX); x <= box.maxX; x++) {
+                for (int z = (int) Math.floor(box.minZ); z <= box.maxZ; z++) {
+                    int base = ((x - x0) * depth + z - z0) * height;
+                    cells.set(base + minY, base + maxY + 1);
+                }
+            }
+        }
+        for (int i = cells.nextSetBit(0); i >= 0; i = cells.nextSetBit(i + 1)) {
+            int column = i / height;
+            if (obstacle.test(x0 + column / depth, y0 + i % height, z0 + column % depth)) return true;
+        }
+        return false;
+    }
+
     public static AABB transform(AABB box, java.util.function.Function<Vec3, Vec3> transform) {
         double minX = Double.POSITIVE_INFINITY, minY = minX, minZ = minX, maxX = -minX, maxY = -minX, maxZ = -minX;
         for (int i = 0; i < 8; i++) {

@@ -1,23 +1,17 @@
 package com.atir.molecularmanipulator.blockentity;
 
 import appeng.api.config.Actionable;
-import appeng.api.features.Locatables;
-import appeng.api.ids.AEComponents;
-import appeng.api.networking.GridHelper;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGrid;
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEItemKey;
 import appeng.block.crafting.AbstractCraftingUnitBlock;
 import appeng.blockentity.crafting.CraftingBlockEntity;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
+import appeng.me.helpers.MachineSource;
 import appeng.me.helpers.PlayerSource;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
-import appeng.util.inv.AppEngInternalInventory;
-import appeng.util.inv.InternalInventoryHost;
 import com.atir.molecularmanipulator.block.TransfiniteComputeNexusBlock;
 import com.atir.molecularmanipulator.config.ModConfig;
 import com.atir.molecularmanipulator.crafting.OmniCpuResources;
@@ -26,10 +20,10 @@ import com.atir.molecularmanipulator.crafting.dispatch.OmniDispatchAllowance;
 import com.atir.molecularmanipulator.starcomputation.StarComputationBenefits;
 import com.atir.molecularmanipulator.starcomputation.StarComputationNetwork;
 import com.atir.molecularmanipulator.integration.ae2.OmniCpuStorage;
-import com.atir.molecularmanipulator.integration.ae2.EntangledQuantumFrequencyRegistry;
 import com.atir.molecularmanipulator.integration.ae2.OmniCraftingServiceBridge;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.menu.OmniComputationMenu;
 import com.atir.molecularmanipulator.mixin.CraftingCPUClusterAccessor;
 import com.atir.molecularmanipulator.registry.ModContent;
@@ -49,7 +43,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -70,13 +63,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
-        implements InternalInventoryHost, MachineEffectHost, SequenceWirelessHost {
+        implements MachineEffectHost, SequenceWirelessHost {
     public static final long INFINITE_STORAGE = Long.MAX_VALUE;
     public static final long INFINITE_PARALLELISM = Long.MAX_VALUE;
     public static final int AE2_MAX_THREADS_PER_BLOCK = 16;
     public static final int AE2_PARALLELISM_SENTINEL = Integer.MAX_VALUE - 1;
     public static final double IDLE_POWER = 8_192.0;
-    public static final double QUANTUM_LINK_POWER = 512.0;
     private static final int STRUCTURE_CHECK_INTERVAL = 20;
     private static final int BUILD_BLOCKS_PER_TICK = 128;
     private static final long DISPATCH_TARGET_TICK_NANOS = 45_000_000L;
@@ -88,16 +80,9 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     private static final String NEXT_VIRTUAL_CPU_LANE_ID_TAG = "omni_next_lane_id";
     private static final long PRIMARY_CPU_LANE_ID = 0L;
     private static final String QUANTUM_INVENTORY_TAG = "omni_quantum_inventory";
-    private static final String LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG =
-            "omni_legacy_structure_update_dismissed";
     private static final String STRUCTURE_FORMED_TAG = "omni_structure_formed";
     private static final String KNOWN_LAYOUT_TAG = "omni_known_structure_layout";
     private static final String CURRENT_BLUEPRINT_VERSION_TAG = "omni_current_blueprint_version";
-    private static final String UPGRADE_ACTIVE_TAG = "omni_upgrade_active";
-    private static final String UPGRADE_SOURCE_TAG = "omni_upgrade_source_layout";
-    private static final String UPGRADE_QUEUE_TAG = "omni_upgrade_queue";
-    private static final String UPGRADE_CURSOR_TAG = "omni_upgrade_cursor";
-    private static final String UPGRADE_OWNER_TAG = "omni_upgrade_owner";
     private static final String DISMANTLE_PLAN_TAG = "omni_dismantle_plan";
     private static final String DISMANTLE_ACTIVE_TAG = "omni_dismantle_active";
     private static final String DISMANTLE_OWNER_TAG = "omni_dismantle_owner";
@@ -118,37 +103,24 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     private final AtomicLong lastMaterialCalculationNanos = new AtomicLong();
     private final boolean singleBlock;
     private final MachineEffectSettings machineEffects = new MachineEffectSettings();
-    private final AppEngInternalInventory quantumInventory;
     private final SequenceWirelessLink wirelessLink = new SequenceWirelessLink(this, this::idlePowerUsage);
+    private ItemStack legacyQuantumRecovery = ItemStack.EMPTY;
     private OmniComputationStructure.Inspection inspection =
             new OmniComputationStructure.Inspection(OmniComputationStructure.structureBlockCount(), 0,
                     OmniComputationStructure.structureBlockCount(), 0, false,
                     OmniComputationStructure.StructureLayout.INCOMPLETE);
     private boolean structureFormed;
-    private boolean legacyStructureUpdateDismissed;
     private boolean restoredCpuState;
     private long nextVirtualCpuLaneId = 1L;
     private long nextStructureCheck;
     private final OmniDispatchBudgetLedger<CraftingCPUCluster> dispatchBudget =
             new OmniDispatchBudgetLedger<>();
-    private boolean building;
     private boolean dismantling;
-    private boolean rebuildingLegacyStructure;
-    private OmniComputationStructure.StructureLayout upgradeSourceLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
-    private Map<BlockPos, Block> upgradeSourceBlocks = Map.of();
-    private boolean upgradeBlockedNotified;
     private OmniComputationStructure.StructureLayout knownLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
     private DismantlePlan dismantlePlan;
     private boolean dismantleBlockedNotified;
     private int dismantlableBlocks;
-    private List<OmniComputationStructure.Part> buildQueue = List.of();
-    private int buildCursor;
-    private int buildTotal;
     private UUID buildOwner;
-    private IGridConnection quantumConnection;
-    private IGridNode quantumRemoteNode;
-    private long quantumConnectionFrequency;
-    private long claimedQuantumFrequency;
     private MolecularCenterBlockEntity.QuantumLinkState quantumLinkState =
             MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
     private int syncedVisualActivity;
@@ -163,8 +135,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     public OmniComputationCoreBlockEntity(BlockPos pos, BlockState state) {
         super(ModContent.OMNI_COMPUTATION_CONTROLLER_BE.get(), pos, state);
         singleBlock = state.getBlock() instanceof TransfiniteComputeNexusBlock;
-        quantumInventory = new AppEngInternalInventory(this, singleBlock ? 0 : 1);
-        if (!singleBlock) quantumInventory.setMaxStackSize(0, 1);
         structureFormed = singleBlock;
         getMainNode()
                 .setFlags(GridFlags.MULTIBLOCK, GridFlags.REQUIRE_CHANNEL)
@@ -289,8 +259,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     @Override
     public void onChunkUnloaded() {
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval(MolecularCenterBlockEntity.QuantumLinkState.SEARCHING);
+        quantumLinkState = MolecularCenterBlockEntity.QuantumLinkState.SEARCHING;
         retireStoredCpus(true);
         super.onChunkUnloaded();
     }
@@ -298,14 +267,13 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     @Override
     public void setRemoved() {
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval(MolecularCenterBlockEntity.QuantumLinkState.SEARCHING);
+        quantumLinkState = MolecularCenterBlockEntity.QuantumLinkState.SEARCHING;
         retireStoredCpus(true);
         super.setRemoved();
     }
 
     public boolean hasRemovalRecovery() {
-        return wirelessLink.isBound() || !quantumInventory.isEmpty() || hasStoredCpuContents();
+        return wirelessLink.isBound() || hasStoredCpuContents();
     }
 
     /** Snapshot CPU contents before AbstractCraftingUnitBlock breaks the cluster on removal. */
@@ -321,10 +289,13 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
     @Override
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
+        if (!legacyQuantumRecovery.isEmpty()) {
+            drops.add(legacyQuantumRecovery.copy());
+            legacyQuantumRecovery = ItemStack.EMPTY;
+        }
         if (!hasRemovalRecovery()) return;
         var contents = new CompoundTag();
         wirelessLink.save(contents);
-        quantumInventory.writeToNBT(contents, QUANTUM_INVENTORY_TAG, level.registryAccess());
         if (hasStoredCpuContents()) {
             var cpus = new ListTag();
             for (var state : snapshotStoredCpus()) cpus.add(wrapCpuState(state.laneId(), state.state()));
@@ -393,21 +364,8 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     public void clearContent() {
         super.clearContent();
         wirelessLink.clear();
-        quantumInventory.clear();
+        legacyQuantumRecovery = ItemStack.EMPTY;
         retireStoredCpus(false);
-    }
-
-    @Override
-    public void saveChangedInventory(AppEngInternalInventory inventory) {
-        saveChanges();
-    }
-
-    @Override
-    public void onChangeInventory(AppEngInternalInventory inventory, int slot) {
-        if (inventory == quantumInventory && level != null && !level.isClientSide()) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.SEARCHING);
-            updateQuantumLink();
-        }
     }
 
     @Override
@@ -446,12 +404,8 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         var result = new HashSet<ChunkPos>();
         var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         if (structureFormed) result.addAll(OmniComputationStructure.chunkFootprint(worldPosition, facing, inspection.layout()));
-        if (building || dismantling || rebuildingLegacyStructure) {
+        if (dismantling) {
             result.addAll(OmniComputationStructure.chunkFootprint(worldPosition, facing, knownLayout));
-            if (building || rebuildingLegacyStructure) result.addAll(OmniComputationStructure.chunkFootprint(
-                    worldPosition, facing, OmniComputationStructure.StructureLayout.CURRENT));
-            if (rebuildingLegacyStructure) result.addAll(OmniComputationStructure.chunkFootprint(worldPosition, facing,
-                    upgradeSourceLayout, OmniComputationStructure.StructureLayout.CURRENT));
             if (dismantlePlan != null) result.addAll(dismantlePlan.remainingChunks());
         }
         return result;
@@ -462,16 +416,20 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         if (level == null || level.isClientSide()) {
             return;
         }
-        if (!singleBlock && (building || dismantling || rebuildingLegacyStructure)) MultiblockChunkLoading.maintain(this);
+        if (!legacyQuantumRecovery.isEmpty()) {
+            int before = legacyQuantumRecovery.getCount();
+            var grid = getMainNode().isActive() ? getMainNode().getGrid() : null;
+            LegacyQuantumRecovery.deliver(legacyQuantumRecovery, grid, new MachineSource(this), level, worldPosition);
+            if (legacyQuantumRecovery.getCount() != before) setChanged();
+        }
+        if (!singleBlock && dismantling) MultiblockChunkLoading.maintain(this);
         long gameTime = level.getGameTime();
-        if (!singleBlock && building) {
-            processBuild();
-        } else if (!singleBlock && dismantling) {
+        if (!singleBlock && dismantling) {
             processDismantle();
         }
         if (gameTime >= nextStructureCheck) {
             refreshStructureNow();
-            nextStructureCheck = gameTime + STRUCTURE_CHECK_INTERVAL;
+            nextStructureCheck = MachineScanSchedule.next(worldPosition, gameTime, STRUCTURE_CHECK_INTERVAL);
         }
         if (!structureFormed) {
             updateSubType(false);
@@ -551,9 +509,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         }
         dismantlableBlocks = dismantlePlan != null ? dismantlePlan.remaining()
                 : OmniComputationStructure.countDismantlableBlocks(level, worldPosition, facing, knownLayout);
-        if (nextInspection.layout() == OmniComputationStructure.StructureLayout.CURRENT) {
-            legacyStructureUpdateDismissed = false;
-        }
 
         if (structureFormed && !wasFormed) {
             restoredCpuState = false;
@@ -577,19 +532,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         MultiblockChunkLoading.maintain(this);
     }
 
-    public AppEngInternalInventory getQuantumInventory() {
-        return quantumInventory;
-    }
-
-    public long getQuantumFrequency() {
-        if (singleBlock) return 0;
-        var stack = quantumInventory.getStackInSlot(0);
-        if (!MolecularCenterBlockEntity.isValidQuantumSingularity(stack)) {
-            return 0;
-        }
-        return stack.getOrDefault(AEComponents.ENTANGLED_SINGULARITY_ID, 0L);
-    }
-
     public MolecularCenterBlockEntity.QuantumLinkState getQuantumLinkState() {
         return quantumLinkState;
     }
@@ -606,137 +548,16 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
     private void updateQuantumLink() {
         if (singleBlock) return;
-        if (!(level instanceof ServerLevel serverLevel)) {
+        if (!(level instanceof ServerLevel)) {
             return;
         }
-        if (wirelessLink.isBound()) {
-            releaseQuantumFrequency();
-            if (quantumConnection != null) disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.EMPTY);
-            quantumLinkState = wirelessLink.update(getQuantumFrequency() != 0, connectedQuantumLinkState());
-            return;
-        }
-        wirelessLink.disconnect();
-        long frequency = getQuantumFrequency();
-        if (frequency == 0) {
-            releaseQuantumFrequency();
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.EMPTY);
-            return;
-        }
-        if (!claimQuantumFrequency(serverLevel, frequency)) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        if (!getMainNode().isReady()) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.SEARCHING);
-            return;
-        }
-        var localNode = getMainNode().getNode();
-        if (localNode == null) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.SEARCHING);
-            return;
-        }
-        if (!localNode.getInWorldConnections().isEmpty()) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.WIRED_CONFLICT);
-            return;
-        }
-
-        var positiveEndpoint = Locatables.quantumNetworkBridges().get(serverLevel, frequency);
-        var negativeEndpoint = Locatables.quantumNetworkBridges().get(serverLevel, -frequency);
-        if (positiveEndpoint != null && negativeEndpoint != null && positiveEndpoint != negativeEndpoint) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        var remoteHost = positiveEndpoint != null ? positiveEndpoint : negativeEndpoint;
-        if (remoteHost == null) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        var remoteNode = remoteHost.getActionableNode();
-        if (remoteNode == null || remoteNode == localNode) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        if (!remoteNode.isOnline()) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.REMOTE_OFFLINE);
-            return;
-        }
-        if (isQuantumConnectionCurrent(localNode, remoteNode, frequency)) {
-            quantumLinkState = localNode.isOnline()
-                    ? connectedQuantumLinkState()
-                    : MolecularCenterBlockEntity.QuantumLinkState.REMOTE_OFFLINE;
-            return;
-        }
-
-        disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.SEARCHING);
-        try {
-            quantumConnection = GridHelper.createConnection(localNode, remoteNode);
-            quantumRemoteNode = remoteNode;
-            quantumConnectionFrequency = frequency;
-            getMainNode().setIdlePowerUsage(IDLE_POWER + QUANTUM_LINK_POWER);
-            quantumLinkState = connectedQuantumLinkState();
-            saveChanges();
-        } catch (IllegalStateException exception) {
-            disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState.CONNECTION_ERROR);
-        }
-    }
-
-    private boolean isQuantumConnectionCurrent(IGridNode localNode, IGridNode remoteNode, long frequency) {
-        return quantumConnection != null
-                && quantumRemoteNode == remoteNode
-                && quantumConnectionFrequency == frequency
-                && localNode.getConnections().contains(quantumConnection)
-                && remoteNode.getConnections().contains(quantumConnection);
+        quantumLinkState = wirelessLink.update(connectedQuantumLinkState());
     }
 
     private MolecularCenterBlockEntity.QuantumLinkState connectedQuantumLinkState() {
         return structureFormed
                 ? MolecularCenterBlockEntity.QuantumLinkState.CONNECTED
-                : MolecularCenterBlockEntity.QuantumLinkState.CONNECTED_BUILD_ONLY;
-    }
-
-    private void disconnectQuantumLink(MolecularCenterBlockEntity.QuantumLinkState nextState) {
-        var connection = quantumConnection;
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = nextState;
-        var mainNode = getMainNode();
-        if (mainNode.getNode() != null) {
-            mainNode.setIdlePowerUsage(IDLE_POWER);
-        }
-        if (connection != null) {
-            try {
-                connection.destroy();
-            } catch (RuntimeException ignored) {
-            }
-        }
-    }
-
-    private void clearQuantumLinkForRemoval(MolecularCenterBlockEntity.QuantumLinkState nextState) {
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = nextState;
-    }
-
-    private boolean claimQuantumFrequency(ServerLevel serverLevel, long frequency) {
-        if (claimedQuantumFrequency != 0 && claimedQuantumFrequency != frequency) {
-            releaseQuantumFrequency();
-        }
-        if (!EntangledQuantumFrequencyRegistry.claim(serverLevel, worldPosition, frequency)) {
-            return false;
-        }
-        claimedQuantumFrequency = frequency;
-        return true;
-    }
-
-    private void releaseQuantumFrequency() {
-        if (claimedQuantumFrequency == 0 || !(level instanceof ServerLevel serverLevel)) {
-            claimedQuantumFrequency = 0;
-            return;
-        }
-        EntangledQuantumFrequencyRegistry.release(serverLevel, worldPosition, claimedQuantumFrequency);
-        claimedQuantumFrequency = 0;
+                : MolecularCenterBlockEntity.QuantumLinkState.STRUCTURE_INCOMPLETE;
     }
 
     private void restoreAdditionalCpus(CraftingCPUCluster primary) {
@@ -1116,411 +937,17 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
     public OmniComputationStructure.StructureLayout getFoldingLayout() { return knownLayout; }
 
-    public boolean hasLegacyStructure() {
-        return structureFormed
-                && inspection.layout().requiresUpdate();
-    }
-
-    public boolean isLegacyStructureUpdateDismissed() {
-        return legacyStructureUpdateDismissed;
-    }
-
-    public boolean isBuilding() {
-        return building;
-    }
-
     public boolean isDismantling() {
         return dismantling;
     }
-
-    public boolean isStructureUpdating() { return rebuildingLegacyStructure; }
 
     public int getDismantlableBlocks() {
         return dismantlableBlocks;
     }
 
-    public int getBuildProgress() {
-        return buildCursor;
-    }
-
-    public int getBuildTotal() {
-        return buildTotal;
-    }
-
-    public void startBuild(ServerPlayer player) {
-        if (singleBlock) return;
-        if (level == null || level.isClientSide() || !player.mayBuild() || building || dismantling) {
-            return;
-        }
-        if (rebuildingLegacyStructure) {
-            startStructureUpdate(player);
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        if (!OmniComputationStructure.isWithinBuildHeight(level, worldPosition)) {
-            player.displayClientMessage(
-                    Component.translatable("message.molecularmanipulator.omni.invalid_height"), false);
-            return;
-        }
-        if (!OmniComputationStructure.areRequiredChunksLoaded(level, worldPosition, facing)) {
-            player.displayClientMessage(
-                    Component.translatable("message.molecularmanipulator.omni.chunks_unloaded"), false);
-            return;
-        }
-        var currentInspection = OmniComputationStructure.inspect(level, worldPosition, facing);
-        if (currentInspection.formed()) {
-            player.displayClientMessage(Component.translatable(
-                    currentInspection.layout().requiresUpdate()
-                            ? "message.molecularmanipulator.structure_update_requires_confirmation"
-                            : "message.molecularmanipulator.omni.already_formed"), false);
-            return;
-        }
-        if (currentInspection.conflicts() > 0) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.omni.conflicts", currentInspection.conflicts()), false);
-            return;
-        }
-        buildQueue = new ArrayList<>(OmniComputationStructure.buildParts(currentInspection.layout()));
-        dismantlePlan = null;
-        knownLayout = OmniComputationStructure.StructureLayout.CURRENT;
-        buildCursor = 0;
-        buildTotal = buildQueue.size();
-        buildOwner = player.getUUID();
-        building = true;
-        setChanged();
-    }
-
-    public void startStructureUpdate(ServerPlayer player) {
-        if (singleBlock) return;
-        if (level == null || level.isClientSide() || !player.mayBuild() || building || dismantling) {
-            return;
-        }
-        if (rebuildingLegacyStructure && !buildQueue.isEmpty()) {
-            buildOwner = player.getUUID();
-            building = true;
-            upgradeBlockedNotified = false;
-            setChanged();
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var detected = OmniComputationStructure.inspect(level, worldPosition, facing);
-        if (!detected.formed()
-                || !detected.layout().requiresUpdate()) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_unavailable"), false);
-            return;
-        }
-
-        relocateControllerAndStartUpdate(player, facing, detected.layout());
-    }
-
-    private void relocateControllerAndStartUpdate(ServerPlayer player,
-            Direction facing, OmniComputationStructure.StructureLayout sourceLayout) {
-        var currentController = new OmniComputationStructure.Part(
-                OmniComputationStructure.CURRENT_CONTROLLER_X,
-                OmniComputationStructure.CURRENT_CONTROLLER_Y,
-                OmniComputationStructure.CURRENT_CONTROLLER_Z,
-                OmniComputationStructure.PartType.CONTROLLER);
-        BlockPos targetPos = OmniComputationStructure.worldPos(
-                worldPosition, facing, currentController, sourceLayout);
-        if (!OmniComputationStructure.isWithinBuildHeight(
-                level, targetPos, OmniComputationStructure.StructureLayout.CURRENT)) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.omni.invalid_height"), false);
-            return;
-        }
-        if (!OmniComputationStructure.areRequiredChunksLoaded(
-                level, targetPos, facing,
-                OmniComputationStructure.StructureLayout.CURRENT)) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.omni.chunks_unloaded"), false);
-            return;
-        }
-        if (!player.mayUseItemAt(worldPosition, Direction.UP, ItemStack.EMPTY)
-                || !player.mayUseItemAt(targetPos, Direction.UP, ItemStack.EMPTY)) {
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_unavailable"), false);
-            return;
-        }
-        if (targetPos.equals(worldPosition)) {
-            dismantlePlan = null;
-            knownLayout = OmniComputationStructure.StructureLayout.CURRENT;
-            legacyStructureUpdateDismissed = false;
-            buildQueue = new ArrayList<>(
-                    OmniComputationStructure.migrationParts(sourceLayout));
-            buildCursor = 0;
-            buildTotal = buildQueue.size();
-            buildOwner = player.getUUID();
-            building = true;
-            configureUpgradeSource(sourceLayout);
-            structureFormed = false;
-            updateSubType(true);
-            updateQuantumLink();
-            setChanged();
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_started"), false);
-            return;
-        }
-
-        BlockState displacedState = level.getBlockState(targetPos);
-        ItemStack displaced = ItemStack.EMPTY;
-        if (!displacedState.isAir() && !displacedState.canBeReplaced()) {
-            if (!OmniComputationStructure.isStructurePart(displacedState)
-                    || displacedState.is(ModContent.OMNI_COMPUTATION_CONTROLLER.get())) {
-                player.displayClientMessage(Component.translatable(
-                        "message.molecularmanipulator.structure_update_unavailable"), false);
-                return;
-            }
-            displaced = new ItemStack(displacedState.getBlock());
-            if (!canStoreDismantledBlock(player, displaced)) {
-                player.displayClientMessage(Component.translatable(
-                        "message.molecularmanipulator.omni.dismantle_storage_full"), false);
-                return;
-            }
-        }
-
-        var registries = level.registryAccess();
-        var payload = new CompoundTag();
-        saveAdditional(payload, registries);
-        BlockState sourceState = getBlockState();
-        BlockState centeredState = sourceState.hasProperty(AbstractCraftingUnitBlock.POWERED)
-                ? sourceState.setValue(AbstractCraftingUnitBlock.POWERED, false)
-                : sourceState;
-        if (!level.setBlock(targetPos, centeredState, 3)
-                || !(level.getBlockEntity(targetPos)
-                        instanceof OmniComputationCoreBlockEntity centeredCore)) {
-            level.setBlock(targetPos, displacedState, 3);
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_unavailable"), false);
-            return;
-        }
-        centeredCore.loadTag(payload, registries);
-        // The replacement owns the binding; source removal must not drop a second bound controller.
-        wirelessLink.clear();
-        if (!level.removeBlock(worldPosition, false)) {
-            centeredCore.wirelessLink.clear();
-            wirelessLink.load(payload);
-            updateQuantumLink();
-            level.setBlock(targetPos, displacedState, 3);
-            player.displayClientMessage(Component.translatable(
-                    "message.molecularmanipulator.structure_update_unavailable"), false);
-            return;
-        }
-        if (!displaced.isEmpty()) {
-            centeredCore.storeDismantledBlock(player, displaced);
-        }
-
-        centeredCore.legacyStructureUpdateDismissed = false;
-        centeredCore.dismantlePlan = null;
-        centeredCore.knownLayout = OmniComputationStructure.StructureLayout.CURRENT;
-        centeredCore.buildQueue = new ArrayList<>(
-                OmniComputationStructure.migrationParts(sourceLayout));
-        centeredCore.buildCursor = 0;
-        centeredCore.buildTotal = centeredCore.buildQueue.size();
-        centeredCore.buildOwner = player.getUUID();
-        centeredCore.building = true;
-        centeredCore.configureUpgradeSource(sourceLayout);
-        centeredCore.structureFormed = false;
-        centeredCore.updateSubType(true);
-        centeredCore.updateQuantumLink();
-        centeredCore.setChanged();
-        player.closeContainer();
-        player.displayClientMessage(Component.translatable(
-                "message.molecularmanipulator.structure_update_started"), false);
-    }
-
-    public void keepLegacyStructure(ServerPlayer player) {
-        if (singleBlock) return;
-        if (level == null || level.isClientSide() || !player.mayBuild() || building || dismantling) {
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var detected = OmniComputationStructure.inspect(level, worldPosition, facing);
-        if (!detected.formed()
-                || !detected.layout().requiresUpdate()) {
-            return;
-        }
-        inspection = detected;
-        structureFormed = true;
-        legacyStructureUpdateDismissed = true;
-        setChanged();
-        player.displayClientMessage(Component.translatable(
-                "message.molecularmanipulator.legacy_structure_retained"), false);
-    }
-
     /** Keep new recovery on the archive path; legacy dismantle plans remain readable for existing saves. */
     public void startDismantle(ServerPlayer player) {
         if (!singleBlock) com.atir.molecularmanipulator.building.BuildingTransfer.seal(player, this);
-    }
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds(Direction facing) {
-        if (buildEffectBounds == null) {
-            var positions = new ArrayList<BlockPos>();
-            for (var part : OmniComputationStructure.parts()) {
-                if (part.type() == OmniComputationStructure.PartType.AIR) continue;
-                positions.add(OmniComputationStructure.worldPos(worldPosition, facing, part));
-            }
-            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
-                    worldPosition, positions);
-        }
-        return buildEffectBounds;
-    }
-
-    private void processBuild() {
-        if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || buildOwner == null) {
-            pauseUpgradeOrStopBuild();
-            return;
-        }
-        var player = serverLevel.getServer().getPlayerList().getPlayer(buildOwner);
-        if (player == null) {
-            pauseUpgradeOrStopBuild();
-            return;
-        }
-        var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        if (rebuildingLegacyStructure && !OmniComputationStructure.areRequiredChunksLoaded(level, worldPosition, facing)) return;
-        var bounds = buildEffectBounds(facing);
-        List<BlockPos> placedFlashes = null;
-        int placed = 0;
-        while (buildCursor < buildQueue.size() && placed < BUILD_BLOCKS_PER_TICK) {
-            var part = buildQueue.get(buildCursor);
-            if (part.type() == OmniComputationStructure.PartType.CONTROLLER) {
-                advanceBuildCursor();
-                continue;
-            }
-            var targetPos = OmniComputationStructure.worldPos(worldPosition, facing, part);
-            if (!player.mayUseItemAt(targetPos, Direction.UP, ItemStack.EMPTY)) {
-                reportBuildBlocked(player, Component.translatable(
-                        "message.molecularmanipulator.omni.build_conflict",
-                        targetPos.getX(), targetPos.getY(), targetPos.getZ()));
-                pauseUpgradeOrStopBuild();
-                return;
-            }
-            var current = level.getBlockState(targetPos);
-            if (part.type() == OmniComputationStructure.PartType.AIR) {
-                if (current.isAir()) {
-                    advanceBuildCursor();
-                    continue;
-                }
-                if (!canReplaceUpgradeSource(player, part, targetPos, current)
-                        || !recoverBuildReplacement(player, targetPos, current)) {
-                    pauseUpgradeOrStopBuild();
-                    return;
-                }
-                advanceBuildCursor();
-                placed++;
-                continue;
-            }
-            var requiredBlock = OmniComputationStructure.block(part.type());
-            if (current.is(requiredBlock)) {
-                advanceBuildCursor();
-                continue;
-            }
-            if (OmniComputationStructure.isStructurePart(current)) {
-                if (!canReplaceUpgradeSource(player, part, targetPos, current)
-                        || !recoverBuildReplacement(player, targetPos, current)) {
-                    pauseUpgradeOrStopBuild();
-                    return;
-                }
-                current = level.getBlockState(targetPos);
-            }
-            if (!current.isAir() && !current.canBeReplaced()) {
-                reportBuildBlocked(player, Component.translatable(
-                        "message.molecularmanipulator.omni.build_conflict",
-                        targetPos.getX(), targetPos.getY(), targetPos.getZ()));
-                pauseUpgradeOrStopBuild();
-                return;
-            }
-            if (!takeBuildItem(player, requiredBlock.asItem())) {
-                reportBuildBlocked(player, Component.translatable(
-                        "message.molecularmanipulator.omni.missing_material",
-                        requiredBlock.getName()));
-                pauseUpgradeOrStopBuild();
-                return;
-            }
-            var placedState = requiredBlock.defaultBlockState();
-            if (placedState.hasProperty(HorizontalDirectionalBlock.FACING)) {
-                placedState = placedState.setValue(HorizontalDirectionalBlock.FACING, facing);
-            }
-            boolean placementSucceeded = level.setBlock(targetPos, placedState, 3);
-            if (!placementSucceeded || !level.getBlockState(targetPos).is(requiredBlock)) {
-                refundBuildItem(player, requiredBlock.asItem());
-                reportBuildBlocked(player, Component.translatable(
-                        "message.molecularmanipulator.omni.build_conflict",
-                        targetPos.getX(), targetPos.getY(), targetPos.getZ()));
-                pauseUpgradeOrStopBuild();
-                return;
-            }
-            if (placedFlashes == null) placedFlashes = new ArrayList<>();
-            placedFlashes.add(targetPos);
-            advanceBuildCursor();
-            placed++;
-        }
-        setChanged();
-        if (buildCursor >= buildQueue.size()) {
-            boolean updatedLegacyStructure = rebuildingLegacyStructure;
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition, bounds,
-                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
-            buildEffectBounds = null;
-            stopBuild(false);
-            refreshStructureNow();
-            player.displayClientMessage(
-                    Component.translatable(updatedLegacyStructure
-                            ? "message.molecularmanipulator.structure_update_complete"
-                            : "message.molecularmanipulator.omni.build_complete"), false);
-        } else if (placedFlashes != null || serverLevel.getGameTime() % 2 == 0) {
-            float progress = buildQueue.isEmpty() ? 1.0F : Math.min(1.0F, buildCursor / (float) buildQueue.size());
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition, bounds,
-                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
-                    progress, placedFlashes == null ? List.of() : placedFlashes);
-        }
-    }
-
-    private void configureUpgradeSource(OmniComputationStructure.StructureLayout source) {
-        upgradeSourceLayout = source;
-        var blocks = new java.util.HashMap<BlockPos, Block>();
-        for (var part : OmniComputationStructure.parts(source)) {
-            if (part.type() != OmniComputationStructure.PartType.AIR
-                    && part.type() != OmniComputationStructure.PartType.CONTROLLER) {
-                blocks.put(new BlockPos(part.x(), part.y(), part.z()), OmniComputationStructure.block(part.type()));
-            }
-        }
-        upgradeSourceBlocks = Map.copyOf(blocks);
-        rebuildingLegacyStructure = true;
-        upgradeBlockedNotified = false;
-    }
-
-    private boolean canReplaceUpgradeSource(ServerPlayer player, OmniComputationStructure.Part part,
-            BlockPos target, BlockState state) {
-        if (!rebuildingLegacyStructure) return true;
-        var expected = upgradeSourceBlocks.get(new BlockPos(part.x(), part.y(), part.z()));
-        if (expected != null && state.is(expected)) return true;
-        reportBuildBlocked(player, Component.translatable("message.molecularmanipulator.omni.build_conflict",
-                target.getX(), target.getY(), target.getZ()));
-        return false;
-    }
-
-    private void advanceBuildCursor() {
-        buildCursor++;
-        upgradeBlockedNotified = false;
-    }
-
-    private void pauseUpgradeOrStopBuild() {
-        if (rebuildingLegacyStructure) setChanged();
-        else stopBuild();
-    }
-
-    private void reportBuildBlocked(ServerPlayer player, Component message) {
-        if (!rebuildingLegacyStructure || !upgradeBlockedNotified) player.displayClientMessage(message, false);
-        upgradeBlockedNotified = rebuildingLegacyStructure;
-        setChanged();
     }
 
     private void processDismantle() {
@@ -1572,7 +999,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
     private void advanceDismantle() {
         dismantlePlan.advance();
-        buildCursor = dismantlePlan.completed();
         dismantlableBlocks = dismantlePlan.remaining();
         dismantleBlockedNotified = false;
     }
@@ -1585,57 +1011,6 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         // Keep the exact current entry, so freeing space or restoring permission
         // resumes this row instead of jumping to a lower layer or rebuilding a queue.
         setChanged();
-    }
-
-    private boolean recoverBuildReplacement(ServerPlayer player, BlockPos targetPos, BlockState currentState) {
-        if (!OmniComputationStructure.isStructurePart(currentState)
-                || currentState.is(ModContent.OMNI_COMPUTATION_CONTROLLER.get())) {
-            reportBuildBlocked(player, Component.translatable(
-                    "message.molecularmanipulator.omni.build_conflict",
-                    targetPos.getX(), targetPos.getY(), targetPos.getZ()));
-            return false;
-        }
-        var recovered = new ItemStack(currentState.getBlock());
-        if (recovered.isEmpty() || !canStoreDismantledBlock(player, recovered)) {
-            reportBuildBlocked(player, Component.translatable("message.molecularmanipulator.omni.dismantle_storage_full"));
-            return false;
-        }
-        if (!level.removeBlock(targetPos, false)) {
-            reportBuildBlocked(player, Component.translatable(
-                    "message.molecularmanipulator.omni.build_conflict",
-                    targetPos.getX(), targetPos.getY(), targetPos.getZ()));
-            return false;
-        }
-        storeDismantledBlock(player, recovered);
-        return true;
-    }
-
-    private boolean takeBuildItem(ServerPlayer player, Item required) {
-        if (player.getAbilities().instabuild) {
-            return true;
-        }
-        var inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            var stack = inventory.getItem(slot);
-            if (stack.is(required)) {
-                stack.shrink(1);
-                inventory.setChanged();
-                return true;
-            }
-        }
-        var grid = getMainNode().getGrid();
-        if (grid == null) {
-            return false;
-        }
-        var key = AEItemKey.of(new ItemStack(required));
-        return grid.getStorageService().getInventory().extract(
-                key, 1, Actionable.MODULATE, new PlayerSource(player)) == 1;
-    }
-
-    private void refundBuildItem(ServerPlayer player, Item required) {
-        if (!player.getAbilities().instabuild) {
-            storeDismantledBlock(player, new ItemStack(required));
-        }
     }
 
     private boolean canStoreDismantledBlock(ServerPlayer player, ItemStack stack) {
@@ -1671,41 +1046,20 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         }
     }
 
-    private void stopBuild() {
-        stopBuild(true);
-    }
-
-    private void stopBuild(boolean cancelEffect) {
-        building = false;
-        buildEffectBounds = null;
-        if (cancelEffect && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.cancel(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition);
-        }
-        rebuildingLegacyStructure = false;
-        upgradeSourceLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
-        upgradeSourceBlocks = Map.of();
-        upgradeBlockedNotified = false;
-        buildQueue = List.of();
-        buildOwner = null;
-        setChanged();
-    }
-
     private void stopDismantle() {
         dismantling = false;
         dismantlePlan = null;
         knownLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
         dismantlableBlocks = 0;
-        buildQueue = List.of();
         buildOwner = null;
         setChanged();
     }
 
     public void openMenu(Player player) {
         if (singleBlock) return;
-        MenuOpener.open(OmniComputationMenu.TYPE, player, MenuLocators.forBlockEntity(this));
+        var locator = MenuLocators.forBlockEntity(this);
+        if (BuildingMenu.isAlreadyOpen(player, OmniComputationMenu.TYPE, this, locator)) return;
+        MenuOpener.open(OmniComputationMenu.TYPE, player, locator);
     }
 
     @Override
@@ -1713,27 +1067,10 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         super.saveAdditional(tag, registries);
         wirelessLink.save(tag);
         machineEffects.save(tag);
-        quantumInventory.writeToNBT(tag, QUANTUM_INVENTORY_TAG, registries);
-        tag.putBoolean(LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG, legacyStructureUpdateDismissed);
+        LegacyQuantumRecovery.save(tag, QUANTUM_INVENTORY_TAG, registries, legacyQuantumRecovery);
         tag.putBoolean(STRUCTURE_FORMED_TAG, structureFormed);
         tag.putString(KNOWN_LAYOUT_TAG, knownLayout.name());
         tag.putInt(CURRENT_BLUEPRINT_VERSION_TAG, 2);
-        tag.putBoolean(UPGRADE_ACTIVE_TAG, rebuildingLegacyStructure);
-        if (rebuildingLegacyStructure) {
-            tag.putString(UPGRADE_SOURCE_TAG, upgradeSourceLayout.name());
-            tag.putInt(UPGRADE_CURSOR_TAG, buildCursor);
-            if (buildOwner != null) tag.putUUID(UPGRADE_OWNER_TAG, buildOwner);
-            var queue = new ListTag();
-            for (var part : buildQueue) {
-                var entry = new CompoundTag();
-                entry.putInt("x", part.x());
-                entry.putInt("y", part.y());
-                entry.putInt("z", part.z());
-                entry.putString("type", part.type().name());
-                queue.add(entry);
-            }
-            tag.put(UPGRADE_QUEUE_TAG, queue);
-        }
         if (dismantlePlan != null) {
             tag.put(DISMANTLE_PLAN_TAG, dismantlePlan.save());
             tag.putBoolean(DISMANTLE_ACTIVE_TAG, dismantling);
@@ -1785,14 +1122,12 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
             tag = tag.copy();
             tag.remove(QUANTUM_INVENTORY_TAG);
             tag.remove(KNOWN_LAYOUT_TAG);
-            tag.remove(UPGRADE_ACTIVE_TAG);
             tag.remove(DISMANTLE_PLAN_TAG);
         }
         wirelessLink.load(tag);
         super.loadTag(tag, registries);
         machineEffects.load(tag);
-        quantumInventory.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
-        legacyStructureUpdateDismissed = tag.getBoolean(LEGACY_STRUCTURE_UPDATE_DISMISSED_TAG);
+        legacyQuantumRecovery = singleBlock ? ItemStack.EMPTY : LegacyQuantumRecovery.load(tag, QUANTUM_INVENTORY_TAG, registries);
         try {
             knownLayout = OmniComputationStructure.StructureLayout.fromSavedName(tag.getString(KNOWN_LAYOUT_TAG));
         } catch (IllegalArgumentException ignored) {
@@ -1810,15 +1145,9 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
                 && tag.getBoolean(DISMANTLE_ACTIVE_TAG) && tag.hasUUID(DISMANTLE_OWNER_TAG);
         dismantleBlockedNotified = false;
         if (dismantlePlan != null) {
-            building = false;
-            rebuildingLegacyStructure = false;
-            buildQueue = List.of();
-            buildCursor = dismantlePlan.completed();
-            buildTotal = dismantlePlan.total();
             dismantlableBlocks = dismantlePlan.remaining();
             buildOwner = tag.hasUUID(DISMANTLE_OWNER_TAG) ? tag.getUUID(DISMANTLE_OWNER_TAG) : null;
         }
-        if (!dismantling) restoreUpgradeQueue(tag);
         pendingVirtualCpuStates.clear();
         suspendedCpuStates.clear();
         cpuLaneIds.clear();
@@ -1845,44 +1174,12 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         structureFormed = tag.contains(STRUCTURE_FORMED_TAG)
                 ? tag.getBoolean(STRUCTURE_FORMED_TAG)
                 : getBlockState().getValue(AbstractCraftingUnitBlock.POWERED);
-        if (dismantling || rebuildingLegacyStructure) structureFormed = false;
+        if (dismantling) structureFormed = false;
         if (singleBlock) structureFormed = true;
         visualLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
         visualFormed = false;
         nextStructureCheck = 0;
-        claimedQuantumFrequency = 0;
         quantumLinkState = MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
-    }
-
-    private void restoreUpgradeQueue(CompoundTag tag) {
-        if (!tag.getBoolean(UPGRADE_ACTIVE_TAG)) return;
-        // Removed experimental layouts must never resume against the current blueprint.
-        building = false;
-        rebuildingLegacyStructure = false;
-        buildQueue = List.of();
-        final OmniComputationStructure.StructureLayout source;
-        var queue = new ArrayList<OmniComputationStructure.Part>();
-        try {
-            source = OmniComputationStructure.StructureLayout.fromSavedName(tag.getString(UPGRADE_SOURCE_TAG));
-            if (!source.requiresUpdate()) return;
-            var saved = tag.getList(UPGRADE_QUEUE_TAG, CompoundTag.TAG_COMPOUND);
-            for (int index = 0; index < saved.size(); index++) {
-                var entry = saved.getCompound(index);
-                var type = OmniComputationStructure.PartType.valueOf(entry.getString("type"));
-                queue.add(new OmniComputationStructure.Part(entry.getInt("x"), entry.getInt("y"), entry.getInt("z"), type));
-            }
-        } catch (IllegalArgumentException invalidSavedQueue) {
-            return;
-        }
-        if (queue.isEmpty()) return;
-        configureUpgradeSource(source);
-        dismantlePlan = null;
-        knownLayout = OmniComputationStructure.StructureLayout.CURRENT;
-        buildQueue = List.copyOf(queue);
-        buildCursor = Math.max(0, Math.min(tag.getInt(UPGRADE_CURSOR_TAG), queue.size()));
-        buildTotal = queue.size();
-        buildOwner = tag.hasUUID(UPGRADE_OWNER_TAG) ? tag.getUUID(UPGRADE_OWNER_TAG) : null;
-        building = buildOwner != null;
     }
 
     private static CompoundTag wrapCpuState(long laneId, CompoundTag state) {

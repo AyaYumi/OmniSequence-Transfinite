@@ -3,8 +3,8 @@ package com.atir.molecularmanipulator.client.render;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.Map;
+import java.nio.ByteBuffer;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -46,25 +46,12 @@ public final class StarOrreryEffects {
     private static final float HALO_RIBBON_HALF_HEIGHT = BELT_RIM_HALF_HEIGHT * .35F;
     private static final float PULSE_RATE = .30F;
     private static final int[] TIER_RGB = {0x63F2C4, 0xB88CFF, 0xFFD27D};
-    private record Scratch(Quaternionf normal, Vector3f position) {}
+    private record Scratch(Quaternionf normal, Vector3f position, Vector3f[] a, Vector3f[] b) {}
     private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(
-            () -> new Scratch(new Quaternionf(), new Vector3f()));
-    // Ring tessellation only uses fixed segment counts; share their unit circles
-    // across rings and both passes instead of recomputing sin/cos every frame.
-    private record Circle(float[] cos, float[] sin) {}
-    private static final Map<Integer, Circle> CIRCLES = new ConcurrentHashMap<>();
+            () -> new Scratch(new Quaternionf(), new Vector3f(), section(), section()));
 
-    private static Circle circle(int segments) {
-        return CIRCLES.computeIfAbsent(segments, count -> {
-            var cos = new float[count + 1];
-            var sin = new float[count + 1];
-            for (int index = 0; index <= count; index++) {
-                double angle = TAU * index / count;
-                cos[index] = (float) Math.cos(angle);
-                sin[index] = (float) Math.sin(angle);
-            }
-            return new Circle(cos, sin);
-        });
+    private static Vector3f[] section() {
+        return new Vector3f[]{new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f()};
     }
 
     private StarOrreryEffects() {
@@ -187,25 +174,21 @@ public final class StarOrreryEffects {
     public static void renderRing(PoseStack poses, VertexConsumer out, int ring,
             float time, boolean detailed, boolean glow) {
         validate(ring);
-        double radius = railRadius(ring);
-        int segments = railSegments(ring, detailed);
         int color = tierColor(ring);
         PoseStack.Pose pose = poses.last();
-        if (glow) {
-            // Restrained instrument trace; the solid belt remains the silhouette.
-            tube(pose, out, radius + .005D, .035F, segments, 4, argb(color, 4));
-            band(pose, out, radius - .005D, -HALO_RIBBON_HALF_HEIGHT,
-                    HALO_RIBBON_HALF_HEIGHT, segments, argb(color, 2));
-            pulses(pose, out, ring, -beltSpin(ring, time), time, detailed, true, color);
-        } else {
-            // A flat luminous ribbon against the outer belt face plus a crisp
-            // round core rail. Both are outside the belt surface to avoid z-fighting.
-            band(pose, out, radius - .015D, -CORE_RIBBON_HALF_HEIGHT * .5F,
-                    CORE_RIBBON_HALF_HEIGHT * .5F, segments, argb(color, 140));
-            tube(pose, out, radius, .014F, segments, 4, argb(color, 164));
-            pulses(pose, out, ring, -beltSpin(ring, time), time, detailed, false, color);
-        }
+        var rail = Rail.TEMPLATES[ring * 4 + (detailed ? 2 : 0) + (glow ? 1 : 0)];
+        rail.draw(pose.pose(), out, glow, color);
+        pulses(pose, out, ring, -beltSpin(ring, time), time, detailed, glow, color);
         scanArcs(pose, out, ring, time, detailed, glow, color);
+    }
+
+    // Vertex ranges in the phase-zero template: rail, data cells, panels, ticks.
+    static int railEnd(int ring, boolean detailed) { return railSegments(ring, detailed) * 40; }
+    static int cellsEnd(int ring, boolean detailed) { return railEnd(ring, detailed) + (detailed ? 12 : 6) * 48; }
+    static int panelsEnd(int ring, boolean detailed) { return cellsEnd(ring, detailed) + (detailed ? 18 : 3) * 8; }
+
+    static float cellDrift(int ring, float time) {
+        return (float) (-Math.signum(beltSpeed(ring)) * (PULSE_RATE + ring * .015D) * time);
     }
 
     /**
@@ -273,48 +256,67 @@ public final class StarOrreryEffects {
         }
     }
 
-    /** A thin vertical ribbon around the belt; emitted as whole two-sided quads. */
-    private static void band(PoseStack.Pose pose, VertexConsumer out, double radius,
-            float y0, float y1, int segments, int color) {
-        int count = Math.max(8, segments);
-        float r = (float) radius;
-        var circle = circle(count);
-        for (int index = 0; index < count; index++) {
-            float c0 = circle.cos[index], s0 = circle.sin[index];
-            float c1 = circle.cos[index + 1], s1 = circle.sin[index + 1];
-            quad(pose, out,
-                    c0 * r, y0, s0 * r,
-                    c1 * r, y0, s1 * r,
-                    c1 * r, y1, s1 * r,
-                    c0 * r, y1, s0 * r,
-                    color);
-        }
-    }
+    /** Shared local-space strips. Only the two transformed cross sections belong to the worker. */
+    private record Rail(float[] band, float[] tube, ByteBuffer packedBand, ByteBuffer packedTube) {
+        Rail(float[] band, float[] tube) { this(band, tube, pack(band), pack(tube)); }
 
-    /** A diamond-section rail riding just outside the belt's outer face. */
-    private static void tube(PoseStack.Pose pose, VertexConsumer out, double radius,
-            float tubeRadius, int segments, int sides, int color) {
-        int count = Math.max(8, segments);
-        int crossSections = Math.max(3, Math.min(8, sides));
-        float base = (float) radius;
-        var circle = circle(count);
-        var section = circle(crossSections);
-        for (int index = 0; index < count; index++) {
-            float c0 = circle.cos[index], s0 = circle.sin[index];
-            float c1 = circle.cos[index + 1], s1 = circle.sin[index + 1];
-            for (int side = 0; side < crossSections; side++) {
-                float radial0 = section.cos[side] * tubeRadius;
-                float vertical0 = section.sin[side] * tubeRadius;
-                float radial1 = section.cos[side + 1] * tubeRadius;
-                float vertical1 = section.sin[side + 1] * tubeRadius;
-                float r0 = base + radial0;
-                float r1 = base + radial1;
-                quad(pose, out,
-                        c0 * r0, vertical0, s0 * r0,
-                        c1 * r0, vertical0, s1 * r0,
-                        c1 * r1, vertical1, s1 * r1,
-                        c0 * r1, vertical1, s0 * r1,
-                        color);
+        private static ByteBuffer pack(float[] xyz) {
+            if (!NativeEffects.AVAILABLE) return null;
+            var data = NativeEffects.direct(xyz.length * Float.BYTES);
+            data.asFloatBuffer().put(xyz);
+            return data;
+        }
+        private static final Rail[] TEMPLATES = new Rail[RINGS * 4];
+        static {
+            for (int key = 0; key < TEMPLATES.length; key++) {
+                int ring = key / 4;
+                boolean glow = (key & 1) != 0;
+                int count = railSegments(ring, (key & 2) != 0);
+                double radius = railRadius(ring);
+                float ribbon = (float) (radius - (glow ? .005 : .015));
+                float height = glow ? HALO_RIBBON_HALF_HEIGHT : CORE_RIBBON_HALF_HEIGHT * .5F;
+                float base = (float) (radius + (glow ? .005 : 0));
+                float width = glow ? .035F : .014F;
+                TEMPLATES[key] = new Rail(strip(count, ribbon, -height, ribbon, height),
+                        strip(count, base + width, 0, base, width, base - width, 0, base, -width));
+            }
+        }
+
+        private static float[] strip(int count, float... radiusHeight) {
+            float[] xyz = new float[(count + 1) * radiusHeight.length / 2 * 3];
+            int at = 0;
+            for (int i = 0; i <= count; i++) {
+                double angle = TAU * (i % count) / count;
+                float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
+                for (int j = 0; j < radiusHeight.length; j += 2) {
+                    xyz[at++] = c * radiusHeight[j];
+                    xyz[at++] = radiusHeight[j + 1];
+                    xyz[at++] = s * radiusHeight[j];
+                }
+            }
+            return xyz;
+        }
+
+        void draw(Matrix4f pose, VertexConsumer out, boolean glow, int rgb) {
+            if (!glow) emit(pose, out, band, packedBand, 2, argb(rgb, 140));
+            emit(pose, out, tube, packedTube, 4, argb(rgb, glow ? 4 : 164));
+            if (glow) emit(pose, out, band, packedBand, 2, argb(rgb, 2));
+        }
+
+        private static void emit(Matrix4f pose, VertexConsumer out, float[] xyz, ByteBuffer data, int corners, int color) {
+            if (NativeEffects.strip(pose, out, data, corners, color)) return;
+            var scratch = SCRATCH.get();
+            var a = scratch.a; var b = scratch.b;
+            for (int at = 0; at < xyz.length;) {
+                boolean first = at == 0;
+                for (int j = 0; j < corners; j++, at += 3)
+                    pose.transformPosition(xyz[at], xyz[at + 1], xyz[at + 2], b[j]);
+                if (!first) for (int j = 0; j < (corners == 2 ? 1 : 4); j++) {
+                    int k = (j + 1) % corners;
+                    writeQuad(out, a[j].x, a[j].y, a[j].z, b[j].x, b[j].y, b[j].z,
+                            b[k].x, b[k].y, b[k].z, a[k].x, a[k].y, a[k].z, color);
+                }
+                var previous = a; a = b; b = previous;
             }
         }
     }
@@ -353,7 +355,11 @@ public final class StarOrreryEffects {
         matrix.transformPosition(cx, cy, cz, position);
         float cX = position.x, cY = position.y, cZ = position.z;
         matrix.transformPosition(dx, dy, dz, position);
-        float dX = position.x, dY = position.y, dZ = position.z;
+        writeQuad(out, aX, aY, aZ, bX, bY, bZ, cX, cY, cZ, position.x, position.y, position.z, color);
+    }
+
+    private static void writeQuad(VertexConsumer out, float aX, float aY, float aZ, float bX, float bY, float bZ,
+            float cX, float cY, float cZ, float dX, float dY, float dZ, int color) {
         out.addVertex(aX, aY, aZ).setColor(color);
         out.addVertex(bX, bY, bZ).setColor(color);
         out.addVertex(cX, cY, cZ).setColor(color);

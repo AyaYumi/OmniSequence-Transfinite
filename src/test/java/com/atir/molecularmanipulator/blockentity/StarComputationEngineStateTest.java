@@ -499,7 +499,9 @@ class StarComputationEngineStateTest {
         assertTrue(capabilities.contains("ModContent.STAR_COMPUTATION_ENGINE_CASING.get()"));
         assertTrue(capabilities.contains("ModContent.STAR_COMPUTATION_OBSERVATION_PORT.get()"));
         var interaction = java.nio.file.Files.readString(root.resolve("starcomputation/StarComputationInteraction.java"));
-        assertTrue(interaction.contains("star_orrery.core_missing"));
+        assertTrue(interaction.contains("StarOrreryCoreStructure.members()"));
+        assertTrue(interaction.contains("level.hasChunkAt(candidate)"));
+        assertTrue(interaction.contains("if (core != null) return InteractionResult.PASS"));
         assertTrue(interaction.contains("StarPositionAnchorBlock.isStarOrrery(state)"));
         assertTrue(interaction.contains("StarComputationEngineCoreBlockEntity.findCore(level, part)"));
     }

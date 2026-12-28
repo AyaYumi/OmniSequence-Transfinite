@@ -6,6 +6,7 @@ import com.atir.molecularmanipulator.network.LanternPayloads;
 import com.atir.molecularmanipulator.registry.SimulationLanternContent;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -30,7 +31,15 @@ public final class LanternSimulation {
     private static final Map<Player, Session> SESSIONS = new WeakHashMap<>();
     private static volatile Player clientPlayer;
     private static volatile boolean clientActive;
-    private static final class Session { boolean active; long closedAt = -1; }
+    private static final class Session {
+        boolean active;
+        long closedAt = -1;
+        BlockPos lastGround;
+    }
+    static synchronized BlockPos returnPoint(ServerPlayer player) {
+        var session = SESSIONS.get(player);
+        return session != null && session.lastGround != null ? session.lastGround : player.blockPosition();
+    }
     private LanternSimulation() {}
     public static synchronized boolean isActive(Player player) {
         if (player == null) return false;
@@ -80,6 +89,7 @@ public final class LanternSimulation {
                 if (!session.active && session.closedAt >= 0 && now - session.closedAt >= CLOSE_TICKS
                         && heldHand(player, true) != null && !player.isInWater()) {
                     session.active = true;
+                    if (player.onGround()) session.lastGround = player.getOnPos().above();
                     player.playNotifySound(SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, .35F, .65F);
                 }
                 session.closedAt = -1;
@@ -144,6 +154,7 @@ public final class LanternSimulation {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         Session session;
         synchronized (LanternSimulation.class) { session = SESSIONS.get(player); }
+        if (session != null && session.active && player.onGround()) session.lastGround = player.getOnPos().above();
         if (session != null && session.closedAt >= 0 && (heldHand(player, true) == null || player.isInWater())) session.closedAt = -1;
         boolean extinguished = false;
         if (player.isInWater()) {

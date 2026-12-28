@@ -10,6 +10,7 @@ import appeng.blockentity.crafting.PatternProviderBlockEntity;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.integration.MatterFabricationPatternUpload;
 import net.minecraft.core.BlockPos;
@@ -60,7 +61,9 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
 
     @Override
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_MENU.get(), player, locator);
+        var type = ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_MENU.get();
+        if (BuildingMenu.isAlreadyOpen(player, type, this, locator)) return;
+        MenuOpener.open(type, player, locator);
     }
 
     @Override
@@ -119,7 +122,9 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     }
     void patternsChanged() { if (buffer != null) buffer.patternsChanged(); }
     public void serverTick() {
-        if (!com.atir.molecularmanipulator.building.BuildingTransfer.restoring(this)) buffer.serverTick();
+        if (com.atir.molecularmanipulator.building.BuildingTransfer.restoring(this)) return;
+        getLogic().refreshAvailablePatterns(false);
+        buffer.serverTick();
     }
 
     @Override
@@ -186,6 +191,7 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     public void onReady() {
         if (com.atir.molecularmanipulator.building.BuildingTransfer.restoring(this)) return;
         super.onReady();
+        invalidateControllerCatalysts();
         MatterFabricationPatternUpload.register(this);
         ensureControllerConnection();
     }

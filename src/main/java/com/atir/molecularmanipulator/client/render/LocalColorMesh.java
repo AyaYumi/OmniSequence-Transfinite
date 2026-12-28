@@ -2,17 +2,27 @@ package com.atir.molecularmanipulator.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.function.BiConsumer;
 
 public final class LocalColorMesh {
     private final float[] positions;
     private final int[] colors;
+    private final ByteBuffer template;
 
     private LocalColorMesh(Builder builder) {
         if (builder.awaitingColor || (builder.count & 3) != 0) throw new IllegalStateException("Incomplete cached quad");
         positions = Arrays.copyOf(builder.positions, builder.count * 3);
         colors = Arrays.copyOf(builder.colors, builder.count);
+        if (NativeEffects.AVAILABLE && colors.length >= 128 && colors.length <= 1_048_576) {
+            template = NativeEffects.direct(colors.length * 16);
+            for (int i = 0; i < colors.length; i++) {
+                template.putFloat(positions[i*3]).putFloat(positions[i*3+1]).putFloat(positions[i*3+2])
+                        .putInt(NativeEffects.rgba(colors[i]));
+            }
+            template.flip();
+        } else template = null;
     }
 
     public static LocalColorMesh bake(BiConsumer<PoseStack.Pose, VertexConsumer> emit) {
@@ -30,6 +40,7 @@ public final class LocalColorMesh {
     }
 
     public void withPalette(PoseStack.Pose pose, VertexConsumer out, int[] palette) {
+        if (NativeEffects.palette(pose.pose(), out, template, colors.length, palette)) return;
         for (int vertex = 0; vertex < colors.length; vertex++) {
             int offset = vertex * 3;
             int color = colors[vertex];
@@ -43,6 +54,7 @@ public final class LocalColorMesh {
     }
 
     private void submit(PoseStack.Pose pose, VertexConsumer out, int mask, int tint) {
+        if (NativeEffects.mesh(pose.pose(), out, template, colors.length, mask, tint)) return;
         for (int vertex = 0; vertex < colors.length; vertex++) {
             int offset = vertex * 3;
             out.addVertex(pose, positions[offset], positions[offset + 1], positions[offset + 2])

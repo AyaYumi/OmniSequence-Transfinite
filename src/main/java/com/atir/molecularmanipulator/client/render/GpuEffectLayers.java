@@ -23,6 +23,7 @@ import org.lwjgl.system.MemoryStack;
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
 public final class GpuEffectLayers {
     private static final Map<RenderType, Layer> LAYERS = new HashMap<>();
+    private static final EffectSourceStream STREAM = new EffectSourceStream();
     private static int program;
     private static boolean unavailable;
     private static int quadCount, layoutUniform, attributesUniform, extendedUniform;
@@ -57,7 +58,6 @@ public final class GpuEffectLayers {
 
     private static final class Layer extends RenderType implements AutoCloseable {
         private final SingularityVertexLayout layout;
-        private final EffectSourceStream sourceStream = new EffectSourceStream();
         private int source, output, indices, array;
         private int capacity;
 
@@ -96,15 +96,16 @@ public final class GpuEffectLayers {
                 allocate(mesh.drawState().vertexCount());
                 var draw = mesh.drawState();
                 int indexBytes = sortOnUpload() ? draw.indexCount() * draw.indexType().bytes : 0;
-                int uploadedSource = sourceStream.upload(mesh.vertexBuffer(), indexBytes);
+                var vertices = mesh.vertexBuffer();
+                int uploadedSource = STREAM.upload(vertices, indexBytes);
                 if (uploadedSource == 0) {
-                    uploadedSource = source;
                     GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, source);
-                    GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, mesh.vertexBuffer(), GL15.GL_STREAM_DRAW);
-                }
+                    GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, vertices, GL15.GL_STREAM_DRAW);
+                    GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, source);
+                } else GL30.glBindBufferRange(GL43.GL_SHADER_STORAGE_BUFFER, 0, uploadedSource,
+                        STREAM.sourceOffset(), vertices.remaining());
                 GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
                 GlStateManager._glUseProgram(program);
-                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, uploadedSource);
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, output);
                 GL30.glUniform1ui(quadCount, mesh.drawState().vertexCount() / 4);
                 if (configuredLayout != layout) {
@@ -131,10 +132,10 @@ public final class GpuEffectLayers {
                     int indexType;
                     long indexOffset = 0;
                     if (sortedIndices != null) {
-                        int streamed = sourceStream.uploadIndices(sortedIndices);
+                        int streamed = STREAM.uploadIndices(sortedIndices);
                         if (streamed != 0) {
                             GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, streamed);
-                            indexOffset = sourceStream.indexOffset();
+                            indexOffset = STREAM.indexOffset();
                         } else {
                             GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indices);
                             GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, sortedIndices, GL15.GL_STREAM_DRAW);
@@ -155,7 +156,6 @@ public final class GpuEffectLayers {
                     }
                     finally { shader.clear(); }
                 } finally {
-                    sourceStream.dispatched();
                     VertexBuffer.unbind();
                     if (!merged) clearRenderState();
                 }
@@ -163,7 +163,6 @@ public final class GpuEffectLayers {
         }
 
         @Override public void close() {
-            sourceStream.close();
             if (array != 0) {
                 GlStateManager._glDeleteBuffers(source);
                 GlStateManager._glDeleteBuffers(output);
@@ -203,7 +202,9 @@ public final class GpuEffectLayers {
         if (!RenderSystem.isOnRenderThread()) { RenderSystem.recordRenderCall(GpuEffectLayers::clear); return; }
         // Drain undrawn domains as well as those already consumed, before releasing/reusing resources.
         GpuEffectSorting.clear();
+        PreparedColorVertices.clearImmediate();
         LAYERS.values().forEach(Layer::close);
+        STREAM.close();
         LAYERS.clear();
         if (program != 0) GL20.glDeleteProgram(program);
         program = 0; unavailable = false;

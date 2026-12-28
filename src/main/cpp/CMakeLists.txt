@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(omni_effects LANGUAGES CXX)
+add_library(omni_effects SHARED effects.cpp)
+target_include_directories(omni_effects PRIVATE "${JDK_HOME}/include" "${JDK_HOME}/include/win32")
+target_compile_features(omni_effects PRIVATE cxx_std_17)
+set_property(TARGET omni_effects PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_compile_options(omni_effects PRIVATE /O2 /fp:precise /W4)

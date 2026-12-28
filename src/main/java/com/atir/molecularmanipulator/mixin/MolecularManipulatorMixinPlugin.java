@@ -27,6 +27,11 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         var loadingModList = FMLLoader.getLoadingModList();
+        if (mixinClassName.endsWith(".IrisEffectSegmentMixin")) {
+            var iris = loadingModList == null ? null : loadingModList.getModFileById("iris");
+            return iris != null && iris.getMods().stream().anyMatch(mod -> mod.getModId().equals("iris")
+                    && mod.getVersion().toString().equals("1.8.14-beta.1+mc1.21.1"));
+        }
         if (mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1).startsWith("RecipeLockAdvanced")) {
             // Private execution hooks are verified against this implementation, not guessed across versions.
             var advanced = loadingModList == null ? null : loadingModList.getModFileById("advanced_ae");

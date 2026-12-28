@@ -4,6 +4,7 @@ import appeng.blockentity.AEBaseBlockEntity;
 import appeng.menu.AEBaseMenu;
 import com.atir.molecularmanipulator.blockentity.MachineEffectHost;
 import com.atir.molecularmanipulator.blockentity.MachineEffectSettings;
+import com.atir.molecularmanipulator.blockentity.StarComputationEngineCoreBlockEntity;
 import com.atir.molecularmanipulator.terminal.BuildingTerminalLocator;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -28,7 +29,8 @@ public final class MachineEffectMenuAccess {
             // Remote access belongs to this menu's exact binding and inventory slot, not just any held terminal.
             if (!terminal.target().dimension().equals(level.dimension()) || !terminal.target().pos().equals(pos)
                     || !terminal.isValid(player)) return false;
-        } else if (player.distanceToSqr(pos.getCenter()) > 64) return false;
+        } else if (player.distanceToSqr(pos.getCenter()) > 64
+                && !(machine instanceof StarComputationEngineCoreBlockEntity core && core.isNearManagedAnchor(player))) return false;
         // Check liveness before AE2's menu validation, which can otherwise query an unloaded host chunk.
         if (!menu.stillValid(player) || !host.getMachineEffects().setOverride(requested)) return false;
         machine.saveChanges();

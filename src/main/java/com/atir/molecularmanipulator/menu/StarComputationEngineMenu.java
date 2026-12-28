@@ -4,7 +4,11 @@ import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import com.atir.molecularmanipulator.MolecularManipulator;
+import com.atir.molecularmanipulator.blockentity.MachineEffectSettings;
 import com.atir.molecularmanipulator.blockentity.StarComputationEngineCoreBlockEntity;
+import com.atir.molecularmanipulator.blockentity.StarOrreryRepair;
+import com.atir.molecularmanipulator.network.StarOrreryRepairPayloads;
+import com.atir.molecularmanipulator.starcomputation.StarOrreryRepairSummary;
 import com.atir.molecularmanipulator.building.BuildingTransfer;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import com.atir.molecularmanipulator.starcomputation.StarComputationBenefits;
@@ -30,6 +34,11 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     private static final String ACTION_RECLAIM = "entropy_reclaim";
     private static final String ACTION_START_UPGRADE = "orrery_upgrade_start";
     private static final String ACTION_PAUSE_UPGRADE = "orrery_upgrade_pause";
+    private static final String ACTION_UPGRADE_VIEW = "orrery_upgrade_view";
+    private static final String ACTION_REPAIR = "orrery_repair";
+    private static final String ACTION_BATCH = "orrery_repair_batch";
+    private static final String ACTION_ALIGN_FACING = "orrery_align_facing";
+    private static final String ACTION_TOGGLE_REPAIR_PREVIEW = "orrery_repair_preview";
 
     public static final MenuType<StarComputationEngineMenu> TYPE = MenuTypeBuilder
             .create(StarComputationEngineMenu::new, StarComputationEngineCoreBlockEntity.class)
@@ -52,7 +61,8 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     public enum ActionResult {
         NONE, OVERCLOCK_ENABLED, OVERCLOCK_DISABLED, STRUCTURE_REFRESHED, UNLOCKED, ALREADY_UNLOCKED,
         INVALID_NODE, STRUCTURE_INCOMPLETE, OFFLINE, INSUFFICIENT_ENTROPY, MISSING_PREREQUISITES,
-        INSUFFICIENT_INFORMATION, NOT_PERMITTED, REJECTED, UPGRADE_STARTED, UPGRADE_PAUSED
+        INSUFFICIENT_INFORMATION, NOT_PERMITTED, REJECTED, UPGRADE_STARTED, UPGRADE_PAUSED,
+        REPAIRED, PARTIAL, ALIGNED, REPAIR_MATERIALS, REPAIR_SPACE, REPAIR_CHUNKS, REPAIR_PERMISSION, REPAIR_FAILED
     }
 
     @GuiSync(0) public boolean formed;
@@ -84,8 +94,13 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     @GuiSync(26) public double upgradeRate;
     @GuiSync(27) public String upgradeStatus = "idle";
     @GuiSync(28) public StarResearchMenuNodes researchNodes = StarResearchMenuNodes.FALLBACK;
+    @GuiSync(29) public StarOrreryRepairSummary repairSummary = StarOrreryRepairSummary.EMPTY;
+    @GuiSync(30) public int builtRingsHighWater;
+    @GuiSync(31) public int dynamicEffectOverride = MachineEffectSettings.INHERIT;
 
-    private int upgradeCatalogTicks;
+    private long nextCatalogTick;
+    private long nextBalanceTick;
+    private boolean upgradeView;
     private ResourceLocation resultResearchId;
     private long reclaimArmedAt = Long.MIN_VALUE;
     private final StarComputationRecipeCatalog.ServerCache recipeCatalog = new StarComputationRecipeCatalog.ServerCache();
@@ -111,6 +126,15 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         registerClientAction(ACTION_RECLAIM, this::reclaimPackage);
         registerClientAction(ACTION_START_UPGRADE, Integer.class, this::startUpgrade);
         registerClientAction(ACTION_PAUSE_UPGRADE, this::pauseUpgrade);
+        registerClientAction(ACTION_UPGRADE_VIEW, Boolean.class, this::setUpgradeView);
+        registerClientAction(ACTION_REPAIR, Integer.class, target -> repair(target, false));
+        registerClientAction(ACTION_BATCH, Integer.class, target -> repair(target, true));
+        registerClientAction(ACTION_ALIGN_FACING, this::align);
+        registerClientAction(ACTION_TOGGLE_REPAIR_PREVIEW, Integer.class, this::preview);
+        registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class, value -> {
+            if (permitted()) MachineEffectMenuAccess.apply(this, core, value);
+        });
+        dynamicEffectOverride = core.getMachineEffects().getOverride();
     }
 
     public StarComputationBenefits benefits() {
@@ -173,12 +197,18 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     }
 
     public boolean canToggleOverclock() {
-        return canConfigure && (overclocked || formed && networkOnline && benefitLevel > 0
+        return canConfigure && formed && (overclocked || networkOnline && benefitLevel > 0
                 && infoBalance >= new StarComputationBenefits(benefitLevel, true).infoPerTick());
     }
 
     public void requestToggleOverclock() {
         if (isClientSide()) sendClientAction(ACTION_OVERCLOCK);
+    }
+
+    public void requestDynamicEffectLevel(int value) {
+        if (isClientSide() && MachineEffectSettings.isValidOverride(value)) {
+            sendClientAction(MachineEffectMenuAccess.ACTION, value);
+        }
     }
 
     public void requestRefresh() {
@@ -206,10 +236,62 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         if (isClientSide()) sendClientAction(ACTION_PAUSE_UPGRADE);
     }
 
+    public void setUpgradeView(Boolean selected) {
+        if (isClientSide()) { sendClientAction(ACTION_UPGRADE_VIEW, selected); return; }
+        if (selected == null || upgradeView == selected || getPlayer().containerMenu != this || !stillValid(getPlayer())) return;
+        upgradeView = selected;
+        nextCatalogTick = 0;
+        broadcastChanges();
+    }
+
+    public void requestRepair(int target, boolean partial) {
+        if (isClientSide()) sendClientAction(partial ? ACTION_BATCH : ACTION_REPAIR, target);
+    }
+
+    public void requestAlign() { if (isClientSide()) sendClientAction(ACTION_ALIGN_FACING); }
+    public void requestPreview(int target) { if (isClientSide()) sendClientAction(ACTION_TOGGLE_REPAIR_PREVIEW, target); }
+    public net.minecraft.core.BlockPos corePosition() { return core == null ? null : core.getBlockPos(); }
+
+    private void preview(Integer target) {
+        if (!permitted() || target == null || target < -1 || target > core.maxRepairableRing()) return;
+        var player = (ServerPlayer) getPlayer();
+        StarOrreryRepairPayloads.send(player, corePosition(), target < 0 ? List.of()
+                : StarOrreryRepair.projection(core, player, target));
+    }
+
+    private void align() {
+        if (!permitted()) { finish(ActionResult.NOT_PERMITTED, -1); return; }
+        boolean aligned = core.alignFacing((ServerPlayer) getPlayer());
+        if (aligned) preview(-1);
+        nextCatalogTick = 0;
+        finish(aligned ? ActionResult.ALIGNED : ActionResult.REPAIR_FAILED, -1);
+    }
+
+    private void repair(Integer target, boolean partial) {
+        if (!permitted() || target == null) { finish(ActionResult.NOT_PERMITTED, -1); return; }
+        var player = (ServerPlayer) getPlayer();
+        var result = core.repairStructure(target, partial, player);
+        nextCatalogTick = 0;
+        if (result.failure() == null) {
+            finish(result.partial() ? ActionResult.PARTIAL : ActionResult.REPAIRED, -1);
+            return;
+        }
+        if (result.position() != null) player.displayClientMessage(Component.translatable(
+                "gui.molecularmanipulator.star_computation.repair.problem", result.position().toShortString()), false);
+        if ("space".equals(result.failure())) preview(target);
+        finish(switch (result.failure()) {
+            case "materials" -> ActionResult.REPAIR_MATERIALS;
+            case "space" -> ActionResult.REPAIR_SPACE;
+            case "chunks" -> ActionResult.REPAIR_CHUNKS;
+            case "permission" -> ActionResult.REPAIR_PERMISSION;
+            default -> ActionResult.REPAIR_FAILED;
+        }, -1);
+    }
+
     private void startUpgrade(Integer level) {
         if (!isServerSide()) return;
         if (!permitted()) { finish(ActionResult.NOT_PERMITTED, -1); return; }
-        upgradeCatalogTicks = 0;
+        nextCatalogTick = 0;
         boolean started = level != null && core.startUpgrade(level, (ServerPlayer) getPlayer());
         finish(started ? ActionResult.UPGRADE_STARTED : ActionResult.REJECTED, -1);
     }
@@ -222,19 +304,22 @@ public final class StarComputationEngineMenu extends BuildingMenu {
 
     @Override
     public boolean stillValid(net.minecraft.world.entity.player.Player player) {
-        // Formation gates opening and productive actions, not an already-open diagnostic view.
-        // Keep it visible while nearby so damage, offline state and repairs can synchronize.
+        // Diagnostics and wireless binding remain accessible before formation.
         return super.stillValid(player) && core.canInteract(player);
     }
 
     private boolean permitted() {
         return isServerSide() && getPlayer() instanceof ServerPlayer player && player.containerMenu == this
-                && isValidMenu() && player.mayBuild() && !player.isSpectator() && !core.isRemoved()
+                && canConfigureHost(player);
+    }
+
+    private boolean canConfigureHost(ServerPlayer player) {
+        return isValidMenu() && player.mayBuild() && !player.isSpectator() && !core.isRemoved()
                 && player.level() == core.getLevel() && core.getLevel() != null
                 && core.getLevel().hasChunkAt(core.getBlockPos())
                 && core.getLevel().getBlockEntity(core.getBlockPos()) == core && stillValid(player)
                 && core.canInteract(player)
-                && player.level().mayInteract(player, core.getBlockPos());
+                && !BuildingTransfer.restoring(core) && player.level().mayInteract(player, core.getBlockPos());
     }
 
     private void reclaimPackage() {
@@ -242,6 +327,12 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         if (!permitted()) {
             reclaimArmedAt = Long.MIN_VALUE;
             finish(ActionResult.NOT_PERMITTED, -1);
+            return;
+        }
+        core.refreshStructureNow();
+        if (!core.isFormed()) {
+            reclaimArmedAt = Long.MIN_VALUE;
+            finish(ActionResult.STRUCTURE_INCOMPLETE, -1);
             return;
         }
         long now = core.getLevel().getGameTime();
@@ -285,6 +376,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         if (!isServerSide()) return;
         if (!permitted()) { finish(ActionResult.NOT_PERMITTED, -1); return; }
         core.refreshStructureNow();
+        nextCatalogTick = 0;
         finish(ActionResult.STRUCTURE_REFRESHED, -1);
     }
 
@@ -309,6 +401,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     }
 
     private void finish(ActionResult result, int node) {
+        nextBalanceTick = 0;
         actionResult = result;
         resultResearchId = null;
         resultNode = node;
@@ -317,6 +410,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     }
 
     private void finish(ActionResult result, ResourceLocation id) {
+        nextBalanceTick = 0;
         actionResult = result;
         resultResearchId = id;
         resultVersion++;
@@ -329,6 +423,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
             formed = core.isFormed();
             starOrrery = core.isStarOrrery();
             litRings = core.getLitRings();
+            boolean wasOnline = networkOnline;
             networkOnline = core.getMainNode().isActive();
             effectiveEntropy = core.getEffectiveEntropy();
             anchorCount = core.getAnchorCount();
@@ -338,9 +433,14 @@ public final class StarComputationEngineMenu extends BuildingMenu {
             var benefits = core.getBenefits();
             benefitLevel = benefits.level();
             benefitsOverclocked = benefits.overclocked();
-            infoBalance = core.getInfoBalance();
+            long now = core.getLevel().getGameTime();
+            if (wasOnline != networkOnline || now >= nextBalanceTick || nextBalanceTick - now > 5) {
+                infoBalance = core.getInfoBalance();
+                nextBalanceTick = now + 5;
+            }
             infoConsumption = core.getInfoConsumption();
             overclocked = core.isOverclocked();
+            dynamicEffectOverride = core.getMachineEffects().getOverride();
             unlockMask = core.getUnlockMask() & ALL_UNLOCKS;
             var directory = StarResearchNodes.catalog(core.getLevel());
             researchNodes = StarResearchMenuNodes.from(directory, core.getUnlockedResearchIds());
@@ -352,12 +452,19 @@ public final class StarComputationEngineMenu extends BuildingMenu {
             upgradeRunning = core.isUpgradeRunning();
             upgradeRate = core.getUpgradeRate();
             upgradeStatus = core.getUpgradeStatus();
-            if (--upgradeCatalogTicks <= 0) {
-                upgrades = StarComputationUpgrades.catalog(core, (ServerPlayer) getPlayer());
-                upgradeCatalogTicks = 10;
+            builtRingsHighWater = core.getBuiltRingsHighWater();
+            if (core.getLevel().getGameTime() >= nextCatalogTick && !core.isRemoved()) {
+                var player = (ServerPlayer) getPlayer();
+                int limit = core.maxRepairableRing();
+                int target = Math.min(limit, builtRingsHighWater);
+                var scan = StarOrreryRepair.scan(core, player, true, upgradeView ? 9 : target);
+                repairSummary = scan.summary(core, limit, target);
+                if (upgradeView) upgrades = StarComputationUpgrades.catalog(core, player, scan::assembly);
+                nextCatalogTick = core.getLevel().getGameTime() + 10;
             }
-            canConfigure = permitted();
-            if (!canConfigure || reclaimArmedAt != Long.MIN_VALUE
+            // initMenu broadcasts before assigning containerMenu. Only actions require that assignment.
+            canConfigure = getPlayer() instanceof ServerPlayer server && canConfigureHost(server);
+            if (!formed || !canConfigure || reclaimArmedAt != Long.MIN_VALUE
                     && core.getLevel().getGameTime() - reclaimArmedAt > 60) reclaimArmedAt = Long.MIN_VALUE;
             reclaimArmed = reclaimArmedAt != Long.MIN_VALUE;
             var level = core.getLevel();

@@ -22,10 +22,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Hooking that existing seal, rather than requesting extra buffers, preserves all Iris domains.
  */
 @Mixin(MeshData.class)
-public abstract class GpuEffectMeshDataMixin {
+public abstract class GpuEffectMeshDataMixin implements GpuEffectSorting.Segment {
     @Shadow @Final private MeshData.DrawState drawState;
     @Shadow private ByteBufferBuilder.Result indexBuffer;
     @Unique private GpuEffectSorting.MeshState omni$effectSorting;
+
+    @Override public boolean omni$trySortIndices(VertexSorting sorting) {
+        if (!GpuEffectSorting.owns(drawState)) return false;
+        if (omni$effectSorting == null) omni$effectSorting = new GpuEffectSorting.MeshState(indexBuffer);
+        if (!omni$effectSorting.trySortIndices(((MeshData) (Object) this).vertexBuffer(), drawState, sorting)) return false;
+        indexBuffer = null;
+        return true;
+    }
 
     @WrapMethod(method = "sortQuads")
     private MeshData.SortState omni$sealEffectSort(ByteBufferBuilder destination, VertexSorting sorting,

@@ -33,6 +33,52 @@ class MolecularAutoCraftInventoryTest {
 
     private static final AEKey LOG = AEItemKey.of(Items.OAK_LOG);
 
+    @Test void adjacentLimitsResumeOneScanAndNeverReuseStockAfterWrite() {
+        var handler = new net.neoforged.neoforge.items.ItemStackHandler(4096) {
+            int reads;
+            @Override public ItemStack getStackInSlot(int slot) { reads++; return super.getStackInSlot(slot); }
+        };
+        handler.setStackInSlot(0, new ItemStack(Items.STICK, 4));
+        handler.setStackInSlot(1, new ItemStack(Items.OAK_LOG, 12));
+        handler.setStackInSlot(4095, new ItemStack(Items.STICK, 5));
+        var stock = new AdjacentOutputStock(List.of(handler));
+        var stick = AEItemKey.of(Items.STICK);
+        var log = AEItemKey.of(Items.OAK_LOG);
+        stock.track(stick);
+        stock.track(log);
+        assertEquals(3, stock.count(log, 3));
+        assertEquals(2, handler.reads);
+        assertEquals(9, stock.count(stick, 100));
+        assertEquals(12, stock.count(log, 100));
+        assertEquals(4096, handler.reads);
+        handler.setStackInSlot(0, ItemStack.EMPTY);
+        var fresh = new AdjacentOutputStock(List.of(handler));
+        fresh.track(stick);
+        assertEquals(5, fresh.count(stick, 100));
+    }
+
+    @Test
+    void adjacentLimitsDistinguishComponentsAndFailClosedOnBrokenHandlers() {
+        var handler = new net.neoforged.neoforge.items.ItemStackHandler(3) {
+            @Override public ItemStack getStackInSlot(int slot) {
+                if (slot == 2) throw new IllegalStateException("Unavailable inventory");
+                return super.getStackInSlot(slot);
+            }
+        };
+        var named = new ItemStack(Items.STICK, 4);
+        named.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("special"));
+        handler.setStackInSlot(0, named);
+        handler.setStackInSlot(1, new ItemStack(Items.STICK, 2));
+        var stock = new AdjacentOutputStock(List.of(handler));
+        var stick = AEItemKey.of(Items.STICK);
+        var special = AEItemKey.of(named);
+        stock.track(stick);
+        stock.track(special);
+        assertEquals(4, stock.count(special, 4));
+        assertEquals(10, stock.count(stick, 10));
+        assertEquals(20, stock.count(special, 20));
+    }
+
     @Test
     void repeatedPatternsUseSharedIndexInsteadOfEnumeratingMountedStorage() {
         var stock = new Stock();
@@ -47,6 +93,20 @@ class MolecularAutoCraftInventoryTest {
         }
         assertEquals(0, stock.enumerations);
         assertEquals(100, stock.amounts.getLong(LOG));
+    }
+
+    @Test
+    void reserveProbeIsBoundedAndSimulationDoesNotQueryTwice() {
+        var stock = new Stock();
+        stock.amounts.put(LOG, 1000);
+        var inventory = inventory(stock, new KeyCounter(), LOG, 5);
+        assertEquals(3, inventory.extract(LOG, 3, Actionable.SIMULATE));
+        assertEquals(1, stock.probes);
+        assertEquals(8, stock.lastProbe);
+        stock.amounts.put(LOG, 6);
+        assertEquals(1, inventory.extract(LOG, 3, Actionable.MODULATE));
+        assertEquals(5, stock.amounts.getLong(LOG));
+        assertEquals(2, stock.probes);
     }
 
     @Test
@@ -207,6 +267,8 @@ class MolecularAutoCraftInventoryTest {
     private static final class Stock implements MEStorage {
         final Object2LongOpenHashMap<AEKey> amounts = new Object2LongOpenHashMap<>();
         int enumerations;
+        int probes;
+        long lastProbe;
         long insertionLimit = Long.MAX_VALUE;
 
         @Override
@@ -218,6 +280,7 @@ class MolecularAutoCraftInventoryTest {
 
         @Override
         public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
+            if (mode == Actionable.SIMULATE) { probes++; lastProbe = amount; }
             long accepted = Math.min(amount, amounts.getLong(key));
             if (mode == Actionable.MODULATE) amounts.addTo(key, -accepted);
             return accepted;

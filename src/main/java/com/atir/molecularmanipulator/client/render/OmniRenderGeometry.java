@@ -18,6 +18,26 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class OmniRenderGeometry {
 
+    private static final int[] TWO_SIDED = {0, 1, 2, 3, 3, 2, 1, 0};
+    private static final int[] TRIANGLE = {0, 1, 2, 2, 2, 1, 0, 0};
+    private static final int[] BOX = {
+            0,4,6,2, 2,6,4,0, 5,1,3,7, 7,3,1,5, 1,0,2,3, 3,2,0,1,
+            4,5,7,6, 6,7,5,4, 2,6,7,3, 3,7,6,2, 1,5,4,0, 0,4,5,1};
+    private static final int[] BEAM = new int[8 * 24];
+    private static final double[] COS = new double[8], SIN = new double[8];
+    static {
+        // Interleaved start/end ring points, followed by the two cap centers.
+        for (int i = 0; i < 8; i++) {
+            double angle = Math.PI * 2D * i / 8;
+            COS[i] = Math.cos(angle);
+            SIN[i] = Math.sin(angle);
+            int a = i * 2, b = (a + 2) & 15;
+            int[] section = {a, a+1, b+1, b, b, b+1, a+1, a,
+                    16, b, a, a, a, b, 16, 16, 17, a+1, b+1, b+1, b+1, a+1, 17, 17};
+            System.arraycopy(section, 0, BEAM, i * 24, 24);
+        }
+    }
+
     private OmniRenderGeometry() {
     }
 
@@ -48,6 +68,11 @@ public final class OmniRenderGeometry {
         poseStack.mulPose(Axis.YP.rotationDegrees(spinDegrees));
         PoseStack.Pose pose = poseStack.last();
 
+        if (NativeEffects.shape(pose.pose(), consumer, NativeEffects.RING, safeSegments, 0, Vec3.ZERO,
+                outerRadius, innerRadius, halfHeight, color)) {
+            poseStack.popPose();
+            return;
+        }
         for (int index = 0; index < safeSegments; index++) {
             double a0 = Math.PI * 2.0D * index / safeSegments;
             double a1 = Math.PI * 2.0D * (index + 1) / safeSegments;
@@ -150,6 +175,18 @@ public final class OmniRenderGeometry {
     public static void orientedBox(PoseStack.Pose pose, VertexConsumer consumer,
             Vec3 center, Vec3 firstAxis, Vec3 secondAxis, Vec3 thirdAxis,
             int color) {
+        if (consumer instanceof PreparedColorVertices prepared) {
+            for (int i = 0; i < 8; i++) {
+                double a = (i & 4) == 0 ? -1 : 1;
+                double b = (i & 2) == 0 ? -1 : 1;
+                double c = (i & 1) == 0 ? -1 : 1;
+                prepared.point(i, pose.pose(), center.x + a * firstAxis.x + b * secondAxis.x + c * thirdAxis.x,
+                        center.y + a * firstAxis.y + b * secondAxis.y + c * thirdAxis.y,
+                        center.z + a * firstAxis.z + b * secondAxis.z + c * thirdAxis.z, color);
+            }
+            prepared.indexed(BOX);
+            return;
+        }
         Vec3 p000 = center.subtract(firstAxis).subtract(secondAxis).subtract(thirdAxis);
         Vec3 p001 = center.subtract(firstAxis).subtract(secondAxis).add(thirdAxis);
         Vec3 p010 = center.subtract(firstAxis).add(secondAxis).subtract(thirdAxis);
@@ -207,17 +244,28 @@ public final class OmniRenderGeometry {
                 : new Vec3(1.0D, 0.0D, 0.0D);
         Vec3 rightUnit = direction.cross(reference).normalize();
         Vec3 depthUnit = direction.cross(rightUnit).normalize();
-        int sides = 8;
+        int sides = COS.length;
+        if (consumer instanceof PreparedColorVertices prepared) {
+            for (int side = 0; side < sides; side++) {
+                beamPoint(prepared, pose, side * 2, start, rightUnit, depthUnit,
+                        COS[side] * Math.max(.001F, startHalfWidth), SIN[side] * Math.max(.001F, startHalfDepth), startColor);
+                beamPoint(prepared, pose, side * 2 + 1, end, rightUnit, depthUnit,
+                        COS[side] * Math.max(.001F, endHalfWidth), SIN[side] * Math.max(.001F, endHalfDepth), endColor);
+            }
+            prepared.point(16, pose.pose(), start, startColor);
+            prepared.point(17, pose.pose(), end, endColor);
+            prepared.indexed(BEAM);
+            return;
+        }
         Vec3[] startRing = new Vec3[sides];
         Vec3[] endRing = new Vec3[sides];
         for (int side = 0; side < sides; side++) {
-            double angle = Math.PI * 2.0D * side / sides;
             startRing[side] = start
-                    .add(rightUnit.scale(Math.cos(angle) * Math.max(0.001F, startHalfWidth)))
-                    .add(depthUnit.scale(Math.sin(angle) * Math.max(0.001F, startHalfDepth)));
+                    .add(rightUnit.scale(COS[side] * Math.max(0.001F, startHalfWidth)))
+                    .add(depthUnit.scale(SIN[side] * Math.max(0.001F, startHalfDepth)));
             endRing[side] = end
-                    .add(rightUnit.scale(Math.cos(angle) * Math.max(0.001F, endHalfWidth)))
-                    .add(depthUnit.scale(Math.sin(angle) * Math.max(0.001F, endHalfDepth)));
+                    .add(rightUnit.scale(COS[side] * Math.max(0.001F, endHalfWidth)))
+                    .add(depthUnit.scale(SIN[side] * Math.max(0.001F, endHalfDepth)));
         }
         for (int side = 0; side < sides; side++) {
             int next = (side + 1) % sides;
@@ -229,6 +277,12 @@ public final class OmniRenderGeometry {
             triangle(pose, consumer, start, startRing[next], startRing[side], startColor);
             triangle(pose, consumer, end, endRing[side], endRing[next], endColor);
         }
+    }
+
+    private static void beamPoint(PreparedColorVertices out, PoseStack.Pose pose, int index, Vec3 center,
+            Vec3 right, Vec3 depth, double w, double d, int color) {
+        out.point(index, pose.pose(), center.x + right.x * w + depth.x * d,
+                center.y + right.y * w + depth.y * d, center.z + right.z * w + depth.z * d, color);
     }
 
     /**
@@ -390,6 +444,8 @@ public final class OmniRenderGeometry {
         int majorSegments = Math.max(8, segments);
         int minorSegments = Math.max(3, sides);
         float tube = Math.max(0.001F, Math.abs(tubeRadius));
+        if (NativeEffects.shape(pose.pose(), consumer, NativeEffects.TORUS, majorSegments, minorSegments,
+                center, radius, tube, 0, color)) return;
         for (int segment = 0; segment < majorSegments; segment++) {
             double major0 = Math.PI * 2.0D * segment / majorSegments;
             // Wrap by index so the closing cross-section is bit-identical to the first.
@@ -427,6 +483,8 @@ public final class OmniRenderGeometry {
             int latitudeSegments, int longitudeSegments, int color) {
         int latitudes = Math.max(4, latitudeSegments);
         int longitudes = Math.max(8, longitudeSegments);
+        if (NativeEffects.shape(pose.pose(), consumer, NativeEffects.SPHERE, latitudes, longitudes,
+                center, radiusX, radiusY, radiusZ, color)) return;
         for (int latitude = 0; latitude < latitudes; latitude++) {
             double v0 = latitude / (double) latitudes;
             double v1 = (latitude + 1) / (double) latitudes;
@@ -609,6 +667,13 @@ public final class OmniRenderGeometry {
 
     private static void triangle(PoseStack.Pose pose, VertexConsumer consumer,
             Vec3 first, Vec3 second, Vec3 third, int color) {
+        if (consumer instanceof PreparedColorVertices prepared) {
+            prepared.point(0, pose.pose(), first, color);
+            prepared.point(1, pose.pose(), second, color);
+            prepared.point(2, pose.pose(), third, color);
+            prepared.indexed(TRIANGLE);
+            return;
+        }
         // Emit both windings because the additive pass may be viewed from the
         // back of a crystal or rune.  QUADS needs four vertices per primitive,
         // so each three-sided face repeats its final vertex as a degenerate
@@ -624,21 +689,22 @@ public final class OmniRenderGeometry {
         vertex(pose, consumer, first, color);
     }
 
-    private static void face(PoseStack.Pose pose, VertexConsumer consumer,
+    public static void face(PoseStack.Pose pose, VertexConsumer consumer,
             Vec3 first, Vec3 second, Vec3 third, Vec3 fourth, int color) {
-        vertex(pose, consumer, first, color);
-        vertex(pose, consumer, second, color);
-        vertex(pose, consumer, third, color);
-        vertex(pose, consumer, fourth, color);
-        vertex(pose, consumer, fourth, color);
-        vertex(pose, consumer, third, color);
-        vertex(pose, consumer, second, color);
-        vertex(pose, consumer, first, color);
+        gradientFace(pose, consumer, first, color, second, color, third, color, fourth, color);
     }
 
     private static void gradientFace(PoseStack.Pose pose, VertexConsumer consumer,
             Vec3 first, int firstColor, Vec3 second, int secondColor,
             Vec3 third, int thirdColor, Vec3 fourth, int fourthColor) {
+        if (consumer instanceof PreparedColorVertices prepared) {
+            prepared.point(0, pose.pose(), first, firstColor);
+            prepared.point(1, pose.pose(), second, secondColor);
+            prepared.point(2, pose.pose(), third, thirdColor);
+            prepared.point(3, pose.pose(), fourth, fourthColor);
+            prepared.indexed(TWO_SIDED);
+            return;
+        }
         vertex(pose, consumer, first, firstColor);
         vertex(pose, consumer, second, secondColor);
         vertex(pose, consumer, third, thirdColor);

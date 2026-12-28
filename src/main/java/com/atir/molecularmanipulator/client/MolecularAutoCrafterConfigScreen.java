@@ -24,6 +24,8 @@ public final class MolecularAutoCrafterConfigScreen extends ResponsiveContainerS
     private Button limitApply,save;
     private final Button[] apply=new Button[MolecularAutoCrafter.MAX_INPUTS];
     private int page;
+    private int displayedCount;
+    private boolean ready, edited;
     private ItemStack decoded=ItemStack.EMPTY;
     private IPatternDetails pattern;
     public MolecularAutoCrafterConfigScreen(MolecularAutoCrafterConfigMenu menu,Inventory inventory,Component title,ScreenStyle style){super(menu,inventory,title,style);}
@@ -56,10 +58,14 @@ public final class MolecularAutoCrafterConfigScreen extends ResponsiveContainerS
     private EditBox amountField(String id,AutoCrafterAmountDraft draft){
         var field=ui.field(id,leftPos,topPos,font,tr("amount_range"));field.setMaxLength(19);
         field.setFilter(AutoCrafterAmountDraft::accepts);field.setValue(draft.text());
-        field.setResponder(value->draft.edit(value));field.setTooltip(Tooltip.create(tr("amount_range")));return field;
+        field.setResponder(value->{draft.edit(value);edited=true;});field.setTooltip(Tooltip.create(tr("amount_range")));return field;
     }
     private void setMode(boolean target){if(target!=(menu.outputLimitMode==MolecularAutoCrafter.OutputLimitMode.DESTINATION))menu.requestOutputLimitModeToggle();}
-    private void sync(){limitDraft.sync(menu.outputLimit);for(int i=0;i<drafts.length;i++)drafts[i].sync(menu.getReserve(i));}
+    private boolean sync(){
+        boolean changed=limitDraft.sync(menu.outputLimit);
+        for(int i=0;i<drafts.length;i++)changed|=drafts[i].sync(menu.getReserve(i));
+        return changed;
+    }
     private int count(){return Math.clamp(menu.inputCount,0,fields.length);}
     private int pageCount(){return Math.max(1,Math.ceilDiv(count(),PAGE_SIZE));}
     private void changePage(int amount){page=Math.clamp(page+amount,0,pageCount()-1);setFocused(null);refresh();}
@@ -68,15 +74,20 @@ public final class MolecularAutoCrafterConfigScreen extends ResponsiveContainerS
     private void applyLimit(){if(details()!=null)limitDraft.value().ifPresent(menu::requestLimit);}
     private void applyReserve(int i){if(details()!=null&&i<count())drafts[i].value().ifPresent(value->menu.requestReserve(i,value));}
     private void applyAll(){if(!valid()||details()==null)return;if(limitDraft.isDirty())applyLimit();for(int i=0;i<count();i++)if(drafts[i].isDirty())applyReserve(i);}
-    private void refresh(){if(limit==null)return;page=Math.min(page,pageCount()-1);boolean ready=details()!=null;
+    private void refresh(){if(limit==null)return;page=Math.min(page,pageCount()-1);ready=details()!=null;
+        displayedCount=count();
         limit.active=ready;limitApply.active=ready&&limitDraft.value().isPresent()&&limitDraft.isDirty();
         if(!limit.getValue().equals(limitDraft.text()))limit.setValue(limitDraft.text());limit.setTextColor(limitDraft.value().isPresent()?ui.palette.ink:ui.palette.warn);
         for(int i=0;i<fields.length;i++){boolean visible=i<count()&&i/PAGE_SIZE==page;fields[i].visible=apply[i].visible=visible;fields[i].active=ready&&visible;
             apply[i].active=ready&&visible&&drafts[i].value().isPresent()&&drafts[i].isDirty();
             if(!fields[i].getValue().equals(drafts[i].text()))fields[i].setValue(drafts[i].text());fields[i].setTextColor(drafts[i].value().isPresent()?ui.palette.ink:ui.palette.warn);}
         save.active=ready&&valid()&&dirty();
+        edited=false;
     }
-    @Override public void containerTick(){super.containerTick();sync();refresh();}
+    @Override protected void updateBeforeRender(){
+        super.updateBeforeRender();
+        if(sync()||edited||displayedCount!=count()||ready!=(details()!=null))refresh();
+    }
     @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(key==257||key==335){if(limit.isFocused()){applyLimit();return true;}for(int i=0;i<count();i++)if(fields[i].visible&&fields[i].isFocused()){applyReserve(i);return true;}}return super.keyPressed(key,scan,mods);}
     private IPatternDetails details(){if(minecraft==null||minecraft.level==null)return null;var stack=menu.getSelectedPattern();if(!ItemStack.matches(decoded,stack)){
         decoded=stack.copy();try{pattern=stack.isEmpty()?null:PatternDetailsHelper.decodePattern(stack,minecraft.level);}catch(RuntimeException | LinkageError error){pattern=null;}}

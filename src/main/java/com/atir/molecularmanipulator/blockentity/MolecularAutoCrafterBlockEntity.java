@@ -19,6 +19,7 @@ import appeng.util.inv.InternalInventoryHost;
 import com.atir.molecularmanipulator.integration.ae2.AEKeyTransferScheduler;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.menu.MolecularAutoCrafterMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.block.MolecularAutoCrafterBlock;
@@ -71,7 +72,7 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
 
     @Override public SequenceWirelessLink getWirelessLink() { return wirelessLink; }
     @Override public void refreshRemoteConnection() {
-        wirelessLink.update(false, MolecularCenterBlockEntity.QuantumLinkState.CONNECTED);
+        wirelessLink.update(MolecularCenterBlockEntity.QuantumLinkState.CONNECTED);
     }
     @Override public void onReady() { super.onReady(); refreshRemoteConnection(); }
     @Override public void onChunkUnloaded() { wirelessLink.disconnect(); super.onChunkUnloaded(); }
@@ -191,12 +192,7 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         }
     }
 
-    @Override
-    public MolecularAutoCrafterHost.OutputDestination autoCraftOutputDestination() {
-        if (outputMode == OutputMode.NETWORK) {
-            return MolecularAutoCraftOutput.network(
-                    getMainNode().getGrid().getStorageService().getInventory(), actionSource);
-        }
+    private List<IItemHandler> adjacentTargets() {
         var targets = new ArrayList<IItemHandler>();
         var level = getLevel();
         for (var side : Direction.values()) {
@@ -206,6 +202,16 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
             var target = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, side.getOpposite());
             if (target != null && !targets.contains(target)) targets.add(target);
         }
+        return targets;
+    }
+
+    @Override
+    public MolecularAutoCrafterHost.OutputDestination autoCraftOutputDestination() {
+        if (outputMode == OutputMode.NETWORK) {
+            return MolecularAutoCraftOutput.network(
+                    getMainNode().getGrid().getStorageService().getInventory(), actionSource);
+        }
+        var targets = adjacentTargets();
         return new MolecularAutoCrafterHost.OutputDestination() {
             @Override
             public long insert(AEKey key, long amount, Actionable mode) {
@@ -289,7 +295,12 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         if (mode == MolecularAutoCrafter.OutputLimitMode.DESTINATION
                 && outputMode == OutputMode.ADJACENT && key instanceof AEItemKey itemKey
                 && level != null) {
-            return countAdjacentOutputStock(level, itemKey, limit);
+            if (outputSides == 0) return 0;
+            try {
+                return autoCrafter.adjacentOutputStock(itemKey, limit, level.getGameTime(), this::adjacentTargets);
+            } catch (RuntimeException exception) {
+                return limit;
+            }
         }
         var grid = getMainNode().getGrid();
         if (grid == null) return 0;
@@ -299,32 +310,6 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         } catch (RuntimeException exception) {
             return limit;
         }
-    }
-
-    private long countAdjacentOutputStock(Level level, AEItemKey key, long limit) {
-        if (outputSides == 0) return 0;
-        long stored = 0;
-        for (var side : Direction.values()) {
-            if ((outputSides & 1 << side.get3DDataValue()) == 0) continue;
-            BlockPos neighbor = worldPosition.relative(side);
-            if (!level.hasChunkAt(neighbor)) continue;
-            try {
-                var target = level.getCapability(Capabilities.ItemHandler.BLOCK,
-                        neighbor, side.getOpposite());
-                if (target == null) continue;
-                int slots = target.getSlots();
-                for (int slot = 0; slot < slots; slot++) {
-                    ItemStack stack = target.getStackInSlot(slot);
-                    if (!stack.isEmpty() && key.matches(stack)) {
-                        if (stack.getCount() >= limit - stored) return limit;
-                        stored += stack.getCount();
-                    }
-                }
-            } catch (RuntimeException exception) {
-                return limit;
-            }
-        }
-        return stored;
     }
 
     @Override
@@ -345,7 +330,7 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
     public void serverTick() {
         Level level = getLevel();
         if (level == null || level.isClientSide()) return;
-        if (level.getGameTime() % 20 == 0) refreshRemoteConnection();
+        if (MachineScanSchedule.due(worldPosition, level.getGameTime(), 20)) refreshRemoteConnection();
         flushOutputs(level);
         autoCrafter.tick(level.getGameTime());
         updateWorkingState();
@@ -467,6 +452,7 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
 
     @Override
     public void openMenu(Player player, MenuHostLocator locator) {
+        if (BuildingMenu.isAlreadyOpen(player, MolecularAutoCrafterMenu.TYPE, this, locator)) return;
         MenuOpener.open(MolecularAutoCrafterMenu.TYPE, player, locator);
     }
 

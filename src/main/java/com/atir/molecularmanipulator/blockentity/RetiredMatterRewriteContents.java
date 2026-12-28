@@ -14,7 +14,7 @@ final class RetiredMatterRewriteContents {
     private RetiredMatterRewriteContents() {}
 
     static void migrate(CompoundTag tag, HolderLookup.Provider registries,
-            AppEngInternalInventory quantum, Object2LongOpenHashMap<AEKey> refunds) {
+            Object2LongOpenHashMap<AEKey> refunds) {
         if (tag.contains("matter_sequence_inventory")) {
             var legacy = new AppEngInternalInventory(4);
             legacy.readFromNBT(tag, "matter_sequence_inventory", registries);
@@ -26,11 +26,7 @@ final class RetiredMatterRewriteContents {
             }
             refund(legacy.getStackInSlot(1), refunds);
             refund(legacy.getStackInSlot(2), refunds);
-            var singularity = legacy.getStackInSlot(3);
-            if (!singularity.isEmpty()) {
-                if (quantum.isEmpty()) quantum.setItemDirect(0, singularity.copy());
-                else refund(singularity, refunds);
-            }
+            refund(legacy.getStackInSlot(3), refunds);
         }
         if (tag.contains("matter_sequence_upgrades")) {
             var upgrades = new AppEngInternalInventory(4);

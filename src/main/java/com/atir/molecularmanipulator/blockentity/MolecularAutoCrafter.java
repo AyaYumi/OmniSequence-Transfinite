@@ -32,6 +32,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -75,6 +76,8 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
     private boolean scheduleDirty = true;
     private int scheduleCursor;
     private boolean suppressInventoryEvents;
+    private AdjacentOutputStock adjacentStock;
+    private boolean scheduling;
     private final MolecularAutoCraftPatternCache<AEItemKey, IPatternDetails> decodedPatterns =
             new MolecularAutoCraftPatternCache<>();
 
@@ -203,6 +206,7 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
     }
 
     void outputDestinationChanged() {
+        adjacentStock = null;
         for (var config : configs.values()) config.resetOutputRetry();
     }
 
@@ -216,6 +220,16 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
     }
 
     void tick(long gameTime) {
+        scheduling = true;
+        try {
+            tickPatterns(gameTime);
+        } finally {
+            scheduling = false;
+            adjacentStock = null;
+        }
+    }
+
+    private void tickPatterns(long gameTime) {
         // Inventory callbacks are not guaranteed while a controller is being
         // dismantled, restored from a carried block, or edited through a
         // client menu. Reconcile persisted configs against the authoritative
@@ -251,7 +265,10 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
             if (config.state == AutoCraftState.WAITING_MATERIALS
                     || config.state == AutoCraftState.WAITING_POWER
                     || config.state == AutoCraftState.OUTPUT_LIMIT_REACHED) {
-                config.outputRetry.waiting(gameTime, host.getBlockPos().hashCode() + slot);
+                // Coalesce capped adjacent outputs so the next read-only pass can share one scan.
+                boolean capped = config.state == AutoCraftState.OUTPUT_LIMIT_REACHED
+                        && config.outputLimitMode == OutputLimitMode.DESTINATION && adjacentStock != null;
+                config.outputRetry.waiting(gameTime, host.getBlockPos().hashCode() + (capped ? 0 : slot));
             }
         }
         if (slots.length > 0) {
@@ -286,6 +303,10 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
             if (definition == null || !config.definition.equals(definition.getDefinition())) {
                 iterator.remove();
                 changed = true;
+            } else if (config.enabled && config.outputLimit > 0 && config.outputLimitMode == OutputLimitMode.DESTINATION) {
+                var outputs = definition.getOutputs();
+                config.primaryOutput = outputs != null && !outputs.isEmpty() && outputs.getFirst() != null
+                        && outputs.getFirst().what() instanceof AEItemKey item ? item : null;
             }
         }
         if (changed) {
@@ -364,6 +385,8 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
             return;
         }
 
+        // An adjacent container may also be mounted on ME. Never reuse counts across a take or refund.
+        adjacentStock = null;
         var craftingInventory = new ProtectedNetworkCraftingInventory(
                 storage, grid.getStorageService()::getCachedInventory, source,
                 details.getInputs(), config.protections, level, host::queueAutoCraftRefund);
@@ -545,6 +568,22 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
                 ? batcher.prepareSelected(machine, details, inputs,
                         Long.MAX_VALUE, firstInputs, craftCount)
                 : batcher.prepare(machine, details, inputs, 1);
+    }
+
+    long adjacentOutputStock(AEItemKey key, long limit, long gameTime, Supplier<List<IItemHandler>> targets) {
+        if (adjacentStock != null && adjacentStock.tracks(key)) return adjacentStock.count(key, limit);
+        var stock = new AdjacentOutputStock(targets.get());
+        stock.track(key);
+        if (scheduling) {
+            for (int slot : scheduledSlots) {
+                var config = configs.get(slot);
+                if (config == null || !config.enabled || config.outputLimit == 0
+                        || config.outputLimitMode != OutputLimitMode.DESTINATION || !config.outputRetry.ready(gameTime)) continue;
+                if (config.primaryOutput != null) stock.track(config.primaryOutput);
+            }
+            adjacentStock = stock;
+        }
+        return stock.count(key, limit);
     }
 
     private OutputAllowance outputAllowance(IPatternDetails details, PatternConfig config) {
@@ -876,6 +915,7 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
 
     private static final class PatternConfig {
         private final AEItemKey definition;
+        private AEItemKey primaryOutput;
         private final long[] protections = new long[MAX_INPUTS];
         private boolean enabled;
         private long outputLimit;
@@ -980,9 +1020,11 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
                 if (reserve == 0) {
                     return storage.extract(what, amount, mode, source);
                 }
-                long available = storage.extract(what, Long.MAX_VALUE, Actionable.SIMULATE, source);
+                long probe = MolecularAutoCraftMath.saturatedAdd(amount, reserve);
+                long available = storage.extract(what, probe, Actionable.SIMULATE, source);
                 if (available <= reserve) return 0;
-                return storage.extract(what, Math.min(amount, available - reserve), mode, source);
+                long usable = Math.min(amount, available - reserve);
+                return mode == Actionable.SIMULATE ? usable : storage.extract(what, usable, mode, source);
             } catch (RuntimeException exception) {
                 return 0;
             }

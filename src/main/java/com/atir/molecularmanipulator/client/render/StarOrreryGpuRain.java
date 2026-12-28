@@ -20,8 +20,8 @@ import org.lwjgl.system.MemoryUtil;
 /** Resident glyphs and layout emitters generate complete code trails at their original Iris draw points. */
 final class StarOrreryGpuRain {
     private static final Map<Integer, Table> TABLES = new HashMap<>();
-    private static final Layer[] LAYERS = new Layer[2];
-    // Matches the bounded per-pass row cache in star_orrery_rain.comp (maximum detailed layout).
+    private static final Layer[] LAYERS = new Layer[4];
+    // One row per invocation, with core columns preceding building columns.
     private static final int MAX_COLUMNS = 72;
     private static Program generator, attributes;
     private static GeneratorUniforms generatorUniforms;
@@ -39,10 +39,12 @@ final class StarOrreryGpuRain {
             double distanceSqr, float flowTime) {
         var iris = StarOrreryGpuModels.IRIS;
         if (lit <= 0 || !StarOrreryEffects.effectsVisible(quality, distanceSqr)
-                || unavailable || iris == null || !SingularityEffectLayers.shadersActive()
-                || !GL.getCapabilities().OpenGL43 || !iris.supports(buffers)) return null;
-        var state = SingularityVertexLayout.captureLevel();
-        if (state == null) return null;
+                || unavailable || !GL.getCapabilities().OpenGL43) return null;
+        boolean pack = SingularityEffectLayers.shadersActive();
+        if (pack ? iris == null || !iris.supports(buffers)
+                : !StarOrreryResident.accepts(buffers)) return null;
+        var state = pack ? SingularityVertexLayout.captureLevel() : null;
+        if (pack && state == null) return null;
         if (generator == null) {
             try { initialize(); }
             catch (IOException | RuntimeException failure) {
@@ -56,25 +58,29 @@ final class StarOrreryGpuRain {
         int rings = Math.clamp(lit, 1, StarOrreryEffects.RINGS);
         int key = rings * 2 + (detailed ? 1 : 0);
         var table = TABLES.computeIfAbsent(key, ignored -> new Table(rings, detailed));
-        if (table.columns > MAX_COLUMNS) return null; // Future layouts must retain complete CPU fallback, not truncate.
-        for (int pass = 0; pass < LAYERS.length; pass++) {
-            if (LAYERS[pass] == null) LAYERS[pass] = new Layer(pass != 0, state.layout());
+        if (!table.fitsGroup) return null;
+        int base = pack ? 0 : 2;
+        for (int pass = 0; pass < 2; pass++) {
+            if (LAYERS[base + pass] == null) LAYERS[base + pass] = new Layer(pass != 0, pack ? state.layout() : null);
         }
-        return new Frame(buffers, new Command(new Matrix4f(poses.last().pose()), table, flowTime, state.entityIds()));
+        return new Frame(buffers, new Command(new Matrix4f(poses.last().pose()), table, flowTime, pack ? state.entityIds() : 0), base);
     }
 
     static final class Frame {
         private final MultiBufferSource buffers;
         private final Command command;
+        private final int base;
         private int submitted;
 
-        private Frame(MultiBufferSource buffers, Command command) { this.buffers = buffers; this.command = command; }
+        private Frame(MultiBufferSource buffers, Command command, int base) {
+            this.buffers = buffers; this.command = command; this.base = base;
+        }
 
         void submit(boolean glow) {
             int pass = glow ? 1 : 0, bit = 1 << pass;
             if ((submitted & bit) != 0) throw new IllegalStateException("A GPU rain pass cannot be submitted twice");
             submitted |= bit;
-            var layer = LAYERS[pass];
+            var layer = LAYERS[base + pass];
             var marker = buffers.getBuffer(layer);
             layer.commands.addLast(command);
             // Only this marker passes through Iris buffering. It keeps the original per-instance order.
@@ -86,12 +92,16 @@ final class StarOrreryGpuRain {
 
     private static final class Table implements AutoCloseable {
         final int buffer, columns, lit;
-        final boolean detailed;
+        final boolean detailed, fitsGroup;
 
         Table(int lit, boolean detailed) {
             this.lit = lit; this.detailed = detailed;
             var data = StarOrreryRainGeometry.columns(lit, detailed);
             columns = data.size();
+            int cores = detailed ? 12 : 6;
+            boolean valid = columns >= cores && columns <= MAX_COLUMNS;
+            for (int i = 0; i < columns; i++) valid &= data.get(i).building() == (i < cores ? 0 : 1);
+            fitsGroup = valid;
             var bytes = MemoryUtil.memAlloc(columns * StarOrreryRainGeometry.COLUMN_BYTES);
             try {
                 data.forEach(column -> column.write(bytes));
@@ -112,7 +122,7 @@ final class StarOrreryGpuRain {
         private boolean closed;
 
         Layer(boolean glow, SingularityVertexLayout layout) {
-            this(OmniRenderLayers.starOrreryRainShader(glow), glow, layout);
+            this(layout == null ? OmniRenderLayers.anchorBase(glow) : OmniRenderLayers.starOrreryRainShader(glow), glow, layout);
         }
 
         private Layer(RenderType base, boolean glow, SingularityVertexLayout layout) {
@@ -121,17 +131,23 @@ final class StarOrreryGpuRain {
                     base::setupRenderState, base::clearRenderState);
             if (base.sortOnUpload()) throw new IllegalArgumentException("Procedural rain requires its original unsorted layer");
             this.glow = glow; this.layout = layout;
-            StarOrreryGpuModels.IRIS.copyTransparency(base, this);
+            if (layout != null) StarOrreryGpuModels.IRIS.copyTransparency(base, this);
         }
 
         private void allocate(int maxQuads) {
             if (array == 0) {
-                compact = GlStateManager._glGenBuffers(); output = GlStateManager._glGenBuffers();
+                compact = GlStateManager._glGenBuffers();
                 indirect = GlStateManager._glGenBuffers(); array = GlStateManager._glGenVertexArrays();
                 BufferUploader.invalidate();
                 GlStateManager._glBindVertexArray(array);
-                GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, output);
-                layout.format.setupBufferState();
+                if (layout == null) {
+                    GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, compact);
+                    bindCompact();
+                } else {
+                    output = GlStateManager._glGenBuffers();
+                    GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, output);
+                    layout.format.setupBufferState();
+                }
                 GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, indirect);
                 GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, 32L, GL15.GL_DYNAMIC_DRAW);
             }
@@ -139,8 +155,10 @@ final class StarOrreryGpuRain {
                 capacity = maxQuads;
                 GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, compact);
                 GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) capacity * 4 * 24, GL15.GL_DYNAMIC_DRAW);
-                GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, output);
-                GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) capacity * 4 * layout.stride, GL15.GL_DYNAMIC_DRAW);
+                if (layout != null) {
+                    GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, output);
+                    GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) capacity * 4 * layout.stride, GL15.GL_DYNAMIC_DRAW);
+                }
             }
         }
 
@@ -169,6 +187,10 @@ final class StarOrreryGpuRain {
                 GL20.glUniform1f(generatorUniforms.flowTime, command.flowTime);
                 GL30.glUniform2ui(generatorUniforms.material, (int) command.materials, (int) (command.materials >>> 32));
                 GL43.glDispatchCompute(1, 1, 1);
+                if (layout == null) {
+                    GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL43.GL_COMMAND_BARRIER_BIT);
+                    return;
+                }
                 GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT | GL43.GL_COMMAND_BARRIER_BIT);
                 GlStateManager._glUseProgram(attributes.id);
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, compact);
@@ -187,7 +209,7 @@ final class StarOrreryGpuRain {
         }
 
         @Override public void draw(MeshData marker) {
-            boolean merged = StarOrreryGpuModels.IRIS.merged();
+            boolean merged = layout != null && StarOrreryGpuModels.IRIS.merged();
             int previousIndirect = GL11.glGetInteger(GL40.GL_DRAW_INDIRECT_BUFFER_BINDING);
             try (marker) {
                 if (closed) return;
@@ -213,7 +235,9 @@ final class StarOrreryGpuRain {
                     VertexBuffer.unbind();
                     if (!merged) clearRenderState();
                 }
-            } finally { GlStateManager._glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, previousIndirect); }
+            } finally {
+                GlStateManager._glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, previousIndirect);
+            }
         }
 
         @Override public void close() {
@@ -224,6 +248,14 @@ final class StarOrreryGpuRain {
             }
             array = compact = output = indirect = capacity = 0;
         }
+    }
+
+    // POSITION_COLOR occupies the first 16 bytes; the last 8 are only used by shader packs.
+    static void bindCompact() {
+        GL20.glEnableVertexAttribArray(0);
+        GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 24, 0L);
+        GL20.glEnableVertexAttribArray(1);
+        GL20.glVertexAttribPointer(1, 4, GL11.GL_UNSIGNED_BYTE, true, 24, 12L);
     }
 
     private static void initialize() throws IOException {

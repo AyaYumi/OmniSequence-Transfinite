@@ -1116,6 +1116,10 @@
    "k": "ctl",
    "rect": [300, 312, 92, 22]
   },
+  {"type": "control", "id": "ov_repair", "k": "ctl", "rect": [212, 185, 84, 22]},
+  {"type": "control", "id": "ov_preview", "k": "ctl", "rect": [300, 185, 84, 22]},
+  {"type": "control", "id": "ov_body", "k": "ctl", "rect": [212, 211, 84, 22]},
+  {"type": "control", "id": "ov_align", "k": "ctl", "rect": [300, 211, 84, 22]},
   {
    "type": "control",
    "id": "overclock",

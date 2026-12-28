@@ -8,10 +8,6 @@
     "height": 368
   },
   "slots": {
-    "molecularmanipulator:SINGULARITY_QUANTUM_INPUT": {
-      "left": 26,
-      "top": 190
-    },
     "molecularmanipulator:SINGULARITY_DUPLICATION_SAMPLE": {
       "left": 22,
       "top": 150

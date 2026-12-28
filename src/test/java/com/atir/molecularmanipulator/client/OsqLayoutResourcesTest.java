@@ -21,7 +21,7 @@ class OsqLayoutResourcesTest {
     private static JsonObject json(Path path) throws IOException {
         return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
     }
-    @Test void allTwentyFiveLayoutsKeepStableScreenAndSpriteIds() throws Exception {
+    @Test void allTwentyFourLayoutsKeepStableScreenAndSpriteIds() throws Exception {
         int count=0;
         try(var paths=Files.list(LIGHT.resolve("osq_light/layout"))) {
             for(var path:paths.filter(p->p.toString().endsWith(".json")).toList()) {
@@ -41,7 +41,7 @@ class OsqLayoutResourcesTest {
                 }
             }
         }
-        assertEquals(25,count);
+        assertEquals(24,count);
     }
     @Test void allLayoutTranslationsResolveAndTextUsesTheDefaultMinecraftFont() throws Exception {
         var zh=json(LIGHT.resolve("lang/zh_cn.json"));var en=json(LIGHT.resolve("lang/en_us.json"));
@@ -91,8 +91,8 @@ class OsqLayoutResourcesTest {
             assertTrue(draw.stream().noneMatch(e->e.has("z")&&e.get("z").getAsDouble()>=range.getValue()[0]
                     &&e.get("z").getAsDouble()<=range.getValue()[1]),path+": remove whole legend entries, including demo values");
             String[] controls=name.equals("seq_center_overview")
-                    ?new String[]{"projection","build","dismantle","search","prev","next","pattern_upload","migrate_patterns"}
-                    :new String[]{"build","preview","refresh","dismantle"};
+                    ?new String[]{"dismantle","search","prev","next","pattern_upload","migrate_patterns"}
+                    :new String[]{"refresh","dismantle"};
             for(String section:new String[]{"draw","boxes"}) {
                 var entries=layout.getAsJsonArray(section).asList().stream().map(e->e.getAsJsonObject()).toList();
                 for(var card:Map.of("hero","card","count","blk").entrySet())
@@ -102,7 +102,10 @@ class OsqLayoutResourcesTest {
                 for(String id:controls)assertEquals(1L,entries.stream().filter(e->e.has("k")&&e.has("id")
                         &&"ctl".equals(e.get("k").getAsString())&&id.equals(e.get("id").getAsString())).count(),
                         path+" "+section+" retains "+id);
-                for(var slots:Map.of("inv",36,"qes",1,"pat",name.equals("seq_center_overview")?36:0).entrySet())
+                for(String retired:new String[]{"build","preview","projection"})assertEquals(0L,entries.stream().filter(e->e.has("k")&&e.has("id")
+                        &&"ctl".equals(e.get("k").getAsString())&&retired.equals(e.get("id").getAsString())).count(),
+                        path+" "+section+" removes "+retired);
+                for(var slots:Map.of("inv",36,"qes",0,"pat",name.equals("seq_center_overview")?36:0).entrySet())
                     assertEquals(slots.getValue().longValue(),entries.stream().filter(e->e.has("k")&&e.has("id")
                             &&"slot".equals(e.get("k").getAsString())&&slots.getKey().equals(e.get("id").getAsString())).count(),
                             path+" "+section+" retains "+slots.getKey()+" slots");
@@ -164,7 +167,7 @@ class OsqLayoutResourcesTest {
                 assertEquals(id.equals("pattern_upload")?"gui.molecularmanipulator.pattern_upload.off"
                         :"gui.molecularmanipulator.pattern_migration.button",labels.getFirst().get("lang").getAsString());
             }
-            for(var count:java.util.Map.of("pat",36,"inv",36,"qes",1).entrySet())
+            for(var count:java.util.Map.of("pat",36,"inv",36,"qes",0).entrySet())
                 assertEquals(count.getValue().longValue(),entries.stream().filter(e->e.has("k")&&"slot".equals(e.get("k").getAsString())
                         &&count.getKey().equals(e.get("id").getAsString())).count(),path+" retains native "+count.getKey()+" slots");
         }
@@ -193,7 +196,7 @@ class OsqLayoutResourcesTest {
     @Test void omniOverviewsRemoveThePhaseHeadingAndPlaceholderWithoutRemovingLiveTelemetry() throws Exception {
         String phase="gui.molecularmanipulator.omni.s002";
         for(String locale:List.of("en_us","zh_cn"))assertFalse(json(LIGHT.resolve("lang/"+locale+".json")).has(phase));
-        for(String name:List.of("omni_core","omni_core_legacy")){
+        for(String name:List.of("omni_core")){
             var layout=json(LIGHT.resolve("osq_light/layout/"+name+".json"));
             var entries=layout.getAsJsonArray("draw").asList().stream().map(e->e.getAsJsonObject()).toList();
             assertTrue(entries.stream().noneMatch(e->e.has("lang")&&phase.equals(e.get("lang").getAsString())));
@@ -202,7 +205,7 @@ class OsqLayoutResourcesTest {
             for(String key:List.of("omni.s001","omni.formed","omni.online","omni.storage","omni.parallel",
                     "omni.s003","omni.active_jobs","omni.virtual_lanes","omni.calculating","omni.calculation_stats"))
                 assertTrue(entries.stream().anyMatch(e->e.has("lang")&&("gui.molecularmanipulator."+key).equals(e.get("lang").getAsString())),name+" retains "+key);
-            for(var slot:Map.of("inv",36,"qes",1).entrySet())assertEquals(slot.getValue().longValue(),entries.stream()
+            for(var slot:Map.of("inv",36,"qes",0).entrySet())assertEquals(slot.getValue().longValue(),entries.stream()
                     .filter(e->e.has("k")&&"slot".equals(e.get("k").getAsString())&&slot.getKey().equals(e.get("id").getAsString())).count());
         }
     }
@@ -218,7 +221,7 @@ class OsqLayoutResourcesTest {
     }
 
     @Test void omniComputeCardsKeepTheAuthoredFeatureMaterialAndLightForeground() throws Exception {
-        for(String name:new String[]{"omni_core","omni_core_legacy"}) {
+        for(String name:new String[]{"omni_core"}) {
             var entries=json(LIGHT.resolve("osq_light/layout/"+name+".json")).getAsJsonArray("draw")
                     .asList().stream().map(e->e.getAsJsonObject()).toList();
             var card=entries.stream().filter(e->e.has("id")&&"compute".equals(e.get("id").getAsString())).findFirst().orElseThrow();
@@ -373,7 +376,7 @@ class OsqLayoutResourcesTest {
     }
 
     @Test void neutralCountSurfacesAndEveryDangerButtonUseTheirSharedApprovedMaterial() throws Exception {
-        for(String name:List.of("fab_overview","omni_core","omni_core_legacy",
+        for(String name:List.of("fab_overview","omni_core",
                 "seq_center_overview","seq_manipulator","sing_overview")) {
             var entries=json(LIGHT.resolve("osq_light/layout/"+name+".json")).getAsJsonArray("draw")
                     .asList().stream().map(e->e.getAsJsonObject()).toList();

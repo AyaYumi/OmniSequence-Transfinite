@@ -51,7 +51,6 @@ public final class MolecularCenterPartBlock extends Block implements EntityBlock
         if (patternCrystal) {
             tooltip.add(Component.translatable("tooltip.molecularmanipulator.molecular_center_coil"));
             tooltip.add(Component.translatable("tooltip.molecularmanipulator.molecular_center_coil.dismantle"));
-            tooltip.add(Component.translatable("tooltip.molecularmanipulator.molecular_center_coil.build"));
         }
     }
 

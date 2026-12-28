@@ -63,9 +63,8 @@ public final class SequenceWirelessLink {
         binding = SequenceWirelessBinding.load(tag.getCompound(BINDING_TAG));
     }
 
-    public QuantumLinkState update(boolean quantumItemPresent, QuantumLinkState connectedState) {
+    public QuantumLinkState update(QuantumLinkState connectedState) {
         if (binding == null) return stop(QuantumLinkState.EMPTY);
-        if (quantumItemPresent) return stop(QuantumLinkState.QUANTUM_CONFLICT);
         if (!(machine.getBlockEntity().getLevel() instanceof ServerLevel level)) return stop(QuantumLinkState.SEARCHING);
         var localNode = machine.getMainNode().getNode();
         if (localNode == null) return stop(QuantumLinkState.SEARCHING);

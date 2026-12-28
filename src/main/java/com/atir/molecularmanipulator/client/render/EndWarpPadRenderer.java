@@ -56,7 +56,8 @@ public final class EndWarpPadRenderer implements BlockEntityRenderer<EndWarpPadB
             poses.popPose();
         }
         if (WarpAnimation.active(phase, age)) {
-            WarpPadEffects.render(poses, buffers.getBuffer(OmniRenderLayers.additiveColor()), phase, age);
+            PreparedColorVertices.render(buffers.getBuffer(OmniRenderLayers.additiveColor()),
+                    target -> WarpPadEffects.render(poses, target, phase, age));
         }
         poses.popPose();
     }

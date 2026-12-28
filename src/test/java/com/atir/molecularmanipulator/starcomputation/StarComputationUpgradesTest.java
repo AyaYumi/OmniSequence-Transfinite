@@ -2,20 +2,31 @@ package com.atir.molecularmanipulator.starcomputation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IManagedGridNode;
+import appeng.blockentity.grid.AENetworkedBlockEntity;
+import com.atir.molecularmanipulator.blockentity.StarComputationEngineCoreBlockEntity;
+import com.atir.molecularmanipulator.blockentity.StarOrreryAutoAssembly;
+import com.atir.molecularmanipulator.crafting.PatternRecipeReloads;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeRecipe.Condition;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeRecipe.Target;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgrades.MachineSnapshot;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgrades.TargetProgress;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -258,6 +269,64 @@ class StarComputationUpgradesTest {
     }
 
     @Test
+    void ruleQueriesReuseTheSameRecipeSnapshotUntilReloadGenerationOrSourceChanges() {
+        var manager = new ReloadableRecipes();
+        var id = ResourceLocation.parse("kubejs:level4");
+        manager.replaceRecipes(List.of(new RecipeHolder<>(id, recipe(4, 1024))));
+        var first = StarComputationUpgrades.rule(manager, 4);
+        assertSame(first, StarComputationUpgrades.rule(manager, 4));
+        StarComputationUpgrades.catalog(manager, rule -> new StarComputationUpgrades.Evaluation(true, List.of()));
+        assertEquals(1, manager.holders.scans, "Rule and catalog lookups share a single traversal");
+        manager.holders.set(0, new RecipeHolder<>(id, recipe(4, 4096)));
+        PatternRecipeReloads.onDatapackSync(new OnDatapackSyncEvent(null, null));
+        assertEquals(4096, StarComputationUpgrades.rule(manager, 4).recipe().energy());
+        assertEquals(2, manager.holders.scans);
+        manager.replaceRecipes(List.of(new RecipeHolder<>(id, recipe(4, 2048))));
+        assertEquals(2048, StarComputationUpgrades.rule(manager, 4).recipe().energy());
+        assertEquals(1, manager.holders.scans);
+    }
+
+    @Test
+    void sixLevelsShareOnlyOneLiveGridAndResearchLookupPerCatalog() throws Exception {
+        var manager = new ReloadableRecipes();
+        var conditions = group("all", 1,
+                leaf("machines", "all", 1, true, new Target("minecraft:furnace", 1, "")),
+                leaf("research", "all", 1, true, new Target("kubejs:study", 1, "")));
+        for (int level = 4; level <= 9; level++) {
+            manager.holders.add(new RecipeHolder<>(ResourceLocation.parse("kubejs:level" + level),
+                    new StarComputationUpgradeRecipe(level, 1024, 256, conditions)));
+        }
+        var level = StarResearchTestLevel.create(manager, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+        var scans = new AtomicInteger();
+        var grid = Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IGrid.class}, (proxy, method, args) -> {
+            assertEquals("getNodes", method.getName());
+            scans.incrementAndGet();
+            return List.of();
+        });
+        var node = Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IManagedGridNode.class},
+                (proxy, method, args) -> grid);
+        var field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        var core = (StarComputationEngineCoreBlockEntity) ((sun.misc.Unsafe) field.get(null))
+                .allocateInstance(StarComputationEngineCoreBlockEntity.class);
+        core.setLevel(level);
+        var mainNode = AENetworkedBlockEntity.class.getDeclaredField("mainNode");
+        mainNode.setAccessible(true);
+        mainNode.set(core, node);
+        var definitions = new AtomicInteger();
+        for (int round = 1; round <= 2; round++) {
+            var catalog = StarComputationUpgrades.catalog(core, null,
+                    target -> new StarOrreryAutoAssembly.Plan(List.of(), null), () -> {
+                        definitions.incrementAndGet();
+                        return Map.of(ResourceLocation.parse("kubejs:study"), "Study");
+                    });
+            for (int target = 4; target <= 9; target++) assertTrue(catalog.entry(target).configured());
+            assertEquals(round, scans.get(), "Each new catalog must visit the grid exactly once");
+            assertEquals(round, definitions.get(), "Research titles are read once per catalog, not per level");
+        }
+    }
+
+    @Test
     void invalidProgrammaticRulesFailClosedWithoutCallingTargetResolver() {
         var invalid = leaf("nodes", "typo", 1, true, new Target("foundation", 1, ""));
         assertFalse(StarComputationUpgrades.evaluate(invalid, ignored -> { fail("Must validate first"); return null; }).passed());
@@ -290,13 +359,19 @@ class StarComputationUpgradesTest {
         return new MachineSnapshot(owner, grid, loaded, active, primary, formed, block, Set.of(tag));
     }
 
-    /** Exercise real query code while avoiding NeoForge registry registration, which is not run in plain JUnit. */
+    static final class CountingRecipes extends ArrayList<RecipeHolder<?>> {
+        int scans;
+        @Override public Iterator<RecipeHolder<?>> iterator() { scans++; return super.iterator(); }
+    }
+
+    /** Like vanilla, replaceRecipes publishes a new values collection even for the same IDs and size. */
     static final class ReloadableRecipes extends RecipeManager {
-        final List<RecipeHolder<?>> holders = new ArrayList<>();
+        CountingRecipes holders = new CountingRecipes();
         ReloadableRecipes() { super(RegistryAccess.EMPTY); }
         @Override public Collection<RecipeHolder<?>> getRecipes() { return holders; }
         @Override public void replaceRecipes(Iterable<RecipeHolder<?>> recipes) {
-            holders.clear(); recipes.forEach(holders::add);
+            holders = new CountingRecipes();
+            recipes.forEach(holders::add);
         }
     }
 }

@@ -46,7 +46,7 @@ item_ids:
 <ItemIcon id="molecularmanipulator:computation_crystal_pylon" />
 </ItemGrid>
 
-- **尺寸：** **65 × 65 × 35** 格。面向控制器正面时：左右各 **32 格**、上下各 **17 格**、前方 **22 格**、后方 **42 格**。可使用**投影**与**一键搭建**，或通过[折叠建筑包裹](folded_buildings.md)直接展开。
+- **尺寸：** **65 × 65 × 35** 格。面向控制器正面时：左右各 **32 格**、上下各 **17 格**、前方 **22 格**、后方 **42 格**。用星图定标器展开[折叠建筑包裹](folded_buildings.md)，或按 JEI 结构图手动搭建。
 - **耗电与频道：** 基础待机 **8,192 AE/t**，占用 **1 频道**（控制器六面均可接线）。核心不保存样板，样板请放进构序设备或[样板供应器](ae2:items-blocks-machines/pattern_provider.md)。
 - **同时下单：** 所有订单共用这台核心的合成存储和投料能力。同一 ME 网络中有在线的万物演算核心或[超限算枢](transfinite_compute_nexus.md)时，系统自动用 AELIS 安排新订单的合成步骤。全部离线后，新订单改由 AE2 安排。
 
@@ -68,7 +68,7 @@ item_ids:
 
 ## 无线连接与整机搬迁
 
-- 支持绑定[构序无线枢纽](sequence_array_controller.md)（+**512 AE/t**），或在量子槽放入配对缠绕态奇点（+**512 AE/t**）。
+- 支持绑定[构序无线枢纽](sequence_array_controller.md)（+**512 AE/t**）。
 - 搬迁前请先结清所有活动订单，再点击**回收包裹**并于 **3 秒内**确认（见[折叠建筑与整机搬迁](folded_buildings.md)）。如需单方块替代方案，见[超限算枢](transfinite_compute_nexus.md)。
 
 ## 控制器配方

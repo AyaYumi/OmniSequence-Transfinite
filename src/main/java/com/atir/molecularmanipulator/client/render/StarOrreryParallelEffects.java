@@ -29,28 +29,29 @@ final class StarOrreryParallelEffects implements AutoCloseable {
 
     Frame start(PoseStack poses, int lit, int effects, Vec3 camera, float time,
             float flowTime, double distance, boolean detailed, boolean prepareRain) {
-        return start(poses, lit, effects, camera, time, flowTime, distance, detailed, prepareRain, null);
+        return start(poses, lit, effects, camera, time, flowTime, distance, detailed, prepareRain, null, true);
     }
 
     Frame start(PoseStack poses, int lit, int effects, Vec3 camera, float time,
-            float flowTime, double distance, boolean detailed, boolean prepareRain, FrustumIntersection anchorView) {
-        if (!canStart(lit)) return null;
+            float flowTime, double distance, boolean detailed, boolean prepareRain, FrustumIntersection anchorView,
+            boolean prepareAnchors) {
+        if (!canStart(lit) || effects <= 0) return null;
         // Only observations of real submission targets select compact preparation. Do not
         // request an Iris buffer here: that could flush/reorder the preceding model passes.
-        var state = frame.needsAttributes(prepareRain) ? SingularityVertexLayout.captureLevel() : null;
-        return startCaptured(poses, lit, effects, camera, time, flowTime, distance, detailed, state, prepareRain, anchorView);
+        var state = frame.needsAttributes(prepareRain, prepareAnchors) ? SingularityVertexLayout.captureLevel() : null;
+        return startCaptured(poses, lit, effects, camera, time, flowTime, distance, detailed, state, prepareRain, anchorView, prepareAnchors);
     }
 
     /** Explicit render-thread fallback capture; observed compact targets still use XYZ/color. */
     Frame startCaptured(PoseStack poses, int lit, int effects, Vec3 camera, float time,
             float flowTime, double distance, boolean detailed, SingularityVertexLayout.State state) {
-        return startCaptured(poses, lit, effects, camera, time, flowTime, distance, detailed, state, true, null);
+        return startCaptured(poses, lit, effects, camera, time, flowTime, distance, detailed, state, true, null, true);
     }
 
     private Frame startCaptured(PoseStack poses, int lit, int effects, Vec3 camera, float time,
             float flowTime, double distance, boolean detailed, SingularityVertexLayout.State state, boolean prepareRain,
-            FrustumIntersection anchorView) {
-        if (!canStart(lit)) return null;
+            FrustumIntersection anchorView, boolean prepareAnchors) {
+        if (!canStart(lit) || effects <= 0) return null;
         var input = new Input(new Matrix4f(poses.last().pose()), lit, effects, camera, time,
                 flowTime, distance, detailed, state, prepareRain, anchorView);
         if (workers == null) {
@@ -61,10 +62,12 @@ final class StarOrreryParallelEffects implements AutoCloseable {
                 return thread;
             });
         }
-        frame.begin(prepareRain);
+        frame.begin(prepareRain, prepareAnchors);
         busy = true;
         try {
-            for (var task : frame.anchors) task.future = CompletableFuture.runAsync(() -> task.prepare(input), workers);
+            if (prepareAnchors) {
+                for (var task : frame.anchors) task.future = CompletableFuture.runAsync(() -> task.prepare(input), workers);
+            }
             frame.traces.future = CompletableFuture.runAsync(() -> frame.traces.prepare(input), workers);
         } catch (RuntimeException | Error failure) {
             // A scheduling failure may follow accepted tasks. Finish those before reuse/free.
@@ -101,18 +104,19 @@ final class StarOrreryParallelEffects implements AutoCloseable {
     final class Frame implements AutoCloseable {
         private final Anchors[] anchors = {new Anchors(0), new Anchors(1), new Anchors(2)};
         private final Traces traces = new Traces();
-        private boolean ready, closed = true, appendFailed, rainPrepared;
+        private boolean ready, closed = true, appendFailed, rainPrepared, anchorsPrepared;
         private int submitted;
 
-        private void begin(boolean prepareRain) {
+        private void begin(boolean prepareRain, boolean prepareAnchors) {
+            anchorsPrepared = prepareAnchors;
             rainPrepared = prepareRain;
             ready = false; closed = false; appendFailed = false; submitted = 0;
             for (var task : anchors) task.future = DONE;
             traces.future = DONE;
         }
 
-        private boolean needsAttributes(boolean prepareRain) {
-            for (var task : anchors) if (!task.depth.preferColors || !task.glow.preferColors) return true;
+        private boolean needsAttributes(boolean prepareRain, boolean prepareAnchors) {
+            if (prepareAnchors) for (var task : anchors) if (!task.depth.preferColors || !task.glow.preferColors) return true;
             return !traces.depth.preferColors || !traces.glow.preferColors
                     || prepareRain && (!traces.rain.preferColors || !traces.rainGlow.preferColors);
         }
@@ -150,7 +154,7 @@ final class StarOrreryParallelEffects implements AutoCloseable {
         void crystal(VertexConsumer out) {
             beforeSubmit(1);
             try {
-                for (var task : anchors) task.depth.submit(out);
+                if (anchorsPrepared) for (var task : anchors) task.depth.submit(out);
                 traces.depth.submit(out);
             } catch (RuntimeException | Error failure) { appendFailed = true; throw failure; }
         }
@@ -166,7 +170,7 @@ final class StarOrreryParallelEffects implements AutoCloseable {
             beforeSubmit(4);
             try {
                 traces.glow.submit(out);
-                for (var task : anchors) task.glow.submit(out);
+                if (anchorsPrepared) for (var task : anchors) task.glow.submit(out);
             } catch (RuntimeException | Error failure) { appendFailed = true; throw failure; }
         }
 
@@ -214,10 +218,8 @@ final class StarOrreryParallelEffects implements AutoCloseable {
         void prepare(Input input) {
             var poses = input.poses();
             int from = input.anchorBoundary(group), to = input.anchorBoundary(group + 1);
-            StarOrreryAnchorEffects.renderRange(poses, depth.begin(input.state), from, to,
-                    input.effects, input.camera, input.time, false, input.anchorView);
-            StarOrreryAnchorEffects.renderRange(poses, glow.begin(input.state), from, to,
-                    input.effects, input.camera, input.time, true, input.anchorView);
+            StarOrreryAnchorEffects.renderPair(poses, depth.begin(input.state), glow.begin(input.state),
+                    from, to, input.effects, input.camera, input.time, input.anchorView);
         }
         @Override public void close() { depth.close(); glow.close(); }
     }

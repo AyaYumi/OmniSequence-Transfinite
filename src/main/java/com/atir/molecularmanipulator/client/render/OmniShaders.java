@@ -23,6 +23,8 @@ public final class OmniShaders {
     private static volatile ShaderInstance starOrreryNebulaComposite;
     private static volatile ShaderInstance starOrreryWellInk;
     private static volatile ShaderInstance starOrreryColor;
+    private static volatile ShaderInstance starOrreryAnchor;
+    private static volatile ShaderInstance starOrreryModel, starOrreryRing;
     private static volatile ShaderInstance lanternSimulation;
     private static volatile ShaderInstance hologramBlueprint;
     private static volatile ShaderInstance constructionSkySea;
@@ -66,6 +68,27 @@ public final class OmniShaders {
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                         MolecularManipulator.id("star_orrery_color"), DefaultVertexFormat.POSITION_COLOR),
                 shader -> starOrreryColor = shader);
+        starOrreryAnchor = null;
+        starOrreryModel = starOrreryRing = null;
+        try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    MolecularManipulator.id("star_orrery_model"), DefaultVertexFormat.POSITION_TEX),
+                    shader -> starOrreryModel = shader);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    MolecularManipulator.id("star_orrery_ring"), DefaultVertexFormat.POSITION_COLOR),
+                    shader -> starOrreryRing = shader);
+        } catch (IOException failure) {
+            com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn(
+                    "Star Orrery resident draws unavailable: {}", failure.toString());
+        }
+        try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                            MolecularManipulator.id("star_orrery_anchor"), DefaultVertexFormat.POSITION_TEX),
+                    shader -> starOrreryAnchor = shader);
+        } catch (IOException failure) {
+            com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn(
+                    "Star anchor instancing unavailable, using CPU geometry: {}", failure.toString());
+        }
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                         MolecularManipulator.id("lantern_simulation"), DefaultVertexFormat.POSITION),
                 shader -> {
@@ -109,6 +132,9 @@ public final class OmniShaders {
     public static ShaderInstance starOrreryNebulaComposite() { return starOrreryNebulaComposite; }
     public static ShaderInstance starOrreryWellInk() { return starOrreryWellInk; }
     public static ShaderInstance starOrreryColor() { return starOrreryColor; }
+    static ShaderInstance starOrreryAnchor() { return starOrreryAnchor; }
+    static ShaderInstance starOrreryModel() { return starOrreryModel; }
+    static ShaderInstance starOrreryRing() { return starOrreryRing; }
     public static ShaderInstance lanternSimulation() { return lanternSimulation; }
     public static ShaderInstance hologramBlueprint() { return hologramBlueprint; }
     public static ShaderInstance constructionSkySea() { return constructionSkySea; }

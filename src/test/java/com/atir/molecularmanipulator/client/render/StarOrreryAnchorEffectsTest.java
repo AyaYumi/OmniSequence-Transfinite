@@ -81,14 +81,19 @@ class StarOrreryAnchorEffectsTest {
             }
         }
         assertTrue(changedFrames > 504 * 24, "Travelling segment lights are visibly different over time");
-        assertEquals(first, render(9, 1, Vec3.ZERO, .1F, false).vertices(),
-                "Readable animation also works without the optional glow pass");
+        var reduced = render(9, 1, Vec3.ZERO, .1F, false).vertices();
+        assertEquals(504 * 48, reduced.size());
+        for (int i = 0; i < 504; i++) {
+            assertEquals(first.subList(i * FULL_VERTICES, i * FULL_VERTICES + 24),
+                    reduced.subList(i * 48, i * 48 + 24), "Reduced keeps each pulsing nucleus");
+        }
+        assertEquals(504 * 24, render(9, 1, new Vec3(0, 0, 160), .1F, false).vertices().size());
     }
 
     @Test
-    void disablingEffectsRetainsColouredFramesButStopsEveryPartOfTheAnimation() {
+    void disablingEffectsRetainsOnlyStaticColouredNuclei() {
         var first = render(9, 0, Vec3.ZERO, 1F, false).vertices();
-        assertEquals(504 * 224, first.size());
+        assertEquals(504 * 24, first.size());
         assertEquals(first, render(9, 0, Vec3.ZERO, 50F, false).vertices());
         assertTrue(render(9, 0, Vec3.ZERO, 2F, true).vertices().isEmpty());
     }

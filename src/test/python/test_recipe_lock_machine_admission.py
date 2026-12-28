@@ -201,6 +201,14 @@ public class MachineAdmissionHarness {
     static class KeyCounter {}
     static class MolecularReusableBatchPlan {}
     static class MolecularReusableBatchJob {}
+    record MolecularBatchDispatchContext(KeyCounter[] firstInputs, boolean requiresReusableProof) {
+        static MolecularBatchDispatchContext active;
+        static MolecularBatchDispatchContext current(IPatternDetails pattern, KeyCounter[] inputs) { return active; }
+    }
+    static class MolecularBatchCancellationData {
+        static final Set<UUID> canceled = new HashSet<>();
+        static boolean isCanceled(Level level, UUID id) { return canceled.contains(id); }
+    }
     static class RecipeManager {
         Object recipes = new Object();
         Object getRecipes() { return recipes; }
@@ -210,6 +218,7 @@ public class MachineAdmissionHarness {
         final RecipeManager manager = new RecipeManager();
         final MatterRecipeIndex index = new MatterRecipeIndex();
         boolean isClientSide() { return client; }
+        long getGameTime() { return 0; }
         RecipeManager getRecipeManager() { return manager; }
     }
     static class Grid { final Set<ResourceLocation> online = new HashSet<>(); }
@@ -223,6 +232,7 @@ public class MachineAdmissionHarness {
         final Set<ResourceLocation> team = new HashSet<>();
         BlockEntity(Level level) { this.level = level; }
         Level getLevel() { return level; }
+        boolean isRemoved() { return false; }
     }
     static class MatterRecipeIndex {
         final Map<ResourceLocation, List<RecipeHolder<MatterResearchRecipe>>> owners = new HashMap<>();
@@ -323,6 +333,12 @@ HARNESS_MAIN = r"""
         check(batcher.prepareSelected(first, pattern, inputs, 20, inputs, 20), "Authorized selected admission");
         check(batcher.prepareReusable(first, pattern, inputs, UUID.randomUUID(), new MolecularReusableBatchPlan()) != null,
                 "Authorized reusable admission");
+        var canceled = UUID.randomUUID();
+        MolecularBatchDispatchContext.active = new MolecularBatchDispatchContext(inputs, false);
+        MolecularBatchCancellationData.canceled.add(canceled);
+        check(batcher.prepareReusable(first, pattern, inputs, canceled, new MolecularReusableBatchPlan()) == null,
+                "Canceled dispatch cannot reuse a cached authorization");
+        MolecularBatchDispatchContext.active = null;
         check(RecipeExecutionContext.active == 0, "All execution scopes must close");
         level.client = true;
         check(!batcher.prepare(first, pattern, inputs, 1), "Clients cannot use server admission");
@@ -348,6 +364,12 @@ class ExtractedAdmissionBehaviorTests(unittest.TestCase):
         Research getResearch() { return research; }
 """ + method(WELL, "selectPermittedRecipe") + "\n    }\n"
         java += """    static class MolecularCraftingBatcher {
+        final Map<UUID, Map<Object, Object>> reusableProofs = new HashMap<>();
+        final Set<Object> requestedProofs = new HashSet<>();
+        MolecularReusableBatchJob takeVerifiedReusable(IPatternDetails pattern, KeyCounter[] inputs, KeyCounter[] first,
+                UUID id, MolecularReusableBatchPlan plan, Level level, Object recipes, long tick) {
+            throw new AssertionError("Unexpected proof dispatch");
+        }
         final Map<IPatternDetails, Object> planCache = new HashMap<>();
         Object planRecipeView;
         int delegateCalls;
@@ -361,7 +383,7 @@ class ExtractedAdmissionBehaviorTests(unittest.TestCase):
             delegateCalls++; return new MolecularReusableBatchJob();
         }
 """
-        for name in ("prepare", "prepareSelected", "prepareReusable"):
+        for name in ("prepare", "prepareSelected", "prepareReusable", "canValidate"):
             java += method(BATCHER, name, "BlockEntity machine") + "\n"
         java += "    }\n" + HARNESS_MAIN
         with tempfile.TemporaryDirectory(prefix="machine-recipe-admission-") as directory:

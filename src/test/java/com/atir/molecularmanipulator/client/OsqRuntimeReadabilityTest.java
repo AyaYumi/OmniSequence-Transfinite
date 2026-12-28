@@ -3,11 +3,16 @@ package com.atir.molecularmanipulator.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity;
+import com.atir.molecularmanipulator.blockentity.StarOrreryRepair.Part;
 import com.atir.molecularmanipulator.client.gui.theme.OsqFonts;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
+import com.atir.molecularmanipulator.menu.MatterFabricationPatternAssemblyMenu;
+import com.atir.molecularmanipulator.menu.MatterFabricationPortMenu;
+import com.atir.molecularmanipulator.menu.MatterPatternBufferMenuState;
 import com.atir.molecularmanipulator.menu.MolecularCenterMenu;
 import com.atir.molecularmanipulator.menu.StarComputationEngineMenu;
 import com.atir.molecularmanipulator.starcomputation.StarComputationRecipeCatalog;
+import com.atir.molecularmanipulator.starcomputation.StarOrreryRepairSummary;
 import com.atir.molecularmanipulator.starcomputation.StarResearchMenuNodes;
 import com.atir.molecularmanipulator.starcomputation.StarResearchMenuNodes.Node;
 import com.atir.molecularmanipulator.starcomputation.StarResearchMenuNodes.Prerequisite;
@@ -37,11 +42,11 @@ class OsqRuntimeReadabilityTest {
     @Test void wellOperationAndSupplyUseFreePanelSpaceForCompleteLiveValues() throws Exception {
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             var ui=new OsqUi("fab_overview");
-            var operation=Component.translatable("gui.molecularmanipulator.fabrication.operation_update",6927,6927);
+            var operation=Component.translatable("gui.molecularmanipulator.fabrication.operation_dismantle",6927,6927);
             ui.text("gui.molecularmanipulator.fab.s021",()->operation);
             ui.number(213,86,()->"6927 / 6927");
             ui.number(226.36f,188,()->"512");
-            var details=Component.translatable("gui.molecularmanipulator.fabrication.link_details");
+            var details=Component.translatable("gui.molecularmanipulator.wireless_hub.link_details");
             ui.at(238.27f,188,()->details);
             var g=new InkRecorder(context);ui.foreground(g,context.font);
             var label=g.exact(operation.getString());var hero=ui.layout.find("hero");
@@ -109,9 +114,8 @@ class OsqRuntimeReadabilityTest {
                     var slot=slots.get(i);assertEquals(17+18*(i%9),slot.x);assertEquals(rows[i/9],slot.y);
                     assertTrue(slot.y+16<=inventory.y+inventory.h-4);
                 }
-                var quantumSlot=new net.minecraft.world.inventory.Slot(new net.minecraft.world.SimpleContainer(1),0,0,0);
-                ui.slot(quantumSlot,"qes");assertEquals(201,quantumSlot.x);assertEquals(174,quantumSlot.y);
-                menu.quantumLinkState=MolecularCenterBlockEntity.QuantumLinkState.REMOTE_MISSING;menu.quantumFrequency=-1;
+                assertNull(ui.layout.find("qes"));
+                menu.quantumLinkState=MolecularCenterBlockEntity.QuantumLinkState.REMOTE_MISSING;menu.wirelessBound=true;
                 menu.autoCraftEnabledMask=511;menu.patternCapacity=10800;
                 for(boolean online:List.of(false,true))for(int used:new int[]{0,1,9999,10800})for(long quantity:new long[]{0,999990,Long.MAX_VALUE}){
                     menu.operational=online;menu.formed=online;menu.usedPatternSlots=used;
@@ -142,7 +146,7 @@ class OsqRuntimeReadabilityTest {
                         assertTrue(ink.bottom<=environment.y+environment.h-4,sample+" "+ink);
                     }
                     var link=g.exact(Component.translatable("gui.molecularmanipulator.quantum_state.remote_missing").getString());
-                    assertTrue(link.left>=quantum.x+38&&link.right<=quantum.x+quantum.w-8,sample+" "+link);
+                    assertTrue(link.left>=quantum.x+14&&link.right<=quantum.x+quantum.w-8,sample+" "+link);
                     for(int a=0;a<g.ink.size();a++)for(int b=a+1;b<g.ink.size();b++)
                         assertFalse(g.ink.get(a).overlaps(g.ink.get(b)),sample+" "+g.ink.get(a)+" / "+g.ink.get(b));
                     for(var ink:g.ink)assertFalse(ink.text.contains("…"),sample+" "+ink);
@@ -182,7 +186,7 @@ class OsqRuntimeReadabilityTest {
                 assertTrue(box.y+box.h<=card.y+card.h-8,"Even the ninth input keeps the card's bottom inset");
                 assertTrue(ui.layout.draw.stream().filter(e->box.id.equals(e.ownerId)).allMatch(e->ui.layout.owns(box,e)));
             }
-            assertTrue(card.y+card.h+14<=ui.layout.findControl("projection").y);
+            assertTrue(card.y+card.h+14<=ui.layout.findControl("dismantle").y);
             var image=UiRenderRecorder.surface(card);
             assertEquals(Math.round((card.w+card.pad[0]+card.pad[2])*4),image.getWidth());
             assertEquals(Math.round((card.h+card.pad[1]+card.pad[3])*4),image.getHeight());
@@ -210,6 +214,93 @@ class OsqRuntimeReadabilityTest {
         }
     }
 
+    private static void prepareRender(ResponsiveContainerScreen<?> screen) throws Exception {
+        var style = new appeng.client.gui.style.ScreenStyle();
+        ResponsiveScreenTestFixture.set(style, "helpTopic", "ae2:index");
+        ResponsiveScreenTestFixture.set(screen, "style", style);
+        ResponsiveScreenTestFixture.set(screen, "helpButton",
+                ResponsiveScreenTestFixture.allocate(appeng.client.gui.widgets.OpenGuideButton.class));
+    }
+
+    @Test void assemblyAndPortReflectBufferChangesBeforeTheNextTick() throws Exception {
+        try (var context = new Context(false, "zh_cn")) {
+            var assembly = ResponsiveScreenTestFixture.allocate(MatterFabricationPatternAssemblyScreen.class);
+            var menu = ResponsiveScreenTestFixture.allocate(MatterFabricationPatternAssemblyMenu.class);
+            var ui = new OsqUi("fab_assembly_input");
+            screenState(assembly, menu, ui, context.font);
+            prepareRender(assembly);
+            var previous = ui.button("prev", 0, 0, Component::empty, () -> {});
+            var next = ui.button("next", 0, 0, Component::empty, () -> {});
+            var refund = ui.button("return", 0, 0, Component::empty, () -> {});
+            ResponsiveScreenTestFixture.set(assembly, "previous", previous);
+            ResponsiveScreenTestFixture.set(assembly, "next", next);
+            ResponsiveScreenTestFixture.set(assembly, "refund", refund);
+            menu.view = 1;
+            menu.bufferState = new MatterPatternBufferMenuState(0, 2, 0, 0, 0, false, false, List.of());
+            assembly.updateBeforeRender();
+            assertFalse(previous.active || refund.active);
+            assertTrue(next.active);
+            menu.canRefund = true;
+            menu.bufferState = new MatterPatternBufferMenuState(1, 2, 0, 0, 1, false, false, List.of());
+            assembly.updateBeforeRender();
+            assertTrue(previous.active && refund.active);
+            assertFalse(next.active);
+
+            var port = ResponsiveScreenTestFixture.allocate(MatterFabricationPortScreen.class);
+            var portMenu = ResponsiveScreenTestFixture.allocate(MatterFabricationPortMenu.class);
+            screenState(port, portMenu, new OsqUi("fab_port_item"), context.font);
+            prepareRender(port);
+            ResponsiveScreenTestFixture.set(port, "refund", refund);
+            portMenu.totalAmount = 1;
+            port.updateBeforeRender();
+            assertFalse(refund.active);
+            portMenu.networkOnline = true;
+            port.updateBeforeRender();
+            assertTrue(refund.active);
+            portMenu.totalAmount = 0;
+            port.updateBeforeRender();
+            assertFalse(refund.active);
+        }
+    }
+
+    @Test void synchronizedControlsRefreshBeforeRenderWithoutWaitingForATick() throws Exception {
+        try (var context = new Context(false, "zh_cn")) {
+            var engine = engine(context);
+            var center = center(context, "seq_center_overview");
+            prepareRender(engine.screen);
+            prepareRender(center.screen);
+            var reclaim = engine.buttons.get("reclaim");
+            var effects = engine.buttons.get("effects");
+            var tooltip = reclaim.getTooltip();
+            engine.menu.formed = engine.menu.canConfigure = false;
+            engine.screen.updateBeforeRender();
+            assertFalse(reclaim.active);
+            assertFalse(effects.active);
+            engine.menu.formed = true;
+            engine.screen.updateBeforeRender();
+            assertFalse(reclaim.active);
+            engine.menu.canConfigure = true;
+            engine.screen.updateBeforeRender();
+            assertTrue(reclaim.active && engine.buttons.get("refresh").active);
+            assertTrue(effects.active);
+            assertSame(tooltip, reclaim.getTooltip(), "Render-only refresh does not rebuild tooltips");
+
+            var dismantle = center.ui.button("dismantle", 0, 0, Component::empty, () -> {});
+            ResponsiveScreenTestFixture.set(center.screen, "dismantleControl", dismantle);
+            var migrate = (Button) field(center.screen, "migratePatternsButton");
+            center.menu.formed = true;
+            center.screen.updateBeforeRender();
+            assertTrue(dismantle.active);
+            assertFalse(migrate.active);
+            center.menu.operational = true;
+            center.screen.updateBeforeRender();
+            assertTrue(migrate.active);
+            center.menu.dismantling = true;
+            center.screen.updateBeforeRender();
+            assertFalse(dismantle.active || migrate.active);
+        }
+    }
+
     @Test void quantumFrequencyMigrationUploadAndLiveStatusHaveSeparateRowsInEveryCenterPage() throws Exception {
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             for(String name:List.of("seq_center_overview","seq_center_autocraft","seq_center_colors")){
@@ -217,7 +308,7 @@ class OsqRuntimeReadabilityTest {
                 assertNull(ui.layout.find("core"),name+" has no retired functional or ghost slot");
                 assertNull(ui.layout.findText("gui.molecularmanipulator.quantum_upload_core"));
                 assertNull(ui.layout.findText("gui.molecularmanipulator.quantum_upload_core_hint"));
-                menu.quantumFrequency=-1L;
+                menu.wirelessBound=true;
                 for(var linkState:MolecularCenterBlockEntity.QuantumLinkState.values())
                 for(boolean automatic:new boolean[]{false,true})for(String state:List.of("normal","hover","disabled")){
                     menu.quantumLinkState=linkState;
@@ -230,16 +321,16 @@ class OsqRuntimeReadabilityTest {
                     var title=g.exact(Component.translatable("gui.molecularmanipulator.quantum_title").getString());
                     var status=g.exact(Component.translatable("gui.molecularmanipulator.quantum_state."
                             +linkState.name().toLowerCase(java.util.Locale.ROOT)).getString());
-                    var caption=g.exact(Component.translatable("gui.molecularmanipulator.fab.s025").getString());
-                    var frequency=g.exact("FFFFFFFFFFFFFFFF");
-                    String requirements=Component.translatable("gui.molecularmanipulator.overview_quantum_requirements",512).getString();
+                    var caption=g.exact(Component.translatable("gui.molecularmanipulator.remote_target").getString());
+                    var target=g.exact(Component.translatable("gui.molecularmanipulator.wireless_hub.short").getString());
+                    String requirements=Component.translatable("gui.molecularmanipulator.wireless_hub.requirements").getString();
                     var upkeep=g.exact(requirements);
                     assertEquals(requirements,upkeep.text,sample);
                     assertTrue(title.bottom+3<=status.top,sample);
                     assertTrue(status.bottom+3<=caption.top,sample);
-                    assertTrue(caption.right+5<=frequency.left,sample+" frequency uses live sixteen-digit width");
-                    assertTrue(frequency.bottom+3<=upkeep.top,sample+" "+frequency+" / "+upkeep);
-                    for(var ink:List.of(title,status,caption,frequency,upkeep))assertEquals(7.5f/9,ink.scale,.001f,sample);
+                    assertTrue(caption.right+5<=target.left,sample+" target name fits next to caption");
+                    assertTrue(target.bottom+3<=upkeep.top,sample+" "+target+" / "+upkeep);
+                    for(var ink:List.of(title,status,caption,target,upkeep))assertEquals(7.5f/9,ink.scale,.001f,sample);
                     for(int index=0;index<2;index++){
                         var button=center.buttons.get(index);
                         var box=ui.layout.findControl(index==0?"pattern_upload":"migrate_patterns");
@@ -273,14 +364,14 @@ class OsqRuntimeReadabilityTest {
             for(String name:List.of("seq_center_overview","seq_center_autocraft","seq_center_colors")){
                 var center=center(context,name);var menu=center.menu;
                 menu.quantumLinkState=MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
-                for(boolean online:new boolean[]{false,true})for(boolean building:new boolean[]{false,true})for(boolean dismantling:new boolean[]{false,true}){
-                    menu.operational=online;menu.building=building;menu.dismantling=dismantling;
+                for(boolean online:new boolean[]{false,true})for(boolean dismantling:new boolean[]{false,true}){
+                    menu.operational=online;menu.dismantling=dismantling;
                     invoke(center.screen,"refreshPatternTransferControls");
-                    assertEquals(online&&!building&&!dismantling,center.buttons.get(1).active,name);
+                    assertEquals(online&&!dismantling,center.buttons.get(1).active,name);
                     assertTrue(center.buttons.getFirst().active,"Upload preference is configurable even before the array is online");
                     for(var button:center.buttons)assertTrue(button.visible,name+" keeps both entrances on every page");
                 }
-                menu.operational=true;menu.building=false;menu.dismantling=false;
+                menu.operational=true;menu.dismantling=false;
                 invoke(center.screen,"refreshPatternTransferControls");
                 for(int[] viewport:new int[][]{{320,240},{567,240}}){
                     center.screen.width=viewport[0];center.screen.height=viewport[1];
@@ -302,14 +393,11 @@ class OsqRuntimeReadabilityTest {
         var setting=com.atir.molecularmanipulator.config.ModConfig.DYNAMIC_EFFECT_LEVEL;
         var saved=field(setting,"cachedValue");ResponsiveScreenTestFixture.set(setting,"cachedValue",setting.getDefault());
         try {
-        for(String language:List.of("zh_cn","en_us"))
-        for(boolean legacy:new boolean[]{false,true})try(var context=new Context(false,language)){
+        for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             var center=center(context,"seq_center_colors");var screen=center.screen;var ui=center.ui;var menu=center.menu;
-            menu.legacyStructure=legacy;
-            ResponsiveScreenTestFixture.set(screen,"colorUpdateConfirmation",new StructureUpdateConfirmation());
             invoke(screen,"initColorControls");
             var buttons=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
-            assertEquals(legacy?21:19,buttons.size());
+            assertEquals(19,buttons.size());
             for(int a=0;a<buttons.size();a++)for(int b=a+1;b<buttons.size();b++)
                 assertFalse(overlaps(buttons.get(a),buttons.get(b)),language+" overlapping live controls");
             var effects=(MachineEffectButton)field(screen,"effectsButton");var reset=ui.layout.findControl("reset");
@@ -356,7 +444,7 @@ class OsqRuntimeReadabilityTest {
         var saved=field(setting,"cachedValue");
         try {
             for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
-                for(String name:List.of("seq_center_colors","fab_overview","omni_core","omni_core_legacy","sing_overview","sing_compact")){
+                for(String name:List.of("seq_center_colors","fab_overview","omni_core","sing_overview","sing_compact","star_computation_engine")){
                     var ui=new OsqUi(name);int[] authoritative={-1};var requests=new ArrayList<Integer>();
                     ResponsiveScreenTestFixture.set(setting,"cachedValue",2);
                     var effects=new MachineEffectButton(ui,ui.buttonBox(0,ui.layout.height+3,136,22),0,0,
@@ -598,7 +686,7 @@ class OsqRuntimeReadabilityTest {
 
     @Test void omniComputeMaterialPreservesReadableLiveValuesAndActivityInBothLayouts() throws Exception {
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
-            for(String page:List.of("omni_core","omni_core_legacy"))for(boolean active:new boolean[]{false,true}){
+            for(String page:List.of("omni_core"))for(boolean active:new boolean[]{false,true}){
                 var ui=new OsqUi(page);
                 ui.number(252,147,()->active?43:0);ui.number(314,147,()->8);
                 var activity=Component.translatable("gui.molecularmanipulator.omni."+(active?"calculating":"calculation_idle"),7);
@@ -842,11 +930,8 @@ class OsqRuntimeReadabilityTest {
                     assertTrue(heading.bottom+3<=digits.top);assertTrue(digits.bottom+4<=divider.y);
                     groupTop=Math.min(groupTop,heading.top);
                 }
-                var hint=g.exact(Component.translatable("gui.molecularmanipulator.singularity.build_hint").getString());
-                assertEquals(7.5f/9,hint.scale,.001f);
-                assertTrue(divider.y+divider.h+2.5f<=hint.top,language+" divider to hint: "+hint);
-                assertTrue(hint.bottom+5<=effects.getY(),language+" hint to effects: "+hint);
-                assertEquals(groupTop-frameTop,frameBottom-effects.getBottom(),1f,language+" whole-group top/bottom inset");
+                assertTrue(divider.y+divider.h+4<=effects.getY(),language+" divider to effects");
+                assertEquals(groupTop-frameTop,frameBottom-effects.getBottom(),1.5f,language+" whole-group top/bottom inset");
                 assertTrue(groupTop-frameTop>=13&&frameBottom-effects.getBottom()>=13);
                 for(int level:List.of(-1,0,1,2)){
                     menu.dynamicEffectOverride=level;effects.refresh();var buttonInk=new InkRecorder(context);renderButtonContents(effects,buttonInk);
@@ -1003,7 +1088,7 @@ class OsqRuntimeReadabilityTest {
                 }
             }
         }
-        assertEquals(50,pages);
+        assertEquals(48,pages);
         assertTrue(truncated.isEmpty(),String.join("\n",truncated));
     }
 
@@ -1170,7 +1255,7 @@ class OsqRuntimeReadabilityTest {
         var truncated=new ArrayList<String>();
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             var locale=JsonParser.parseString(Files.readString(ASSETS.resolve("lang/"+language+".json"))).getAsJsonObject();
-            for(String page:List.of("fab_overview","seq_center_overview","seq_center_autocraft","seq_center_colors","omni_core","omni_core_legacy","sing_overview","sing_collection")){
+            for(String page:List.of("fab_overview","seq_center_overview","seq_center_autocraft","seq_center_colors","omni_core","sing_overview","sing_collection")){
                 var ui=new OsqUi(page);
                 var status=ui.layout.draw.stream().filter(e->"text".equals(e.type)&&e.lang!=null
                         &&(e.lang.contains("quantum_state.")||e.lang.equals("gui.molecularmanipulator.fab.s026")||e.lang.equals("gui.molecularmanipulator.sing.s001"))).findFirst().orElseThrow();
@@ -1322,7 +1407,8 @@ class OsqRuntimeReadabilityTest {
     @Test void dynamicRecipeViewportStaysSelectableAlongsidePrerequisitesAndNativeInventory() throws Exception {
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             var engine=engine(context,true,customResearchNodes(12,false));var screen=engine.screen;var ui=engine.ui;
-            assertEquals(317,field(screen,"imageHeight"));
+            assertEquals(341,field(screen,"imageHeight"));
+            assertEquals(320,engine.buttons.get("effects").getY());
             var contents=ui.layout.find("rc_cont");var network=ui.layout.find("net");var inventory=ui.layout.find("inv");
             assertEquals(contents.y+contents.h+6,network.y);
             assertEquals(network.y+network.h+6,engine.buttons.get("unlock").getY());
@@ -1483,12 +1569,37 @@ class OsqRuntimeReadabilityTest {
         }
     }
 
+    @Test void damagedEngineShowsFullCoordinatesAndRepairOnlyConnectionInBothLanguages() throws Exception {
+        for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
+            var engine=engine(context);
+            var conflict=new net.minecraft.core.BlockPos(-29999999,-64,29999999);
+            engine.menu.formed=false;
+            engine.menu.repairSummary=new StarOrreryRepairSummary(9,9,net.minecraft.core.Direction.NORTH,504,
+                    List.of(new StarOrreryRepairSummary.Gap(Part.CASING,0,0,2,1,conflict)),List.of(0,0,0,0,0,0,0));
+            invoke(engine.screen,"updateControls");
+            var g=new InkRecorder(context);
+            engine.screen.drawFG(g,0,0,-1,-1);
+            g.exact(conflict.toShortString());
+            g.exact(Component.translatable("gui.molecularmanipulator.star_computation.repair.online").getString());
+            for(String id:List.of("ov_repair","ov_preview","ov_align","ov_body")){
+                var button=engine.buttons.get(id);
+                assertTrue(button.visible&&button.active);
+                for(var other:engine.buttons.values())if(other!=button&&other.visible)assertFalse(overlaps(button,other),id);
+            }
+            for(int a=0;a<g.ink.size();a++)for(int b=a+1;b<g.ink.size();b++)
+                assertFalse(g.ink.get(a).overlaps(g.ink.get(b)),language+" "+g.ink.get(a)+" / "+g.ink.get(b));
+            for(var ink:g.ink)assertFalse(ink.text.endsWith("…"),language+" "+ink);
+        }
+    }
+
     @Test void engineReclaimHasItsOwnReadableActionRowInBothLanguages() throws Exception {
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             var engine=engine(context);var screen=engine.screen;var menu=engine.menu;
             var reclaim=engine.buttons.get("reclaim");assertNotNull(reclaim.getTooltip());
             menu.formed=false;menu.networkOnline=false;invoke(screen,"updateControls");
-            assertTrue(reclaim.visible&&reclaim.active,"L0/offline diagnostics can still reclaim a damaged machine");
+            assertTrue(reclaim.visible&&!reclaim.active,"Incomplete diagnostics cannot reclaim a damaged machine");
+            assertFalse(engine.buttons.get("overclock").active);
+            assertTrue(engine.buttons.get("ov_repair").visible && engine.buttons.get("ov_preview").visible);
             menu.formed=true;menu.networkOnline=true;
             for(int level:new int[]{0,9})for(boolean armed:new boolean[]{false,true})for(String state:List.of("normal","hover","disabled")){
                 menu.benefitLevel=level;menu.effectiveEntropy=menu.levelThreshold(level);
@@ -1497,8 +1608,11 @@ class OsqRuntimeReadabilityTest {
                 var g=new InkRecorder(context);screen.drawFG(g,0,0,-1,-1);
                 for(var button:engine.buttons.values())if(button.visible){
                     ResponsiveScreenTestFixture.set(button,"isHovered",state.equals("hover"));
-                    var content=button.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class,String.class);
-                    content.setAccessible(true);content.invoke(button,g,!button.active?"disabled":state);
+                    if(button instanceof OsqUi.SkinButton) renderButtonContents(button,g);
+                    else {
+                        var content=button.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class,String.class);
+                        content.setAccessible(true);content.invoke(button,g,!button.active?"disabled":state);
+                    }
                     var ink=g.exact(button.getMessage().getString());
                     assertEquals(7.5f/9,ink.scale,.001f,language+" "+ink);
                     assertTrue(ink.left>=button.getX()+3.5f&&ink.right<=button.getRight()-3.5f,language+" "+ink);
@@ -1579,7 +1693,7 @@ class OsqRuntimeReadabilityTest {
                     ui.hide(e->controls.stream().anyMatch(control->ui.layout.owns(control,e)));
                     boolean collection=page.endsWith("collection"),duplication=page.endsWith("duplication");
                     ResponsiveScreenTestFixture.set(screen,"collectionPage",collection);ResponsiveScreenTestFixture.set(screen,"duplicationPage",duplication);
-                    for(String name:List.of("build","preview","refresh","embed","overview","collectionTab","duplicationTab","collectionToggle"))
+                    for(String name:List.of("refresh","pause","overview","collectionTab","duplicationTab","collectionToggle"))
                         ResponsiveScreenTestFixture.set(screen,name,Button.builder(Component.empty(),b->{}).bounds(0,0,40,22).build());
                     ResponsiveScreenTestFixture.set(screen,"effects",ResponsiveScreenTestFixture.allocate(MachineEffectButton.class));
                     var init=SingularityScreen.class.getDeclaredMethod("initReclaimControls",boolean.class);init.setAccessible(true);init.invoke(screen,collection||duplication);
@@ -1603,7 +1717,7 @@ class OsqRuntimeReadabilityTest {
                             assertEquals(!pending,reclaim.active,page+" docking mode "+motionMode+" can be adopted until reclaim is pending");
                         if(pending){
                             assertEquals(0L,field(screen,"armedAt"));
-                            for(String name:List.of("build","preview","refresh","dismantle","embed","collectionToggle","effects"))
+                            for(String name:List.of("refresh","dismantle","collectionToggle","effects"))
                                 assertFalse(((Button)field(screen,name)).active,page+" "+name);
                         }
                         if(single)assertFalse(reclaim.visible,"Compact production machines are not multiblock archives");
@@ -1648,7 +1762,7 @@ class OsqRuntimeReadabilityTest {
         var menu=ResponsiveScreenTestFixture.allocate(StarComputationEngineMenu.class);var ui=new OsqUi("star_computation_engine");
         screenState(screen,menu,ui,context.font);serverTransport(menu);
         ResponsiveScreenTestFixture.set(screen,"recipesPage",recipes);invoke(screen,"configureRecipePage");
-        ResponsiveScreenTestFixture.set(screen,"imageHeight",ui.layout.height-(recipes?27:0));
+        ResponsiveScreenTestFixture.set(screen,"imageHeight",ui.layout.height-(recipes?27:0)+24);
         ResponsiveScreenTestFixture.set(screen,"nodeButtons",new ArrayList<>());ResponsiveScreenTestFixture.set(screen,"pendingVersion",-1);
         ResponsiveScreenTestFixture.set(screen,"levelButtons",new ArrayList<>());
         ui.visible=e->e.id==null||!e.id.startsWith("up_")&&!e.id.startsWith(recipes?"ov_":"rc_");ui.hide(e->"ctl".equals(e.kind)||"edge".equals(e.kind));
@@ -1657,12 +1771,15 @@ class OsqRuntimeReadabilityTest {
         menu.researchNodes=research;
         menu.upgrades=com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeCatalog.EMPTY;
         menu.certifiedLevel=3;menu.upgradeStatus="idle";
-        invoke(screen,"initControls");invoke(screen,"updateControls");var buttons=new HashMap<String,Button>();
+        menu.dynamicEffectOverride=-1;
+        ResponsiveScreenTestFixture.initEngineControls(screen);
+        invoke(screen,"updateControls");var buttons=new HashMap<String,Button>();
         for(var child:screen.children())if(child instanceof Button button){
-            String id=button instanceof OsqUi.SkinButton?((OsqLayout.Entry)field(button,"box")).id:(String)field(button,"id");
+            String id=button instanceof MachineEffectButton?"effects":button instanceof OsqUi.SkinButton
+                    ?((OsqLayout.Entry)field(button,"box")).id:(String)field(button,"id");
             buttons.put(id,button);
         }
-        assertEquals(22,buttons.size());return new Engine(screen,menu,ui,buttons);
+        assertEquals(27,buttons.size());return new Engine(screen,menu,ui,buttons);
     }
 
     private static void screenState(ResponsiveContainerScreen<?> screen,Object menu,OsqUi ui,Font font) throws Exception {

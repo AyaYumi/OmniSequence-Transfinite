@@ -11,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 public final class SingularityStructureEffects {
     private static final double TAU = Math.PI * 2;
     private static final Vec3 UP = new Vec3(0, 1, 0);
+    private static final Vec3 RIGHT = new Vec3(1, 0, 0);
     private static final int ICE = 0x78DFFF, GOLD = 0xFFE3A0, WHITE = 0xE8FBFF;
     private static final double[] RADII = {30, 48, 32};
     private static final double[] HEIGHTS = {-27.3, .7, 32.7};
@@ -142,14 +143,14 @@ public final class SingularityStructureEffects {
         OmniRenderGeometry.beam(poses.last(), out, bottom, top, .16F, .16F, color(ICE, 18));
         int strands = detailed ? 3 : 2, steps = detailed ? 72 : 28;
         for (int strand = 0; strand < strands; strand++) {
+            var a = helix(0, strand);
             for (int i = 0; i < steps; i++) {
-                double t0 = i / (double) steps, t1 = (i + 1D) / steps;
-                var a = helix(t0, strand);
-                var b = helix(t1, strand);
+                var b = helix((i + 1D) / steps, strand);
                 int rgb = strand == 1 ? GOLD : ICE;
                 line(a, b, .065F, color(rgb, 110));
                 if (detailed) ribbon(a, b,
                         new Vec3(a.x, 0, a.z), .10F, .10F, color(rgb, 6), color(rgb, 6));
+                a = b;
             }
         }
         for (double y : new double[]{-43.5, 56.5}) {
@@ -344,7 +345,19 @@ public final class SingularityStructureEffects {
         out.addVertex(poses.last().pose(), (float) c.x, (float) c.y, (float) c.z).setColor(color);
     }
 
-    private void orbit(double radius, int ring) {
+    private static final class OrbitMeshes {
+        static final LocalColorMesh[] TRACKS = new LocalColorMesh[6];
+        static {
+            for (int i = 0; i < TRACKS.length; i++) {
+                double radius = RADII[i % 3];
+                boolean detailed = i >= 3;
+                TRACKS[i] = LocalColorMesh.bake((pose, out) -> new SingularityStructureEffects(
+                        new PoseStack(), out, Frame.steady(0), detailed).tracks(radius));
+            }
+        }
+    }
+
+    private void tracks(double radius) {
         int segments = detailed ? 64 : 24;
         arc(Vec3.ZERO, radius + 1.2, 0, TAU, segments, .07F, color(GOLD, 115), false, true);
         arc(Vec3.ZERO, radius - 3.8, 0, TAU, segments, .065F, color(ICE, 125), false, true);
@@ -363,6 +376,11 @@ public final class SingularityStructureEffects {
                 }
             }
         }
+    }
+
+    private void orbit(double radius, int ring) {
+        if (gain == 1 && radius == RADII[ring]) OrbitMeshes.TRACKS[ring + (detailed ? 3 : 0)].submit(poses.last(), out);
+        else tracks(radius);
         int marks = detailed ? 32 : 16;
         for (int i = 0; i < marks; i++) {
             double a = i * TAU / marks;
@@ -475,17 +493,18 @@ public final class SingularityStructureEffects {
     private void conduit(Vec3 start, int tower) {
         int steps = detailed ? 32 : 12;
         double cycle = cycle(tower), pulse = Math.clamp((cycle - .4) / .6, 0, 1);
+        double envelope = cycle > .4 ? Math.pow(Math.sin(Math.PI * pulse), .5) : 0;
+        var a = conduitPoint(start, 0, tower);
         for (int i = 0; i < steps; i++) {
             double t0 = i / (double) steps, t1 = (i + 1D) / steps;
-            var a = conduitPoint(start, t0, tower);
             var b = conduitPoint(start, t1, tower);
             line(a, b, .05F, color(ICE, detailed ? 45 : 25));
             double distance = Math.abs((t0 + t1) / 2 - pulse);
-            double envelope = cycle > .4 ? Math.pow(Math.sin(Math.PI * pulse), .5) : 0;
             double alpha = Math.max(0, 1 - distance / .13) * envelope;
             line(a, b, .075F, color(GOLD, alpha * 150));
             if (detailed) ribbon(a, b, UP,
                     .10F, .10F, color(ICE, alpha * 7), color(ICE, alpha * 7));
+            a = b;
         }
         if (cycle > .4) OmniRenderGeometry.octahedron(poses.last(), out, conduitPoint(start, pulse, tower),
                 .34F, .55F, .34F, time * .18F, color(WHITE, 190 * Math.sin(Math.PI * pulse)));
@@ -501,34 +520,49 @@ public final class SingularityStructureEffects {
 
     private void arc(Vec3 center, double radius, double start, double sweep, int steps,
                      float width, int color, boolean fade, boolean cross) {
+        var a = center.add(circle(radius, start + sweep * 0D, 0));
         for (int i = 0; i < steps; i++) {
             double t0 = i / (double) steps, t1 = (i + 1D) / steps;
-            var a = center.add(circle(radius, start + sweep * t0, 0));
             var b = center.add(circle(radius, start + sweep * t1, 0));
             int c0 = fade ? scaleAlpha(color, t0 * t0) : color;
             int c1 = fade ? scaleAlpha(color, t1 * t1) : color;
             ribbon(a, b, UP, width, width, c0, c1);
             if (cross) ribbon(a, b,
                     a.subtract(center), width, width, c0, c1);
+            a = b;
         }
     }
 
     private void line(Vec3 a, Vec3 b, float width, int color) {
-        ribbon(a, b, UP, width, width, color, color);
-        ribbon(a, b, new Vec3(1, 0, 0), width, width, color, color);
+        var delta = b.subtract(a);
+        if (delta.lengthSqr() < 1e-10) return;
+        var direction = delta.normalize();
+        ribbon(a, b, direction, UP, width, width, color, color);
+        ribbon(a, b, direction, RIGHT, width, width, color, color);
     }
 
     private void ribbon(Vec3 a, Vec3 b, Vec3 normal, float w0, float w1, int c0, int c1) {
         var delta = b.subtract(a);
         if (delta.lengthSqr() < 1e-10) return;
-        var direction = delta.normalize();
+        ribbon(a, b, delta.normalize(), normal, w0, w1, c0, c1);
+    }
+
+    private void ribbon(Vec3 a, Vec3 b, Vec3 direction, Vec3 normal, float w0, float w1, int c0, int c1) {
         var side = direction.cross(normal);
-        if (side.lengthSqr() < 1e-8) side = direction.cross(Math.abs(direction.y) < .92 ? UP : new Vec3(1, 0, 0));
+        if (side.lengthSqr() < 1e-8) side = direction.cross(Math.abs(direction.y) < .92 ? UP : RIGHT);
         side = side.normalize();
-        var p = a.subtract(side.scale(w0));
-        var q = b.subtract(side.scale(w1));
-        var r = b.add(side.scale(w1));
-        var s = a.add(side.scale(w0));
+        var start = side.scale(w0);
+        var end = w0 == w1 ? start : side.scale(w1);
+        var p = a.subtract(start);
+        var q = b.subtract(end);
+        var r = b.add(end);
+        var s = a.add(start);
+        if (c0 == c1 && out instanceof PreparedColorVertices prepared) {
+            prepared.quad(poses.last().pose(), c0, (float)p.x, (float)p.y, (float)p.z,
+                    (float)q.x, (float)q.y, (float)q.z, (float)r.x, (float)r.y, (float)r.z,
+                    (float)s.x, (float)s.y, (float)s.z);
+            return;
+        }
         // Both effect layers disable culling, so each ribbon needs only one quad.
         out.addVertex(poses.last().pose(), (float) p.x, (float) p.y, (float) p.z).setColor(c0);
         out.addVertex(poses.last().pose(), (float) q.x, (float) q.y, (float) q.z).setColor(c1);

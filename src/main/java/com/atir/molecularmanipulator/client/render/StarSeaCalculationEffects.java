@@ -14,6 +14,8 @@ public final class StarSeaCalculationEffects {
     private static final int ICE = 0xD7F8ED;
     private static final int MINT = 0x8AD9C8;
     private static final int TEAL = 0x398D79;
+    private static final Vec3[] TANGENTS = {
+            new Vec3(1, 0, 0), new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(0, 0, -1)};
 
     private StarSeaCalculationEffects() {}
 
@@ -25,15 +27,14 @@ public final class StarSeaCalculationEffects {
         int lanes = detailed ? 3 : 2;
         int rows = glow ? 1 : detailed ? 6 : 3;
         double pixel = glow ? .078D : .065D;
+        var glyphs = new NativeEffects.Glyphs(poses.last(), out);
+        int tick = (int) Math.floor(time * 2D);
         for (int side = 0; side < 4; side++) {
-            Vec3 tangent = switch (side) {
-                case 0 -> new Vec3(1, 0, 0);
-                case 1 -> new Vec3(0, 0, 1);
-                case 2 -> new Vec3(-1, 0, 0);
-                default -> new Vec3(0, 0, -1);
-            };
+            Vec3 tangent = TANGENTS[side];
             for (int lane = 0; lane < lanes; lane++) {
                 double along = -1.8D + 3.6D * lane / (lanes - 1);
+                double x = switch (side) { case 0 -> along; case 1 -> SIDE; case 2 -> -along; default -> -SIDE; };
+                double z = switch (side) { case 0 -> -SIDE; case 1 -> along; case 2 -> SIDE; default -> -along; };
                 int column = side * lanes + lane;
                 double phase = time / CYCLE_SECONDS + column * .1618D;
                 double head = TOP - (phase - Math.floor(phase)) * (TOP - BOTTOM);
@@ -44,17 +45,12 @@ public final class StarSeaCalculationEffects {
                     double edge = Math.min(1D, Math.min(TOP - y, y - BOTTOM - 5D * pixel) / .65D);
                     int alpha = (int) ((glow ? 24 : 220 - row * 28) * edge);
                     if (alpha <= 0) continue;
-                    Vec3 origin = switch (side) {
-                        case 0 -> new Vec3(along, y, -SIDE);
-                        case 1 -> new Vec3(SIDE, y, along);
-                        case 2 -> new Vec3(-along, y, SIDE);
-                        default -> new Vec3(-SIDE, y, -along);
-                    };
-                    int mask = StarOrreryCoreEffects.glyphMask(column * 7 + row * 11 + (int) Math.floor(time * 2D));
+                    int mask = StarOrreryCoreEffects.glyphMask(column * 7 + row * 11 + tick);
                     int color = row == 0 ? ICE : row == 1 ? MINT : TEAL;
-                    StarOrreryCoreEffects.glyph(poses.last(), out, origin, tangent, mask, pixel, color, alpha);
+                    glyphs.add(x, y, z, tangent, mask, pixel, color, alpha);
                 }
             }
         }
+        glyphs.flush();
     }
 }

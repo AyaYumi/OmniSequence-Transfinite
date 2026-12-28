@@ -2,7 +2,7 @@
 
 Add custom **Matter Fabrication Well** processing recipes, multi-round research trees, or whole-machine recipe imports via standard datapacks, KubeJS `ServerEvents.recipes`, or the Java API. For gameplay setup, see [README.md](../README.md) or press **G** on the controller.
 
-Current for **OmniSequence: Transfinite `21.3.1.2`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.
+Current for **OmniSequence: Transfinite `21.3.1.4`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.
 [中文版](matter-research-api.zh-CN.md) · [API Index](README.md) · [Crafting Provider APIs](omni-provider-api.md)
 
 | Recipe Type | Role |
@@ -85,7 +85,7 @@ Recipe unlock is binary (round 1 unlocks). To gate a recipe behind a deeper comp
 
 | Field | Requirement & Default |
 | --- | --- |
-| `title` | Required non-empty string or translation key |
+| `title` | Required non-blank string or translation key |
 | `stage` | Optional non-negative display stage, default `1` (`0` = Special, no Roman tier prefix) |
 | `sort_order` | Optional integer sort key, default `0` (tie-broken by ID) |
 | `prerequisites` | Optional list of research IDs, default `[]` (self/cycle references invalid) |
@@ -95,7 +95,7 @@ Recipe unlock is binary (round 1 unlocks). To gate a recipe behind a deeper comp
 | `ae_per_tick` | Optional finite non-negative double, default `256.0` |
 | `required_mods` | Optional mod ID list, default `[]`; all must be loaded |
 | `unlocks` | Optional list of full fabrication **recipe IDs** (not item IDs), default `[]` |
-| `depths` | Optional per-round table; defaults to the 9-round table below |
+| `depths` | Omit to use the 9 default rounds below. If provided, the array must contain at least one entry; `[]` is invalid. |
 
 Each entry in `depths`:
 - `material_multiplier`: positive long, default `1` (ignored when `ingredients` is provided)

@@ -131,9 +131,9 @@ public final class MatterStellarEffects {
                     (solved ? glow ? 30 : 225 : glow ? 8 : 65) * strength);
         }
         int nodes = detailed && count <= 2 ? 16 : 8;
+        Vec3 point = researchNode(style, 0, phase).scale(radius);
         for (int node = 0; node < nodes; node++) {
             double u = node / (double) nodes;
-            Vec3 point = researchNode(style, u, phase).scale(radius);
             Vec3 next = researchNode(style, (node + 1.0) / nodes, phase).scale(radius);
             boolean solved = u <= progress;
             line(pose, out, point, next, glow ? 0.045F : 0.014F, color, (glow ? 14 : 110) * strength);
@@ -149,6 +149,7 @@ public final class MatterStellarEffects {
             float pulse = task.running() ? (float) (0.75 + 0.25 * Math.sin(activeTime * 0.09 - node * 0.9)) : 1;
             star(pose, out, point, (glow ? 0.12 : 0.065) * pulse,
                     solved ? accent : color, (solved ? glow ? 35 : 230 : glow ? 13 : 110) * strength);
+            point = next;
         }
         // Extra crown arcs indicate depth without increasing geometry without bound.
         int crowns = Math.min(3, 1 + (task.round() - 1) / 3);
@@ -219,13 +220,7 @@ public final class MatterStellarEffects {
 
     // Two crossed, double-sided ribbons keep thin light trails visible without six-sided beam boxes.
     private static void ribbon(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 offset, int color) {
-        Vec3 p = a.add(offset), q = a.subtract(offset), r = b.subtract(offset), s = b.add(offset);
-        vertex(pose, out, p, color); vertex(pose, out, q, color); vertex(pose, out, r, color); vertex(pose, out, s, color);
-        vertex(pose, out, s, color); vertex(pose, out, r, color); vertex(pose, out, q, color); vertex(pose, out, p, color);
-    }
-
-    private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 point, int color) {
-        out.addVertex(pose.pose(), (float) point.x, (float) point.y, (float) point.z).setColor(color);
+        OmniRenderGeometry.face(pose, out, a.add(offset), a.subtract(offset), b.subtract(offset), b.add(offset), color);
     }
 
     private static double fraction(double value) { return value - Math.floor(value); }

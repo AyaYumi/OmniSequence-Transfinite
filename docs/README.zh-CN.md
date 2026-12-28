@@ -1,6 +1,6 @@
 # 作者参考与配置说明
 
-**万象构序：超限（OmniSequence: Transfinite）`21.3.1.2`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
+**万象构序：超限（OmniSequence: Transfinite）`21.3.1.4`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
 
 [English](README.md) · [中文 README](../README.zh-CN.md) · [本地编译依赖](../libs/README.md)
 
@@ -69,7 +69,7 @@
 | TOML 路径 | 默认值 | 取值范围与行为 |
 | --- | --- | --- |
 | `sequence_array.pattern_pages` | `200` | `1..300`；每页 36 个样板槽（默认 `7,200` 槽，上限 `10,800` 槽） |
-| `sequence_array.build_blocks_per_tick` | `32` | `1..256`；构序阵列自动搭建／拆除每 tick 处理的方块上限 |
+| `sequence_array.build_blocks_per_tick` | `32` | `1..256`；构序阵列每 tick 拆除的方块上限 |
 | `sequence_array.idle_power` | `128` | `1..4096` AE/t；构序阵列控制器基础待机功耗 |
 | `multiblocks.force_load_chunks` | `true` | 为成型或施工中的多方块范围维持模组区块加载票据（微型白洞始终强加载自身区块） |
 | `singularity_hub.singularity_collection.item_tags` | `["#c:raw_ores", "#c:raw_materials", "#minecraft:raw_ores", "#minecraft:logs", "#c:logs"]` | 物品标签列表（`#` 可选）；合并去重；留空 `[]` 禁用资源采集 |
@@ -140,7 +140,7 @@ interval_ticks = 20
 ### 区块加载、无线连接与样板处理
 
 - `multiblocks.force_load_chunks` 控制成型／施工多方块（含视界奇点天枢静态 `[-48, 48]` 与运动 `[-50, 50]` 范围）的区块票据。关闭后只要运动区域由其他手段保持加载仍可正常运动与归位，缺区块自动暂停；资源采集不依赖运动。微型白洞不受此项影响，始终强加载自身区块。
-- **构序无线枢纽**（`64 AE/t`、占 0 频道、默认提供 32 致密频道）在每条连接的接收端增加 `+512 AE/t`，不加载区块；接收端须无外接电缆且量子槽留空，移动或替换枢纽后须重新绑定。
+- **构序无线枢纽**（`64 AE/t`、占 0 频道、默认提供 32 致密频道）在每条连接的接收端增加 `+512 AE/t`，不加载区块；接收端须无外接电缆，移动或替换枢纽后须重新绑定。
 - **构筑井 JEI 上传：** 优先消耗编码终端本地槽空白样板，次从 ME 取用，投递至同维度最近已加载成型同队总成；重复处理样板不扣空白样板。
 - **构序阵列自动上传与一键迁移：** 自动上传默认关闭，编码时按住 **Shift** 可临时跳过上传；一键迁移在点击时同步扫描公开 `PatternContainer` 与在线存储盘，仅迁移合成／锻造／切石样板并保留组件与重复项。存储总线物品接口仅暴露于**构序阵列控制器方块本身**（不含外壳）。
 

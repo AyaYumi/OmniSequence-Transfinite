@@ -8,6 +8,7 @@ import appeng.me.helpers.MachineSource;
 import appeng.util.SettingsFrom;
 import com.atir.molecularmanipulator.block.MatterFabricationPortBlock;
 import com.atir.molecularmanipulator.block.MatterFabricationPortType;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
@@ -95,17 +96,32 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
     }
 
     public void openMenu(Player player) {
-        MenuOpener.open(ModContent.MATTER_FABRICATION_PORT_MENU.get(), player,
-                MenuLocators.forBlockEntity(this));
+        var locator = MenuLocators.forBlockEntity(this);
+        var type = ModContent.MATTER_FABRICATION_PORT_MENU.get();
+        if (BuildingMenu.isAlreadyOpen(player, type, this, locator)) return;
+        MenuOpener.open(type, player, locator);
     }
 
     public void setControllerPos(BlockPos controllerPos) {
         if (controllerPos == null ? this.controllerPos == null : controllerPos.equals(this.controllerPos)) {
             return;
         }
+        invalidateController();
         this.controllerPos = controllerPos == null ? null : controllerPos.immutable();
+        invalidateController();
         saveChanges();
     }
+
+    private void invalidateController() {
+        if (level != null && !level.isClientSide() && controllerPos != null && level.hasChunkAt(controllerPos)
+                && level.getBlockEntity(controllerPos) instanceof MatterFabricationBlockEntity controller) {
+            controller.invalidateCatalysts();
+        }
+    }
+
+    @Override public void onReady() { super.onReady(); invalidateController(); }
+    @Override public void setRemoved() { invalidateController(); super.setRemoved(); }
+    @Override public void onChunkUnloaded() { invalidateController(); super.onChunkUnloaded(); }
 
     public boolean isLinkedTo(BlockPos controller) {
         return controllerPos != null && controllerPos.equals(controller);

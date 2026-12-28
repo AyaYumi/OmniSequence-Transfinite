@@ -87,6 +87,9 @@ public final class StarChartClient {
     private static void open(BuildingPayloads.Open candidate) {
         var mc = Minecraft.getInstance();
         var retained = retainedPanel(mc.level);
+        if (retained != null && (mc.screen == retained
+                || mc.screen instanceof DetailsScreen details && details.parent == retained)) return;
+        if (mc.screen instanceof ChartScreen chart && chart.open.equals(candidate)) return;
         mc.setScreen(retained != null ? retained : new ChartScreen(candidate));
     }
     private static void transferStatus(BuildingPayloads.TransferStatus status) {

@@ -3,6 +3,7 @@ package com.atir.molecularmanipulator.research;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipeInput;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
@@ -27,16 +28,20 @@ public record MatterResearchRecipe(String title, List<ResourceLocation> prerequi
         List<ResearchDepth> depths, Map<ResourceLocation, Integer> prerequisiteLevels)
         implements Recipe<MatterFabricationRecipeInput> {
     public static final MapCodec<MatterResearchRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-            Codec.STRING.fieldOf("title").forGetter(MatterResearchRecipe::title),
+            Codec.STRING.validate(MatterResearchRecipe::validateTitle).fieldOf("title").forGetter(MatterResearchRecipe::title),
             ResourceLocation.CODEC.listOf().optionalFieldOf("prerequisites", List.of()).forGetter(MatterResearchRecipe::prerequisites),
             Cost.CODEC.listOf().fieldOf("ingredients").forGetter(MatterResearchRecipe::ingredients),
-            Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("duration", 1200).forGetter(MatterResearchRecipe::duration),
-            Codec.doubleRange(0, Double.MAX_VALUE).optionalFieldOf("ae_per_tick", 256.0).forGetter(MatterResearchRecipe::aePerTick),
+            Codec.INT.validate(MatterResearchRecipe::validateDuration)
+                    .optionalFieldOf("duration", 1200).forGetter(MatterResearchRecipe::duration),
+            Codec.DOUBLE.validate(MatterResearchRecipe::validatePower)
+                    .optionalFieldOf("ae_per_tick", 256.0).forGetter(MatterResearchRecipe::aePerTick),
             ResourceLocation.CODEC.listOf().optionalFieldOf("unlocks", List.of()).forGetter(MatterResearchRecipe::unlocks),
             Codec.STRING.listOf().optionalFieldOf("required_mods", List.of()).forGetter(MatterResearchRecipe::requiredMods),
             Codec.INT.optionalFieldOf("sort_order", 0).forGetter(MatterResearchRecipe::sortOrder),
-            Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("stage", 1).forGetter(MatterResearchRecipe::stage),
-            ResearchDepth.CODEC.listOf().optionalFieldOf("depths", ResearchDepth.DEFAULTS).forGetter(MatterResearchRecipe::depths),
+            Codec.INT.validate(MatterResearchRecipe::validateStage)
+                    .optionalFieldOf("stage", 1).forGetter(MatterResearchRecipe::stage),
+            ResearchDepth.CODEC.listOf().validate(MatterResearchRecipe::validateDepths)
+                    .optionalFieldOf("depths", ResearchDepth.DEFAULTS).forGetter(MatterResearchRecipe::depths),
             Codec.unboundedMap(ResourceLocation.CODEC, ResearchCodecs.PREREQUISITE_LEVEL)
                     .optionalFieldOf("prerequisite_levels", Map.of()).forGetter(MatterResearchRecipe::prerequisiteLevels)
     ).apply(instance, MatterResearchRecipe::new));
@@ -51,9 +56,32 @@ public record MatterResearchRecipe(String title, List<ResourceLocation> prerequi
         unlocks = List.copyOf(unlocks);
         requiredMods = List.copyOf(requiredMods);
         depths = List.copyOf(depths);
-        if (title.isBlank() || duration < 1 || stage < 0 || depths.isEmpty() || !Double.isFinite(aePerTick) || aePerTick < 0) {
-            throw new IllegalArgumentException("Research needs a title, positive duration and finite nonnegative power");
-        }
+        validateTitle(title).getOrThrow(IllegalArgumentException::new);
+        validateDuration(duration).getOrThrow(IllegalArgumentException::new);
+        validateStage(stage).getOrThrow(IllegalArgumentException::new);
+        validateDepths(depths).getOrThrow(IllegalArgumentException::new);
+        validatePower(aePerTick).getOrThrow(IllegalArgumentException::new);
+    }
+
+    private static DataResult<String> validateTitle(String title) {
+        return title.isBlank() ? DataResult.error(() -> "title must not be blank") : DataResult.success(title);
+    }
+
+    private static DataResult<Integer> validateDuration(int duration) {
+        return duration < 1 ? DataResult.error(() -> "duration must be at least 1 tick") : DataResult.success(duration);
+    }
+
+    private static DataResult<Integer> validateStage(int stage) {
+        return stage < 0 ? DataResult.error(() -> "stage must be nonnegative") : DataResult.success(stage);
+    }
+
+    private static DataResult<List<ResearchDepth>> validateDepths(List<ResearchDepth> depths) {
+        return depths.isEmpty() ? DataResult.error(() -> "depths must contain at least one entry") : DataResult.success(depths);
+    }
+
+    private static DataResult<Double> validatePower(double aePerTick) {
+        return Double.isFinite(aePerTick) && aePerTick >= 0 ? DataResult.success(aePerTick)
+                : DataResult.error(() -> "ae_per_tick must be finite and nonnegative");
     }
 
     public MatterResearchRecipe(String title, List<ResourceLocation> prerequisites, List<Cost> ingredients,

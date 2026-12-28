@@ -1,6 +1,6 @@
 # Author Reference & Configuration
 
-**OmniSequence: Transfinite `21.3.1.2`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
+**OmniSequence: Transfinite `21.3.1.4`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
 
 [简体中文](README.zh-CN.md) · [English README](../README.md) · [Local Build Dependencies](../libs/README.md)
 
@@ -69,7 +69,7 @@ Launch once to generate default files, stop the client/server, edit existing tab
 | TOML Path | Default | Range & Behavior |
 | --- | --- | --- |
 | `sequence_array.pattern_pages` | `200` | `1..300`; 36 pattern slots per page (`7,200` slots default, max `10,800`) |
-| `sequence_array.build_blocks_per_tick` | `32` | `1..256`; blocks placed/dismantled per tick by Sequence Array auto-builder |
+| `sequence_array.build_blocks_per_tick` | `32` | `1..256`; maximum Sequence Array blocks dismantled per tick |
 | `sequence_array.idle_power` | `128` | `1..4096` AE/t base idle draw for Sequence Array controller |
 | `multiblocks.force_load_chunks` | `true` | Mod-owned chunk tickets for formed/building multiblock footprints (Miniature White Holes always stay loaded) |
 | `singularity_hub.singularity_collection.item_tags` | `["#c:raw_ores", "#c:raw_materials", "#minecraft:raw_ores", "#minecraft:logs", "#c:logs"]` | Item tags (`#` optional); merged and deduplicated; `[]` disables collection |
@@ -140,14 +140,14 @@ interval_ticks = 20
 ### Chunk Loading & Wireless Links
 
 - `multiblocks.force_load_chunks` controls chunk tickets for formed/building multiblocks (including Singularity Hub's static `[-48, 48]` and motion `[-50, 50]` footprints). When `false`, motion/docking still operates if all motion chunks are already loaded, pausing automatically if any chunk unloads. Resource collection does not depend on motion. Miniature White Holes always keep their own chunk loaded regardless of this setting.
-- **Sequence Wireless Hub** (`64 AE/t`, 0 channels used, 32 dense channels exposed) adds `+512 AE/t` to each connected receiver node and never loads chunks. Receivers must have no wired ME cables and an empty quantum slot. Rebind receivers after moving or replacing a hub.
+- **Sequence Wireless Hub** (`64 AE/t`, 0 channels used, 32 dense channels exposed) adds `+512 AE/t` to each connected receiver node and never loads chunks. Receivers must have no wired ME cables. Rebind receivers after moving or replacing a hub.
 
 ### Pattern Handling
 
 - **Well JEI Uploads:** Spend 1 blank pattern from the encoding terminal's local slot first, then ME storage. Targets loaded, formed, same-team assemblies (closest same-dimension first). Duplicate processing patterns across matching same-team assemblies are rejected without consuming a blank pattern.
 - **Sequence Array Auto Upload:** Off by default on new arrays. Captures newly encoded crafting, smithing, and stonecutting patterns from native AE2 terminals on the same grid (hold **Shift** while clicking Encode to keep the pattern in the terminal). Processing patterns remain in the terminal; duplicates refund a blank pattern.
 - **Sequence Array Migrate Patterns:** Runs synchronously on click. Reads public physical slots via `PatternContainer` (unwrapping segmented containers) and mounted cells via `IChestOrDrive` / `StorageCell`. Preserves duplicates and components; leaves processing patterns, read-only rows, storage-bus proxies, and overflow untouched.
-- **Storage Bus Access:** `Capabilities.ItemHandler.BLOCK` is exposed on the **Sequence Array controller block only** (not shell casings) for active main-library slots, excluding the 9 auto-craft slots and quantum slot.
+- **Storage Bus Access:** `Capabilities.ItemHandler.BLOCK` is exposed on the **Sequence Array controller block only** (not shell casings) for active main-library slots, excluding the 9 auto-craft slots.
 
 ### Config Migration & Strict Schema Guard
 

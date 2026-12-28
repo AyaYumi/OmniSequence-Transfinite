@@ -1,8 +1,8 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.MolecularManipulator;
+import com.atir.molecularmanipulator.blockentity.MachineEffectLevels;
 import com.atir.molecularmanipulator.blockentity.StarComputationEngineCoreBlockEntity;
-import com.atir.molecularmanipulator.config.ModConfig;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -35,6 +35,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -52,6 +53,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     private static final Map<String, Map<String, Prepared>> PREPARED = new HashMap<>();
     private static final StarOrreryModelCache MODELS = new StarOrreryModelCache();
     private static final StarOrreryParallelEffects PARALLEL = new StarOrreryParallelEffects();
+    private static final StarOrreryGpuAnchors ANCHORS = new StarOrreryGpuAnchors();
     // One persistent CPU batch per early-frame helper; no block-entity references are retained.
     private static final IdentityHashMap<ParallelEffectGeometry, StarOrreryModelBatch> CPU_BATCHES =
             new IdentityHashMap<>();
@@ -76,6 +78,9 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     public static void clear() {
         if (!RenderSystem.isOnRenderThread()) { RenderSystem.recordRenderCall(StarOrreryRenderer::clear); return; }
         PARALLEL.close();
+        ANCHORS.clear();
+        StarOrreryResident.clear();
+        StarOrreryPerformance.clear();
         StarOrreryGpuRain.clear();
         // Free every persistent CPU output before invalidating the mesh templates they copied.
         Throwable failure = null;
@@ -121,6 +126,13 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { clear(); }
 
+    @SubscribeEvent public static void stage(RenderLevelStageEvent event) {
+        if (EarlyFrameGeometry.shadowPass()) return;
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) StarOrreryResident.begin();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) StarOrreryResident.flush();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) StarOrreryPerformance.finishFrame();
+    }
+
     /** Omit only the well's solid luminous cap; its metal lip and walls stay intact. */
     static boolean keepWellMaterial(String part, ResourceLocation texture) {
         return !part.equals("energy_well") || !texture.getNamespace().equals(MolecularManipulator.MOD_ID)
@@ -159,7 +171,12 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     public void render(StarComputationEngineCoreBlockEntity be, float partialTick, PoseStack poses,
             MultiBufferSource buffers, int packedLight, int overlay) {
         if (!be.isStarOrrery() || !be.isFormed() || be.getLevel() == null) return;
-        var snapshot = EarlyFrameGeometry.take(this, be, partialTick, poses);
+        boolean resident = StarOrreryResident.accepts(buffers) && !EarlyFrameGeometry.shadowPass();
+        if (resident) {
+            var clip = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix()).mul(poses.last().pose());
+            if (!clip.testAab(-42, -42, -42, 43, 43, 43)) return;
+        }
+        var snapshot = resident ? null : EarlyFrameGeometry.take(this, be, partialTick, poses);
         if (snapshot != null && (!snapshot.usable() || snapshot.packedLight != packedLight)) {
             snapshot.close();
             snapshot = null;
@@ -185,7 +202,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         if (SingularityEffectLayers.shadersActive()) return null;
         if (!be.isStarOrrery() || !be.isFormed() || be.getLevel() == null) return null;
         MODELS.prepare(false);
-        int effects = ModConfig.DYNAMIC_EFFECT_LEVEL.get();
+        int effects = MachineEffectLevels.forMachine(be);
         var cameraRelative = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
                 .subtract(be.getBlockPos().getCenter());
         double distance = cameraRelative.lengthSqr();
@@ -206,7 +223,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             var facing = be.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
             poses.mulPose(Axis.YP.rotationDegrees(facingAngle(facing)));
             modelPass(poses, form, lit, effects, t, gameTime, partialTick, packedLight, distance,
-                    new CaptureSink(batch));
+                    false, new CaptureSink(batch));
             if (batch.count() == 0 || !batch.seal()) {
                 batch.close();
                 return null;
@@ -236,7 +253,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             MODELS.prepare(shaders);
         }
         // Do not lose the actual machine silhouette when dynamic effects are disabled.
-        int effects = snapshot != null ? snapshot.effects : ModConfig.DYNAMIC_EFFECT_LEVEL.get();
+        int effects = snapshot != null ? snapshot.effects : MachineEffectLevels.forMachine(be);
         var cameraRelative = snapshot != null ? snapshot.cameraRelative
                 : Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
                         .subtract(be.getBlockPos().getCenter());
@@ -257,43 +274,67 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             var facing = be.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
             float yaw = facingAngle(facing);
             poses.mulPose(Axis.YP.rotationDegrees(yaw));
+            if (EarlyFrameGeometry.shadowPass()) {
+                // Iris shadow draws use the same moving silhouette, never the main view's effects queue.
+                modelPass(poses, form, lit, effects, t, gameTime, partialTick, packedLight, distance,
+                        true, (stack, tier, part, light, translucent, brightness, alpha) -> {
+                            var command = prepare(tier, part, false);
+                            if (command != null) drawPrepared(stack, command, buffers, light, brightness, alpha);
+                        });
+                return;
+            }
             var anchorCamera = cameraInLayout(facing, cameraRelative);
-            var anchorView = lit == 0 || EarlyFrameGeometry.shadowPass() ? null : new FrustumIntersection(
-                    new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix())
-                            .mul(poses.last().pose()));
+            var anchorClip = lit == 0 ? null : new Matrix4f(RenderSystem.getProjectionMatrix())
+                    .mul(RenderSystem.getModelViewMatrix()).mul(poses.last().pose());
             float flowTime = CLOCKS.computeIfAbsent(be, key -> new StarOrreryCoreEffects.AccretionClock())
                     .sample((be.getLevel().getGameTime() + (double) partialTick) / 20D,
                             be.getVisualActivity(), effects > 0 && lit > 0);
 
+            boolean gpuAnchors = ANCHORS.capture(buffers, lit, effects, anchorCamera, anchorClip, poses.last().pose(), t);
+            var anchorView = gpuAnchors || anchorClip == null ? null : new FrustumIntersection(anchorClip);
             var gpuRain = StarOrreryGpuRain.capture(poses, buffers, lit, effects, distance, flowTime);
-            boolean parallelWork = !MODELS.gpuActive() || StarOrreryAnchorEffects.hasParallelWork(lit, anchorCamera);
+            boolean resident = snapshot == null && StarOrreryResident.accepts(buffers);
+            boolean parallelWork = !resident && effects > 0 && lit >= 6 && (!MODELS.gpuActive()
+                    || effects > 1 && !gpuAnchors && StarOrreryAnchorEffects.hasParallelWork(lit, anchorCamera));
             StarOrreryModelBatch.Cursor cursor = snapshot == null ? null : snapshot.openCursor();
             try {
                 try (var prepared = parallelWork ? PARALLEL.start(poses, lit, effects, anchorCamera, t, flowTime,
-                        distance, detailed, gpuRain == null, anchorView) : null) {
+                        distance, detailed, gpuRain == null, anchorView, !gpuAnchors) : null) {
                     DrawSink sink = (drawPoses, drawForm, part, light, translucent, brightness, alpha) -> {
                         var command = prepare(drawForm, part, translucent);
                         if (command == null) return;
+                        if (resident && !translucent && brightness == 1 && alpha == 1) {
+                            StarOrreryResident.model(command.id, command.quads, drawPoses.last().pose(), light);
+                            return;
+                        }
                         if (cursor != null && cursor.submit(command.id, command.type, command.quads,
                                 light, brightness, alpha, buffers)) return;
                         drawPrepared(drawPoses, command, buffers, light, brightness, alpha);
                     };
                     // Visual replacement only: the server still requires and preserves the
                     // physical foundation blocks, including their collisions and drops.
-                    modelPass(poses, form, lit, effects, t, gameTime, partialTick, packedLight, distance, sink);
+                    modelPass(poses, form, lit, effects, t, gameTime, partialTick, packedLight, distance, false, sink);
+                    if (lit == 0) return;
 
                     // A fixed, depth-tested ink surface replaces the former geometric ripple rails.
                     StarOrreryWellEffects.render(poses, buffers, lit, effects, distance);
 
                     // Keep the real datum anchors independent of the nebula and ring poses.
-                    StarOrreryNebulaRenderer.enqueue(poses, lit, t, flowTime, effects, distance);
+                    StarOrreryNebulaRenderer.enqueue(be, poses, lit, t, flowTime, effects, distance);
                     int effectRings = StarOrreryEffects.visibleRings(lit, effects, distance);
-                    var crystal = OmniRenderLayers.starOrreryCrystal(buffers);
-                    try (var batch = SingularityShaderVertices.batch(crystal)) {
-                        if (prepared != null) prepared.crystal(crystal);
-                        else {
-                            StarOrreryAnchorEffects.render(poses, crystal, lit, effects, anchorCamera, t, false, anchorView);
-                            if (effectRings > 0) StarOrreryEffects.render(poses, crystal, effectRings, t, detailed, false);
+                    if (resident && effectRings > 0) StarOrreryResident.rails(poses.last().pose(), effectRings, t, detailed);
+                    if (gpuAnchors) {
+                        ANCHORS.submit(buffers, poses.last().pose(), effects, t, false);
+                        if (effectRings == 0) return;
+                    }
+                    if (!resident || !gpuAnchors) {
+                        var crystal = OmniRenderLayers.starOrreryCrystal(buffers);
+                        try (var batch = SingularityShaderVertices.batch(crystal)) {
+                            if (prepared != null) prepared.crystal(crystal);
+                            else {
+                                if (!gpuAnchors) StarOrreryAnchorEffects.render(poses, crystal, lit, effects, anchorCamera, t, false, anchorView);
+                                if (!resident && effectRings > 0) StarOrreryEffects.render(poses, crystal, effectRings, t, detailed, false);
+                            }
                         }
                     }
 
@@ -312,14 +353,17 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
                                 }
                             }
                         }
-                        var glow = OmniRenderLayers.starOrreryGlow(buffers);
-                        try (var batch = SingularityShaderVertices.batch(glow)) {
-                            if (prepared != null) prepared.glow(glow);
-                            else {
-                                StarOrreryEffects.render(poses, glow, effectRings, t, detailed, true);
-                                StarOrreryAnchorEffects.render(poses, glow, lit, effects, anchorCamera, t, true, anchorView);
+                        if (!resident || !gpuAnchors) {
+                            var glow = OmniRenderLayers.starOrreryGlow(buffers);
+                            try (var batch = SingularityShaderVertices.batch(glow)) {
+                                if (prepared != null) prepared.glow(glow);
+                                else {
+                                    if (!resident) StarOrreryEffects.render(poses, glow, effectRings, t, detailed, true);
+                                    if (!gpuAnchors) StarOrreryAnchorEffects.render(poses, glow, lit, effects, anchorCamera, t, true, anchorView);
+                                }
                             }
                         }
+                        if (gpuAnchors && effects > 1) ANCHORS.submit(buffers, poses.last().pose(), effects, t, true);
                         if (gpuRain != null) gpuRain.submit(true);
                         else {
                             var rainGlow = OmniRenderLayers.starOrreryRain(buffers, true);
@@ -346,9 +390,9 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
      * in one place is what makes each prepared command line up with its original draw position.
      */
     private static void modelPass(PoseStack poses, String form, int lit, int effects, float t,
-            long gameTime, float partialTick, int packedLight, double distance, DrawSink sink) {
+            long gameTime, float partialTick, int packedLight, double distance, boolean shadow, DrawSink sink) {
         draw(poses, sink, form, "floating_pedestal", packedLight, false, 1);
-        draw(poses, sink, form, "floating_pedestal_glow", FULL, true, 1);
+        if (!shadow) draw(poses, sink, form, "floating_pedestal_glow", FULL, true, 1);
         // The inverted crystal supports are retired; the well floats above open rings.
         poses.pushPose();
         poses.translate(0, StarOrreryPedestalMotion.DIAL_Y, 0);
@@ -356,7 +400,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         poses.mulPose(Axis.YP.rotation(StarOrreryPedestalMotion.dialRotation(
                 gameTime, partialTick, lit, effects)));
         draw(poses, sink, form, "floating_pedestal_dial", packedLight, false, 1);
-        draw(poses, sink, form, "floating_pedestal_dial_glow", FULL, true, 1);
+        if (!shadow) draw(poses, sink, form, "floating_pedestal_dial_glow", FULL, true, 1);
         poses.popPose();
         draw(poses, sink, form, "floating_front_gem", FULL, false, 1);
         draw(poses, sink, form, "energy_well", FULL, false, 1);
@@ -372,13 +416,15 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             poses.pushPose();
             poses.mulPose(StarOrreryMotion.planeRotation(RING_NORMAL, ring, lit, t));
             poses.mulPose(Axis.YP.rotation(StarOrreryEffects.beltSpin(ring, lit, t)));
-            draw(poses, sink, tierForm, "ring_" + (ring + 1), packedLight, false, 1);
-            if (effects > 1) {
+            String belt = StarOrreryRingLod.part(ring, effects, distance);
+            draw(poses, sink, tierForm, belt, packedLight, false, 1);
+            if (!shadow && effects > 1 && StarOrreryRingLod.variant(belt) == null) {
                 embeddedCrystals(poses, sink, tierForm, ring);
             }
             poses.popPose();
         }
 
+        if (shadow) return;
         if (effects > 1) {
             draw(poses, sink, form, "well_beams", FULL, true, .25F);
         }
@@ -456,6 +502,14 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     }
 
     private static Prepared bake(String form, String part, boolean translucent) {
+        var variant = StarOrreryRingLod.variant(part);
+        if (variant != null) {
+            var original = prepare(form, variant.base(), false);
+            if (original == null) return new Prepared(model(form, part), List.of(), Sheets.cutoutBlockSheet(), false, false);
+            var simplified = variant.simplify(form, original.quads);
+            return simplified == original.quads ? original
+                    : new Prepared(model(form, part), simplified, original.type, false, false);
+        }
         var mc = Minecraft.getInstance();
         // All imported models deliberately disable automatic culling: their
         // oversized geometry lives entirely in the null-side quad list.

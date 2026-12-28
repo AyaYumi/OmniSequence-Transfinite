@@ -27,7 +27,10 @@ class StarComputationEngineGuiAssetsTest {
             assertTrue(used.add(id), "No GuiSync collision at "+id);
             ids.put(matcher.group(2),id);
         }
-        assertEquals(29, used.size());
+        assertEquals(32, used.size());
+        assertEquals(31, ids.get("dynamicEffectOverride"));
+        assertEquals(29, ids.get("repairSummary"));
+        assertEquals(30, ids.get("builtRingsHighWater"));
         assertEquals(20, ids.get("reclaimArmed"));
         assertEquals(21, ids.get("upgrades")); assertEquals(22, ids.get("certifiedLevel"));
         assertEquals(23, ids.get("upgradeTarget")); assertEquals(24, ids.get("upgradeEnergy"));

@@ -174,6 +174,8 @@ public final class BuildingPayloads {
     }
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("3");
+        registrar.playToClient(StarOrreryRepairPayloads.Preview.TYPE, StarOrreryRepairPayloads.Preview.CODEC,
+                (payload, context) -> context.enqueueWork(() -> StarOrreryRepairPayloads.receive(payload)));
         registrar.playToClient(Open.TYPE, Open.CODEC, (payload, context) -> context.enqueueWork(() -> openHandler.accept(payload)));
         registrar.playToClient(Preview.TYPE, Preview.CODEC, (payload, context) -> context.enqueueWork(() -> previewHandler.accept(payload)));
         registrar.playToClient(Details.TYPE, Details.CODEC, (payload, context) -> context.enqueueWork(() -> detailsHandler.accept(payload)));

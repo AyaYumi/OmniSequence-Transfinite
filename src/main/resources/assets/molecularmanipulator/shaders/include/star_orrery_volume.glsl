@@ -12,8 +12,20 @@ uniform mat4 NebulaToCamera;
 uniform float VolumeFogStart;
 uniform float VolumeFogEnd;
 uniform int VolumeFogShape;
+uniform vec2 PackedColumns;
 
 const float TAU = 6.28318530718;
+
+// Group each checkerboard parity in adjacent 8-wide runs, so lanes that
+// reuse history can leave together. This permutation is its own inverse.
+// Never permute a partial tile across the scissored projection boundary.
+ivec2 nebulaTexel(ivec2 pixel, vec2 columns) {
+    int tile = pixel.x & ~15;
+    if (tile >= int(columns.x) && tile + 16 <= int(columns.y)) {
+        pixel.x ^= ((pixel.x ^ (pixel.x >> 3) ^ pixel.y) & 1) * 9;
+    }
+    return pixel;
+}
 
 vec3 viewPoint(vec2 uv, float depth) {
     vec4 p = InverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -66,7 +78,7 @@ vec3 galaxySpace(vec3 p) {
 vec4 medium(vec3 point) {
     vec3 p = galaxySpace(point / FieldRadius);
     float radius = max(length(p.xz),0.0001);
-    float azimuth = atan(p.z,p.x);
+    float originalX = p.x;
     float phase = fract(NebulaTime/4.0+floor(p.y*12.0)*0.271);
     float glitch = smoothstep(0.78,0.82,phase)*(1.0-smoothstep(0.84,0.87,phase))*Dynamics;
     p.x += glitch*0.018*sin(NebulaTime*63.0+p.y*40.0);
@@ -85,6 +97,7 @@ vec4 medium(vec3 point) {
             *(1.0-smoothstep(0.82,0.97,radius))*Dynamics;
     if (max(vertical,diffuseVertical)*edge+bulge+feedEnvelope < 0.000001) return vec4(0.0);
 
+    float azimuth = atan(p.z,originalX);
     vec3 warped = p;
     warped.xz = rotate(3.8*log(radius+0.06)+FlowTime*0.10)*warped.xz;
     float turbulence = clouds(warped*19.0+vec3(0,FlowTime*0.065,0));
@@ -132,12 +145,23 @@ vec4 integrateNebula(vec2 uv) {
     float far = min(-b+sqrt(discriminant),surfaceDistance(uv));
     if (far<=near) return vec4(0,0,0,1);
 
-    int steps = Detail>0.5 ? 64 : 36;
+    int steps = Detail < -0.5 ? 24 : (Detail>0.5 ? 64 : 36);
     float stride = (far-near)/float(steps);
+    // Beyond |galaxy Y| = 0.58 even the bulge is below the density cutoff.
+    // Clip indices, not the integration interval: keep the original midpoint grid and opacity.
+    float y0 = (rotate(0.96)*(origin+ray*near).yz).x/FieldRadius;
+    float dy = (rotate(0.96)*ray.yz).x*stride/FieldRadius;
+    int first = 0;
+    int end = steps;
+    if (abs(dy) > 0.000001) {
+        vec2 limits = (vec2(-0.58,0.58)-y0)/dy;
+        first = max(0,int(floor(min(limits.x,limits.y))));
+        end = min(steps,int(ceil(max(limits.x,limits.y))));
+    } else if (abs(y0) > 0.581) return vec4(0,0,0,1);
     vec3 radiance = vec3(0.0);
     float transmittance = 1.0;
-    for (int i=0;i<64;i++) {
-        if (i>=steps || transmittance<0.015) break;
+    for (int i=first;i<end;i++) {
+        if (transmittance<0.015) break;
         vec3 point = origin+ray*(near+(float(i)+0.5)*stride);
         float visibility = linear_fog_fade(fog_distance((NebulaToCamera*vec4(point,1.0)).xyz,
                 VolumeFogShape),VolumeFogStart,VolumeFogEnd);

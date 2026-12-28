@@ -158,6 +158,50 @@ class StarOrreryGpuComputeTest {
         }
     }
 
+    @Test void packedIrisAttributesMatchGenericWriterIncludingDegeneratesAndMixedMaterialIds() throws IOException {
+        int shader = compile("effect_attributes.comp");
+        int count = 65 * 4;
+        var source = MemoryUtil.memAlloc(count * 24);
+        var generic = MemoryUtil.memAlloc(count * 56 + 16);
+        var packed = MemoryUtil.memAlloc(count * 54 + 16);
+        int[] buffers = new int[2];
+        GL15.glGenBuffers(buffers);
+        try {
+            var random = new java.util.Random(92);
+            for (int vertex = 0; vertex < count; vertex++) {
+                for (int axis = 0; axis < 3; axis++) source.putFloat(vertex < 4 ? 0 : random.nextFloat() * 16 - 8);
+                source.putInt(random.nextInt()).putLong(random.nextLong());
+            }
+            upload(buffers[0], source.flip());
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, buffers[0]);
+            GL20.glUseProgram(shader);
+            GL30.glUniform1ui(uniform(shader, "QuadCount"), count / 4);
+            GL20.glUniform4i(uniform(shader, "Attributes"), 24, 28, 32, 36);
+            GL20.glUniform2i(uniform(shader, "Extended"), 42, 50);
+            for (var output : new ByteBuffer[]{generic, packed}) {
+                int stride = output == generic ? 56 : 54;
+                MemoryUtil.memSet(output, output == generic ? 0x77 : 0x55);
+                upload(buffers[1], output);
+                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, buffers[1]);
+                GL20.glUniform4i(uniform(shader, "Layout"), stride, 0, 12, 16);
+                GL43.glDispatchCompute(2, 1, 1);
+                GL43.glMemoryBarrier(GL43.GL_BUFFER_UPDATE_BARRIER_BIT);
+                GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0, output);
+            }
+            for (int i = 0; i < count; i++) for (int j = 0; j < 54; j++)
+                assertEquals(generic.get(i * 56 + j), packed.get(i * 54 + j), "vertex=" + i + " byte=" + j);
+            for (int i = count * 54; i < packed.capacity(); i++) assertEquals(0x55, packed.get(i));
+            assertEquals(GL11.GL_NO_ERROR, GL11.glGetError());
+        } finally {
+            GL20.glUseProgram(0);
+            GL20.glDeleteProgram(shader);
+            GL15.glDeleteBuffers(buffers);
+            MemoryUtil.memFree(source);
+            MemoryUtil.memFree(generic);
+            MemoryUtil.memFree(packed);
+        }
+    }
+
     @Test void modelUpdatesPreserveUnalignedStaticBytesAcrossRepeatedMirroredAndLitTransforms() {
         int stride = 54, quads = 65, count = quads * 4, bytes = stride * count;
         var source = MemoryUtil.memAlloc(bytes + 16);
@@ -200,11 +244,8 @@ class StarOrreryGpuComputeTest {
                     GL20.glUniformMatrix4fv(uniform(transform, "Pose"), false, pose.get(stack.mallocFloat(16)));
                     GL20.glUniformMatrix3fv(uniform(transform, "NormalPose"), false, normalPose.get(stack.mallocFloat(9)));
                 }
-                GL30.glUniform1ui(uniform(transform, "SceneLight"), light);
-                GL30.glUniform1ui(uniform(transform, "Color"), color);
-                GL30.glUniform2ui(uniform(transform, "Material"), material, item);
-                GL20.glUniform1i(uniform(transform, "NormalizeNormal"), normalize ? 1 : 0);
-                GL20.glUniform1i(uniform(transform, "Mirrored"), mirrored ? 1 : 0);
+                GL30.glUniform4ui(uniform(transform, "Appearance[0]"), light, color, material, item);
+                GL30.glUniform1ui(uniform(transform, "Flags[0]"), (normalize ? 1 : 0) | (mirrored ? 2 : 0));
                 GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
                 GL43.glDispatchCompute((quads + 63) / 64, 1, 1);
                 GL43.glMemoryBarrier(GL43.GL_BUFFER_UPDATE_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
@@ -240,6 +281,69 @@ class StarOrreryGpuComputeTest {
             GL15.glDeleteBuffers(buffers);
             MemoryUtil.memFree(source);
             MemoryUtil.memFree(seed);
+            MemoryUtil.memFree(actual);
+        }
+    }
+
+    @Test void residentInstancesUseIndependentPosesAndAttributesAndKeepPartialBatchTailUntouched() {
+        int stride = 54, quads = 65, bytes = stride * quads * 4;
+        var source = MemoryUtil.memCalloc(bytes);
+        var actual = MemoryUtil.memAlloc(bytes * 8);
+        int[] buffers = new int[3];
+        GL15.glGenBuffers(buffers);
+        try (var stack = MemoryStack.stackPush()) {
+            for (int at = 0; at < bytes; at += stride) {
+                source.putFloat(at, at / stride);
+                source.putInt(at + 16, at * 12345);
+                source.put(at + 34, (byte) 127);
+                source.put(at + 50, (byte) 127);
+                source.put(at + 53, (byte) -127);
+            }
+            upload(buffers[0], source);
+            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, buffers[2]);
+            StarOrreryGpuModels.seedInstances(buffers[0], buffers[1], bytes, 8);
+            assertEquals(buffers[2], GL11.glGetInteger(GL31.GL_COPY_READ_BUFFER));
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, buffers[0]);
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, buffers[1]);
+            GL20.glUseProgram(transform);
+            GL20.glUniform4i(uniform(transform, "Layout"), stride, 12, 28, 32);
+            GL20.glUniform3i(uniform(transform, "Extended"), 36, 42, 50);
+            GL30.glUniform1ui(uniform(transform, "QuadCount"), quads);
+            for (int instances : new int[]{8, 3}) {
+                var poses = stack.mallocFloat(16 * instances);
+                var normals = stack.mallocFloat(9 * instances);
+                var appearances = stack.mallocInt(4 * instances);
+                var flags = stack.mallocInt(instances);
+                for (int i = 0; i < instances; i++) {
+                    new Matrix4f().translation(i * 2, instances, 0).get(i * 16, poses);
+                    new Matrix3f().scaling(1, 1, .5F).get(i * 9, normals);
+                    appearances.put(i * 23).put(0xAABBCC00 + i).put(0x7F001000 + i).put(300 + i);
+                    flags.put(i & 3);
+                }
+                GL20.glUniformMatrix4fv(uniform(transform, "Pose[0]"), false, poses);
+                GL20.glUniformMatrix3fv(uniform(transform, "NormalPose[0]"), false, normals);
+                GL30.glUniform4uiv(uniform(transform, "Appearance[0]"), appearances.flip());
+                GL30.glUniform1uiv(uniform(transform, "Flags[0]"), flags.flip());
+                GL43.glDispatchCompute(2, instances, 1);
+                GL43.glMemoryBarrier(GL43.GL_BUFFER_UPDATE_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
+                GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0, actual);
+                for (int i = 0; i < 8; i++) for (int at = 0; at < bytes; at += stride) {
+                    int dst = i * bytes + at;
+                    assertEquals(at / stride + i * 2, actual.getFloat(dst));
+                    assertEquals(i < instances ? instances : 8, actual.getFloat(dst + 4));
+                    assertEquals(0xAABBCC00 + i, actual.getInt(dst + 12));
+                    assertEquals(at * 12345, actual.getInt(dst + 16));
+                    assertEquals(i * 23, actual.getInt(dst + 28));
+                    assertEquals(((i & 1) == 0 ? 63 : 127) * ((i & 2) == 0 ? 1 : -1), actual.get(dst + 34));
+                    assertEquals(0x7F001000 + i, actual.getInt(dst + 36));
+                    assertEquals(300 + i, actual.getShort(dst + 40));
+                    assertEquals(-127, actual.get(dst + 53));
+                }
+            }
+            assertEquals(GL11.GL_NO_ERROR, GL11.glGetError());
+        } finally {
+            GL15.glDeleteBuffers(buffers);
+            MemoryUtil.memFree(source);
             MemoryUtil.memFree(actual);
         }
     }

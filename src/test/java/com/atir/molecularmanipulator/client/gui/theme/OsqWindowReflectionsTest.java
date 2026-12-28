@@ -18,9 +18,9 @@ import org.junit.jupiter.api.Test;
 class OsqWindowReflectionsTest {
     private static final Path ASSETS = Path.of("src/main/resources/assets/molecularmanipulator");
 
-    @Test void allTwentyFiveLayoutsAndEveryNestedTabFaceUseTheSharedMaterials() throws Exception {
+    @Test void allTwentyFourLayoutsAndEveryNestedTabFaceUseTheSharedMaterials() throws Exception {
         var files = layouts();
-        assertEquals(25, files.size());
+        assertEquals(24, files.size());
         int glass = 0, connected = 0, single = 0;
         for (var file : files) {
             var layout = json(file);
@@ -41,7 +41,7 @@ class OsqWindowReflectionsTest {
                 }
             }
         }
-        assertEquals(136, glass, "Include popups and externally drawn handheld rows");
+        assertEquals(129, glass, "Include popups and externally drawn handheld rows");
         assertEquals(42, connected, "Every selected tab contour, including the dark feature tab");
         assertEquals(8, single, "Compact variants use the same shared frame at their own dimensions");
     }
@@ -107,7 +107,7 @@ class OsqWindowReflectionsTest {
         String orrery = source("client/StarComputationEngineScreen");
         assertTrue(orrery.contains("RECIPE_COMPACT=27;"));
         assertTrue(orrery.contains("configureRecipePage();imageWidth=ui.layout.width;"
-                + "imageHeight=ui.layout.height-(recipesPage?RECIPE_COMPACT:0);"));
+                + "imageHeight=ui.layout.height-(recipesPage?RECIPE_COMPACT:0)+24;"));
         assertTrue(orrery.contains("if(!recipesPage)return;"));
         assertTrue(orrery.contains("for(Stringid:List.of(\"window\",\"armillary\")){varsurface=ui.layout.find(id);surface.h-=RECIPE_COMPACT;"));
         assertTrue(orrery.contains("List.of(\"inv\",\"net\",\"unlock\",\"prerequisites\",\"guide\").contains(entry.id)){entry.y-=RECIPE_COMPACT;"));
@@ -145,7 +145,7 @@ class OsqWindowReflectionsTest {
         return switch (layout.get("screen").getAsString()) {
             case "building_access_terminal" -> panel.equals("panel.5");
             case "fab_overview" -> panel.equals("progress");
-            case "omni_core", "omni_core_legacy" -> panel.equals("compute");
+            case "omni_core" -> panel.equals("compute");
             case "seq_center_overview" -> panel.equals("prod");
             case "sing_compact" -> panel.equals("info");
             case "sing_duplication" -> panel.equals("rate");

@@ -26,6 +26,7 @@ import com.atir.molecularmanipulator.building.BuildingTransfer;
 import com.atir.molecularmanipulator.integration.FtbTeamOwnership;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.menu.StarComputationEngineMenu;
 import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import java.util.EnumSet;
@@ -67,13 +68,15 @@ import org.jetbrains.annotations.Nullable;
 
 /** Server-side owner of the central 3x3x3 body, physical foundation and nine anchor rings. */
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID)
-public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlockEntity implements SequenceWirelessHost {
+public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlockEntity
+        implements MachineEffectHost, SequenceWirelessHost {
     private static final int CHECK_INTERVAL = 10;
     private static final int STAR_ORRERY_LAYOUT_VERSION = 2;
     private static final int[] STAR_ORRERY_NODE_LEVELS = {1, 3, 6, 7, 9};
     /** Deferred chunk-local repair also covers orphaned shells whose controller no longer exists. */
     private static final Map<ServerLevel, Set<ChunkPos>> LEGACY_VISUAL_CHUNKS = new WeakHashMap<>();
 
+    private final MachineEffectSettings machineEffects = new MachineEffectSettings();
     private final SequenceWirelessLink wirelessLink = new SequenceWirelessLink(this, () -> 16.0);
     private boolean formed;
     private boolean needsStateSync = true;
@@ -110,9 +113,10 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         getMainNode().setFlags(GridFlags.REQUIRE_CHANNEL).setIdlePowerUsage(16);
     }
 
+    @Override public MachineEffectSettings getMachineEffects() { return machineEffects; }
     @Override public SequenceWirelessLink getWirelessLink() { return wirelessLink; }
     @Override public void refreshRemoteConnection() {
-        wirelessLink.update(false, isFormed() ? MolecularCenterBlockEntity.QuantumLinkState.CONNECTED
+        wirelessLink.update(isFormed() ? MolecularCenterBlockEntity.QuantumLinkState.CONNECTED
                 : MolecularCenterBlockEntity.QuantumLinkState.STRUCTURE_INCOMPLETE);
     }
     @Override public void onReady() {
@@ -179,6 +183,12 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     }
 
     public int getCertifiedLevel() { return upgrade.certifiedLevel(); }
+    public int getBuiltRingsHighWater() { return upgrade.builtRingsHighWater(); }
+    public int maxRepairableRing() {
+        var rule = upgrade.targetLevel() >= 4 && level instanceof ServerLevel
+                ? StarComputationUpgrades.rule(level, upgrade.targetLevel()) : null;
+        return upgrade.maxRepairableRing(rule != null && rule.recipe().autoBuild());
+    }
     public int getUpgradeTarget() { return upgrade.targetLevel(); }
     public double getUpgradeEnergy() { return upgrade.paidEnergy(); }
     public boolean isUpgradeRunning() { return upgrade.running(); }
@@ -485,8 +495,13 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
 
     public boolean canInteract(Player player) {
         if (player.level() != level || isRemoved()) return false;
-        if (player.distanceToSqr(worldPosition.getCenter()) <= 64
-                || com.atir.molecularmanipulator.terminal.BuildingTerminal.canAccess(player, this)) return true;
+        return player.distanceToSqr(worldPosition.getCenter()) <= 64
+                || com.atir.molecularmanipulator.terminal.BuildingTerminal.canAccess(player, this)
+                || isNearManagedAnchor(player);
+    }
+
+    public boolean isNearManagedAnchor(Player player) {
+        if (player.level() != level || isRemoved()) return false;
         // Distant access is through a real ring member, never a nearby retired column.
         var pos = player.blockPosition();
         for (var member : managedAnchors.keySet()) {
@@ -497,13 +512,50 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     }
 
     public void openMenu(Player player) {
-        if (player instanceof ServerPlayer server && isFormed() && canInteract(player)) {
+        if (player instanceof ServerPlayer server && canInteract(player) && !BuildingTransfer.restoring(this)) {
+            var locator = MenuLocators.forBlockEntity(this);
+            var type = ModContent.STAR_COMPUTATION_ENGINE_MENU.get();
+            if (BuildingMenu.isAlreadyOpen(server, type, this, locator)) return;
+            refreshStructureNow();
             bindOwner(server);
-            MenuOpener.open(ModContent.STAR_COMPUTATION_ENGINE_MENU.get(), player, MenuLocators.forBlockEntity(this));
+            MenuOpener.open(type, server, locator);
         }
     }
 
     public void refreshStructureNow() { refreshStructure(); }
+
+    /** Zero repairs only the central body and base. Never accept a client-supplied certification ceiling. */
+    public StarOrreryRepair.Result repairStructure(int target, boolean allowPartial, ServerPlayer player) {
+        if (!(level instanceof ServerLevel server) || !canInteract(player)
+                || !StarOrreryRepair.permitted(server, player, worldPosition)) {
+            return StarOrreryRepair.Result.fail("permission", worldPosition);
+        }
+        refreshStructureNow();
+        if (target < 0 || target > maxRepairableRing()) return StarOrreryRepair.Result.fail("failed", null);
+        var result = StarOrreryRepair.execute(this, player, target == 0 || !isFormed(), target, allowPartial);
+        if (!isRemoved()) refreshStructureNow();
+        return result;
+    }
+
+    public boolean alignFacing(ServerPlayer player) {
+        if (!(level instanceof ServerLevel server) || !canInteract(player)
+                || !StarOrreryRepair.permitted(server, player, worldPosition)) return false;
+        refreshStructureNow();
+        var facing = StarOrreryRepair.suggest(this).facing();
+        if (facing == null) return false;
+        var previous = getBlockState();
+        var snapshot = net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(), level, worldPosition);
+        if (!level.setBlock(worldPosition, previous.setValue(HorizontalDirectionalBlock.FACING, facing), Block.UPDATE_CLIENTS)) return false;
+        if (net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                snapshot, previous, player)).isCanceled()) {
+            snapshot.restore(Block.UPDATE_CLIENTS);
+            return false;
+        }
+        // Formed anchors still carry the old facing, which would reject the new scan.
+        resetManagedAnchors(server);
+        refreshStructureNow();
+        return true;
+    }
 
     /** Transient diagnostics; never treated as saved formation or research credit. */
     @Nullable public StarOrreryFoundation.Scan getFoundationScan() { return foundationScan; }
@@ -776,6 +828,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         pendingLitRings = 0;
         starOrreryValidated = true;
         if (scan.resolved() && upgrade.migrateVerified(lit)) saveChanges();
+        if (upgrade.recordBuiltRings(lit)) saveChanges();
         syncVisualState();
     }
 
@@ -1057,6 +1110,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         wirelessLink.save(tag);
+        machineEffects.save(tag);
         tag.putBoolean("formed", formed);
         tag.putBoolean("entropy_overclocked", isOverclocked());
         tag.putInt("entropy_unlocks", legacyUnlockMask);
@@ -1076,6 +1130,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         data.writeByte(0); // Retired shell connection mask; retain the update-stream layout.
         data.writeByte(syncedLitRings);
         data.writeByte(visualActivity);
+        machineEffects.write(data);
     }
 
     @Override
@@ -1091,6 +1146,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         syncedLitRings = nextLit;
         visualActivity = nextActivity;
         starOrreryValidated = true;
+        changed |= machineEffects.read(data);
         return changed;
     }
 
@@ -1098,6 +1154,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
         wirelessLink.load(tag);
         super.loadTag(tag, registries);
+        machineEffects.load(tag);
         formed = tag.getBoolean("formed");
         upgrade.load(tag);
         upgradeStatus = upgrade.running() ? "restoring" : upgrade.targetLevel() != 0 ? "paused" : "idle";

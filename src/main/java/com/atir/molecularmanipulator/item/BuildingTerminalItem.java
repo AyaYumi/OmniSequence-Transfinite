@@ -29,7 +29,13 @@ public final class BuildingTerminalItem extends Item implements IMenuItem {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        if (!level.isClientSide()) MenuOpener.open(BuildingTerminalMenu.TYPE, player, MenuLocators.forHand(player, hand));
+        if (!level.isClientSide()) {
+            var locator = MenuLocators.forHand(player, hand);
+            if (!(player.containerMenu instanceof BuildingTerminalMenu open && open.isValidMenu()
+                    && locator.equals(open.getLocator()) && open.stillValid(player))) {
+                MenuOpener.open(BuildingTerminalMenu.TYPE, player, locator);
+            }
+        }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
     }
 

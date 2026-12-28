@@ -2,6 +2,10 @@ package com.atir.molecularmanipulator.client.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -82,6 +86,270 @@ class StarOrreryNebulaGpuTest {
         GLFW.glfwTerminate();
     }
 
+    @Test void anchorInstancesCarryIndependentTransformsColorsAndAnimationAndRestoreBindings() throws IOException {
+        int program = link("star_orrery_anchor.vsh", "star_orrery_color.fsh");
+        try (var target = new Target(384, 192, GL30.GL_RGBA32F); var storage = new ByteBufferBuilder(512)) {
+            assertTrue(StarOrreryGpuAnchors.supports(program));
+            assertFalse(StarOrreryGpuAnchors.supports(marchProgram));
+            GL20.glUseProgram(program);
+            for (String name : new String[]{"ModelViewMat", "ProjMat"})
+                GL20.glUniformMatrix4fv(uniform(program, name), false, new Matrix4f().get(new float[16]));
+            GL20.glUniform4f(uniform(program, "ColorModulator"), 1, 1, 1, 1);
+            GL20.glUniform1f(uniform(program, "FogStart"), 100);
+            GL20.glUniform1f(uniform(program, "FogEnd"), 200);
+            GL20.glUniform1i(uniform(program, "FogShape"), 0);
+            GL30.glBindVertexArray(vao);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vertices);
+            for (int kind = 0; kind < 4; kind++) try (var mesh = new StarOrreryGpuAnchors.Mesh(kind)) {
+                float[] previous = null;
+                for (float phase : new float[]{0, .5F}) {
+                    var builder = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+                    var pose = new Matrix4f().scaling(1, 2, 1);
+                    StarOrreryGpuAnchors.instance(builder, pose, -.5F, 0, 0, phase, kind, 0xff0000);
+                    StarOrreryGpuAnchors.instance(builder, pose, .5F, 0, 0, phase, kind, 0x0000ff);
+                    target.clear(0, 0, 0, 0);
+                    try (var data = builder.buildOrThrow()) { mesh.draw(program, data.vertexBuffer()); }
+                    assertEquals(vao, GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING));
+                    assertEquals(vertices, GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING));
+                    float[] pixels = target.read();
+                    int left = 0, right = 0;
+                    for (int i = 0; i < pixels.length; i += 4) {
+                        if (pixels[i + 3] == 0) continue;
+                        assertEquals(kind == 3 ? 28F / 255 : 1, pixels[i + 3], .0001F);
+                        if (i / 4 % target.width < target.width / 2 && pixels[i] > pixels[i + 2]) left++;
+                        if (i / 4 % target.width >= target.width / 2 && pixels[i] < pixels[i + 2]) right++;
+                    }
+                    assertTrue(left > 20 && right > 20, "Both instances must draw for kind " + kind);
+                    if (previous != null) assertTrue(rgbDifference(previous, pixels) > .1F);
+                    previous = pixels;
+                }
+            }
+        } finally {
+            GL20.glUseProgram(0);
+            GL20.glDeleteProgram(program);
+        }
+    }
+
+    @Test void compactRainCanDrawDirectlyWithoutIrisAttributeExpansion() throws IOException {
+        int program = link("star_orrery_color.vsh", "star_orrery_color.fsh");
+        int array = GL30.glGenVertexArrays(), vbo = GL15.glGenBuffers();
+        try (var target = new Target(32,32,GL30.GL_RGBA32F); var stack = MemoryStack.stackPush()) {
+            var records = stack.malloc(3 * 24);
+            for (int i = 0; i < 3; i++) {
+                records.putFloat(i == 1 ? 3 : -1).putFloat(i == 2 ? 3 : -1).putFloat(0);
+                records.putInt(0x804020FF).putLong(-1L);
+            }
+            GL30.glBindVertexArray(array);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, records.flip(), GL15.GL_STATIC_DRAW);
+            StarOrreryGpuRain.bindCompact();
+            configureColor(program);
+            target.clear(0,0,0,0);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES,0,3);
+            float[] result = target.read();
+            for (int i = 0; i < result.length; i += 4) {
+                assertEquals(1F, result[i]);
+                assertEquals(32F/255, result[i+1], 1e-5F);
+                assertEquals(64F/255, result[i+2], 1e-5F);
+                assertEquals(128F/255, result[i+3], 1e-5F);
+            }
+        } finally {
+            GL30.glDeleteVertexArrays(array);
+            GL15.glDeleteBuffers(vbo);
+            restoreProgram(program);
+        }
+    }
+
+    @Test void residentRingsBatchIndependentPosesAndRetainMovingPulses() throws IOException {
+        int program = link("star_orrery_ring.vsh", "star_orrery_color.fsh");
+        try (var target = new Target(512, 256, GL30.GL_RGBA32F)) {
+            assertTrue(StarOrreryResident.usable(program, true));
+            configureColor(program);
+            for (boolean detailed : new boolean[]{false, true}) for (boolean glow : new boolean[]{false, true}) {
+                try (var mesh = new StarOrreryResident.Mesh(0, detailed, glow)) {
+                    float[] before = null;
+                    for (float time : new float[]{0, 1}) {
+                        target.clear(0, 0, 0, 0);
+                        for (int i = 0; i < 6; i++) {
+                            var pose = new Matrix4f().translation(i % 2 == 0 ? -.5F : .5F, 0, 0)
+                                    .scale(.05F, .095F, .05F).rotateX(.84F);
+                            mesh.add(pose, time * .7F, time, time * .4F);
+                        }
+                        mesh.draw(program);
+                        float[] pixels = target.read();
+                        int left = 0, right = 0;
+                        for (int i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) {
+                            assertEquals(glow, pixels[i] < .2F);
+                            if (i / 4 % target.width < 256) left++; else right++;
+                        }
+                        assertTrue(left > 40 && right > 40);
+                        if (before != null) assertTrue(rgbDifference(before, pixels) > .1F);
+                        before = pixels;
+                    }
+                }
+            }
+        } finally { restoreProgram(program); }
+    }
+
+    @Test void residentModelLinksAgainstVanillaCutoutAndBatchesLightAndPose() throws IOException {
+        int program = link("star_orrery_model.vsh", "rendertype_entity_cutout.fsh");
+        try (var target = new Target(256, 128, GL30.GL_RGBA32F);
+                var white = new Target(16, 16, GL30.GL_RGBA32F);
+                var light = new Target(16, 16, GL30.GL_RGBA32F);
+                var mesh = new StarOrreryResident.Mesh(new StarOrreryRingLod(0, true).bake(null, null))) {
+            assertTrue(StarOrreryResident.usable(program, false));
+            configureColor(program);
+            white.clear(1,1,1,1);
+            float[] map = solid(16,16,1,0,0);
+            map[1020] = 0; map[1021] = 1;
+            light.upload(map);
+            for (int i = 0; i < 3; i++) {
+                bindTexture(i, i == 2 ? light.color : white.color);
+                GL20.glUniform1i(uniform(program, "Sampler" + i), i);
+            }
+            target.clear(0,0,0,0);
+            mesh.add(new Matrix4f().translation(-.5F,0,0).scale(.05F), 0,0,0);
+            mesh.add(new Matrix4f().translation(.5F,0,0).scale(.05F), 240,240,0);
+            StarOrreryPerformance.NEBULA.begin();
+            mesh.draw(program);
+            StarOrreryPerformance.NEBULA.end();
+            float[] pixels = target.read();
+            StarOrreryPerformance.finishFrame();
+            int left = 0, right = 0;
+            for (int i = 0; i < pixels.length; i += 4) {
+                if (i / 4 % target.width < 128 && pixels[i] > 0) left++;
+                if (i / 4 % target.width >= 128 && pixels[i+1] > 0) right++;
+            }
+            assertTrue(left > 10 && right > 10);
+        } finally {
+            StarOrreryPerformance.clear();
+            restoreProgram(program);
+        }
+    }
+
+    private static void restoreProgram(int program) {
+        GL30.glBindVertexArray(vao);
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vertices);
+        GL20.glUseProgram(0);
+        GL20.glDeleteProgram(program);
+    }
+
+    private static void configureColor(int program) {
+        GL20.glUseProgram(program);
+        for (String name : new String[]{"ModelViewMat", "ProjMat"})
+            GL20.glUniformMatrix4fv(uniform(program, name), false, new Matrix4f().get(new float[16]));
+        GL20.glUniform4f(uniform(program, "ColorModulator"), 1, 1, 1, 1);
+        GL20.glUniform1f(uniform(program, "FogStart"), 100);
+        GL20.glUniform1f(uniform(program, "FogEnd"), 200);
+        GL20.glUniform1i(uniform(program, "FogShape"), 0);
+    }
+
+    @Test void temporalReuseIsBoundedByDepthMovementAndPreviousValidity() {
+        try (var rig = new Rig(129, 97); var history = new Target(65, 49, GL30.GL_RGBA16F)) {
+            var field = rig.volume(60, 256, new Matrix4f().translation(0, 0, -28), 1);
+            rig.depth(1);
+            rig.march(field, rig.marchBounds());
+            var reference = rig.volume.read();
+            history.upload(reference);
+            try {
+                for (int i = 0; i < 5; i++) {
+                    rig.depth(i == 3 ? projectedDepth(field.projection, 3) : 1);
+                    rig.volume.bind();
+                    rig.configure(marchProgram, field);
+                    bindTexture(1, history.color);
+                    GL20.glUniform1i(uniform(marchProgram, "HistoryColor"), 1);
+                    GL20.glUniform1i(uniform(marchProgram, "HistoryMode"), 2);
+                    GL20.glUniform4f(uniform(marchProgram, "LastBounds"), 0,0, i == 1 ? 0 : 65,49);
+                    var clip = new Matrix4f(field.projection).mul(field.pose);
+                    if (i == 2) clip.translate(10,0,0);
+                    if (i == 4) history.clear(9,7,5,-1);
+                    rig.volume.bind();
+                    GL20.glUniformMatrix4fv(uniform(marchProgram, "LastClip"), false, clip.get(new float[16]));
+                    draw(rig.marchBounds());
+                    var actual = rig.volume.read();
+                    int reused = 0;
+                    for (int j = 3; j < actual.length; j += 4) {
+                        if (actual[j] < 0) reused++;
+                        actual[j] = Math.abs(actual[j]);
+                    }
+                    if (i == 3) assertIdentity(actual,"New foreground must reject history");
+                    else {
+                        if (i == 0) assertTrue(reused > 50 && reused < 65*49/2);
+                        else assertEquals(0, reused);
+                        assertPixels(reference, actual, .001F, "History fixture " + i);
+                    }
+                }
+            } finally {
+                GL20.glUseProgram(marchProgram);
+                GL20.glUniform1i(uniform(marchProgram, "HistoryMode"), 0);
+            }
+        }
+    }
+
+    @Test void packedCheckerboardPreservesReprojectionAndOddClippedEdges() {
+        try (var rig = new Rig(243, 151); var previous = new Target(122, 76, GL30.GL_RGBA16F)) {
+            var field = rig.volume(65, 256, new Matrix4f().translation(0, 0, -28), 1);
+            rig.depth(1);
+            rig.scene.upload(checkerboard(243, 151));
+            var first = new Rect(3, 0, 108, 76);
+            var second = new Rect(13, 0, 103, 76);
+            var clip = new Matrix4f(field.projection).mul(field.pose).get(new float[16]);
+            float[] reference = null;
+            for (boolean packed : new boolean[]{false, true}) {
+                GL20.glUseProgram(marchProgram);
+                GL20.glUniform1i(uniform(marchProgram, "HistoryMode"), 1);
+                GL20.glUniform2f(uniform(marchProgram, "PackedColumns"), first.x, packed ? first.right() : 0);
+                rig.march(field, first);
+                float[] history = rig.volume.read();
+                // Distinct history makes an incorrect old-texel address observable.
+                for (int i = 0; i < history.length; i += 4) history[i] *= .5F;
+                previous.upload(history);
+                bindTexture(1, previous.color);
+                GL20.glUniform1i(uniform(marchProgram, "HistoryColor"), 1);
+                GL20.glUniform1i(uniform(marchProgram, "HistoryMode"), 2);
+                GL20.glUniform4f(uniform(marchProgram, "LastBounds"), first.x, 0, first.right(), first.top());
+                GL20.glUniformMatrix4fv(uniform(marchProgram, "LastClip"), false, clip);
+                GL20.glUniform2f(uniform(marchProgram, "PackedColumns"), second.x, packed ? second.right() : 0);
+                rig.march(field, second);
+                GL20.glUseProgram(compositeProgram);
+                GL20.glUniform2f(uniform(compositeProgram, "PackedColumns"), second.x, packed ? second.right() : 0);
+                var actual = rig.composite(field, false, second, rig.sceneBounds());
+                if (!packed) reference = actual;
+                else assertPixels(reference, actual, 0F, "Reordering must preserve every output component");
+            }
+        } finally {
+            for (int program : new int[]{compositeProgram, marchProgram}) {
+                GL20.glUseProgram(program);
+                GL20.glUniform2f(uniform(program, "PackedColumns"), 0, 0);
+            }
+            GL20.glUniform1i(uniform(marchProgram, "HistoryMode"), 0);
+        }
+    }
+
+    @Test void hardwareBlendMatchesSceneCopyWithOverlappingHdrVolumes() {
+        try (var rig = new Rig(67,51)) {
+            var field = rig.volume(60, 256, new Matrix4f().translation(0, 0, -28), 1);
+            rig.depth(1);
+            rig.scene.upload(checkerboard(67,51));
+            for (int i = 0; i < 2; i++) {
+                rig.volume.clear(.75F,.25F,.5F,.375F);
+                var expected = rig.composite(field, false, rig.marchBounds(), rig.sceneBounds());
+                GL20.glUniform1i(uniform(compositeProgram, "HardwareBlend"), 1);
+                GL11.glEnable(GL11.GL_BLEND);
+                GL14.glBlendFuncSeparate(GL11.GL_ONE, GL11.GL_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+                try {
+                    rig.volume.clear(.75F,.25F,.5F,-.375F);
+                    assertPixels(expected,rig.composite(field, false, rig.marchBounds(), rig.sceneBounds()),
+                            2e-5F,"Hardware transmittance must match native HDR composition");
+                } finally {
+                    GL11.glDisable(GL11.GL_BLEND);
+                    GL20.glUniform1i(uniform(compositeProgram, "HardwareBlend"), 0);
+                }
+                rig.scene.upload(expected);
+            }
+        }
+    }
+
     @Test void emptyRaysDepthClippingAndFogWriteIdentityInsteadOfLeavingStaleRadiance() {
         try (var rig = new Rig(65, 49)) {
             float[] background = checkerboard(rig.width, rig.height);
@@ -135,7 +403,7 @@ class StarOrreryNebulaGpuTest {
             assertEquals(49, rig.volume.height);
             rig.scene.upload(solid(rig.width, rig.height, .125F, .25F, .375F));
             rig.depth(1);
-            for (float detail : new float[]{0, 1}) {
+            for (float detail : new float[]{-1, 0, 1}) {
                 Volume volume = rig.volume(60, 256, new Matrix4f().translation(0, 0, -28), detail);
                 rig.volume.clear(7, 5, 3, 0);
                 rig.march(volume, rig.marchBounds());
@@ -157,10 +425,10 @@ class StarOrreryNebulaGpuTest {
         }
     }
 
-    @Test void halfResolveAgreesWithFullDirectForTheSameSmoothCoreAtBothStepCounts() {
+    @Test void halfResolveAgreesWithFullDirectForTheSameSmoothCoreAtAllStepCounts() {
         try (var rig = new Rig(161, 121)) {
             rig.scene.upload(solid(rig.width, rig.height, .125F, .25F, .375F));
-            for (float detail : new float[]{0, 1}) {
+            for (float detail : new float[]{-1, 0, 1}) {
                 // A short segment viewed from inside the bulge is genuinely smooth. Looking at the
                 // core from outside still intersects subpixel stellarPoints and is not a smooth fixture.
                 // Both paths use the unchanged production medium, including its noise and stars.
@@ -519,13 +787,20 @@ class StarOrreryNebulaGpuTest {
     }
 
     private static int link(String fragment) throws IOException {
+        return link("cosmic_lens.vsh", fragment);
+    }
+
+    private static int link(String vertexName, String fragment) throws IOException {
         int program = GL20.glCreateProgram(), vertex = 0, pixel = 0;
         try {
-            vertex = compile(GL20.GL_VERTEX_SHADER, SHADERS + "core/cosmic_lens.vsh");
-            pixel = compile(GL20.GL_FRAGMENT_SHADER, SHADERS + "core/" + fragment);
+            vertex = compile(GL20.GL_VERTEX_SHADER, SHADERS + "core/" + vertexName);
+            String root = fragment.startsWith("rendertype_") ? "/assets/minecraft/shaders/" : SHADERS;
+            pixel = compile(GL20.GL_FRAGMENT_SHADER, root + "core/" + fragment);
             GL20.glAttachShader(program, vertex);
             GL20.glAttachShader(program, pixel);
             GL20.glBindAttribLocation(program, 0, "Position");
+            boolean colored = vertexName.equals("star_orrery_ring.vsh") || vertexName.equals("star_orrery_color.vsh");
+            GL20.glBindAttribLocation(program, 1, colored ? "Color" : "UV0");
             GL30.glBindFragDataLocation(program, 0, "fragColor");
             GL20.glLinkProgram(program);
             assertEquals(GL11.GL_TRUE, GL20.glGetProgrami(program, GL20.GL_LINK_STATUS),

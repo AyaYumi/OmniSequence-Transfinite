@@ -43,11 +43,46 @@ float inverseLength(vec3 value) {
     float squared = dot(value, value);
     return squared == 0.0 ? 1.0 : 1.0 / sqrt(squared);
 }
+// Two adjacent 54-byte Iris vertices span exactly 27 words. Pack the shared
+// half-word boundaries in registers; no zero fill or output reads are needed.
+uint halves(uint left, uint right) { return (left >> 16u) | (right << 16u); }
+void writePair(uint dst, uint src, uint u, uint v, uint normal, uint tangent) {
+    const uint overlay = 0x000a0000u, light = 0x00f000f0u, mid = 0x3f000000u;
+    outputWords[dst] = inputWords[src];
+    outputWords[dst + 1u] = inputWords[src + 1u];
+    outputWords[dst + 2u] = inputWords[src + 2u];
+    outputWords[dst + 3u] = inputWords[src + 3u];
+    outputWords[dst + 4u] = u;
+    outputWords[dst + 5u] = v;
+    outputWords[dst + 6u] = overlay;
+    outputWords[dst + 7u] = light;
+    outputWords[dst + 8u] = normal;
+    outputWords[dst + 9u] = inputWords[src + 4u];
+    outputWords[dst + 10u] = (inputWords[src + 5u] & 65535u) | (mid << 16u);
+    outputWords[dst + 11u] = halves(mid, mid);
+    outputWords[dst + 12u] = halves(mid, tangent);
+    uint x = inputWords[src + 6u], y = inputWords[src + 7u], z = inputWords[src + 8u];
+    uint color = inputWords[src + 9u], material = inputWords[src + 10u];
+    uint otherU = u ^ 0x3f800000u;
+    outputWords[dst + 13u] = halves(tangent, x);
+    outputWords[dst + 14u] = halves(x, y);
+    outputWords[dst + 15u] = halves(y, z);
+    outputWords[dst + 16u] = halves(z, color);
+    outputWords[dst + 17u] = halves(color, otherU);
+    outputWords[dst + 18u] = halves(otherU, v);
+    outputWords[dst + 19u] = halves(v, overlay);
+    outputWords[dst + 20u] = halves(overlay, light);
+    outputWords[dst + 21u] = halves(light, normal);
+    outputWords[dst + 22u] = halves(normal, material);
+    outputWords[dst + 23u] = halves(material, inputWords[src + 11u]);
+    outputWords[dst + 24u] = mid;
+    outputWords[dst + 25u] = mid;
+    outputWords[dst + 26u] = tangent;
+}
 void main() {
     uint quad = gl_GlobalInvocationID.x;
     if (quad >= EFFECT_QUAD_COUNT) return;
     uint first = quad * 4u, stride = uint(Layout.x), start = first * stride;
-    for (uint word = start >> 2u; word < (start + stride * 4u) >> 2u; ++word) outputWords[word] = 0u;
     vec3 a = position(first), b = position(first + 1u), c = position(first + 2u), d = position(first + 3u);
     vec3 diagonal = cross(c - a, d - b);
     bool degenerate = all(equal(diagonal, vec3(0.0)));
@@ -57,6 +92,12 @@ void main() {
     bitangent *= inverseLength(bitangent);
     float handedness = !degenerate && dot(bitangent, cross(tangent, normal)) < 0.0 ? -1.0 : 1.0;
     uint faceNormal = packDirection(normal, 0.0), faceTangent = packDirection(tangent, handedness);
+    if (Layout == ivec4(54, 0, 12, 16) && Attributes == ivec4(24, 28, 32, 36) && Extended == ivec2(42, 50)) {
+        writePair(quad * 54u, quad * 24u, 0u, 0u, faceNormal, faceTangent);
+        writePair(quad * 54u + 27u, quad * 24u + 12u, 0x3f800000u, 0x3f800000u, faceNormal, faceTangent);
+        return;
+    }
+    for (uint word = start >> 2u; word < (start + stride * 4u) >> 2u; ++word) outputWords[word] = 0u;
     for (uint corner = 0u; corner < 4u; ++corner) {
         uint vertex = first + corner, target = vertex * stride, source = vertex * 6u;
         write32(target + uint(Layout.y), inputWords[source]);

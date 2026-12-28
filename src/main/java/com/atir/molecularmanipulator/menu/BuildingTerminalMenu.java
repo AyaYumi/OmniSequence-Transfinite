@@ -92,7 +92,8 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
     private void open(Integer index) {
         var binding = currentBinding(index);
         if (binding == null || !(getPlayer() instanceof ServerPlayer player)) return;
-        if (status(binding) != Status.READY) {
+        var status = status(binding);
+        if (status != Status.READY && status != Status.INCOMPLETE) {
             player.displayClientMessage(Component.translatable("message.molecularmanipulator.building_terminal.unavailable"), true);
             refreshDirectory();
             broadcastChanges();
@@ -101,7 +102,11 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
         var machine = BuildingTerminal.resolve(player.level(), binding);
         if (machine == null || host.getPlayerInventorySlot() == null) return;
         // Retain the original GUI entry's ownership/recovery behavior, not just its menu type.
-        if (machine instanceof StarComputationEngineCoreBlockEntity core) core.bindOwner(player);
+        if (machine instanceof StarComputationEngineCoreBlockEntity core) {
+            if (com.atir.molecularmanipulator.building.BuildingTransfer.restoring(core)) return;
+            core.refreshStructureNow();
+            core.bindOwner(player);
+        }
         if (machine instanceof SingularityBlockEntity singularity && singularity.operation() == SingularityBlockEntity.Operation.IDLE
                 && singularity.motion().hasPortable()) singularity.setRecoveryOwner(player);
         MenuOpener.open(BuildingTerminal.menuType(machine), player,

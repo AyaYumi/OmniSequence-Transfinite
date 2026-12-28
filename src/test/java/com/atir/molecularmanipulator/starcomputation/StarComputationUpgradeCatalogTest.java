@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import appeng.menu.guisync.DataSynchronization;
 import appeng.menu.guisync.GuiSync;
+import com.atir.molecularmanipulator.blockentity.StarOrreryRepair.Part;
+import com.atir.molecularmanipulator.starcomputation.StarOrreryRepairSummary.Gap;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeCatalog.Entry;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgradeCatalog.Row;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgrades.Evaluation;
@@ -11,6 +13,8 @@ import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.shorts.ShortOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -112,6 +116,36 @@ class StarComputationUpgradeCatalogTest {
 
     public static final class SyncedView {
         @GuiSync(28) public StarComputationUpgradeCatalog catalog = StarComputationUpgradeCatalog.EMPTY;
+        @GuiSync(29) public StarOrreryRepairSummary repair = StarOrreryRepairSummary.EMPTY;
+    }
+
+    @Test void repairSyncRetainsFacingAndConflictsAndCapsStockBySelectedPrefix() {
+        var server = new SyncedView();
+        var client = new SyncedView();
+        var conflict = new BlockPos(-825, 70, 1940);
+        server.repair = new StarOrreryRepairSummary(6, 6, Direction.WEST, 67, List.of(
+                new Gap(Part.CASING, 0, 2, 0, 0, null), new Gap(Part.ENGRAVED, 0, 5, 0, 0, null),
+                new Gap(Part.QUANTUM, 4, 3, 0, 0, null), new Gap(Part.QUANTUM, 5, 4, 1, 2, conflict)),
+                List.of(2, 0, 1, 0, 0, 5, 0));
+        var outgoing = new DataSynchronization(server);
+        var incoming = new DataSynchronization(client);
+        var buffer = buffer();
+        try {
+            outgoing.writeFull(buffer);
+            var changed = new ShortOpenHashSet();
+            incoming.readUpdate(buffer, changed);
+            assertTrue(changed.contains((short) 29));
+            assertEquals(server.repair, client.repair);
+            assertFalse(outgoing.hasChanges());
+            assertEquals(7, client.repair.scope(0).total());
+            assertEquals(6, client.repair.scope(4).available());
+            assertTrue(client.repair.scope(4).partial());
+            var all = client.repair.scope(6);
+            assertEquals(8, all.available());
+            assertEquals(7, all.rings());
+            assertEquals(conflict, all.first());
+            assertFalse(all.partial());
+        } finally { buffer.release(); }
     }
 
     @Test

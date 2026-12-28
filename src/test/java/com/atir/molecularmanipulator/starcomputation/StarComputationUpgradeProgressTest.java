@@ -8,6 +8,36 @@ import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 class StarComputationUpgradeProgressTest {
+    @Test void repairHistorySurvivesDamageAndCannotExtendCertification() {
+        var progress = new StarComputationUpgradeProgress();
+        assertEquals(0, progress.builtRingsHighWater());
+        assertTrue(progress.recordBuiltRings(8));
+        assertFalse(progress.recordBuiltRings(1));
+        assertEquals(3, progress.maxRepairableRing(true));
+        assertTrue(progress.start(4));
+        progress.tick(100, 10, () -> true, v -> v);
+        assertEquals(4, progress.maxRepairableRing(true));
+        assertEquals(3, progress.maxRepairableRing(false));
+        assertTrue(progress.pause());
+        var tag = progress.save();
+        var root = new CompoundTag();
+        root.put(StarComputationUpgradeProgress.TAG, tag);
+        progress.load(root);
+        assertEquals(8, progress.builtRingsHighWater());
+        assertEquals(4, progress.maxRepairableRing(true));
+        assertFalse(progress.running());
+        assertEquals(10, progress.paidEnergy());
+        tag.remove("built_rings_high_water");
+        progress.load(root);
+        assertEquals(0, progress.builtRingsHighWater());
+        tag.putInt("certified_level", 6);
+        progress.load(root);
+        assertEquals(6, progress.builtRingsHighWater());
+        progress.recordBuiltRings(7);
+        assertEquals(7, progress.builtRingsHighWater());
+        assertEquals(6, progress.maxRepairableRing(true));
+    }
+
     private static final StarComputationUpgradeProgress.Result COMPLETE = StarComputationUpgradeProgress.Result.COMPLETE;
     private static final StarComputationUpgradeProgress.Result BLOCKED = StarComputationUpgradeProgress.Result.BLOCKED;
 

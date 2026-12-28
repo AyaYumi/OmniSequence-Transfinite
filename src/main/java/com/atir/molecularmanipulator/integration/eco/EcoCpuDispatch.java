@@ -14,6 +14,7 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityAdmission;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
+import com.atir.molecularmanipulator.integration.extendedaeplus.ExtendedAEPlusVirtualCrafting;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +32,7 @@ public final class EcoCpuDispatch {
     public static @Nullable OmniCapacityAdmission prepare(OmniCapacityRequest request) {
         var provider = request.provider();
         if (MolecularBatchCraftingProvider.requiresSerialDispatch(provider)
+                || ExtendedAEPlusVirtualCrafting.isVirtualCraftingEnabled(provider)
                 || ECOFastPathFacade.isBlocked(provider)) return null;
 
         var fastPath = ECOFastPathFacade.resolveProvider(provider);

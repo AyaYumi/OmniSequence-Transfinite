@@ -401,11 +401,12 @@ class StarResearchMenuScreenTest {
         screen.width = width;
         screen.height = height;
         ResponsiveScreenTestFixture.set(screen, "imageWidth", ui.layout.width);
-        ResponsiveScreenTestFixture.set(screen, "imageHeight", ui.layout.height - 27);
+        int imageHeight = ui.layout.height - 27 + 24;
+        ResponsiveScreenTestFixture.set(screen, "imageHeight", imageHeight);
         ResponsiveScreenTestFixture.set(screen, "leftPos", (width - ui.layout.width) / 2);
-        ResponsiveScreenTestFixture.set(screen, "topPos", (height - (ui.layout.height - 27)) / 2);
+        ResponsiveScreenTestFixture.set(screen, "topPos", (height - imageHeight) / 2);
         ui.hide(entry -> "ctl".equals(entry.kind) || "edge".equals(entry.kind));
-        call(screen, "initControls");
+        ResponsiveScreenTestFixture.initEngineControls(screen);
         call(screen, "updateControls");
         var rows = (List<Button>) field(screen, "nodeButtons");
         var bar = (AbstractWidget) field(screen, "researchScrollbar");

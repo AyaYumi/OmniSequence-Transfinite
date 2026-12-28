@@ -241,6 +241,10 @@ public final class OmniRenderLayers extends RenderType {
         return shaderCompatible(buffers, STAR_ORRERY_CRYSTAL, SHADER_EFFECT_DEPTH);
     }
 
+    static RenderType anchorBase(boolean glow) {
+        return glow ? STAR_ORRERY_GLOW : STAR_ORRERY_CRYSTAL;
+    }
+
     public static VertexConsumer starOrreryGlow(MultiBufferSource buffers) {
         // The vanilla emissive shader fades emission rather than adding fog-colored light.
         return shaderCompatible(buffers, STAR_ORRERY_GLOW, additiveEmissive(EFFECT_TEXTURE));

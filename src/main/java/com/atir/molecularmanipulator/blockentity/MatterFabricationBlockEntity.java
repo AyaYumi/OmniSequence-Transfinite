@@ -3,33 +3,27 @@ package com.atir.molecularmanipulator.blockentity;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.util.SettingsFrom;
-import appeng.api.features.Locatables;
-import appeng.api.ids.AEComponents;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.GridFlags;
-import appeng.api.networking.GridHelper;
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
 import appeng.api.orientation.BlockOrientation;
 import appeng.blockentity.grid.AENetworkedInvBlockEntity;
 import appeng.blockentity.AEBaseBlockEntity;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import appeng.me.helpers.MachineSource;
-import appeng.me.helpers.PlayerSource;
 import appeng.util.inv.AppEngInternalInventory;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipe;
 import com.atir.molecularmanipulator.crafting.MatterFabricationRecipeInput;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import com.atir.molecularmanipulator.research.MatterResearchProgress;
 import com.atir.molecularmanipulator.research.ResearchMaterialOrderService;
 import com.atir.molecularmanipulator.research.ResearchVisualState;
-import com.atir.molecularmanipulator.integration.ae2.EntangledQuantumFrequencyRegistry;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessHost;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessLink;
 import com.atir.molecularmanipulator.integration.FtbTeamOwnership;
@@ -51,7 +45,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -82,29 +75,22 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     public static final int INPUT_SLOTS = 4;
     public static final int OUTPUT_SLOTS = 2;
     public static final double IDLE_POWER = 16.0;
-    public static final double QUANTUM_LINK_POWER = 512.0;
     private static final String QUANTUM_INVENTORY_TAG = "fabrication_quantum_inventory";
     private static final int STRUCTURE_CHECK_INTERVAL = 20;
     private static final String PROGRESS_TAG = "fabrication_progress";
     private static final String ACTIVE_RECIPE_TAG = "fabrication_recipe";
     private static final String PATTERN_RECIPE_TAG = "fabrication_pattern_recipe";
-    private static final String BUILDING_TAG = "fabrication_building";
     private static final String DISMANTLING_TAG = "fabrication_dismantling";
     private static final String BUILD_CURSOR_TAG = "fabrication_build_cursor";
     private static final String BUILD_OWNER_TAG = "fabrication_build_owner";
     private static final String TEAM_TAG = "fabrication_bound_team";
     private static final String TEAM_BOUND_TAG = "fabrication_team_bound";
-    private static final String STRUCTURE_UPDATE_TAG = "fabrication_structure_update";
-    private static final String UPDATE_SOURCE_LAYOUT_TAG = "fabrication_update_source_layout";
-    private static final String UPDATE_BUILDING_PHASE_TAG = "fabrication_update_building_phase";
     private static final String PENDING_SERVICE_BLOCKS_TAG = "fabrication_pending_service_blocks";
     private static final String DISMANTLE_PLAN_TAG = "fabrication_dismantle_plan";
     private static final String DISMANTLE_RECOVERY_TAG = "fabrication_dismantle_recovery";
     private static final String KNOWN_LAYOUT_TAG = "fabrication_known_layout";
     private static final String BLUEPRINT_VERSION_TAG = "fabrication_blueprint_version";
-    private static final String BUILD_TARGET_LAYOUT_TAG = "fabrication_build_target_layout";
     private static final int BUILD_BLOCKS_PER_TICK = 64;
-    private static final int MIGRATION_SCAN_PER_TICK = 512;
 
     private final AppEngInternalInventory inventory = new AppEngInternalInventory(this,
             INPUT_SLOTS + OUTPUT_SLOTS);
@@ -116,12 +102,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private static final String BATCH_TAG = "fabrication_owned_batch";
     private final MatterFabricationBatch batch = new MatterFabricationBatch();
     private long manualCrafts = 1;
-    private final AppEngInternalInventory quantumInventory = new AppEngInternalInventory(this, 1);
     private final SequenceWirelessLink wirelessLink = new SequenceWirelessLink(this, () -> IDLE_POWER);
-    private IGridConnection quantumConnection;
-    private IGridNode quantumRemoteNode;
-    private long quantumConnectionFrequency;
-    private long claimedQuantumFrequency;
     private long nextQuantumCheck;
     private QuantumLinkState quantumLinkState = QuantumLinkState.EMPTY;
     private MatterFabricationStructure.Inspection inspection =
@@ -148,6 +129,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private BlockPos processingAssembly;
     private int nextAssembly;
     private long serviceCacheTick = Long.MIN_VALUE;
+    private long serviceValidationTick = Long.MIN_VALUE;
     private Direction serviceCacheFacing;
     private final Map<net.minecraft.world.level.block.Block, MatterFabricationPortBlockEntity> servicePorts = new HashMap<>();
     private final List<MatterFabricationPatternAssemblyBlockEntity> serviceAssemblies = new ArrayList<>();
@@ -159,6 +141,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private List<RecipeSelection> cachedSelections = List.of();
     private boolean selectionCached;
     private long catalystCacheTick = Long.MIN_VALUE;
+    private long catalystRevision;
     private Map<AEItemKey, Long> sharedCatalysts = Map.of();
     private ProcessingState processingState = ProcessingState.STRUCTURE_INCOMPLETE;
     private int currentProcessingTime;
@@ -166,7 +149,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private long nextStructureCheck;
     private Direction inspectionFacing;
     private List<BlockPos> inspectionPositions = List.of();
-    private boolean building;
     private boolean dismantling;
     private int buildCursor;
     private UUID buildOwner;
@@ -174,11 +156,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private boolean teamBindingInitialized;
     private MatterFabricationStructure.StructureLayout structureLayout =
             MatterFabricationStructure.StructureLayout.NONE;
-    private MatterFabricationStructure.StructureLayout updateSourceLayout =
-            MatterFabricationStructure.StructureLayout.NONE;
-    private boolean updatingStructure;
-    private boolean updateBuildingPhase;
-    private MatterFabricationStructure.StructureLayout buildTargetLayout = MatterFabricationStructure.StructureLayout.CURRENT;
     private final List<ItemStack> pendingMigrationServiceBlocks = new ArrayList<>();
     private DismantlePlan dismantlePlan;
     private ItemStack pendingDismantleRecovery = ItemStack.EMPTY;
@@ -187,7 +164,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     public MatterFabricationBlockEntity(BlockPos pos, BlockState state) {
         super(ModContent.MATTER_FABRICATION_CONTROLLER_BE.get(), pos, state);
-        quantumInventory.setMaxStackSize(0, 1);
         getMainNode().setFlags(GridFlags.REQUIRE_CHANNEL).setIdlePowerUsage(IDLE_POWER)
                 .addService(appeng.api.networking.crafting.ICraftingRequester.class, researchOrders);
     }
@@ -260,16 +236,14 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     @Override
     public void onChunkUnloaded() {
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval();
+        quantumLinkState = QuantumLinkState.SEARCHING;
         super.onChunkUnloaded();
     }
 
     @Override
     public void setRemoved() {
         wirelessLink.disconnect();
-        releaseQuantumFrequency();
-        clearQuantumLinkForRemoval();
+        quantumLinkState = QuantumLinkState.SEARCHING;
         super.setRemoved();
     }
 
@@ -279,7 +253,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     }
 
     public boolean hasRemovalRecovery() {
-        return wirelessLink.isBound() || !inventory.isEmpty() || !quantumInventory.isEmpty() || batch.hasWork() || research.hasStoredMaterials()
+        return wirelessLink.isBound() || !inventory.isEmpty() || batch.hasWork() || research.hasStoredMaterials()
                 || researchOrders.hasPending() || !pendingMigrationServiceBlocks.isEmpty() || !pendingDismantleRecovery.isEmpty();
     }
 
@@ -290,7 +264,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var contents = new CompoundTag();
         contents.put("inv", payload.getCompound("inv"));
         wirelessLink.save(contents);
-        quantumInventory.writeToNBT(contents, QUANTUM_INVENTORY_TAG, registries);
         if (research.hasProgress()) contents.put(RESEARCH_TAG, research.save());
         if (researchOrders.hasPending()) contents.put(RESEARCH_ORDERS_TAG, researchOrders.save(registries, false));
         if (batch.hasWork()) contents.put(BATCH_TAG, batch.save(registries));
@@ -305,7 +278,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     public void clearContent() {
         super.clearContent();
         wirelessLink.clear();
-        quantumInventory.clear();
         batch.clear();
         research.clearStoredMaterials();
         researchOrders.clear();
@@ -315,24 +287,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     @Override
     public void onChangeInventory(AppEngInternalInventory changedInventory, int slot) {
-        if (changedInventory == quantumInventory && level != null && !level.isClientSide()) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            updateQuantumLink();
-        }
         // Kept only so pre-redesign controller inventories deserialize safely.
         // The hidden legacy slots are evacuated to the service ports or network.
-    }
-
-    public AppEngInternalInventory getQuantumInventory() {
-        return quantumInventory;
-    }
-
-    public long getQuantumFrequency() {
-        var stack = quantumInventory.getStackInSlot(0);
-        if (!MolecularCenterBlockEntity.isValidQuantumSingularity(stack)) {
-            return 0;
-        }
-        return stack.getOrDefault(AEComponents.ENTANGLED_SINGULARITY_ID, 0L);
     }
 
     public QuantumLinkState getQuantumLinkState() {
@@ -350,142 +306,23 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     }
 
     private void updateQuantumLink() {
-        if (!(level instanceof ServerLevel serverLevel)) {
+        if (!(level instanceof ServerLevel)) {
             return;
         }
-        if (wirelessLink.isBound()) {
-            releaseQuantumFrequency();
-            if (quantumConnection != null) disconnectQuantumLink(QuantumLinkState.EMPTY);
-            quantumLinkState = wirelessLink.update(getQuantumFrequency() != 0, connectedQuantumLinkState());
-            return;
-        }
-        wirelessLink.disconnect();
-        long frequency = getQuantumFrequency();
-        if (frequency == 0) {
-            releaseQuantumFrequency();
-            disconnectQuantumLink(QuantumLinkState.EMPTY);
-            return;
-        }
-        if (!claimQuantumFrequency(serverLevel, frequency)) {
-            disconnectQuantumLink(QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        if (!getMainNode().isReady()) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            return;
-        }
-        var localNode = getMainNode().getNode();
-        if (localNode == null) {
-            disconnectQuantumLink(QuantumLinkState.SEARCHING);
-            return;
-        }
-        if (!localNode.getInWorldConnections().isEmpty()) {
-            disconnectQuantumLink(QuantumLinkState.WIRED_CONFLICT);
-            return;
-        }
-
-        var positiveEndpoint = Locatables.quantumNetworkBridges().get(serverLevel, frequency);
-        var negativeEndpoint = Locatables.quantumNetworkBridges().get(serverLevel, -frequency);
-        if (positiveEndpoint != null && negativeEndpoint != null && positiveEndpoint != negativeEndpoint) {
-            disconnectQuantumLink(QuantumLinkState.FREQUENCY_OCCUPIED);
-            return;
-        }
-        var remoteHost = positiveEndpoint != null ? positiveEndpoint : negativeEndpoint;
-        if (remoteHost == null) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        var remoteNode = remoteHost.getActionableNode();
-        if (remoteNode == null || remoteNode == localNode) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_MISSING);
-            return;
-        }
-        if (!remoteNode.isOnline()) {
-            disconnectQuantumLink(QuantumLinkState.REMOTE_OFFLINE);
-            return;
-        }
-        if (isQuantumConnectionCurrent(localNode, remoteNode, frequency)) {
-            quantumLinkState = localNode.isOnline()
-                    ? connectedQuantumLinkState()
-                    : QuantumLinkState.REMOTE_OFFLINE;
-            return;
-        }
-
-        disconnectQuantumLink(QuantumLinkState.SEARCHING);
-        try {
-            quantumConnection = GridHelper.createConnection(localNode, remoteNode);
-            quantumRemoteNode = remoteNode;
-            quantumConnectionFrequency = frequency;
-            getMainNode().setIdlePowerUsage(IDLE_POWER + QUANTUM_LINK_POWER);
-            quantumLinkState = connectedQuantumLinkState();
-            saveChanges();
-        } catch (IllegalStateException exception) {
-            disconnectQuantumLink(QuantumLinkState.CONNECTION_ERROR);
-        }
-    }
-
-    private boolean isQuantumConnectionCurrent(IGridNode localNode, IGridNode remoteNode, long frequency) {
-        return quantumConnection != null
-                && quantumRemoteNode == remoteNode
-                && quantumConnectionFrequency == frequency
-                && localNode.getConnections().contains(quantumConnection)
-                && remoteNode.getConnections().contains(quantumConnection);
+        quantumLinkState = wirelessLink.update(connectedQuantumLinkState());
     }
 
     private QuantumLinkState connectedQuantumLinkState() {
         return structureFormed
                 ? QuantumLinkState.CONNECTED
-                : QuantumLinkState.CONNECTED_BUILD_ONLY;
-    }
-
-    private void disconnectQuantumLink(QuantumLinkState nextState) {
-        var connection = quantumConnection;
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = nextState;
-        var mainNode = getMainNode();
-        if (mainNode.getNode() != null) {
-            mainNode.setIdlePowerUsage(IDLE_POWER);
-        }
-        if (connection != null) {
-            try {
-                connection.destroy();
-            } catch (RuntimeException ignored) {
-            }
-        }
-    }
-
-    private void clearQuantumLinkForRemoval() {
-        quantumConnection = null;
-        quantumRemoteNode = null;
-        quantumConnectionFrequency = 0;
-        quantumLinkState = QuantumLinkState.SEARCHING;
-    }
-
-    private boolean claimQuantumFrequency(ServerLevel serverLevel, long frequency) {
-        if (claimedQuantumFrequency != 0 && claimedQuantumFrequency != frequency) {
-            releaseQuantumFrequency();
-        }
-        if (!EntangledQuantumFrequencyRegistry.claim(serverLevel, worldPosition, frequency)) {
-            return false;
-        }
-        claimedQuantumFrequency = frequency;
-        return true;
-    }
-
-    private void releaseQuantumFrequency() {
-        if (claimedQuantumFrequency == 0 || !(level instanceof ServerLevel serverLevel)) {
-            claimedQuantumFrequency = 0;
-            return;
-        }
-        EntangledQuantumFrequencyRegistry.release(serverLevel, worldPosition, claimedQuantumFrequency);
-        claimedQuantumFrequency = 0;
+                : QuantumLinkState.STRUCTURE_INCOMPLETE;
     }
 
     public void openMenu(Player player) {
-        MenuOpener.open(ModContent.MATTER_FABRICATION_MENU.get(), player,
-                MenuLocators.forBlockEntity(this));
+        var locator = MenuLocators.forBlockEntity(this);
+        var type = ModContent.MATTER_FABRICATION_MENU.get();
+        if (BuildingMenu.isAlreadyOpen(player, type, this, locator)) return;
+        MenuOpener.open(type, player, locator);
     }
 
     public MatterResearchProgress getResearch() { return research; }
@@ -537,10 +374,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var result = new HashSet<ChunkPos>();
         var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         if (structureLayout.isFormed()) result.addAll(MatterFabricationStructure.chunkFootprint(worldPosition, facing, structureLayout));
-        if (building || dismantling || updatingStructure) {
-            if (building || updatingStructure) result.addAll(MatterFabricationStructure.chunkFootprint(worldPosition, facing, buildTargetLayout));
-            if (updatingStructure) result.addAll(MatterFabricationStructure.chunkFootprint(worldPosition, facing, updateSourceLayout));
-            if (dismantling) result.addAll(MatterFabricationStructure.chunkFootprint(worldPosition, facing, lastKnownLayout));
+        if (dismantling) {
+            result.addAll(MatterFabricationStructure.chunkFootprint(worldPosition, facing, lastKnownLayout));
             if (dismantlePlan != null) result.addAll(dismantlePlan.remainingChunks());
         }
         return result;
@@ -551,22 +386,13 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (level == null || level.isClientSide()) {
             return;
         }
-        if (building || dismantling || updatingStructure) MultiblockChunkLoading.maintain(this);
+        if (dismantling) MultiblockChunkLoading.maintain(this);
         long gameTime = level.getGameTime();
         if (gameTime >= nextQuantumCheck) {
             updateQuantumLink();
-            nextQuantumCheck = gameTime + STRUCTURE_CHECK_INTERVAL;
+            nextQuantumCheck = MachineScanSchedule.next(worldPosition, gameTime, STRUCTURE_CHECK_INTERVAL);
         }
         evacuateLegacyControllerInventory();
-        if (building) {
-            processBuild();
-            tickResearch();
-            if (building) {
-                setState(ProcessingState.BUILDING);
-            }
-            updatePoweredState(false);
-            return;
-        }
         if (dismantling) {
             processDismantle();
             tickResearch();
@@ -578,17 +404,17 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         }
         if (gameTime >= nextStructureCheck) {
             refreshStructure();
-            nextStructureCheck = gameTime + STRUCTURE_CHECK_INTERVAL;
+            nextStructureCheck = MachineScanSchedule.next(worldPosition, gameTime, STRUCTURE_CHECK_INTERVAL);
         }
         researchOrders.tick();
         tickResearch();
         if (batch.hasWork()) processBatch();
         else if (!processPatternBuffers()) processRecipe();
-        updatePoweredState(structureFormed && getMainNode().isActive()
-                && !building && !dismantling && !updatingStructure);
+        updatePoweredState(structureFormed && getMainNode().isActive() && !dismantling);
     }
 
     public void scheduleStructureCheck() {
+        invalidateCatalysts();
         nextStructureCheck = level == null ? 0 : Math.min(nextStructureCheck, level.getGameTime() + 1);
     }
 
@@ -642,259 +468,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         MultiblockChunkLoading.maintain(this);
     }
 
-    public void startBuild(ServerPlayer player) {
-        if (level == null || level.isClientSide() || building || dismantling
-                || updatingStructure || !player.mayBuild()) {
-            return;
-        }
-        Direction facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        if (!isCurrentBuildHeightValid(player)) return;
-        var currentInspection = MatterFabricationStructure.inspect(level, worldPosition, facing);
-        var detectedLayout = currentInspection.formed()
-                ? MatterFabricationStructure.StructureLayout.CURRENT
-                : MatterFabricationStructure.detectLayout(level, worldPosition, facing);
-        structureLayout = detectedLayout;
-        if (detectedLayout.requiresUpdate()) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.structure_update_requires_confirmation"), false);
-            saveChanges();
-            return;
-        }
-        if (currentInspection.formed()) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.fabrication.already_formed"), false);
-            return;
-        }
-        if (currentInspection.conflicts() > 0) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.fabrication.conflicts", currentInspection.conflicts()), false);
-            return;
-        }
-        building = true;
-        buildTargetLayout = MatterFabricationStructure.StructureLayout.CURRENT;
-        lastKnownLayout = MatterFabricationStructure.StructureLayout.CURRENT;
-        dismantlePlan = null;
-        buildCursor = 0;
-        buildOwner = player.getUUID();
-        setState(ProcessingState.BUILDING);
-        saveChanges();
-    }
-
-    private boolean isCurrentBuildHeightValid(ServerPlayer player) {
-        int minimum = MatterFabricationStructure.parts().stream().mapToInt(MatterFabricationStructure.Part::y).min().orElse(0);
-        int maximum = MatterFabricationStructure.parts().stream().mapToInt(MatterFabricationStructure.Part::y).max().orElse(0);
-        int below = MatterFabricationStructure.CONTROLLER_Y - minimum;
-        int above = maximum - MatterFabricationStructure.CONTROLLER_Y;
-        int controllerY = worldPosition.getY();
-        if (controllerY - below >= level.getMinBuildHeight() && controllerY + above < level.getMaxBuildHeight()) return true;
-        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                "message.molecularmanipulator.preview_build_height", controllerY, below, above,
-                controllerY - below, controllerY + above, level.getMinBuildHeight(), level.getMaxBuildHeight() - 1,
-                level.getMinBuildHeight() + below, level.getMaxBuildHeight() - 1 - above), false);
-        return false;
-    }
-
-    public void startStructureUpdate(ServerPlayer player) {
-        if (level == null || level.isClientSide() || building || dismantling || !player.mayBuild()) {
-            return;
-        }
-        if (updatingStructure && updateSourceLayout.requiresUpdate()) {
-            buildOwner = player.getUUID();
-            if (updateBuildingPhase) {
-                building = true;
-                setState(ProcessingState.BUILDING);
-            } else {
-                dismantling = true;
-                setState(ProcessingState.DISMANTLING);
-            }
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.structure_update_started"), false);
-            saveChanges();
-            return;
-        }
-        Direction facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var detected = MatterFabricationStructure.detectLayout(level, worldPosition, facing);
-        if (!detected.requiresUpdate() || !canMigrateLayout(player, facing, detected)) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.structure_update_unavailable"), false);
-            return;
-        }
-
-        structureLayout = detected;
-        lastKnownLayout = detected;
-        updateSourceLayout = detected;
-        buildTargetLayout = MatterFabricationStructure.StructureLayout.CURRENT;
-        updatingStructure = true;
-        updateBuildingPhase = false;
-        dismantling = true;
-        building = false;
-        buildCursor = MatterFabricationStructure.parts(detected).size();
-        buildOwner = player.getUUID();
-        structureFormed = false;
-        resetProgress();
-        updateOptionalLinks();
-        setState(ProcessingState.DISMANTLING);
-        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                "message.molecularmanipulator.structure_update_started"), false);
-        saveChanges();
-    }
-
-    private boolean canMigrateLayout(ServerPlayer player, Direction facing,
-            MatterFabricationStructure.StructureLayout sourceLayout) {
-        var removable = new HashSet<BlockPos>();
-        for (var part : MatterFabricationStructure.parts(sourceLayout)) {
-            if (MatterFabricationStructure.isController(part)) {
-                continue;
-            }
-            var pos = MatterFabricationStructure.worldPos(worldPosition, facing, part);
-            if (!level.hasChunkAt(pos)
-                    || pos.getY() < level.getMinBuildHeight()
-                    || pos.getY() >= level.getMaxBuildHeight()
-                    || !player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-                return false;
-            }
-            removable.add(pos);
-        }
-        for (var part : MatterFabricationStructure.parts()) {
-            if (MatterFabricationStructure.isController(part)) {
-                continue;
-            }
-            var pos = MatterFabricationStructure.worldPos(worldPosition, facing, part);
-            if (!level.hasChunkAt(pos)
-                    || pos.getY() < level.getMinBuildHeight()
-                    || pos.getY() >= level.getMaxBuildHeight()
-                    || !player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-                return false;
-            }
-            var state = level.getBlockState(pos);
-            if (!MatterFabricationStructure.matches(state, part)
-                    && !state.canBeReplaced() && !removable.contains(pos)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds;
-
-    private com.atir.molecularmanipulator.building.ConstructionEffectEmitter.Bounds buildEffectBounds(
-            Direction facing, List<MatterFabricationStructure.Part> parts) {
-        if (buildEffectBounds == null) {
-            var positions = new ArrayList<BlockPos>(parts.size());
-            for (var part : parts) positions.add(MatterFabricationStructure.worldPos(worldPosition, facing, part));
-            buildEffectBounds = com.atir.molecularmanipulator.building.ConstructionEffectEmitter.boundsForPositions(
-                    worldPosition, positions);
-        }
-        return buildEffectBounds;
-    }
-
-    private void processBuild() {
-        if (level == null || buildOwner == null || level.getServer() == null) {
-            return;
-        }
-        var player = level.getServer().getPlayerList().getPlayer(buildOwner);
-        if (player == null || !player.mayBuild()) {
-            return;
-        }
-        Direction facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var parts = MatterFabricationStructure.parts(buildTargetLayout);
-        var bounds = buildEffectBounds(facing, parts);
-        List<BlockPos> placedFlashes = null;
-        int budget = BUILD_BLOCKS_PER_TICK;
-        while (budget-- > 0 && buildCursor < parts.size()) {
-            var part = parts.get(buildCursor++);
-            if (MatterFabricationStructure.isController(part)) {
-                continue;
-            }
-            var pos = MatterFabricationStructure.worldPos(worldPosition, facing, part);
-            var expected = MatterFabricationStructure.partState(part.type());
-            var current = level.getBlockState(pos);
-            if (MatterFabricationStructure.matchesLayoutPart(current, part, buildTargetLayout)) {
-                continue;
-            }
-            if (!current.canBeReplaced() || !player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-                abortStructureBuild(player);
-                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                        "message.molecularmanipulator.fabrication.build_conflict",
-                        pos.getX(), pos.getY(), pos.getZ()), false);
-                saveChanges();
-                return;
-            }
-            var material = new ItemStack(expected.getBlock().asItem());
-            if (!takeBuildMaterial(player, material)) {
-                abortStructureBuild(player);
-                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                        "message.molecularmanipulator.fabrication.missing_material",
-                        material.getHoverName()), false);
-                saveChanges();
-                return;
-            }
-            if (!level.setBlock(pos, expected, 3)) {
-                refundBuildMaterial(player, material);
-                abortStructureBuild(player);
-                saveChanges();
-                return;
-            }
-            if (placedFlashes == null) placedFlashes = new ArrayList<>();
-            placedFlashes.add(pos);
-        }
-        if (buildCursor >= parts.size()) {
-            boolean completedUpdate = updatingStructure;
-            building = false;
-            buildCursor = parts.size();
-            if (completedUpdate) {
-                if (!restoreMigrationServiceBlocks(player, facing)) {
-                    building = true;
-                    saveChanges();
-                    return;
-                }
-                updatingStructure = false;
-                updateBuildingPhase = false;
-                updateSourceLayout = MatterFabricationStructure.StructureLayout.NONE;
-            }
-            refreshStructure();
-            if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                        serverLevel,
-                        com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                        worldPosition, bounds,
-                        com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_COMPLETE, 1.0F, List.of());
-            }
-            buildEffectBounds = null;
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    completedUpdate
-                            ? "message.molecularmanipulator.structure_update_complete"
-                            : "message.molecularmanipulator.fabrication.build_complete"), false);
-        } else if (level instanceof net.minecraft.server.level.ServerLevel serverLevel
-                && (placedFlashes != null || serverLevel.getGameTime() % 2 == 0)) {
-            float progress = parts.isEmpty() ? 1.0F : Math.min(1.0F, buildCursor / (float) parts.size());
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.emit(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition, bounds,
-                    com.atir.molecularmanipulator.network.BuildingPayloads.EFFECT_BUILDING,
-                    progress, placedFlashes == null ? List.of() : placedFlashes);
-        }
-        saveChanges();
-    }
-
-    private void abortStructureBuild(ServerPlayer player) {
-        building = false;
-        buildEffectBounds = null;
-        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            com.atir.molecularmanipulator.building.ConstructionEffectEmitter.cancel(
-                    serverLevel,
-                    com.atir.molecularmanipulator.building.ConstructionEffectEmitter.siteId(serverLevel, worldPosition),
-                    worldPosition);
-        }
-        if (updatingStructure) {
-            buildCursor = Math.max(0, buildCursor - 1);
-            setState(ProcessingState.STRUCTURE_INCOMPLETE);
-            return;
-        }
-        buildOwner = null;
-    }
-
     private boolean isMigrationServiceBlock(BlockState state) {
         return state.is(ModContent.MATTER_FABRICATION_ITEM_INPUT.get())
                 || state.is(ModContent.MATTER_FABRICATION_ITEM_OUTPUT.get())
@@ -912,105 +485,12 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         return recovered;
     }
 
-    private boolean restoreMigrationServiceBlocks(ServerPlayer player, Direction facing) {
-        if (!pendingDismantleRecovery.isEmpty()) {
-            pendingDismantleRecovery = storeDismantleRecovery(player, pendingDismantleRecovery);
-            if (!pendingDismantleRecovery.isEmpty()) return false;
-        }
-        if (pendingMigrationServiceBlocks.isEmpty()) {
-            return true;
-        }
-        var remaining = new ArrayList<>(pendingMigrationServiceBlocks);
-        pendingMigrationServiceBlocks.clear();
-
-        // Fixed I/O ports are restored first so pattern assemblies can occupy
-        // only genuinely unused optional bays.
-        remaining.removeIf(stack -> fixedServiceTarget(stack) != null
-                && placeMigrationServiceBlockAnywhere(player, facing, stack));
-        remaining.removeIf(stack -> stack.is(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_ITEM.get())
-                && placeMigrationPatternAssembly(player, facing, stack));
-        for (var stack : remaining) {
-            var remainder = storeDismantleRecovery(player, stack);
-            if (!remainder.isEmpty()) pendingMigrationServiceBlocks.add(remainder);
-        }
-        updateOptionalLinks();
-        return pendingMigrationServiceBlocks.isEmpty() && pendingDismantleRecovery.isEmpty();
-    }
-
-    private MatterFabricationStructure.OptionalPart fixedServiceTarget(ItemStack stack) {
-        if (stack.is(ModContent.MATTER_FABRICATION_ITEM_INPUT_ITEM.get())) {
-            return MatterFabricationStructure.ITEM_INPUT;
-        }
-        if (stack.is(ModContent.MATTER_FABRICATION_ITEM_OUTPUT_ITEM.get())) {
-            return MatterFabricationStructure.ITEM_OUTPUT;
-        }
-        if (stack.is(ModContent.MATTER_FABRICATION_FLUID_INPUT_ITEM.get())) {
-            return MatterFabricationStructure.FLUID_INPUT;
-        }
-        if (stack.is(ModContent.MATTER_FABRICATION_FLUID_OUTPUT_ITEM.get())) {
-            return MatterFabricationStructure.FLUID_OUTPUT;
-        }
-        return null;
-    }
-
-    private boolean placeMigrationPatternAssembly(ServerPlayer player, Direction facing,
-            ItemStack stack) {
-        return placeMigrationServiceBlockAnywhere(player, facing, stack);
-    }
-
-    private boolean placeMigrationServiceBlockAnywhere(ServerPlayer player, Direction facing,
-            ItemStack stack) {
-        for (var target : MatterFabricationStructure.patternAssemblyBays()) {
-            var pos = MatterFabricationStructure.worldPos(worldPosition, facing, target);
-            var expected = MatterFabricationStructure.partState(target.type());
-            if (level.getBlockState(pos).is(expected.getBlock())
-                    && placeMigrationServiceBlockAt(player, pos, stack, target)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean placeMigrationServiceBlockAt(ServerPlayer player, BlockPos pos,
-            ItemStack stack, MatterFabricationStructure.Part target) {
-        if (!(stack.getItem() instanceof BlockItem blockItem)) {
-            return false;
-        }
-        var current = level.getBlockState(pos);
-        if (!current.is(MatterFabricationStructure.partState(target.type()).getBlock())
-                || !player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-            return false;
-        }
-        var recoveredCasing = new ItemStack(current.getBlock());
-        if (!pendingDismantleRecovery.isEmpty()
-                || !player.getAbilities().instabuild && !canStoreDismantleRecovery(player, recoveredCasing)) {
-            return false;
-        }
-        if (!level.setBlock(pos, blockItem.getBlock().defaultBlockState(), 3)) {
-            return false;
-        }
-        boolean loadedData = BlockItem.updateCustomBlockEntityTag(level, player, pos, stack);
-        var restoredEntity = level.getBlockEntity(pos);
-        if (!loadedData || restoredEntity == null) {
-            level.setBlock(pos, current, 3);
-            return false;
-        }
-        restoredEntity.applyComponentsFromItemStack(stack);
-        restoredEntity.setChanged();
-        if (!player.getAbilities().instabuild) pendingDismantleRecovery = storeDismantleRecovery(player, recoveredCasing);
-        return true;
-    }
-
     /** New recovery requests use the same archive transaction as the calibrator. Old saved dismantles still resume below. */
     public void startDismantle(ServerPlayer player) {
         com.atir.molecularmanipulator.building.BuildingTransfer.seal(player, this);
     }
 
     private void processDismantle() {
-        if (updatingStructure) {
-            processStructureUpdateDismantle();
-            return;
-        }
         if (level == null || buildOwner == null || level.getServer() == null) {
             return;
         }
@@ -1154,148 +634,12 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         return false;
     }
 
-    /** Upgrade cleanup retains its historical source list and preserved-service rebuild phase. */
-    private void processStructureUpdateDismantle() {
-        if (level == null || buildOwner == null || level.getServer() == null) {
-            return;
-        }
-        var player = level.getServer().getPlayerList().getPlayer(buildOwner);
-        if (player == null) {
-            return;
-        }
-        if (!player.mayBuild()) {
-            stopDismantle();
-            return;
-        }
-        if (!pendingDismantleRecovery.isEmpty()) {
-            pendingDismantleRecovery = storeDismantleRecovery(player, pendingDismantleRecovery);
-            if (!pendingDismantleRecovery.isEmpty()) {
-                saveChanges();
-                return;
-            }
-        }
-        Direction facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        var parts = MatterFabricationStructure.parts(updateSourceLayout);
-        int scanBudget = MIGRATION_SCAN_PER_TICK;
-        int removalBudget = BUILD_BLOCKS_PER_TICK;
-        while (scanBudget-- > 0 && removalBudget > 0 && buildCursor > 0) {
-            var part = parts.get(--buildCursor);
-            if (MatterFabricationStructure.isController(part)) {
-                continue;
-            }
-            var pos = MatterFabricationStructure.worldPos(worldPosition, facing, part);
-            var current = level.getBlockState(pos);
-            if (isValidBuildTargetBlockAt(current, part)) {
-                continue;
-            }
-            boolean matches = MatterFabricationStructure.isMigrationMatch(current, part, updateSourceLayout);
-            if (!matches
-                    || current.is(ModContent.MATTER_FABRICATION_CONTROLLER.get())) {
-                continue;
-            }
-            if (!player.mayUseItemAt(pos, Direction.UP, ItemStack.EMPTY)) {
-                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                        "message.molecularmanipulator.fabrication.build_conflict",
-                        pos.getX(), pos.getY(), pos.getZ()), false);
-                buildCursor++;
-                stopDismantle();
-                return;
-            }
-            boolean preserveServiceData = isMigrationServiceBlock(current);
-            var recovered = new ItemStack(current.getBlock());
-            var preservedService = preserveServiceData
-                    ? captureMigrationServiceBlock(pos, current) : ItemStack.EMPTY;
-            if (!preserveServiceData && !player.getAbilities().instabuild
-                    && !canStoreDismantleRecovery(player, recovered)) {
-                buildCursor++;
-                stopDismantle();
-                return;
-            }
-            if (!removeDismantledBlock(pos, preserveServiceData)) {
-                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                        "message.molecularmanipulator.fabrication.build_conflict",
-                        pos.getX(), pos.getY(), pos.getZ()), false);
-                buildCursor++;
-                stopDismantle();
-                return;
-            }
-            if (preserveServiceData) {
-                pendingMigrationServiceBlocks.add(preservedService);
-            } else if (!player.getAbilities().instabuild) {
-                pendingDismantleRecovery = storeDismantleRecovery(player, recovered);
-                if (!pendingDismantleRecovery.isEmpty()) {
-                    saveChanges();
-                    return;
-                }
-            }
-            removalBudget--;
-        }
-        if (buildCursor <= 0) {
-            dismantling = false;
-            building = true;
-            updateBuildingPhase = true;
-            buildCursor = 0;
-            structureLayout = MatterFabricationStructure.StructureLayout.NONE;
-            setState(ProcessingState.BUILDING);
-        }
-        saveChanges();
-    }
-
-    private boolean isValidBuildTargetBlockAt(BlockState state, MatterFabricationStructure.Part sourcePart) {
-        if (buildTargetLayout == MatterFabricationStructure.StructureLayout.CURRENT) {
-            return MatterFabricationStructure.isValidCurrentBlockAt(state, sourcePart);
-        }
-        for (var target : MatterFabricationStructure.parts(buildTargetLayout)) {
-            if (target.x() == sourcePart.x() && target.y() == sourcePart.y() && target.z() == sourcePart.z()) {
-                return MatterFabricationStructure.matchesLayoutPart(state, target, buildTargetLayout);
-            }
-        }
-        return false;
-    }
-
     private void stopDismantle() {
-        if (updatingStructure) {
-            dismantling = false;
-            setState(ProcessingState.STRUCTURE_INCOMPLETE);
-            scheduleStructureCheck();
-            saveChanges();
-            return;
-        }
         dismantling = false;
-        updateBuildingPhase = false;
         buildCursor = 0;
         buildOwner = null;
         scheduleStructureCheck();
         saveChanges();
-    }
-
-    private boolean takeBuildMaterial(ServerPlayer player, ItemStack template) {
-        if (player.getAbilities().instabuild) {
-            return true;
-        }
-        for (var stack : player.getInventory().items) {
-            if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, template)) {
-                stack.shrink(1);
-                return true;
-            }
-        }
-        var grid = getMainNode().getGrid();
-        var key = AEItemKey.of(template);
-        return grid != null && key != null
-                && grid.getStorageService().getInventory().extract(
-                        key, 1, Actionable.MODULATE, new PlayerSource(player)) == 1;
-    }
-
-    private void refundBuildMaterial(ServerPlayer player, ItemStack template) {
-        if (player.getAbilities().instabuild || player.getInventory().add(template.copy())) {
-            return;
-        }
-        var grid = getMainNode().getGrid();
-        var key = AEItemKey.of(template);
-        if (grid == null || key == null || grid.getStorageService().getInventory().insert(
-                key, 1, Actionable.MODULATE, new PlayerSource(player)) != 1) {
-            player.drop(template.copy(), false);
-        }
     }
 
     private ItemStack insertIntoNetwork(ItemStack stack) {
@@ -1318,7 +662,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     }
 
     private void evacuateLegacyControllerInventory() {
-        if (!building && !dismantling && !updatingStructure) {
+        if (!dismantling) {
             evacuatePortableRecovery();
         }
         if (inventory.isEmpty()) {
@@ -1609,7 +953,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     private boolean canAdmitBatch() {
         return level != null && !level.isClientSide() && structureFormed && getMainNode().isActive()
-                && !building && !dismantling && !updatingStructure && inputsAreEmpty()
+                && !dismantling && inputsAreEmpty()
                 && (batch.hasWork() || !manualAdmitted && progress == 0);
     }
 
@@ -1781,8 +1125,9 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     public Map<AEItemKey, Long> getSharedCatalysts() {
         if (level == null || !structureFormed) return Map.of();
-        if (catalystCacheTick != level.getGameTime()) {
-            refreshServiceCache();
+        long now = level.getGameTime();
+        refreshServiceCache();
+        if (catalystCacheTick == Long.MIN_VALUE || now < catalystCacheTick || now - catalystCacheTick >= STRUCTURE_CHECK_INTERVAL) {
             var amounts = new HashMap<AEItemKey, Long>();
             for (var assembly : serviceAssemblies) {
                 if (assembly.isRemoved() || !level.hasChunkAt(assembly.getBlockPos())
@@ -1791,23 +1136,36 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
                     if (!stack.isEmpty()) amounts.merge(AEItemKey.of(stack), (long) stack.getCount(), Math::addExact);
                 }
             }
-            sharedCatalysts = Map.copyOf(amounts);
-            catalystCacheTick = level.getGameTime();
+            if (!sharedCatalysts.equals(amounts)) {
+                sharedCatalysts = Map.copyOf(amounts);
+                catalystRevision++;
+            }
+            catalystCacheTick = now;
         }
         return sharedCatalysts;
     }
 
     public void invalidateCatalysts() {
+        catalystRevision++;
         catalystCacheTick = Long.MIN_VALUE;
         serviceCacheTick = Long.MIN_VALUE;
         selectionCached = false;
     }
 
+    long catalystRevision() { return catalystRevision; }
+
     private void refreshServiceCache() {
         if (level == null) return;
         var facing = getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        if (serviceCacheTick == level.getGameTime() && serviceCacheFacing == facing) return;
-        serviceCacheTick = level.getGameTime(); serviceCacheFacing = facing;
+        long now = level.getGameTime();
+        if (serviceCacheTick != Long.MIN_VALUE && serviceCacheFacing == facing && now >= serviceCacheTick
+                && now - serviceCacheTick < STRUCTURE_CHECK_INTERVAL) {
+            if (serviceValidationTick == now) return;
+            serviceValidationTick = now;
+            if (assembliesStillLinked()) return;
+        }
+        catalystCacheTick = Long.MIN_VALUE;
+        serviceValidationTick = serviceCacheTick = now; serviceCacheFacing = facing;
         servicePorts.clear(); serviceAssemblies.clear();
         for (var bay : MatterFabricationStructure.patternAssemblyBays()) {
             var pos = MatterFabricationStructure.worldPos(worldPosition, facing, bay);
@@ -1821,10 +1179,18 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         }
     }
 
+    private boolean assembliesStillLinked() {
+        for (var assembly : serviceAssemblies) {
+            if (assembly.isRemoved() || !level.hasChunkAt(assembly.getBlockPos())
+                    || level.getBlockEntity(assembly.getBlockPos()) != assembly || assembly.getController() != this) return false;
+        }
+        return true;
+    }
+
     private MatterFabricationPortBlockEntity getPort(MatterFabricationStructure.OptionalPart part) {
         refreshServiceCache();
         var port = servicePorts.get(part.block());
-        if (port != null && (port.isRemoved() || !level.hasChunkAt(port.getBlockPos())
+        if (port != null && (port.isRemoved() || !port.isLinkedTo(worldPosition) || !level.hasChunkAt(port.getBlockPos())
                 || level.getBlockEntity(port.getBlockPos()) != port)) {
             serviceCacheTick = Long.MIN_VALUE;
             refreshServiceCache();
@@ -1835,6 +1201,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     private void updateOptionalLinks() {
         serviceCacheTick = Long.MIN_VALUE;
+        catalystCacheTick = Long.MIN_VALUE;
         if (level == null) {
             return;
         }
@@ -1878,16 +1245,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         return structureFormed;
     }
 
-    public boolean hasLegacyStructure() {
-        return structureLayout.requiresUpdate() || updatingStructure;
-    }
-
     public MatterFabricationStructure.StructureLayout getStructureLayout() {
         return structureLayout;
-    }
-
-    public boolean isUpdatingStructure() {
-        return updatingStructure;
     }
 
     public boolean isNetworkOnline() {
@@ -1948,42 +1307,16 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         return processingState;
     }
 
-    public boolean isBuilding() {
-        return building;
-    }
-
     public boolean isDismantling() {
         return dismantling;
     }
 
-    public int getBuildCursor() {
-        return buildCursor;
-    }
-
     public int getOperationProgress() {
-        if (updatingStructure) {
-            int total = updateBuildingPhase
-                    ? MatterFabricationStructure.parts(buildTargetLayout).size()
-                    : MatterFabricationStructure.parts(updateSourceLayout).size();
-            return updateBuildingPhase ? buildCursor : Math.max(0, total - buildCursor);
-        }
-        if (!dismantling) {
-            return buildCursor;
-        }
-        return dismantlePlan == null ? 0 : dismantlePlan.completed();
+        return !dismantling || dismantlePlan == null ? 0 : dismantlePlan.completed();
     }
 
     public int getOperationTotal() {
-        if (updatingStructure) {
-            return updateBuildingPhase
-                    ? MatterFabricationStructure.parts(buildTargetLayout).size()
-                    : MatterFabricationStructure.parts(updateSourceLayout).size();
-        }
-        if (!dismantling) {
-            return MatterFabricationStructure.parts(building ? buildTargetLayout
-                    : MatterFabricationStructure.StructureLayout.CURRENT).size();
-        }
-        return dismantlePlan == null ? 0 : dismantlePlan.total();
+        return !dismantling || dismantlePlan == null ? MatterFabricationStructure.parts().size() : dismantlePlan.total();
     }
 
     @Override
@@ -1993,7 +1326,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         machineEffects.save(tag);
         tag.putBoolean(TEAM_BOUND_TAG, teamBindingInitialized);
         if (boundTeam != null) tag.putUUID(TEAM_TAG, boundTeam); else tag.remove(TEAM_TAG);
-        quantumInventory.writeToNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+        tag.remove(QUANTUM_INVENTORY_TAG);
         if (research.hasProgress()) tag.put(RESEARCH_TAG, research.save());
         else tag.remove(RESEARCH_TAG);
         if (researchOrders.hasPending()) tag.put(RESEARCH_ORDERS_TAG, researchOrders.save(registries));
@@ -2008,14 +1341,9 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         }
         if (patternRecipeId != null) tag.putString(PATTERN_RECIPE_TAG, patternRecipeId.toString());
         else tag.remove(PATTERN_RECIPE_TAG);
-        tag.putBoolean(BUILDING_TAG, building);
         tag.putBoolean(DISMANTLING_TAG, dismantling);
-        tag.putBoolean(STRUCTURE_UPDATE_TAG, updatingStructure);
-        tag.putBoolean(UPDATE_BUILDING_PHASE_TAG, updateBuildingPhase);
-        tag.putString(UPDATE_SOURCE_LAYOUT_TAG, updateSourceLayout.name());
         tag.putString(KNOWN_LAYOUT_TAG, lastKnownLayout.name());
         tag.putInt(BLUEPRINT_VERSION_TAG, 4);
-        tag.putString(BUILD_TARGET_LAYOUT_TAG, buildTargetLayout.name());
         if (dismantlePlan != null) {
             tag.put(DISMANTLE_PLAN_TAG, dismantlePlan.save());
         }
@@ -2039,13 +1367,13 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     @Override
     public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+        invalidateCatalysts();
         tag = RetainedBlockContents.unpack(tag);
         wirelessLink.load(tag);
         super.loadTag(tag, registries);
         machineEffects.load(tag);
         boundTeam = tag.hasUUID(TEAM_TAG) ? tag.getUUID(TEAM_TAG) : null;
         teamBindingInitialized = tag.getBoolean(TEAM_BOUND_TAG) || boundTeam != null;
-        quantumInventory.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
         research.load(tag.getCompound(RESEARCH_TAG), registries);
         researchOrders.load(tag.getCompound(RESEARCH_ORDERS_TAG), registries);
         batch.load(tag.getCompound(BATCH_TAG), registries);
@@ -2057,48 +1385,19 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         manualAdmitted = activeRecipeId != null && (tag.contains("fabrication_manual_admitted")
                 ? tag.getBoolean("fabrication_manual_admitted") : progress > 0);
         patternRecipeId = ResourceLocation.tryParse(tag.getString(PATTERN_RECIPE_TAG));
-        building = tag.getBoolean(BUILDING_TAG);
         dismantling = tag.getBoolean(DISMANTLING_TAG);
-        updatingStructure = tag.getBoolean(STRUCTURE_UPDATE_TAG);
-        updateBuildingPhase = tag.getBoolean(UPDATE_BUILDING_PHASE_TAG);
-        try {
-            updateSourceLayout = MatterFabricationStructure.StructureLayout.valueOf(
-                    tag.getString(UPDATE_SOURCE_LAYOUT_TAG));
-        } catch (IllegalArgumentException exception) {
-            updateSourceLayout = MatterFabricationStructure.StructureLayout.NONE;
-        }
-        updateSourceLayout = remapSavedCurrentLayout(updateSourceLayout, tag.getInt(BLUEPRINT_VERSION_TAG));
-        if (!updateSourceLayout.requiresUpdate()) {
-            updatingStructure = false;
-            updateBuildingPhase = false;
-        }
-        if (building && dismantling) {
-            dismantling = false;
-        }
-        buildTargetLayout = tag.contains(BUILD_TARGET_LAYOUT_TAG)
-                ? MatterFabricationStructure.StructureLayout.fromSavedName(tag.getString(BUILD_TARGET_LAYOUT_TAG))
-                : MatterFabricationStructure.StructureLayout.CURRENT;
-        buildTargetLayout = remapSavedCurrentLayout(buildTargetLayout, tag.getInt(BLUEPRINT_VERSION_TAG));
-        if (!buildTargetLayout.isFormed()) { building = false; buildCursor = 0; }
         try {
             lastKnownLayout = MatterFabricationStructure.StructureLayout.valueOf(tag.getString(KNOWN_LAYOUT_TAG));
         } catch (IllegalArgumentException exception) {
-            lastKnownLayout = updatingStructure ? updateSourceLayout : building
-                    ? buildTargetLayout
-                    : MatterFabricationStructure.StructureLayout.NONE;
+            lastKnownLayout = MatterFabricationStructure.StructureLayout.NONE;
         }
         lastKnownLayout = remapSavedCurrentLayout(lastKnownLayout, tag.getInt(BLUEPRINT_VERSION_TAG));
-        dismantlePlan = !updatingStructure && tag.contains(DISMANTLE_PLAN_TAG, Tag.TAG_COMPOUND)
+        dismantlePlan = dismantling && tag.contains(DISMANTLE_PLAN_TAG, Tag.TAG_COMPOUND)
                 ? DismantlePlan.load(tag.getCompound(DISMANTLE_PLAN_TAG)) : null;
+        if (dismantling && dismantlePlan == null) dismantling = false;
         pendingDismantleRecovery = tag.contains(DISMANTLE_RECOVERY_TAG, Tag.TAG_COMPOUND)
                 ? ItemStack.parseOptional(registries, tag.getCompound(DISMANTLE_RECOVERY_TAG)) : ItemStack.EMPTY;
-        int operationSize = updatingStructure
-                ? updateBuildingPhase ? MatterFabricationStructure.parts(buildTargetLayout).size()
-                        : MatterFabricationStructure.parts(updateSourceLayout).size()
-                : MatterFabricationStructure.parts(buildTargetLayout).size();
-        buildCursor = dismantling && !updatingStructure
-                ? dismantlePlan == null ? 0 : dismantlePlan.completed()
-                : Math.max(0, Math.min(operationSize, tag.getInt(BUILD_CURSOR_TAG)));
+        buildCursor = dismantling && dismantlePlan != null ? dismantlePlan.completed() : 0;
         buildOwner = tag.hasUUID(BUILD_OWNER_TAG) ? tag.getUUID(BUILD_OWNER_TAG) : null;
         pendingMigrationServiceBlocks.clear();
         for (var entry : tag.getList(PENDING_SERVICE_BLOCKS_TAG, Tag.TAG_COMPOUND)) {
@@ -2106,6 +1405,12 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
             if (!stack.isEmpty()) {
                 pendingMigrationServiceBlocks.add(stack);
             }
+        }
+        if (tag.contains(QUANTUM_INVENTORY_TAG)) {
+            var legacyQuantum = new AppEngInternalInventory(1);
+            legacyQuantum.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+            var leftover = legacyQuantum.getStackInSlot(0);
+            if (!leftover.isEmpty()) pendingMigrationServiceBlocks.add(leftover.copy());
         }
     }
 
@@ -2172,7 +1477,6 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         NO_RECIPE,
         OUTPUT_BLOCKED,
         WAITING_POWER,
-        BUILDING,
         DISMANTLING,
         RUNNING,
         WAITING_CATALYST

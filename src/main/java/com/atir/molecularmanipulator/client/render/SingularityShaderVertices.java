@@ -260,7 +260,7 @@ public final class SingularityShaderVertices implements VertexConsumer {
     }
 
     private void emitNative(float nx, float ny, float nz) {
-        int normal = pack(nx, ny, nz, 0F), tangent = 0;
+        int normal = layout.uv < 0 || recalculateNormals ? 0 : pack(nx, ny, nz, 0F), tangent = 0;
         if (layout.tangent >= 0) {
             // Iris uses the two diagonals, including for nonplanar and triangle-like quads.
             // Its normal can differ from the adapter's first-triangle fallback.

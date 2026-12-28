@@ -95,12 +95,10 @@ class StarOrreryPreparedEffectsTest {
             for (int effects : new int[]{2, 0, 1, 0, 2, 0, 2}) {
                 int lit = effects == 0 ? 6 : effects == 1 ? 8 : 9;
                 var sample = new Sample(effects * 37, lit, effects, Vec3.ZERO, effects + .5F, 7.25F, 0);
-                var actual = prepare(parallel, sample, null);
-                assertFalse(actual.crystal().isEmpty(), "Static anchors remain when effects are off");
                 if (effects == 0) {
-                    assertTrue(actual.rain().isEmpty());
-                    assertTrue(actual.glow().isEmpty());
-                    assertTrue(actual.rainGlow().isEmpty());
+                    assertNull(start(parallel, poses(0), sample, null), "Static markers need no effect workers");
+                } else {
+                    assertFalse(prepare(parallel, sample, null).crystal().isEmpty());
                 }
             }
         }
@@ -127,6 +125,25 @@ class StarOrreryPreparedEffectsTest {
                 assertTrue(rain.vertices().isEmpty());
             }
             prepare(parallel, new Sample(83, 9, 2, Vec3.ZERO, 4.5F, 8.25F, 0), null);
+        }
+    }
+
+    @Test void gpuAnchorHandoffNeverReplaysPreviousCpuMarkers() {
+        assumeWorkersAvailable();
+        var sample = new Sample(31, 9, 2, Vec3.ZERO, 3.5F, 7.25F, 0);
+        try (var parallel = new StarOrreryParallelEffects()) {
+            prepare(parallel, sample, null);
+            try (var frame = parallel.start(poses(31), 9, 2, Vec3.ZERO, 4, 8, 0, true, true, null, false)) {
+                assertNotNull(frame);
+                for (boolean glow : new boolean[]{false, true}) {
+                    var expected = new RecordingColorConsumer();
+                    StarOrreryEffects.render(poses(31), expected, 9, 4, true, glow);
+                    var actual = new RenderThreadConsumer();
+                    if (glow) frame.glow(actual); else frame.crystal(actual);
+                    assertIterableEquals(expected.vertices(), actual.vertices());
+                }
+            }
+            prepare(parallel, sample, null);
         }
     }
 
@@ -177,7 +194,7 @@ class StarOrreryPreparedEffectsTest {
             assertInstanceOf(CompletionException.class, failure.getSuppressed()[0]);
             assertNotSame(failure, failure.getSuppressed()[0]);
             assertTrue(target.vertices().isEmpty());
-            prepare(parallel, new Sample(29, 6, 0, Vec3.ZERO, 0, 0, 0), null);
+            prepare(parallel, new Sample(29, 6, 1, Vec3.ZERO, 0, 0, 0), null);
         }
     }
 
@@ -234,7 +251,7 @@ class StarOrreryPreparedEffectsTest {
                 workers.release.countDown();
                 assertThrows(CompletionException.class, frame::close);
             }
-            prepare(parallel, new Sample(29, 6, 0, Vec3.ZERO, 0, 0, 0), null);
+            prepare(parallel, new Sample(29, 6, 1, Vec3.ZERO, 0, 0, 0), null);
         }
     }
 

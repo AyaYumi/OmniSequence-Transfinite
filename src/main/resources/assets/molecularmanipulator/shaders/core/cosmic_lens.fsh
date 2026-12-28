@@ -46,6 +46,10 @@ void main() {
     if (core > 0.0) {
         float coreNear = max(0.0, along - sqrt(max(0.0, CoreRadius * CoreRadius - impact2)));
         if (distance < coreNear) discard;
+        if (core == 1.0) {
+            fragColor = vec4(coreColor, 1.0);
+            return;
+        }
     }
 
     vec4 projected = LensProjection * vec4(CoreCenter, 1.0);

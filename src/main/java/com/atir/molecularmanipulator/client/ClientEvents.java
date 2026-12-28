@@ -38,6 +38,8 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void clientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
+        event.enqueueWork(() -> com.atir.molecularmanipulator.network.StarOrreryRepairPayloads.setHandler(
+                StarOrreryRepairPreviewClient::receive));
         event.enqueueWork(() -> net.neoforged.fml.ModList.get().getModContainerById(MolecularManipulator.MOD_ID)
                 .ifPresent(container -> container.registerExtensionPoint(
                         net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
@@ -161,11 +163,8 @@ public final class ClientEvents {
             com.atir.molecularmanipulator.client.render.StarSeaCalculationModel.clear();
             StarSeaCalculationPlacementPreview.clear();
             com.atir.molecularmanipulator.client.render.StarOrreryNebulaRenderer.release();
-            MolecularCenterGhostPreview.onResourceReload();
-            OmniComputationGhostPreview.onResourceReload();
-            MatterFabricationGhostPreview.onResourceReload();
             StarChartClient.onResourceReload();
-            SingularityGhostPreview.onResourceReload();
+            StarOrreryRepairPreviewClient.clear();
             SingularityAssemblyRenderer.clear();
             SingularityWhiteHoleRenderer.release();
             CosmicSingularityPostRenderer.release();

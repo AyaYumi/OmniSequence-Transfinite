@@ -49,11 +49,12 @@ public final class HighEnergyLabRenderer extends EntityRenderer<HighEnergyLabEff
                     radius, radius * (1.25F / .30F));
             poses.popPose();
         }
-        HighEnergyLabEffects.render(poses, buffers.getBuffer(OmniRenderLayers.solidEmissiveColor()),
-                true, seconds, detailed, false, entity.platform());
+        boolean platform = entity.platform();
+        PreparedColorVertices.render(buffers.getBuffer(OmniRenderLayers.solidEmissiveColor()),
+                out -> HighEnergyLabEffects.render(poses, out, true, seconds, detailed, false, platform));
         // The scene lens needs filament depth to preserve strands passing in front of either core.
-        HighEnergyLabEffects.render(poses, buffers.getBuffer(OmniRenderLayers.additiveDepthColor()),
-                true, seconds, detailed, true, entity.platform());
+        PreparedColorVertices.render(buffers.getBuffer(OmniRenderLayers.additiveDepthColor()),
+                out -> HighEnergyLabEffects.render(poses, out, true, seconds, detailed, true, platform));
         poses.popPose();
     }
 

@@ -21,15 +21,23 @@ import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
+import appeng.core.network.clientbound.GuiDataSyncPacket;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.me.cells.BasicCellInventory;
+import appeng.menu.locator.MenuLocators;
 import appeng.menu.me.items.PatternEncodingTermMenu;
 import appeng.parts.encoding.EncodingMode;
 import appeng.parts.encoding.PatternEncodingTerminalPart;
 import com.atir.molecularmanipulator.config.ModConfig;
 import com.atir.molecularmanipulator.integration.ae2.SegmentedPatternContainers;
+import com.atir.molecularmanipulator.menu.BuildingMenu;
+import com.atir.molecularmanipulator.menu.BuildingTerminalMenu;
+import com.atir.molecularmanipulator.menu.MatterFabricationPatternAssemblyMenu;
 import com.atir.molecularmanipulator.menu.MolecularCenterMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
+import com.atir.molecularmanipulator.terminal.BuildingTerminal;
+import com.atir.molecularmanipulator.terminal.BuildingTerminalLocator;
+import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -39,9 +47,14 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -51,6 +64,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SmithingRecipe;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -59,6 +73,128 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class MolecularCenterRegressionGameTests {
     private static final ResourceLocation STONE_SLAB = ResourceLocation.withDefaultNamespace("stone_slab_from_stone_stonecutting");
+
+    @GameTest(template = ServerRegressionFixture.TEMPLATE)
+    public static void rapidRightClicksKeepMachineAndTerminalMenusOpen(GameTestHelper helper) {
+        var fixture = new ServerRegressionFixture(helper);
+        var packets = new ArrayList<Packet<?>>();
+        var player = fixture.player("rapid-use", fixture.origin, packets);
+        var machines = List.of(ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY.get(),
+                ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY.get(), ModContent.MATTER_FABRICATION_ITEM_INPUT.get(),
+                ModContent.MOLECULAR_AUTO_CRAFTER.get(), ModContent.MOLECULAR_MANIPULATOR.get(),
+                ModContent.MATTER_FABRICATION_CONTROLLER.get(), ModContent.OMNI_COMPUTATION_CONTROLLER.get(),
+                com.atir.molecularmanipulator.registry.SingularityContent.CONTROLLER.get());
+        for (int i = 0; i < machines.size(); i++) {
+            var pos = fixture.origin.offset(i % 4, 0, i / 4);
+            var machine = fixture.place(pos, machines.get(i).defaultBlockState());
+            var hit = new BlockHitResult(pos.getCenter(), Direction.UP, pos, false);
+            Runnable use = () -> fixture.level.getBlockState(pos).useWithoutItem(fixture.level, player, hit);
+            use.run();
+            helper.assertTrue(player.containerMenu instanceof BuildingMenu menu && menu.getBlockEntity() == machine,
+                    "Opening a different machine must work: " + machines.get(i));
+            var opened = player.containerMenu;
+            int id = opened.containerId;
+            if (opened instanceof MatterFabricationPatternAssemblyMenu assembly) {
+                assembly.receiveClientAction("buffer_view", "3");
+            }
+            packets.clear();
+            for (int click = 0; click < 20; click++) use.run();
+            helper.assertTrue(player.containerMenu == opened && opened.containerId == id && packets.isEmpty(),
+                    "Repeated use must keep the existing menu without sending packets: " + machines.get(i));
+            if (opened instanceof MatterFabricationPatternAssemblyMenu assembly) {
+                helper.assertTrue(assembly.view == 3, "Repeated use must retain the catalyst tab");
+                player.closeContainer();
+                use.run();
+                helper.assertTrue(player.containerMenu instanceof MatterFabricationPatternAssemblyMenu reopened
+                        && reopened.containerId != id && reopened.view == 0, "Closing permits an immediate fresh open");
+            }
+        }
+        var terminal = new ItemStack(ModContent.BUILDING_ACCESS_TERMINAL.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        terminal.use(fixture.level, player, InteractionHand.MAIN_HAND);
+        var directory = player.containerMenu;
+        packets.clear();
+        for (int click = 0; click < 20; click++) terminal.use(fixture.level, player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(directory instanceof BuildingTerminalMenu && player.containerMenu == directory && packets.isEmpty(),
+                "Repeated terminal use must retain the directory");
+        player.closeContainer();
+        helper.succeed();
+    }
+
+    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
+    public static void arrayMenuInitialSyncAndDuplicateOpenAreStable(GameTestHelper helper) {
+        var fixture = new ArrayNetwork(helper, true);
+        fixture.ready().thenExecute(() -> {
+            var center = fixture.center;
+            var packets = new ArrayList<Packet<?>>();
+            var player = fixture.player("array-sync", fixture.origin, packets);
+            var inventory = center.getLogic().getFullPatternInventory();
+            inventory.setItemDirect(0, patterns(helper, true).getFirst());
+            center.setAutomaticPatternUploadEnabled(true);
+            packets.clear();
+            var receiver = arrayMenu(player, center);
+            helper.assertTrue(packets.isEmpty(), "No packet may precede the open-screen packet during construction");
+            receiver.patternCapacity = 0;
+            receiver.automaticPatternUpload = false;
+            var local = MenuLocators.forBlockEntity(center);
+            center.openMenu(player, local);
+            var opened = (MolecularCenterMenu) player.containerMenu;
+            int id = opened.containerId;
+            boolean scalars = false, contents = false;
+            for (var packet : packets) {
+                if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof GuiDataSyncPacket sync
+                        && sync.containerId() == id) {
+                    var data = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(sync.syncData()), fixture.level.registryAccess());
+                    try { receiver.receiveServerSyncData(data); } finally { data.release(); }
+                    helper.assertTrue(receiver.usedPatternSlots == 1 && receiver.patternCapacity == ModConfig.activePatternSlots()
+                                    && receiver.automaticPatternUpload && receiver.operational && receiver.formed,
+                            "Even the first GUI update carries the complete nonempty library state");
+                    scalars = true;
+                } else if (packet instanceof ClientboundContainerSetContentPacket slots && slots.getContainerId() == id) {
+                    for (int i = 0; i < MolecularCenterBlockEntity.PATTERNS_PER_PAGE; i++) {
+                        int index = opened.getPatternSlots().get(i).index;
+                        helper.assertTrue(ItemStack.matches(inventory.getStackInSlot(i), slots.getItems().get(index)),
+                                "Initial content must match every first-page pattern slot");
+                    }
+                    contents = true;
+                }
+            }
+            helper.assertTrue(scalars && contents, "Normal opening must send both GUI state and inventory contents");
+            packets.clear();
+            center.openMenu(player, MenuLocators.forBlockEntity(center));
+            helper.assertTrue(player.containerMenu == opened && opened.containerId == id && packets.isEmpty(),
+                    "A repeated local interaction must not replace or resynchronize the menu");
+            opened.requestPage(1);
+            helper.assertTrue(opened.getPage() == 1 && packets.stream().anyMatch(ClientboundContainerSetContentPacket.class::isInstance),
+                    "An explicit page change still sends the whole projected inventory");
+            player.closeContainer();
+            center.openMenu(player, local);
+            helper.assertTrue(player.containerMenu instanceof MolecularCenterMenu && player.containerMenu.containerId != id,
+                    "Closing permits a fresh open");
+            var other = fixture.place(fixture.origin.east(4), ModContent.MOLECULAR_CENTER_CONTROLLER.get().defaultBlockState(),
+                    MolecularCenterBlockEntity.class);
+            other.openMenu(player, MenuLocators.forBlockEntity(other));
+            helper.assertTrue(player.containerMenu instanceof MolecularCenterMenu menu && menu.getCenter() == other,
+                    "Another controller must open even with the same menu type");
+
+            var terminal = new ItemStack(ModContent.BUILDING_ACCESS_TERMINAL.get());
+            BuildingTerminal.saveBindings(terminal, List.of(BuildingTerminal.binding(center)));
+            player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+            terminal.use(fixture.level, player, InteractionHand.MAIN_HAND);
+            ((BuildingTerminalMenu) player.containerMenu).receiveClientAction("building_terminal_open", "0");
+            var remote = (MolecularCenterMenu) player.containerMenu;
+            helper.assertTrue(remote.getCenter() == center && remote.getLocator() instanceof BuildingTerminalLocator,
+                    "Opening through the real terminal preserves the binding");
+            center.openMenu(player, remote.getLocator());
+            helper.assertTrue(player.containerMenu == remote, "Repeated terminal opens retain the live menu");
+            center.openMenu(player, local);
+            helper.assertTrue(player.containerMenu instanceof MolecularCenterMenu menu && menu != remote
+                            && menu.getLocator().equals(local), "Terminal-to-local switching cannot be suppressed");
+            center.openMenu(player, remote.getLocator());
+            helper.assertTrue(player.containerMenu instanceof MolecularCenterMenu menu && menu.terminalAccess,
+                    "Local-to-terminal switching cannot be suppressed");
+        }).thenSucceed();
+    }
 
     @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void menuMigratesPhysicalProvidersSegmentsAndFiniteCellExactlyOnce(GameTestHelper helper) {

@@ -501,26 +501,17 @@ public final class ConstructionMatrixRenderer {
         }
     }
 
-    /** Vertical 3x5 Star-Signal falling data stream pouring downward from the overhead Sky Star-Sea. */
-    private static void renderCodeRain(PoseStack poses, VertexConsumer out, boolean glow,
-            Site site, float time, float fade, boolean detailed) {
+    private record RainLane(double x, double z, Vec3 tangent) {}
+
+    private static RainLane[] rainLanes(Site site, boolean detailed) {
         double cx = site.center.x;
         double cz = site.center.z;
         double halfX = (site.maxX - site.minX + 1.0D) * 0.5D + 0.95D;
         double halfZ = (site.maxZ - site.minZ + 1.0D) * 0.5D + 0.95D;
-        double top = site.skyY - 0.35D;
-        double bottom = site.minY - 0.1D;
-        double spanY = Math.max(6.0D, top - bottom);
-
         int perimeterCols = detailed
                 ? Mth.clamp((int) Math.round(site.span * 0.78D), 16, 36)
                 : Mth.clamp((int) Math.round(site.span * 0.42D), 8, 16);
-        int rows = glow ? 1 : detailed ? 6 : 3;
-        double pixel = Mth.clamp(0.085D + site.span * 0.0014D, 0.095D, 0.21D);
-        double rowStep = pixel * 7.8D;
-        float flowTime = time * 0.05F;
-        var pose = poses.last();
-
+        var lanes = new RainLane[perimeterCols];
         for (int col = 0; col < perimeterCols; col++) {
             double t = (double) col / perimeterCols;
             double perim = t * 4.0D;
@@ -536,6 +527,26 @@ public final class ConstructionMatrixRenderer {
                 default -> { x = cx - halfX - jitter; z = Mth.lerp(f, cz + halfZ, cz - halfZ); tangent = new Vec3(0, 0, -1); }
             }
 
+            lanes[col] = new RainLane(x, z, tangent);
+        }
+        return lanes;
+    }
+
+    /** Vertical 3x5 Star-Signal falling data stream pouring downward from the overhead Sky Star-Sea. */
+    private static void renderCodeRain(PoseStack poses, VertexConsumer out, boolean glow,
+            Site site, float time, float fade, boolean detailed) {
+        double top = site.skyY - 0.35D;
+        double bottom = site.minY - 0.1D;
+        double spanY = Math.max(6.0D, top - bottom);
+        int rows = glow ? 1 : detailed ? 6 : 3;
+        double pixel = Mth.clamp(0.085D + site.span * 0.0014D, 0.095D, 0.21D);
+        double rowStep = pixel * 7.8D;
+        float flowTime = time * 0.05F;
+        int tick = (int) Math.floor(flowTime * 4.0D);
+        var glyphs = new NativeEffects.Glyphs(poses.last(), out);
+        var lanes = detailed ? site.detailedRain : site.simpleRain;
+        for (int col = 0; col < lanes.length; col++) {
+            var lane = lanes[col];
             double speed = 0.55D + (col % 4) * 0.18D;
             double phase = fract(flowTime * speed * 0.40D + col * 0.16180339D);
             double headY = top - phase * spanY;
@@ -548,13 +559,13 @@ public final class ConstructionMatrixRenderer {
                 int alpha = (int) ((212 - row * 26) * Math.max(0.0D, edge) * fade);
                 if (alpha <= 8) continue;
 
-                int mask = StarOrreryCoreEffects.glyphMask(col * 7 + row * 13 + (int) Math.floor(flowTime * 4.0D));
-                Vec3 origin = new Vec3(x, y, z);
+                int mask = StarOrreryCoreEffects.glyphMask(col * 7 + row * 13 + tick);
                 int rgb = (row == 0) ? BRIGHT : streamColor;
-                StarOrreryCoreEffects.glyph(pose, out, origin, tangent, mask, glow ? pixel * 1.22D : pixel,
+                glyphs.add(lane.x, y, lane.z, lane.tangent, mask, glow ? pixel * 1.22D : pixel,
                         glow ? streamColor : rgb, glow ? (int) (92 * edge * fade) : alpha);
             }
         }
+        glyphs.flush();
     }
 
     /**
@@ -794,6 +805,7 @@ public final class ConstructionMatrixRenderer {
         boolean skyVisible;
         float rainFade;
         Vec3[] starNodes;
+        RainLane[] simpleRain, detailedRain;
         byte stage;
         float prevProgress;
         float targetProgress;
@@ -850,6 +862,8 @@ public final class ConstructionMatrixRenderer {
                     minX - padXZ, minY - 4.0D, minZ - padXZ,
                     maxX + 1.0D + padXZ, skyY + skySeaArch + 8.0D, maxZ + 1.0D + padXZ);
             this.starNodes = buildConstellationNodes();
+            simpleRain = rainLanes(this, false);
+            detailedRain = rainLanes(this, true);
         }
 
         double skyYAt(double worldX, double worldZ) {

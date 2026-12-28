@@ -166,7 +166,6 @@ class ServerRegressionFixture implements AutoCloseable {
                 if (!level.hasChunkAt(pos)) continue;
                 var entity = level.getBlockEntity(pos);
                 if (entity instanceof SingularityBlockEntity hub) {
-                    hub.getQuantumInventory().setItemDirect(0, ItemStack.EMPTY);
                     hub.motion().clear();
                 }
                 if (entity instanceof QuantumBridgeBlockEntity bridge)

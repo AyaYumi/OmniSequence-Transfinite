@@ -38,9 +38,9 @@ Unlocked by **Tier III: Sequence Engineering** in [Fabrication Research](matter_
 <ItemIcon id="molecularmanipulator:molecular_center_core" />
 </ItemGrid>
 
-- **Dimensions:** **61 × 61 × 29** blocks. Controller sits at horizontal center, **6 blocks above** the bottom and **22 blocks below** the top. Use **Projection** and **Build** (default 32 blocks/tick) or order a [Folded Building Package](folded_buildings.md).
-- **14 Quantum Crystals:** When formed, the main pattern library is sharded across the structure's **14 Sequence Array Quantum Crystals** (772 slots each). Breaking a crystal preserves its stored pattern shard; auto-build prioritizes patterned crystals first.
-- **ME & Storage Bus access:** Shell casings forward ME network connections (**1 channel**, default **128 AE/t** idle). A [Storage Bus](ae2:items-blocks-machines/storage_bus.md) attached directly to the **controller block** (not shell casings) accesses only the active main library slots (excluding the 9 auto-stock slots and quantum slot).
+- **Dimensions:** **61 × 61 × 29** blocks. Controller sits at horizontal center, **6 blocks above** the bottom and **22 blocks below** the top. Order a [Folded Building Package](folded_buildings.md) and deploy it with a **Star Chart Calibrator**, or build manually using JEI's structure preview.
+- **14 Quantum Crystals:** When formed, the main pattern library is sharded across the structure's **14 Sequence Array Quantum Crystals** (772 slots each). Breaking a crystal preserves its stored pattern shard.
+- **ME & Storage Bus access:** Shell casings forward ME network connections (**1 channel**, default **128 AE/t** idle). A [Storage Bus](ae2:items-blocks-machines/storage_bus.md) attached directly to the **controller block** (not shell casings) accesses only the active main library slots (excluding the 9 auto-stock slots).
 - **Items per tick:** The [Star Computation Engine](star_computation_engine.md) on the same network sets each array's output limit: 1 item at L0, 4,096 at L1, 268,435,456 at L9, and no fixed limit at overclocked L9. AE2 crafting CPUs, AdvancedAE Quantum Computers, and auto-stocking share this limit. If a recipe makes more items than the array can finish in one tick, the rest follow on later ticks. Returned containers and tools do not count.
 
 ## Pattern Management & Auto-Stocking
@@ -65,7 +65,7 @@ The **Sequence Wireless Hub** provides unlimited-range, cross-dimensional wirele
 ### Setup & Supported Receivers
 
 1. Connect the hub to your main ME network with a cable (the hub uses **0 channels**, exposes **32 dense channels** by default, draws **64 AE/t** idle, and emits light level **0**).
-2. On the target machine, disconnect external ME cables and empty its quantum singularity slot.
+2. On the target machine, disconnect external ME cables.
 3. Open **Remote Connection** in the machine UI, pick a loaded same-team hub, and click **Connect Selected Hub** — or use an AE2 [Memory Card](ae2:items-blocks-machines/memory_card.md) (**Sneak-right-click** hub to copy, **right-click** receiver to bind, **Sneak-right-click** receiver to unbind). Empty-hand right-click on the hub shows status and link count.
 
 - **Supported receivers:** [Matter Fabrication Well](matter_fabrication_well.md) (ports/assemblies edit the controller's link), **Sequence Array**, [Molecular Sequence Rewrite Array](molecular_sequence_rewrite_array.md), [Sequence Auto Crafter](molecular_auto_crafter.md), [Star Computation Engine](star_computation_engine.md), multiblock [Omni Computation Core](omni_computation_core.md), [Event Horizon Singularity Hub](event_horizon_singularity_hub.md), and [Compact Singularity Hub](compact_singularity_hub.md). ([Transfinite Compute Nexus](transfinite_compute_nexus.md) and [Star Sea Calculation Mainframe](star_sea_calculation_mainframe.md) require wired ME.)
@@ -73,6 +73,6 @@ The **Sequence Wireless Hub** provides unlimited-range, cross-dimensional wirele
 
 <RecipeFor id="molecularmanipulator:sequence_wireless_hub" fallbackText="Crafting table: 1 AE2 Quantum Link Chamber surrounded by 8 Quantum Rings. No research required." />
 
-## Quantum Slot & Relocation
+## Relocation
 
-When not using a Wireless Hub, the controller's quantum slot also accepts a paired Quantum Entangled Singularity linked to an AE2 [Quantum Bridge](ae2:items-blocks-machines/quantum_bridge.md) (+**512 AE/t**, works during construction). Before relocating, settle external ME crafting CPU jobs, then click **Reclaim Package** and confirm within **3 seconds** (see [Folded Buildings](folded_buildings.md)).
+Before relocating, settle external ME crafting CPU jobs, then click **Reclaim Package** and confirm within **3 seconds** (see [Folded Buildings](folded_buildings.md)).

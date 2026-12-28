@@ -2,9 +2,14 @@
   "vertex": "molecularmanipulator:cosmic_lens",
   "fragment": "molecularmanipulator:star_orrery_nebula",
   "samplers": [
-    { "name": "SceneDepth" }
+    { "name": "SceneDepth" },
+    { "name": "HistoryColor" }
   ],
   "uniforms": [
+    { "name": "PackedColumns", "type": "float", "count": 2, "values": [0,0] },
+    { "name": "HistoryMode", "type": "int", "count": 1, "values": [0] },
+    { "name": "LastBounds", "type": "float", "count": 4, "values": [0,0,0,0] },
+    { "name": "LastClip", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] },
     { "name": "InverseProjection", "type": "matrix4x4", "count": 16,
       "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
     { "name": "ViewToNebula", "type": "matrix4x4", "count": 16,

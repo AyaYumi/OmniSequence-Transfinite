@@ -208,10 +208,10 @@ public final class BuildingTransfer {
                 if (singularity.motion().hasBodies()) return singularity.requestPackageReclaim(player);
                 if (!singularity.canSealPackage()) { message(player, "busy"); return false; }
             }
-            if (controller instanceof MatterFabricationBlockEntity well && (well.isBuilding() || well.isDismantling() || well.isUpdatingStructure()
+            if (controller instanceof MatterFabricationBlockEntity well && (well.isDismantling()
                     || well.getResearchOrders().activeJobs() > 0)) { message(player, "busy"); return false; }
-            if (controller instanceof MolecularCenterBlockEntity array && (array.isBuilding() || array.isDismantling() || array.isStructureUpdating())) { message(player, "busy"); return false; }
-            if (controller instanceof OmniComputationCoreBlockEntity omni && (omni.isBuilding() || omni.isDismantling() || omni.isStructureUpdating()
+            if (controller instanceof MolecularCenterBlockEntity array && array.isDismantling()) { message(player, "busy"); return false; }
+            if (controller instanceof OmniComputationCoreBlockEntity omni && (omni.isDismantling()
                     || omni.getActiveJobCount() > 0 || omni.getActiveMaterialCalculations() > 0)) { message(player, "busy"); return false; }
             if (controller instanceof IGridConnectedBlockEntity networked && networked.getMainNode().getGrid() != null
                     && networked.getMainNode().getGrid().getCraftingService().getCpus().stream().anyMatch(ICraftingCPU::isBusy)) {
@@ -226,6 +226,7 @@ public final class BuildingTransfer {
                 // silently downgrade the package or disappear from the captured membership.
                 for (var chunk : StarOrreryRings.chunksFor(origin, facing, StarOrreryRings.RINGS)) level.getChunk(chunk.x, chunk.z);
                 engine.refreshStructureNow();
+                if (!engine.isFormed()) return false;
                 type = BuildingType.forController(engine);
                 candidates.addAll(engine.foldingMembers());
             } else if (controller instanceof SingularityBlockEntity singularity) {

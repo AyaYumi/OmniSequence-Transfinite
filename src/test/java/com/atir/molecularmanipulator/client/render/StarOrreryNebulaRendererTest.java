@@ -48,7 +48,7 @@ class StarOrreryNebulaRendererTest {
         var json=JsonParser.parseString(resource("star_orrery_nebula.json")).getAsJsonObject();
         assertEquals("molecularmanipulator:cosmic_lens",json.get("vertex").getAsString());
         assertEquals("molecularmanipulator:star_orrery_nebula",json.get("fragment").getAsString());
-        assertEquals(Set.of("SceneDepth"),json.getAsJsonArray("samplers").asList().stream()
+        assertEquals(Set.of("SceneDepth","HistoryColor"),json.getAsJsonArray("samplers").asList().stream()
                 .map(e->e.getAsJsonObject().get("name").getAsString()).collect(Collectors.toSet()));
         var composite=JsonParser.parseString(resource("star_orrery_nebula_composite.json")).getAsJsonObject();
         assertEquals(Set.of("SceneColor","SceneDepth","VolumeColor"),
@@ -80,13 +80,25 @@ class StarOrreryNebulaRendererTest {
     void shaderHasBoundedQualityLevelsAndDynamicFlowRatherThanACloudTexture() throws Exception {
         String shader=volumeShader().replaceAll("\\s+","");
         assertTrue(shader.contains("Detail>0.5?64:36"));
-        assertTrue(shader.contains("for(inti=0;i<64;i++)"));
-        assertTrue(shader.contains("if(i>=steps||transmittance<0.015)break;"));
+        assertTrue(shader.contains("Detail<-0.5?24:"));
+        assertTrue(shader.contains("for(inti=first;i<end;i++)"));
+        assertTrue(shader.contains("if(transmittance<0.015)break;"));
         assertTrue(shader.contains("radius*31.0+FlowTime*TAU/4.0"));
         assertTrue(shader.contains("floatnoise(vec3p)"));
         assertTrue(shader.contains("floatvertical=exp("));
         assertFalse(shader.contains("sampler2DCloud"));
         assertFalse(shader.contains("GameTime"),"FlowTime comes from the real activity clock, not a global time multiplier");
+    }
+
+    @Test void samplingPreservesCloseFullQualityAndScalesWithProjectedArea() {
+        var large = new SingularityLensProjection.ScreenBounds(0, 0, 320, 240);
+        var medium = new SingularityLensProjection.ScreenBounds(0, 0, 160, 160);
+        var small = new SingularityLensProjection.ScreenBounds(0, 0, 127, 128);
+        assertEquals(1F, StarOrreryNebulaRenderer.samplingDetail(2, 0, small));
+        assertEquals(0F, StarOrreryNebulaRenderer.samplingDetail(2, 112 * 112, medium));
+        assertEquals(-1F, StarOrreryNebulaRenderer.samplingDetail(2, 224 * 224, small));
+        assertEquals(0F, StarOrreryNebulaRenderer.samplingDetail(1, 0, large));
+        assertEquals(-1F, StarOrreryNebulaRenderer.samplingDetail(1, 0, medium));
     }
 
     @Test

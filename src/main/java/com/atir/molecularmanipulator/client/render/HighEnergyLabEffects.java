@@ -38,27 +38,45 @@ public final class HighEnergyLabEffects {
         }
         holeLight(poses, out, seconds, detailed);
         supply(poses.last(), out, seconds, true, feed);
+        Fixed.BEACONS_MESH.submit(poses.last(), out);
+    }
+
+    private static final class Fixed {
+        static final LocalColorMesh BEACONS_MESH = LocalColorMesh.bake(HighEnergyLabEffects::beacons);
+        static final LocalColorMesh COUPLING = LocalColorMesh.bake(HighEnergyLabEffects::couplingMesh);
+        static final LocalColorMesh[] STRANDS = new LocalColorMesh[36];
+        static {
+            for (int i = 0; i < STRANDS.length; i++) {
+                int strand = i % 9, steps = i >= 18 ? 100 : 48;
+                boolean white = i % 18 < 9;
+                double cx = white ? 13 : -13;
+                STRANDS[i] = LocalColorMesh.bake((pose, out) -> {
+                    for (int step = 0; step < steps; step++) {
+                        line(pose, out, accretion(cx, strand, step * TAU / steps),
+                                accretion(cx, strand, (step + 1) * TAU / steps),
+                                strand < 3 ? .034 : .022, white ? GOLD : VIOLET, strand < 3 ? 165 : 92);
+                    }
+                });
+            }
+        }
+    }
+
+    private static void beacons(PoseStack.Pose pose, VertexConsumer out) {
         for (int[] beacon : BEACONS) {
             for (int step = 0; step < 24; step++) {
                 float fade = (float) Math.pow(1 - step / 24D, 1.7);
                 Vec3 a = new Vec3(beacon[0], beacon[1] + step * 2.8, beacon[2]);
-                line(poses.last(), out, a, a.add(0,2.8,0), .025, 0x9CECEB, (int) (60 * fade));
+                line(pose, out, a, a.add(0,2.8,0), .025, 0x9CECEB, (int) (60 * fade));
             }
         }
     }
 
     /** No polar jets, and no connection runs through either dark aperture. */
     static void holeLight(PoseStack poses, VertexConsumer out, float seconds, boolean detailed) {
-        int steps = detailed ? 100 : 48;
         for (boolean white : new boolean[] {false, true}) {
-            int color = white ? GOLD : VIOLET;
             double cx = white ? 13 : -13;
             for (int strand = 0; strand < 9; strand++) {
-                for (int step = 0; step < steps; step++) {
-                    line(poses.last(), out, accretion(cx, strand, step * TAU / steps),
-                            accretion(cx, strand, (step + 1) * TAU / steps),
-                            strand < 3 ? .034 : .022, color, strand < 3 ? 165 : 92);
-                }
+                Fixed.STRANDS[(detailed ? 18 : 0) + (white ? 0 : 9) + strand].submit(poses.last(), out);
                 // Animated cubic motes remain a client effect, not blocks or game entities.
                 double a = (seconds * .16 + strand * .871) % TAU;
                 Vec3 mote = accretion(cx, strand, a);
@@ -66,10 +84,14 @@ public final class HighEnergyLabEffects {
                         OmniRenderGeometry.argb(white ? 0xFFF5DC : 0xE9CBFF, 240));
             }
         }
+        Fixed.COUPLING.submit(poses.last(), out);
+    }
+
+    private static void couplingMesh(PoseStack.Pose pose, VertexConsumer out) {
         for (int strand = 0; strand < 7; strand++) {
             for (int step = 0; step < 40; step++) {
                 double t = step / 40D;
-                line(poses.last(), out, coupling(t, strand), coupling((step + 1) / 40D, strand),
+                line(pose, out, coupling(t, strand), coupling((step + 1) / 40D, strand),
                         .023, mix(VIOLET, GOLD, t), 126);
             }
         }

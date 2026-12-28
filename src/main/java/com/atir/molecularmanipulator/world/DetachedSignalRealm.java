@@ -4,6 +4,7 @@ import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.network.DetachedSignalTimePayload;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -17,6 +18,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -27,6 +30,7 @@ import net.minecraft.world.level.storage.WorldData;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -39,6 +43,7 @@ public final class DetachedSignalRealm {
     public static final BlockPos ANCHOR = new BlockPos(0, 64, 0);
     public static final long MIDNIGHT = 18000L;
     private static final String DATA_NAME = "molecularmanipulator_detached_signal_realm";
+    private static final String RETURN_TAG = "molecularmanipulator_detached_signal_return";
     private static final SavedData.Factory<Clock> CLOCK_FACTORY = new SavedData.Factory<>(Clock::new, Clock::load);
 
     private DetachedSignalRealm() {}
@@ -103,18 +108,23 @@ public final class DetachedSignalRealm {
         clock.setDirty();
     }
 
+    private static boolean inVoid(ServerPlayer player) {
+        // Intercept before vanilla's minBuildHeight - 64 void damage, including low-health players.
+        return player.isAlive() && !player.isSpectator() && player.getY() < player.level().getMinBuildHeight() - 32D;
+    }
+
     /** Any source dimension qualifies; its own minimum build height defines where its void begins. */
     public static boolean canEnter(ServerPlayer player) {
-        return player.isAlive() && !player.isSpectator() && !isRealm(player.level())
-                && LanternSimulation.isActive(player)
-                // Intercept before vanilla's minBuildHeight - 64 void damage, including low-health players.
-                && player.getY() < player.level().getMinBuildHeight() - 32D
+        return inVoid(player) && !isRealm(player.level()) && LanternSimulation.isActive(player)
                 && !SimulationLanternLights.illuminates(player.level(), player.getEyePosition());
     }
 
     public static boolean enter(ServerPlayer player) {
         var destination = player.server.getLevel(DIMENSION);
-        if (destination == null) return false;
+        if (destination == null || isRealm(player.level())) return false;
+        // Changing dimensions ends the simulation and discards its transient last footing.
+        var source = player.level().dimension();
+        var point = LanternSimulation.returnPoint(player);
         ensureAnchor(destination);
         // Preserve later player construction, including anything above the original one-block anchor.
         int y = Math.max(ANCHOR.getY() + 1, destination.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
@@ -122,6 +132,7 @@ public final class DetachedSignalRealm {
         player.stopRiding();
         player.teleportTo(destination, .5D, y, .5D, player.getYRot(), player.getXRot());
         if (!isRealm(player.level())) return false;
+        rememberSource(player, source, point);
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
         player.connection.send(new ClientboundSetTitlesAnimationPacket(15, 70, 25));
@@ -135,14 +146,108 @@ public final class DetachedSignalRealm {
 
     @SubscribeEvent
     public static void beforePlayerTick(PlayerTickEvent.Pre event) {
-        if (event.getEntity() instanceof ServerPlayer player && canEnter(player)) enter(player);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (isRealm(player.level())) {
+            if (inVoid(player)) disconnectSignal(player);
+        } else if (canEnter(player)) enter(player);
+    }
+
+    @SubscribeEvent
+    public static void voidDamage(LivingIncomingDamageEvent event) {
+        // A single unusually fast movement can cross both thresholds between player ticks.
+        if (event.getEntity() instanceof ServerPlayer player && isRealm(player.level()) && inVoid(player)
+                && event.getSource().is(DamageTypes.FELL_OUT_OF_WORLD)) {
+            event.setCanceled(true);
+            disconnectSignal(player);
+        }
+    }
+
+    private static void rememberSource(ServerPlayer player, ResourceKey<Level> source, BlockPos point) {
+        var data = new CompoundTag();
+        data.putString("Dimension", source.location().toString());
+        if (point != null) data.putLong("Position", point.asLong());
+        player.getPersistentData().put(RETURN_TAG, data);
+    }
+
+    private static void disconnectSignal(ServerPlayer player) {
+        var data = player.getPersistentData().getCompound(RETURN_TAG);
+        var id = ResourceLocation.tryParse(data.getString("Dimension"));
+        var source = id == null || EFFECTS.equals(id) ? null : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+        BlockPos landing = null;
+        if (source != null) {
+            if (data.contains("Position")) landing = safeLanding(source, BlockPos.of(data.getLong("Position")));
+            if (landing == null && source.dimension().equals(player.getRespawnDimension()) && player.getRespawnPosition() != null) {
+                landing = safeLanding(source, player.getRespawnPosition());
+            }
+            if (landing == null) landing = safeLanding(source, source.getSharedSpawnPos());
+        }
+        if (landing == null && source != player.server.overworld()) {
+            source = player.server.overworld();
+            landing = safeLanding(source, source.getSharedSpawnPos());
+        }
+        player.stopRiding();
+        if (landing != null) {
+            player.teleportTo(source, landing.getX() + .5D, landing.getY(), landing.getZ() + .5D,
+                    player.getYRot(), player.getXRot());
+        }
+        if (isRealm(player.level())) {
+            // Empty custom overworld or a canceled transfer: arrest the fall without erasing the return point.
+            int y = Math.max(ANCHOR.getY() + 1, player.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0));
+            player.teleportTo(.5D, y, .5D);
+        } else {
+            player.connection.send(new ClientboundSetTitlesAnimationPacket(5, 35, 15));
+            player.connection.send(new ClientboundSetSubtitleTextPacket(Component.empty()));
+            player.connection.send(new ClientboundSetTitleTextPacket(Component.translatable(
+                    "dimension.molecularmanipulator.detached_signal_realm.disconnected")));
+            player.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, .5F, .75F);
+        }
+        player.setDeltaMovement(Vec3.ZERO);
+        player.resetFallDistance();
+        player.hurtMarked = true;
+    }
+
+    private static BlockPos safeLanding(ServerLevel level, BlockPos center) {
+        if (!level.getWorldBorder().isWithinBounds(center)) return null;
+        // Load only the target chunk. A missing ledge must not generate a ring of neighboring chunks.
+        level.getChunkAt(center);
+        for (var pos : BlockPos.withinManhattan(center, 4, 2, 4)) {
+            if (level.hasChunkAt(pos) && safeFeet(level, pos)) return pos.immutable();
+        }
+        boolean ceiling = level.dimensionType().hasCeiling();
+        for (var column : BlockPos.spiralAround(center, 4, Direction.EAST, Direction.SOUTH)) {
+            if (!level.hasChunkAt(column) || !level.getWorldBorder().isWithinBounds(column)) continue;
+            // A Nether heightmap would strand the player on the bedrock roof.
+            int top = ceiling ? level.getMinBuildHeight() + level.dimensionType().logicalHeight() - 2
+                    : level.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
+            int bottom = ceiling ? level.getMinBuildHeight() + 1 : top;
+            for (int y = top; y >= bottom; y--) {
+                var feet = column.atY(y);
+                if (safeFeet(level, feet)) return feet.immutable();
+            }
+        }
+        return null;
+    }
+
+    private static boolean safeFeet(ServerLevel level, BlockPos feet) {
+        if (feet.getY() <= level.getMinBuildHeight() || feet.getY() + 1 >= level.getMaxBuildHeight()
+                || !level.getWorldBorder().isWithinBounds(feet) || !level.isEmptyBlock(feet)
+                || !level.isEmptyBlock(feet.above())) return false;
+        var below = feet.below();
+        var floor = level.getBlockState(below);
+        return floor.isFaceSturdy(level, below, Direction.UP) && floor.getFluidState().isEmpty()
+                && !EntityType.PLAYER.isBlockDangerous(floor) && !floor.is(Blocks.MAGMA_BLOCK);
     }
 
     @SubscribeEvent
     public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && isRealm(player.level())) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (isRealm(player.level())) {
+            // Also cover command/portal arrivals, which have no lantern session or known footing.
+            rememberSource(player, event.getFrom(), null);
             ensureAnchor(player.serverLevel());
             syncTime(player);
+        } else if (DIMENSION.equals(event.getFrom())) {
+            player.getPersistentData().remove(RETURN_TAG);
         }
     }
 

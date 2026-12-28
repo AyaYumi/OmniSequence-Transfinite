@@ -1,6 +1,9 @@
 package com.atir.molecularmanipulator.blockentity;
 
 import net.minecraft.core.Direction;
+import net.minecraft.core.BlockPos;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.BitSet;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -104,6 +107,32 @@ class SingularityMotionGeometryEquivalenceTest {
             assertEquals(identity.sin(), frame.sin(), 1e-15, "Docking must not retain angle");
             assertEquals(identity.lift(), frame.lift(), 1e-15, "Docking must not retain lift");
         }
+    }
+
+    @Test void compactSweepsVisitExactlyTheOriginalWorldCellsOnce() {
+        var cells = new BitSet();
+        var expected = new LongOpenHashSet();
+        var origin = new Vec3(-2000000.5, -38, 150.5);
+        for (int version : new int[]{2, 3, 4}) for (var facing : FACINGS)
+            for (var group : SingularityMotionGeometry.groups(version)) for (int phase : new int[]{0, 100, 1780}) {
+                var frames = new SingularityMotionGeometry.Frame[5];
+                for (int i = 0; i < frames.length; i++) {
+                    var pose = phase == 1780 ? SingularityMotionGeometry.dockingPose(group.id(), phase, i * 3)
+                            : SingularityMotionGeometry.runningPose(group.id(), phase + i * 3);
+                    frames[i] = SingularityMotionGeometry.frame(origin, facing, pose);
+                }
+                expected.clear();
+                for (var part : group.parts()) {
+                    var box = SingularityMotionGeometry.sweepBlock(part.x(), part.y(), part.z(), frames).inflate(.02);
+                    for (int x = (int) Math.floor(box.minX); x <= box.maxX; x++)
+                        for (int y = (int) Math.floor(box.minY); y <= box.maxY; y++)
+                            for (int z = (int) Math.floor(box.minZ); z <= box.maxZ; z++) expected.add(BlockPos.asLong(x, y, z));
+                }
+                boolean extra = SingularityMotionGeometry.blocked(group, version, frames, cells,
+                        (x, y, z) -> !expected.remove(BlockPos.asLong(x, y, z)));
+                assertEquals(false, extra);
+                assertEquals(0, expected.size());
+            }
     }
 
     private static void assertFrames(Vec3 origin, Direction facing, SingularityMotionGeometry.Pose pose) {

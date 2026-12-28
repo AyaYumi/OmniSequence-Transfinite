@@ -1,6 +1,5 @@
 package com.atir.molecularmanipulator.menu;
 
-import appeng.client.gui.Icon;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
@@ -29,13 +28,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public final class SingularityMenu extends BuildingMenu {
-    public static final SlotSemantic QUANTUM_INPUT = SlotSemantics.register(
-            "molecularmanipulator:SINGULARITY_QUANTUM_INPUT", false);
     public static final SlotSemantic DUPLICATION_SAMPLE = SlotSemantics.register(
             "molecularmanipulator:SINGULARITY_DUPLICATION_SAMPLE", false);
     public static final SlotSemantic BLACK_HOLE_INPUT = SlotSemantics.register(
             "molecularmanipulator:SINGULARITY_BLACK_HOLE_INPUT", false);
-    public static final int QUANTUM_X = 26, QUANTUM_Y = 190;
     public static final int SAMPLE_X = 22, BLACK_HOLE_X = 166, DUPLICATION_Y = 150;
     public static final MenuType<SingularityMenu> TYPE = MenuTypeBuilder.create(SingularityMenu::new, SingularityBlockEntity.class)
             .buildUnregistered(MolecularManipulator.id("event_horizon_singularity_hub"));
@@ -52,13 +48,10 @@ public final class SingularityMenu extends BuildingMenu {
     @GuiSync(20) public int operationTotal;
     @GuiSync(21) public String needed = "";
     @GuiSync(22) public String problem = "";
-    @GuiSync(23) public int neededMaterial = -1;
     @GuiSync(24) public int motionMode;
     @GuiSync(25) public String motionMessage = "off";
     @GuiSync(26) public boolean movingBodies;
     @GuiSync(27) public int structureVersion = SingularityStructure.VERSION;
-    @GuiSync(28) public boolean embedRequested;
-    @GuiSync(29) public long quantumFrequency;
     @GuiSync(30) public MolecularCenterBlockEntity.QuantumLinkState quantumLinkState =
             MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
     @GuiSync(31) public boolean collectionActive;
@@ -79,7 +72,6 @@ public final class SingularityMenu extends BuildingMenu {
     @GuiSync(47) public boolean packageReclaimRequested;
     @GuiSync(48) public boolean wirelessBound;
     @GuiSync(49) public String motionStartBlockReason = "incomplete";
-    private final AppEngSlot quantumSlot;
     private final AppEngSlot duplicationSampleSlot;
     private final AppEngSlot blackHoleSlot;
     private final SingularityBlockEntity machine;
@@ -95,15 +87,6 @@ public final class SingularityMenu extends BuildingMenu {
         for (int i = 0; i < slots.size(); i++) { slots.get(i).x = 85 + i % 9 * 18; slots.get(i).y = 282 + i / 9 * 18; }
         slots = getSlots(SlotSemantics.PLAYER_HOTBAR);
         for (int i = 0; i < slots.size(); i++) { slots.get(i).x = 85 + i * 18; slots.get(i).y = 340; }
-        quantumSlot = new AppEngSlot(machine.getQuantumInventory(), 0) {
-            @Override public boolean mayPlace(ItemStack stack) {
-                return SingularityBlockEntity.isQuantumEntangledSingularity(stack) && super.mayPlace(stack);
-            }
-        };
-        quantumSlot.setIcon(Icon.BACKGROUND_SINGULARITY);
-        quantumSlot.x = QUANTUM_X;
-        quantumSlot.y = QUANTUM_Y;
-        addSlot(quantumSlot, QUANTUM_INPUT);
         duplicationSampleSlot = new AppEngSlot(machine.getDuplicationInventory(), 0);
         duplicationSampleSlot.x = SAMPLE_X;
         duplicationSampleSlot.y = DUPLICATION_Y;
@@ -120,14 +103,11 @@ public final class SingularityMenu extends BuildingMenu {
             if (!machine.isSingleBlock()) MachineEffectMenuAccess.apply(this, machine, value);
         }));
         dynamicEffectOverride = machine.getMachineEffects().getOverride();
-        registerClientAction("build", () -> withAvailablePlayer(machine::startBuild));
         registerClientAction("pause", () -> withAvailablePlayer(machine::togglePause));
         registerClientAction("cancel", () -> withPlayer(player -> {
             dismantleArmedAt = Long.MIN_VALUE;
             machine.cancel(player);
         }));
-        registerClientAction("embed", () -> withAvailablePlayer(machine::requestEmbedding));
-        registerClientAction("upgrade", () -> withAvailablePlayer(machine::requestSuspendedUpgrade));
         registerClientAction("collection", () -> withAvailablePlayer(machine::toggleCollection));
         registerClientAction("motion", () -> withAvailablePlayer(machine.motion()::toggle));
         registerClientAction("refresh", () -> withAvailablePlayer(player -> {
@@ -138,7 +118,7 @@ public final class SingularityMenu extends BuildingMenu {
     }
     private void reclaimPackage(ServerPlayer player) {
         if (machine.isSingleBlock() || machine.operation() != SingularityBlockEntity.Operation.IDLE
-                || machine.embedRequested() || machine.collectionActive()) {
+                || machine.collectionActive()) {
             dismantleArmedAt = Long.MIN_VALUE;
             return;
         }
@@ -179,10 +159,6 @@ public final class SingularityMenu extends BuildingMenu {
             PacketDistributor.sendToPlayer(player, payload);
         }
         sentCollectionResources = resources;
-    }
-    public void setQuantumSlotActive(boolean active) {
-        // Page visibility belongs to the client; server validation and inventory ownership stay available.
-        if (isClientSide()) quantumSlot.setActive(active);
     }
     public void setDuplicationSlotsActive(boolean active) {
         // Slot visibility is a client-side page concern. Keep the server-side
@@ -232,8 +208,6 @@ public final class SingularityMenu extends BuildingMenu {
         boolean transferred;
         if (clickedStack.is(ModContent.BLACK_HOLE.get())) {
             transferred = moveItemStackTo(clickedStack, slotIndex(blackHoleSlot), slotIndex(blackHoleSlot) + 1, false);
-        } else if (SingularityBlockEntity.isQuantumEntangledSingularity(clickedStack)) {
-            transferred = moveItemStackTo(clickedStack, slotIndex(quantumSlot), slotIndex(quantumSlot) + 1, false);
         } else {
             transferred = moveItemStackTo(clickedStack, slotIndex(duplicationSampleSlot), slotIndex(duplicationSampleSlot) + 1, false);
         }
@@ -249,7 +223,7 @@ public final class SingularityMenu extends BuildingMenu {
     }
 
     private boolean isSingularitySlot(Slot slot) {
-        return slot == quantumSlot || slot == duplicationSampleSlot || slot == blackHoleSlot;
+        return slot == duplicationSampleSlot || slot == blackHoleSlot;
     }
 
     private boolean isPlayerSlot(Slot slot) {
@@ -278,13 +252,13 @@ public final class SingularityMenu extends BuildingMenu {
         if (isServerSide()) {
             var scan = machine.inspection();
             formed = machine.formed(); networkOnline = machine.networkOnline();
-            structureVersion = machine.structureVersion(); embedRequested = machine.embedRequested();
+            structureVersion = machine.structureVersion();
             packageReclaimRequested = machine.packageReclaimRequested();
             motionMode = machine.motion().mode(); motionMessage = machine.motion().message(); movingBodies = machine.motion().hasBodies();
             if (!machine.isSingleBlock() && (motionMode == SingularityMotionState.OFF || motionMode == SingularityMotionState.PAUSED)) {
                 motionStartBlockReason = machine.motion().startBlockReason();
             }
-            quantumFrequency = machine.getQuantumFrequency(); quantumLinkState = machine.getQuantumLinkState();
+            quantumLinkState = machine.getQuantumLinkState();
             wirelessBound = machine.getWirelessLink().isBound();
             collectionActive = machine.collectionActive(); collectionStarting = machine.collectionStarting();
             collectionBatchSize = machine.collectionBatchSizeForMenu();
@@ -306,7 +280,6 @@ public final class SingularityMenu extends BuildingMenu {
                     .collect(Collectors.joining(","));
             var pos = machine.problem() == null ? scan.problem() : machine.problem();
             problem = pos == null ? "" : pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
-            neededMaterial = machine.neededMaterial() == null ? -1 : machine.neededMaterial().ordinal();
         }
         super.broadcastChanges();
         syncCollectionResources();

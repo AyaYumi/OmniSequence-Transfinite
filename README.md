@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Configuration](docs/README.md#configuration) · [API & Author Reference](docs/README.md) · [Build Dependencies](libs/README.md)
 
-**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.2**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and quantum-linked resource collection and matter duplication.
+**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.4**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and resource collection and matter duplication.
 
 Hover over any item or block in your inventory or JEI and press **G** (default AE2 GuideME key) to open the in-game guide, available in English and Simplified Chinese.
 
@@ -48,7 +48,7 @@ See [docs/README.md](docs/README.md) for the complete compatibility table and Ja
 ![Connect the well, complete Tier I research, and install a Pattern Assembly](src/main/resources/assets/molecularmanipulator/ae2guide/assets/diagrams/first-steps-en_us.png)
 
 1. **Prepare a powered ME network** with storage, cables, and a terminal. Well research draws ingredients exclusively from the connected ME network (not from your inventory or input ports). Automatic material ordering also requires patterns, ingredients, and an available crafting CPU.
-2. **Craft and build a Matter Fabrication Well.** The controller uses standard AE2 materials and requires no Star Research. Reserve a **41 × 41 × 27** area, enable **Projection** in the controller, and click **Build** (draws blocks from inventory first, then ME storage at 64 blocks/tick).
+2. **Craft and build a Matter Fabrication Well.** The controller uses standard AE2 materials and requires no Star Research. Reserve a **41 × 41 × 27** area. Deploy a Folded Building Package with the Star Chart Calibrator or build by hand using the JEI structure view.
 3. **Connect ME power and a channel.** The controller uses **16 AE/t** idle and **1 channel** for the entire well. Install **Item/Fluid Input and Output Ports** in any of the **44 casing bays** for early manual processing.
 4. **Complete Tier I: AE Foundation.** Deposit the listed ingredients into ME and start research (or click **Order** to craft missing items automatically). The first completion unlocks basic AE well recipes, the **Matter Fabrication Pattern Assembly**, and the **Sequence Auto Crafter**.
 5. **Install a Pattern Assembly.** Replace a service-bay casing with a Pattern Assembly (**0 channels**, 36 pattern slots, 36 shared catalyst slots) to automate well recipes directly from ME terminals and JEI uploads.
@@ -110,7 +110,7 @@ Craft **Primordial Crystal Cores** and travel via the **End Warp Ruin** (`X 0, Z
 
 Craft a **Sequence Wireless Hub** from 1 AE2 Quantum Link Chamber surrounded by 8 Quantum Rings (no research required). Connect it to your main ME network with a cable.
 
-1. Disconnect external ME cables from the target machine and empty any Quantum Entangled Singularity from its quantum slot.
+1. Disconnect external ME cables from the target machine.
 2. Open the machine's **Remote Connection** sidebar, pick a loaded same-team hub, and click **Connect Selected Hub** (or sneak-right-click the hub with an AE2 **Memory Card**, right-click the receiver to bind, and sneak-right-click to unbind).
 
 Supported receivers: **Matter Fabrication Well** (ports and Pattern Assemblies manage the controller's binding), **Sequence Array**, **Molecular Sequence Rewrite Array**, **Sequence Auto Crafter**, **Star Computation Engine**, multiblock **Omni-Computation Core**, and both **Singularity Hub** variants. The **Transfinite Compute Nexus** and **Star Sea Calculation Mainframe** require wired ME connections.
@@ -154,7 +154,7 @@ During construction, the projection clears as blocks are placed. Set `visual.dyn
 
 | Symptom | What to Check |
 | --- | --- |
-| Multiblock will not form | Structure projection, missing/wrong blocks, obstructions (e.g., light well), and loaded chunks |
+| Multiblock will not form | Check the JEI structure view for missing or misplaced blocks, clear obstructions (e.g., the light well), and load all required chunks. |
 | Well research will not start | Ingredients in the well's **ME network** (not backpack/ports), prerequisite completion counts, power, and pending refunds |
 | Recipe reports research locked | Well research branch; for Rewrite Array and Transfinite Compute Nexus, also manually unlock L3 **Single-Block Integration** |
 | Production stops | ME power, available channels, ingredients, shared catalysts, and item/fluid output space |
@@ -180,6 +180,6 @@ Requires **Java 21** and local compile-only JARs under `libs/` (see [libs/README
 ./gradlew build apiJavadoc
 ```
 
-On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.2.jar`. Generated public Javadoc: `build/docs/api/`.
+On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.4.jar`. Generated public Javadoc: `build/docs/api/`.
 
 [MIT License](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)

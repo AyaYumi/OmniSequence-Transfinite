@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.menu;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
-import appeng.menu.slot.RestrictedInputSlot;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.blockentity.MachineEffectSettings;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity;
@@ -13,11 +12,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 
 public final class OmniComputationMenu extends BuildingMenu {
-    private static final String ACTION_BUILD = "omni_build";
     private static final String ACTION_DISMANTLE = "omni_dismantle";
     private static final String ACTION_REFRESH = "omni_refresh";
-    private static final String ACTION_UPDATE_STRUCTURE = "omni_update_structure";
-    private static final String ACTION_KEEP_LEGACY_STRUCTURE = "omni_keep_legacy_structure";
 
     public static final MenuType<OmniComputationMenu> TYPE = MenuTypeBuilder
             .create(OmniComputationMenu::new, OmniComputationCoreBlockEntity.class)
@@ -39,29 +35,17 @@ public final class OmniComputationMenu extends BuildingMenu {
     public int activeJobs;
     @GuiSync(7)
     public int cpuLanes;
-    @GuiSync(8)
-    public boolean building;
-    @GuiSync(9)
-    public int buildProgress;
-    @GuiSync(10)
-    public int buildTotal;
     @GuiSync(11)
     public int activeMaterialCalculations;
     @GuiSync(12)
     public int completedMaterialCalculations;
     @GuiSync(14)
     public int lastMaterialCalculationMillis;
-    @GuiSync(15)
-    public long quantumFrequency;
     @GuiSync(16)
     public MolecularCenterBlockEntity.QuantumLinkState quantumLinkState =
             MolecularCenterBlockEntity.QuantumLinkState.EMPTY;
     @GuiSync(17)
     public boolean dismantling;
-    @GuiSync(18)
-    public boolean legacyStructure;
-    @GuiSync(19)
-    public boolean legacyStructureUpdateDismissed;
     @GuiSync(20)
     public int dismantlableBlocks;
     @GuiSync(21)
@@ -80,16 +64,8 @@ public final class OmniComputationMenu extends BuildingMenu {
         this.core = core;
         createPlayerInventorySlots(playerInventory);
         positionPlayerInventory();
-        var quantumSlot = new RestrictedInputSlot(RestrictedInputSlot.PlacableItemType.QE_SINGULARITY,
-                core.getQuantumInventory(), 0);
-        quantumSlot.x = 293;
-        quantumSlot.y = 201;
-        addSlot(quantumSlot, SlotSemantics.MACHINE_INPUT);
-        registerClientAction(ACTION_BUILD, this::build);
         registerClientAction(ACTION_DISMANTLE, this::dismantle);
         registerClientAction(ACTION_REFRESH, this::refresh);
-        registerClientAction(ACTION_UPDATE_STRUCTURE, this::updateStructure);
-        registerClientAction(ACTION_KEEP_LEGACY_STRUCTURE, this::keepLegacyStructure);
         registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class, value -> {
             if (!core.isSingleBlock()) MachineEffectMenuAccess.apply(this, core, value);
         });
@@ -106,12 +82,6 @@ public final class OmniComputationMenu extends BuildingMenu {
         }
     }
 
-    public void requestBuild() {
-        if (isClientSide()) {
-            sendClientAction(ACTION_BUILD);
-        }
-    }
-
     public void requestDismantle() {
         if (isClientSide()) {
             sendClientAction(ACTION_DISMANTLE);
@@ -124,24 +94,6 @@ public final class OmniComputationMenu extends BuildingMenu {
         }
     }
 
-    public void requestStructureUpdate() {
-        if (isClientSide()) {
-            sendClientAction(ACTION_UPDATE_STRUCTURE);
-        }
-    }
-
-    public void requestKeepLegacyStructure() {
-        if (isClientSide()) {
-            sendClientAction(ACTION_KEEP_LEGACY_STRUCTURE);
-        }
-    }
-
-    private void build() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            core.startBuild(player);
-        }
-    }
-
     private void dismantle() {
         if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
             core.startDismantle(player);
@@ -151,18 +103,6 @@ public final class OmniComputationMenu extends BuildingMenu {
     private void refresh() {
         if (!isClientSide()) {
             core.refreshStructureNow();
-        }
-    }
-
-    private void updateStructure() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            core.startStructureUpdate(player);
-        }
-    }
-
-    private void keepLegacyStructure() {
-        if (!isClientSide() && getPlayer() instanceof ServerPlayer player) {
-            core.keepLegacyStructure(player);
         }
     }
 
@@ -180,18 +120,12 @@ public final class OmniComputationMenu extends BuildingMenu {
             cpuLanes = core.getCpuLaneCount();
             storageBytes = core.getStorageBytes();
             cpuParallel = core.getParallelismLimit();
-            building = core.isBuilding();
             dismantling = core.isDismantling();
-            buildProgress = core.getBuildProgress();
-            buildTotal = core.getBuildTotal();
             activeMaterialCalculations = core.getActiveMaterialCalculations();
             completedMaterialCalculations = core.getCompletedMaterialCalculations();
             lastMaterialCalculationMillis = core.getLastMaterialCalculationMillis();
-            quantumFrequency = core.getQuantumFrequency();
             quantumLinkState = core.getQuantumLinkState();
             wirelessBound = core.getWirelessLink().isBound();
-            legacyStructure = core.hasLegacyStructure();
-            legacyStructureUpdateDismissed = core.isLegacyStructureUpdateDismissed();
             dismantlableBlocks = core.getDismantlableBlocks();
             dynamicEffectOverride = core.getMachineEffects().getOverride();
         }

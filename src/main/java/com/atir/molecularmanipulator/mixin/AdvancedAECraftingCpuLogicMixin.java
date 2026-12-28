@@ -37,6 +37,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
@@ -132,6 +133,14 @@ public abstract class AdvancedAECraftingCpuLogicMixin {
     private void molecularmanipulator$releaseCompletedBatchJob(CallbackInfo callback) {
         molecularmanipulator$clearBatch();
         molecularmanipulator$apiDispatch.endJob();
+    }
+
+    @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Ljava/util/Set;iterator()Ljava/util/Iterator;", ordinal = 0))
+    private Iterator<Map.Entry<IPatternDetails, Object>> molecularmanipulator$resumeTasks(
+            Set<Map.Entry<IPatternDetails, Object>> entries,
+            Operation<Iterator<Map.Entry<IPatternDetails, Object>>> original) {
+        return molecularmanipulator$apiDispatch.resumeTasks(entries, () -> original.call(entries));
     }
 
     @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",

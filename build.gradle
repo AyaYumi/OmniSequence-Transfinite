@@ -372,6 +372,7 @@ tasks.named('check').configure { dependsOn verifyReleaseMixins }
 def gameTestSuite = providers.gradleProperty('gameTestSuite').getOrElse('cpu')
 def gameTestSuites = [
         cpu: ['MatterCpuBatchGameTests', 'MatterNativeCpuChecks'],
+        advanced: ['AdvancedAEDispatchRotationGameTests'],
         adaptive: ['AdaptiveDispatchGameTests'],
         performance: ['MatterRecipeLookupGameTests', 'MatterAEKeyGameTests', 'MolecularLongBatchGameTests',
                       'TransfiniteComputeNexusGameTests', 'MolecularCenterPatternPortGameTests'],
@@ -442,7 +443,11 @@ if (gameTestSuite == 'patterns' && project.hasProperty('gameTestPatternStorageJa
     repositories.flatDir { dirs storageJar.parentFile }
     dependencies.add('localRuntime', fg.deobf("pack.local:${storageJar.name[0..-5]}:pattern-migration"))
 }
-if (gameTestSuite in ['essence', 'native-essence', 'machines', 'adaptive']) {
+if (gameTestSuite == 'advanced' && project.hasProperty('ae2_uelm_version')) {
+    throw new GradleException('AdvancedAE 1.3.6 requires stock AE2 to submit quantum CPU jobs')
+}
+def localAdvanced = gameTestSuite == 'advanced' && project.hasProperty('gameTestRecipeModsDir')
+if (gameTestSuite in ['essence', 'native-essence', 'machines', 'adaptive'] || localAdvanced) {
     def recipeModsDirectory = providers.gradleProperty('gameTestRecipeModsDir').orNull
     if (recipeModsDirectory == null) {
         throw new GradleException("The ${gameTestSuite} suite requires -PgameTestRecipeModsDir=<reference-pack mods directory>")
@@ -459,9 +464,9 @@ if (gameTestSuite in ['essence', 'native-essence', 'machines', 'adaptive']) {
         if (gameTestSuite == 'adaptive') dependencies.add('gameTestCompileOnly', dependency)
     }
 }
-if (project.hasProperty('gameTestAdvanced')) {
+if (!localAdvanced && (gameTestSuite == 'advanced' || project.hasProperty('gameTestAdvanced'))) {
     dependencies.add('localRuntime', fg.deobf('maven.modrinth:advancedae:1.3.6-1.20.1'))
-    dependencies.add('localRuntime', fg.deobf('maven.modrinth:geckolib:4.8.4'))
+    dependencies.add('localRuntime', fg.deobf("curse.maven:geckolib-${geckolib_curse_project}:${geckolib_curse_file}"))
 }
 tasks.named('compileGameTestJava', JavaCompile).configure {
     dependsOn tasks.named('classes')

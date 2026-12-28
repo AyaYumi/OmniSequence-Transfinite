@@ -13,17 +13,18 @@ import com.appliedenhancements.api.AelisBatchExecutionContext;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import java.lang.reflect.Field;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import net.minecraft.world.level.Level;
 
 /** Optional AAE CPU state, outside the mixin package so its nested types remain loadable. */
 public final class AdvancedAEBatchDispatch implements AutoCloseable {
-    private static final long SLICE_NANOS = 2_000_000;
+    private final AdvancedAETaskCursor<Map.Entry<IPatternDetails, Object>> tasks =
+            new AdvancedAETaskCursor<>(System::nanoTime);
     private final Map<ICraftingProvider, Set<IPatternDetails>> backpressure = new IdentityHashMap<>();
     private final Map<ICraftingProvider, Set<IPatternDetails>> singleOnly = new IdentityHashMap<>();
     private Level tickLevel;
-    private long tick, started;
-    private int attempts;
+    private long tick;
     private Object job;
     private OmniBatchAdmission admission;
     private ICraftingProvider provider;
@@ -35,21 +36,24 @@ public final class AdvancedAEBatchDispatch implements AutoCloseable {
         if (tickLevel != level || tick != level.getGameTime()) {
             tickLevel = level;
             tick = level.getGameTime();
-            started = System.nanoTime();
-            attempts = 0;
+            tasks.beginTick();
             backpressure.clear();
         }
         if (job != currentJob) {
             job = currentJob;
+            tasks.resetJob();
             singleOnly.clear();
         }
     }
 
+    public Iterator<Map.Entry<IPatternDetails, Object>> resumeTasks(Set<Map.Entry<IPatternDetails, Object>> entries,
+            Supplier<Iterator<Map.Entry<IPatternDetails, Object>>> fromStart) {
+        return tasks.resume(entries, fromStart);
+    }
+
     /** Shared across all executeCrafting calls on this CPU in the same game tick. */
     public boolean allowExtraction() {
-        if (attempts > 0 && System.nanoTime() - started >= SLICE_NANOS) return false;
-        attempts++;
-        return true;
+        return tasks.allowExtraction();
     }
 
     public ICraftingProvider provider() { return provider; }
@@ -57,6 +61,7 @@ public final class AdvancedAEBatchDispatch implements AutoCloseable {
     public void endJob() {
         close();
         job = null;
+        tasks.resetJob();
         singleOnly.clear();
         backpressure.clear();
     }

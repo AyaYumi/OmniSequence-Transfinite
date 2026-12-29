@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.research;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
@@ -19,26 +20,26 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Repeated research with live-stock, all-material admission and durable rollback ownership. */
 public final class MatterResearchProgress {
-    private final Map<ResourceLocation, Integer> completions = new LinkedHashMap<>();
-    private final Map<ResourceLocation, Task> tasks = new LinkedHashMap<>();
-    private final Map<ResourceLocation, CompoundTag> unavailablePreparations = new LinkedHashMap<>();
-    private final Map<ResourceLocation, CompoundTag> unavailableTasks = new LinkedHashMap<>();
+    private final Map<Identifier, Integer> completions = new LinkedHashMap<>();
+    private final Map<Identifier, Task> tasks = new LinkedHashMap<>();
+    private final Map<Identifier, CompoundTag> unavailablePreparations = new LinkedHashMap<>();
+    private final Map<Identifier, CompoundTag> unavailableTasks = new LinkedHashMap<>();
     private final Map<AEItemKey, Long> refunds = new LinkedHashMap<>();
-    private final Set<ResourceLocation> autoStart = new java.util.LinkedHashSet<>();
-    private final Map<ResourceLocation, Preparation> preparations = new LinkedHashMap<>();
+    private final Set<Identifier> autoStart = new java.util.LinkedHashSet<>();
+    private final Map<Identifier, Preparation> preparations = new LinkedHashMap<>();
     private final ListTag unavailableRefunds = new ListTag();
     private HolderLookup.Provider registries;
     private String lastError = "";
     private long visualCompletionSerial;
-    private ResourceLocation lastVisualCompletion;
+    private Identifier lastVisualCompletion;
     private int lastVisualRound;
     private long permissionRevision;
     private JsonObject cachedLive;
-    private ResourceLocation cachedLiveId;
+    private Identifier cachedLiveId;
     private Task cachedLiveTask;
     private Object cachedLiveIndex, cachedLiveGrid;
     private int cachedLiveRound;
@@ -53,8 +54,8 @@ public final class MatterResearchProgress {
     private Object seedFloorCacheCrafting;
     public long permissionRevision() { return permissionRevision; }
 
-    public Set<ResourceLocation> completed() { return Set.copyOf(completions.keySet()); }
-    public int completionCount(ResourceLocation id) { return completions.getOrDefault(id, 0); }
+    public Set<Identifier> completed() { return Set.copyOf(completions.keySet()); }
+    public int completionCount(Identifier id) { return completions.getOrDefault(id, 0); }
     public boolean hasProgress() { return !completions.isEmpty() || !tasks.isEmpty() || !unavailableTasks.isEmpty()
             || !autoStart.isEmpty() || !preparations.isEmpty() || !unavailablePreparations.isEmpty() || hasRefunds(); }
     public boolean hasStoredMaterials() { return !tasks.isEmpty() || !unavailableTasks.isEmpty() || !autoStart.isEmpty() || !preparations.isEmpty() || !unavailablePreparations.isEmpty() || hasRefunds(); }
@@ -63,15 +64,15 @@ public final class MatterResearchProgress {
         tasks.clear(); unavailableTasks.clear(); refunds.clear(); unavailableRefunds.clear(); autoStart.clear(); preparations.clear(); unavailablePreparations.clear(); lastError = "";cachedLive=null;preparationStock=null;seedFloorCache=null;seedFloorCacheTick=Long.MIN_VALUE;seedFloorCacheCrafting=null;
     }
     private boolean hasRefunds() { return !refunds.isEmpty() || !unavailableRefunds.isEmpty(); }
-    public boolean hasTask(ResourceLocation id) { return tasks.containsKey(id); }
-    public boolean isPaused(ResourceLocation id) { return tasks.containsKey(id) && tasks.get(id).paused; }
+    public boolean hasTask(Identifier id) { return tasks.containsKey(id); }
+    public boolean isPaused(Identifier id) { return tasks.containsKey(id) && tasks.get(id).paused; }
 
-    public boolean isPreparing(ResourceLocation id) { return preparations.containsKey(id) || autoStart.contains(id) || unavailablePreparations.containsKey(id); }
-    public boolean isOrderedResearch(ResourceLocation id) { var task = tasks.get(id); return task != null && task.ordered; }
+    public boolean isPreparing(Identifier id) { return preparations.containsKey(id) || autoStart.contains(id) || unavailablePreparations.containsKey(id); }
+    public boolean isOrderedResearch(Identifier id) { var task = tasks.get(id); return task != null && task.ordered; }
 
     /** Keep one durable target while repeatedly re-evaluating live stock and CPU requests. */
-    public boolean orderMissing(MatterFabricationBlockEntity machine, ResourceLocation id) { return orderMissing(machine,id,false); }
-    public boolean orderMissing(MatterFabricationBlockEntity machine, ResourceLocation id, boolean toMaximum) {
+    public boolean orderMissing(MatterFabricationBlockEntity machine, Identifier id) { return orderMissing(machine,id,false); }
+    public boolean orderMissing(MatterFabricationBlockEntity machine, Identifier id, boolean toMaximum) {
         if (!ready(machine) || tasks.containsKey(id) || unavailableTasks.containsKey(id) || unavailablePreparations.containsKey(id) || hasRefunds()) return false;
         var holder = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel()).research(id);
         if (holder == null || !prerequisitesMet(machine, holder.value())) return false;
@@ -135,7 +136,7 @@ public final class MatterResearchProgress {
         return adjusted;
     }
 
-    private void replenish(MatterFabricationBlockEntity machine, ResourceLocation id) {
+    private void replenish(MatterFabricationBlockEntity machine, Identifier id) {
         var prep = preparations.get(id);
         if (prep == null || !ready(machine) || hasRefunds()) return;
         var current = com.atir.molecularmanipulator.crafting.MatterRecipeIndex.get(machine.getLevel()).research(id);
@@ -158,11 +159,11 @@ public final class MatterResearchProgress {
         for(int index=0;index<costs.size();index++) {
             if(deficits.get(index)<=0)continue;
             AEItemKey selected=null;
-            for(var example:costs.get(index).ingredient().getItems()) {
+            for(var example:costs.get(index).ingredient().items().map(net.minecraft.world.item.ItemStack::new).toArray(net.minecraft.world.item.ItemStack[]::new)) {
                 var key=AEItemKey.of(example);if(key!=null && crafting.isCraftable(key)){selected=key;break;}
             }
             if(selected==null) {
-                var examples=costs.get(index).ingredient().getItems();
+                var examples=costs.get(index).ingredient().items().map(net.minecraft.world.item.ItemStack::new).toArray(net.minecraft.world.item.ItemStack[]::new);
                 if(examples.length>0)failures.merge(AEItemKey.of(examples[0]),deficits.get(index),Math::addExact);
                 uncraftable=true;
             } else requested.merge(selected,deficits.get(index),Math::addExact);
@@ -174,7 +175,7 @@ public final class MatterResearchProgress {
         if (deficits.stream().allMatch(amount -> amount == 0)) start(machine, id, stock, seedFloors);
     }
 
-    public long acceptOrderedMaterial(MatterFabricationBlockEntity machine, ResourceLocation id, AEItemKey key,
+    public long acceptOrderedMaterial(MatterFabricationBlockEntity machine, Identifier id, AEItemKey key,
             long amount, Actionable mode) {
         var prep=preparations.get(id);
         if(prep==null || amount<=0)return 0;
@@ -187,21 +188,21 @@ public final class MatterResearchProgress {
         return accepted;
     }
 
-    public boolean stopPreparation(MatterFabricationBlockEntity machine, ResourceLocation id) {
+    public boolean stopPreparation(MatterFabricationBlockEntity machine, Identifier id) {
         if(tasks.containsKey(id) || !isPreparing(id))return false;
         autoStart.remove(id);var prep=preparations.remove(id);
         var unavailable = unavailablePreparations.remove(id);
-        if (unavailable != null) unavailable.getList("reserved", 10).forEach(value -> unavailableRefunds.add(value.copy()));
+        if (unavailable != null) unavailable.getListOrEmpty("reserved").forEach(value -> unavailableRefunds.add(value.copy()));
         machine.getResearchOrders().cancel(id);
         if(prep!=null)prep.reserved.forEach((key,amount)->refunds.merge(key,amount,Math::addExact));
         lastError="";cachedLive=null;preparationStock=null;refund(machine);machine.saveChanges();return true;
     }
 
-    public boolean start(MatterFabricationBlockEntity machine, ResourceLocation id) {
+    public boolean start(MatterFabricationBlockEntity machine, Identifier id) {
         return start(machine, id, null, null);
     }
 
-    private boolean start(MatterFabricationBlockEntity machine, ResourceLocation id, Map<AEItemKey, Long> preparedStock,
+    private boolean start(MatterFabricationBlockEntity machine, Identifier id, Map<AEItemKey, Long> preparedStock,
             Map<AEItemKey, Long> orderedSeedFloors) {
         if (tasks.containsKey(id)) return resume(machine, id);
         if (!ready(machine) || unavailableTasks.containsKey(id) || unavailablePreparations.containsKey(id) || hasRefunds()) return false;
@@ -228,16 +229,16 @@ public final class MatterResearchProgress {
         } catch (ArithmeticException error) { lastError = "cost_overflow"; return false; }
     }
 
-    public boolean resume(MatterFabricationBlockEntity machine, ResourceLocation id) {
+    public boolean resume(MatterFabricationBlockEntity machine, Identifier id) {
         var task = tasks.get(id);
         if (task == null || task.ordered || !task.paused || !ready(machine) || hasRefunds()) return false;
-        var definition = MatterResearchApi.definitions(machine.getLevel()).stream().filter(holder -> holder.id().equals(id)).findFirst().orElse(null);
+        var definition = MatterResearchApi.definitions(machine.getLevel()).stream().filter(holder -> holder.id().identifier().equals(id)).findFirst().orElse(null);
         if (definition == null || !prerequisitesMet(machine, definition.value())) return false;
         if (!task.supplied() && !pay(machine, task)) return false;
         refunds.clear(); task.paused = false; lastError = ""; machine.saveChanges(); return true;
     }
 
-    public boolean setPaused(ResourceLocation id, boolean paused) {
+    public boolean setPaused(Identifier id, boolean paused) {
         var task = tasks.get(id);
         if (task == null || task.ordered || task.paused == paused || !paused && !task.supplied()) return false;
         task.paused = paused; return true;
@@ -257,7 +258,7 @@ public final class MatterResearchProgress {
     }
 
     /** Administrative replacement: end this research's active attempt so it cannot overwrite the assigned count. */
-    void setCompletionCount(MatterFabricationBlockEntity machine, ResourceLocation id, int count) {
+    void setCompletionCount(MatterFabricationBlockEntity machine, Identifier id, int count) {
         if (count == 0) completions.remove(id); else completions.put(id, count);
         permissionRevision++;
         cachedLive = null;
@@ -429,7 +430,7 @@ public final class MatterResearchProgress {
             value.putBoolean("legacy_stage_terms", task.legacyStageTerms);
         });
         unavailableTasks.values().forEach(value -> active.add(value.copy())); tag.put("tasks", active);
-        var pending = new ListTag(); refunds.forEach((key, amount) -> pending.add(GenericStack.writeTag(registries, new GenericStack(key, amount))));
+        var pending = new ListTag(); refunds.forEach((key, amount) -> pending.add(TagIo.writeStack(registries, new GenericStack(key, amount))));
         unavailableRefunds.forEach(value -> pending.add(value.copy()));
         tag.put("refunds", pending);
         var queued = new ListTag();
@@ -440,7 +441,7 @@ public final class MatterResearchProgress {
             var value=new CompoundTag();value.putString("id",id.toString());value.putString("terms",prep.terms);
             value.putInt("first_round",prep.firstRound);value.putInt("round",prep.round);
             value.putBoolean("legacy_stage_terms", prep.legacyStageTerms);
-            var reserved=new ListTag();prep.reserved.forEach((key,amount)->reserved.add(GenericStack.writeTag(registries,new GenericStack(key,amount))));
+            var reserved=new ListTag();prep.reserved.forEach((key,amount)->reserved.add(TagIo.writeStack(registries,new GenericStack(key,amount))));
             value.put("reserved",reserved);preparing.add(value);
         });
         unavailablePreparations.values().forEach(value->preparing.add(value.copy()));tag.put("preparations",preparing);
@@ -454,63 +455,63 @@ public final class MatterResearchProgress {
         seedFloorCache=null;seedFloorCacheTick=Long.MIN_VALUE;seedFloorCacheCrafting=null;
         permissionRevision++;
         cachedLive = null;
-        var counts = tag.getCompound("completions");
-        for (var key : counts.getAllKeys()) {
-            var id = ResourceLocation.tryParse(key); int count = counts.getInt(key);
+        var counts = tag.getCompoundOrEmpty("completions");
+        for (var key : counts.keySet()) {
+            var id = Identifier.tryParse(key); int count = counts.getIntOr(key, 0);
             if (id != null && count > 0) completions.put(id, count);
         }
-        for (var value : tag.getList("completed", 8)) {
-            var id = ResourceLocation.tryParse(value.getAsString());
+        for (var value : tag.getListOrEmpty("completed")) {
+            var id = Identifier.tryParse(value.asString().orElse(""));
             if (id != null) completions.putIfAbsent(id, 1);
         }
-        for (var value : tag.getList("auto_start", 8)) {
-            var id = ResourceLocation.tryParse(value.getAsString());
+        for (var value : tag.getListOrEmpty("auto_start")) {
+            var id = Identifier.tryParse(value.asString().orElse(""));
             if (id != null) autoStart.add(id);
         }
-        for(var raw:tag.getList("preparations",10)) {
-            var value=(CompoundTag)raw;var id=ResourceLocation.tryParse(value.getString("id"));if(id==null)continue;
+        for(var raw:tag.getListOrEmpty("preparations")) {
+            var value=(CompoundTag)raw;var id=Identifier.tryParse(value.getStringOr("id", ""));if(id==null)continue;
             try {
-                String terms=value.getString("terms");
+                String terms=value.getStringOr("terms", "");
                 var definition=MatterResearchRecipe.CODEC.codec().parse(registries.createSerializationContext(JsonOps.INSTANCE),JsonParser.parseString(terms)).getOrThrow();
-                var prep=new Preparation(definition,terms,value.getInt("first_round"),value.getInt("round"));
-                prep.legacyStageTerms = tag.getInt("stage_version") < ResearchStageMigration.VERSION || value.getBoolean("legacy_stage_terms");
-                for(var stored:value.getList("reserved",10)) {var stack=GenericStack.readTag(registries,(CompoundTag)stored);if(stack!=null && stack.what() instanceof AEItemKey key && stack.amount()>0)prep.reserved.merge(key,stack.amount(),Math::addExact);}
+                var prep=new Preparation(definition,terms,value.getIntOr("first_round", 0),value.getIntOr("round", 0));
+                prep.legacyStageTerms = tag.getIntOr("stage_version", 0) < ResearchStageMigration.VERSION || value.getBooleanOr("legacy_stage_terms", false);
+                for(var stored:value.getListOrEmpty("reserved")) {var stack=GenericStack.readTag(TagIo.input(registries, (CompoundTag)stored));if(stack!=null && stack.what() instanceof AEItemKey key && stack.amount()>0)prep.reserved.merge(key,stack.amount(),Math::addExact);}
                 preparations.put(id,prep);autoStart.add(id);
             } catch(RuntimeException error) {
                 unavailablePreparations.put(id,value.copy());autoStart.remove(id);
                 com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn("Keeping unavailable research preparation {}: {}",id,error.getMessage());
             }
         }
-        var active = tag.getList("tasks", 10);
+        var active = tag.getListOrEmpty("tasks");
         for (int i = 0; i < active.size(); i++) {
-            var value = active.getCompound(i); var id = ResourceLocation.tryParse(value.getString("id"));
-            int round = value.contains("round") ? value.getInt("round") : 1;
+            var value = active.getCompoundOrEmpty(i); var id = Identifier.tryParse(value.getStringOr("id", ""));
+            int round = value.contains("round") ? value.getIntOr("round", 0) : 1;
             if (id == null || completionCount(id) >= round) continue;
             try {
-                String terms = value.getString("terms");
+                String terms = value.getStringOr("terms", "");
                 var definition = MatterResearchRecipe.CODEC.codec().parse(registries.createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(terms)).getOrThrow();
-                var task = new Task(definition, terms,value.contains("first_round")?value.getInt("first_round"):round, round,value.getBoolean("ordered")); var paid = value.getLongArray("paid");
-                task.legacyStageTerms = tag.getInt("stage_version") < ResearchStageMigration.VERSION || value.getBoolean("legacy_stage_terms");
+                var task = new Task(definition, terms,value.contains("first_round")?value.getIntOr("first_round", 0):round, round,value.getBooleanOr("ordered", false)); var paid = value.getLongArray("paid").orElseThrow();
+                task.legacyStageTerms = tag.getIntOr("stage_version", 0) < ResearchStageMigration.VERSION || value.getBooleanOr("legacy_stage_terms", false);
                 if (paid.length != task.paid.length) throw new IllegalArgumentException("Research cost snapshot length changed");
                 for (int j = 0; j < paid.length; j++) task.paid[j] = Math.max(0, Math.min(paid[j], task.costs.get(j).count()));
-                task.progress = Math.max(0, Math.min(value.getInt("progress"), definition.duration() - 1));
-                task.paused = value.getBoolean("paused") || !task.supplied(); tasks.put(id, task);
+                task.progress = Math.max(0, Math.min(value.getIntOr("progress", 0), definition.duration() - 1));
+                task.paused = value.getBooleanOr("paused", false) || !task.supplied(); tasks.put(id, task);
             } catch (RuntimeException error) {
                 unavailableTasks.put(id, value.copy());
                 com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn("Keeping unavailable research task {} for a later compatible load: {}", id, error.getMessage());
             }
         }
-        var pending = tag.getList("refunds", 10);
+        var pending = tag.getListOrEmpty("refunds");
         for (int i = 0; i < pending.size(); i++) {
-            var raw = pending.getCompound(i);
+            var raw = pending.getCompoundOrEmpty(i);
             try {
-                var stack = GenericStack.readTag(registries, raw);
+                var stack = GenericStack.readTag(TagIo.input(registries, raw));
                 if (stack == null || !(stack.what() instanceof AEItemKey key) || stack.amount() <= 0)
                     throw new IllegalArgumentException("Unavailable research refund");
                 refunds.merge(key, stack.amount(), Math::addExact);
             } catch (RuntimeException error) { unavailableRefunds.add(raw.copy()); }
         }
-        ResearchStageMigration.migrate(completions, tag.getInt("stage_version"));
+        ResearchStageMigration.migrate(completions, tag.getIntOr("stage_version", 0));
     }
 
     public String clientState() { return state().toString(); }
@@ -518,7 +519,7 @@ public final class MatterResearchProgress {
     /** Bounded presentation snapshot, independent of whether a controller menu is open. */
     public ResearchVisualState visualState(long machineSalt) {
         var visible = tasks.entrySet().stream()
-                .sorted(java.util.Comparator.<Map.Entry<ResourceLocation, Task>, Boolean>comparing(
+                .sorted(java.util.Comparator.<Map.Entry<Identifier, Task>, Boolean>comparing(
                         entry -> !entry.getValue().paused && entry.getValue().status.equals("running"))
                         .reversed().thenComparing(entry -> entry.getKey().toString()))
                 .limit(ResearchVisualState.MAX_VISIBLE_TASKS)
@@ -534,7 +535,7 @@ public final class MatterResearchProgress {
         return new ResearchVisualState(visible, visualCompletionSerial, completionStyle);
     }
 
-    public String clientState(MatterFabricationBlockEntity machine, ResourceLocation selected) {
+    public String clientState(MatterFabricationBlockEntity machine, Identifier selected) {
         var root = state();
         root.add("orders", machine.getResearchOrders().clientState(machine.getLevel().registryAccess()));
         if (selected == null) return root.toString();

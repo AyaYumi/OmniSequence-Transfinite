@@ -10,9 +10,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryStack;
 
 /**
@@ -66,7 +66,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
      * output storage is reused by index, and an output is only recreated when the mesh identity
      * changes (for example after a model reload).
      */
-    boolean add(ModelResourceLocation model, RenderType type, List<BakedQuad> quads,
+    boolean add(Identifier model, RenderType type, List<BakedQuad> quads,
             StarOrreryModelCache.Mesh mesh, PoseStack.Pose pose,
             int light, float brightness, float alpha) {
         if (state != State.OPEN) throw new IllegalStateException("Model batch is not capturing");
@@ -122,7 +122,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
      * failed transform is an actual bug and is surfaced as a fresh exception instead of silently
      * replaying the CPU path every frame. On success the native output is kept for reuse.
      */
-    private boolean submit(Cursor cursor, ModelResourceLocation model, RenderType type,
+    private boolean submit(Cursor cursor, Identifier model, RenderType type,
             List<BakedQuad> quads, int light, float brightness, float alpha,
             MultiBufferSource buffers) {
         if (state != State.SEALED || cursor.batch != this || cursor.closed
@@ -271,7 +271,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
 
         private Cursor(StarOrreryModelBatch batch) { this.batch = batch; }
 
-        boolean submit(ModelResourceLocation model, RenderType type, List<BakedQuad> quads,
+        boolean submit(Identifier model, RenderType type, List<BakedQuad> quads,
                 int light, float brightness, float alpha, MultiBufferSource buffers) {
             return batch.submit(this, model, type, quads, light, brightness, alpha, buffers);
         }
@@ -280,7 +280,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
     }
 
     private static final class Draw {
-        private ModelResourceLocation model;
+        private Identifier model;
         private RenderType type;
         private List<BakedQuad> quads;
         private StarOrreryModelCache.Mesh mesh;
@@ -290,7 +290,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
         private StarOrreryModelCache.Mesh.Output output;
         private CompletableFuture<Void> job;
 
-        private void capture(ModelResourceLocation model, RenderType type, List<BakedQuad> quads,
+        private void capture(Identifier model, RenderType type, List<BakedQuad> quads,
                 StarOrreryModelCache.Mesh mesh, PoseStack.Pose pose,
                 int light, float brightness, float alpha) {
             if (this.mesh != mesh) {
@@ -317,7 +317,7 @@ final class StarOrreryModelBatch implements AutoCloseable {
             this.job = null;
         }
 
-        private boolean matches(ModelResourceLocation model, RenderType type, List<BakedQuad> quads,
+        private boolean matches(Identifier model, RenderType type, List<BakedQuad> quads,
                 int light, float brightness, float alpha) {
             return this.model.equals(model) && this.type == type && this.quads == quads
                     && this.light == light

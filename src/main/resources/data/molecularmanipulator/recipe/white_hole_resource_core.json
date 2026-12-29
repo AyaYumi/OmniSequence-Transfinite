@@ -2,33 +2,23 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:miniature_supernova"
-      },
+      "ingredient": "molecularmanipulator:miniature_supernova",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:molecular_center_core"
-      },
+      "ingredient": "molecularmanipulator:molecular_center_core",
       "count": 100
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:infinite_crafting_storage"
-      },
+      "ingredient": "molecularmanipulator:infinite_crafting_storage",
       "count": 400
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_block"
-      },
+      "ingredient": "ae2:fluix_block",
       "count": 1600
     },
     {
-      "ingredient": {
-        "item": "minecraft:diamond"
-      },
+      "ingredient": "minecraft:diamond",
       "count": 800
     }
   ],

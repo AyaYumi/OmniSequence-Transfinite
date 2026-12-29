@@ -19,7 +19,7 @@ import org.lwjgl.system.MemoryUtil;
 /** Exercises the real native pack/upload boundary without Sodium, an Iris buffer, or a GL context. */
 class StarOrreryPreparedVerticesTest {
     private static final SingularityVertexLayout.State FULL = new SingularityVertexLayout.State(
-            SingularityVertexLayout.of(DefaultVertexFormat.NEW_ENTITY), 0, false);
+            SingularityVertexLayout.of(DefaultVertexFormat.ENTITY), 0, false);
     private static final long MATERIAL_A = 0x0000123456789ABCL, MATERIAL_B = 0x0000FEDCBA987654L;
 
     @Test void packedAnchorFacesMatchImmediateVerticesAcrossGrowthAndFormatChanges() {

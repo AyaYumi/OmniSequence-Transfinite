@@ -6,13 +6,13 @@ import com.mojang.serialization.MapCodec;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * AE2 registry type for the single star signal flow key.
  */
 public final class StarSignalKeyType extends AEKeyType {
-    public static final ResourceLocation TYPE_ID =
+    public static final Identifier TYPE_ID =
             MolecularManipulator.id("star_signal_flow");
     public static final StarSignalKeyType INSTANCE = new StarSignalKeyType();
 

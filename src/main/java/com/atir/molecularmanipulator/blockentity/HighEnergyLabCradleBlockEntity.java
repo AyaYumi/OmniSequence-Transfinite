@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import com.atir.molecularmanipulator.block.HighEnergyLabCradleBlock;
 import com.atir.molecularmanipulator.block.LabPlatformGeometry;
 import com.atir.molecularmanipulator.entity.HighEnergyLabEffectsEntity;
@@ -84,7 +86,7 @@ public final class HighEnergyLabCradleBlockEntity extends BlockEntity {
         if (running()) message = advancing ? "message.molecularmanipulator.lab.running"
                 : "message.molecularmanipulator.lab.paused";
         else message = "message.molecularmanipulator.lab.ready_required";
-        player.displayClientMessage(Component.translatable(message), true);
+        player.sendOverlayMessage(Component.translatable(message));
     }
 
     public BlockPos inletPosition() {
@@ -127,7 +129,7 @@ public final class HighEnergyLabCradleBlockEntity extends BlockEntity {
     }
 
     public void serverTick() {
-        if (level == null || level.isClientSide || !input()) return;
+        if (level == null || level.isClientSide() || !input()) return;
         // Old crystal-to-board batches return their original input, never create a new board.
         // Drop beside the cradle instead if a different stored stack prevents merging.
         if (!working.isEmpty() && LabCrystallization.resultFor(working).isEmpty()) {
@@ -158,8 +160,14 @@ public final class HighEnergyLabCradleBlockEntity extends BlockEntity {
         } else if (progress % 4 == 0) sync();
     }
 
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        dropContents();
+        super.preRemoveSideEffects(pos, state);
+    }
+
     public void dropContents() {
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide()) return;
         var remaining = stored; var reserved = working;
         stored = ItemStack.EMPTY; working = ItemStack.EMPTY; advancing = false;
         Block.popResource(level, worldPosition, remaining);
@@ -173,20 +181,25 @@ public final class HighEnergyLabCradleBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.put("Stored", stored.saveOptional(registries));
-        tag.put("Working", working.saveOptional(registries));
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = new CompoundTag();
+        tag.put("Stored", MachineData.saveStack(registries, stored));
+        tag.put("Working", MachineData.saveStack(registries, working));
         tag.putInt("Progress", progress);
+        output.store(tag);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        stored = ItemStack.parseOptional(registries, tag.getCompound("Stored"));
-        working = ItemStack.parseOptional(registries, tag.getCompound("Working"));
-        progress = Math.clamp(tag.getInt("Progress"), 0, LabCrystallization.DURATION - 1);
-        advancing = level != null && level.isClientSide && tag.getBoolean("Advancing");
+    protected void loadAdditional(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
+        super.loadAdditional(input);
+        stored = MachineData.loadStack(registries, tag.getCompoundOrEmpty("Stored"));
+        working = MachineData.loadStack(registries, tag.getCompoundOrEmpty("Working"));
+        progress = Math.clamp(tag.getIntOr("Progress", 0), 0, LabCrystallization.DURATION - 1);
+        advancing = level != null && level.isClientSide() && tag.getBooleanOr("Advancing", false);
         receivedAt = level == null ? 0 : level.getGameTime();
     }
 

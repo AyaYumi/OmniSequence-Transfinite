@@ -47,7 +47,7 @@ public abstract class HighEnergyLabDecorationBlock extends HorizontalDirectional
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
-        if (!level.isClientSide && !oldState.is(this)) level.scheduleTick(pos, this, 1);
+        if (!level.isClientSide() && !oldState.is(this)) level.scheduleTick(pos, this, 1);
     }
 
     @Override

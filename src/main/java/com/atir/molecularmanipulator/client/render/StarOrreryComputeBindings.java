@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.client.render;
 
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import org.lwjgl.opengl.*;

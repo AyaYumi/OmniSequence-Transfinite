@@ -8,12 +8,12 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -96,7 +96,7 @@ public final class ConstructionMatrixRenderer {
         } else {
             existing.update(payload, mc.level);
         }
-        if (previousStage != payload.stage() && mc.level.dimension().location().equals(payload.dimension())) {
+        if (previousStage != payload.stage() && mc.level.dimension().identifier().equals(payload.dimension())) {
             playStageCue(mc, payload.controller(), payload.stage());
         }
     }
@@ -134,7 +134,7 @@ public final class ConstructionMatrixRenderer {
             if (mc.level == null) ACTIVE.clear();
             return;
         }
-        var dim = mc.level.dimension().location();
+        var dim = mc.level.dimension().identifier();
         Iterator<Site> it = ACTIVE.values().iterator();
         while (it.hasNext()) {
             var site = it.next();
@@ -147,17 +147,17 @@ public final class ConstructionMatrixRenderer {
     }
 
     @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || ACTIVE.isEmpty()) return;
+    public static void render(RenderLevelStageEvent.AfterTranslucentBlocks event) {
+        if (ACTIVE.isEmpty()) return;
         int effectLevel = ModConfig.DYNAMIC_EFFECT_LEVEL.get();
         if (effectLevel <= 0) return;
 
         var mc = Minecraft.getInstance();
         if (mc.level == null) return;
-        var dim = mc.level.dimension().location();
-        Camera camera = event.getCamera();
-        Vec3 camPos = camera.getPosition();
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        var dim = mc.level.dimension().identifier();
+        Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 camPos = camera.position();
+        float partial = net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         float time = (mc.level.getGameTime() % 24000L) + partial;
         PoseStack poses = event.getPoseStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -168,10 +168,10 @@ public final class ConstructionMatrixRenderer {
             double maxDist = Math.max(240.0D, site.span * 3.2D);
             site.distanceSqr = site.bounds.distanceToSqr(camPos);
             if (site.distanceSqr > maxDist * maxDist) continue;
-            if (!event.getFrustum().isVisible(site.cullBounds)) continue;
+            if (!event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(site.cullBounds)) continue;
             if (site.globalFade(partial) <= 0.01F) continue;
             site.detailed = effectLevel > 1 && site.distanceSqr < 96D * 96D;
-            site.skyVisible = event.getFrustum().isVisible(site.skyBounds);
+            site.skyVisible = event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(site.skyBounds);
             site.rainFade = site.stage == BuildingPayloads.EFFECT_COMPLETE
                     ? 1F - (site.completeTicks + partial) / 18F : site.globalFade(partial);
             rainVisible |= site.rainFade > .02F;
@@ -189,7 +189,7 @@ public final class ConstructionMatrixRenderer {
                 int limit = site.detailed ? FULL_MODEL_LIMIT : REDUCED_MODEL_LIMIT;
                 if (site.distanceSqr > 112D * 112D) limit = 0;
                 remaining -= renderDescendingBlockModels(mc, poses, buffers, site, partial,
-                        event.getFrustum(), Math.min(remaining, limit));
+                        event.getLevelRenderState().cameraRenderState.cullFrustum, Math.min(remaining, limit));
             }
             if (remaining < totalBudget) buffers.endBatch();
             for (var site : visible) {
@@ -224,7 +224,7 @@ public final class ConstructionMatrixRenderer {
         float fade = site.globalFade(partial);
 
         // 2. Overhead Vaulted Deep-Parallax Cosmic Sky Star-Sea canopy (spirals open on intro, closes smoothly on complete)
-        if (site.skyVisible && OmniShaders.constructionSkySea() != null) {
+        if (site.skyVisible) {
             renderSkyStarSea(poses, buffers, camera, site, time, partial, fade, detailed);
         }
 
@@ -273,7 +273,7 @@ public final class ConstructionMatrixRenderer {
         vaultedSkySeaMesh(poses.last(), out, centerX, site.skyY, centerZ, radius, arch, detailed, open);
 
         // Subtle suspended 3D diamond star-motes drifting softly right beneath the vaulted cosmic canopy
-        if (detailed && OmniShaders.constructionStarflare() != null && open > 0.14F) {
+        if (detailed && open > 0.14F) {
             var starOut = buffers.getBuffer(OmniRenderLayers.constructionStarflare());
             int count = 18;
             float baseSz = Mth.clamp(0.32F + site.span * 0.009F, 0.36F, 1.15F);
@@ -295,7 +295,10 @@ public final class ConstructionMatrixRenderer {
     /** Renders real architectural BlockStates descending smoothly from inside the overhead Sky Star-Sea. */
     private static int renderDescendingBlockModels(Minecraft mc, PoseStack poses, MultiBufferSource buffers,
             Site site, float partial, Frustum frustum, int limit) {
-        var dispatcher = mc.getBlockRenderer();
+        var dispatcher = mc.getModelManager().getBlockStateModelSet();
+        var parts = new java.util.ArrayList<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart>();
+        var random = net.minecraft.util.RandomSource.create(42);
+        var instance = EffectModels.instance(-1, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         int drawn = 0;
         for (var block : site.descendingBlocks) {
             block.modelDrawn = false;
@@ -327,7 +330,22 @@ public final class ConstructionMatrixRenderer {
                 poses.scale(scale, scale, scale);
             }
             poses.translate(-0.5D, -0.5D, -0.5D);
-            dispatcher.renderSingleBlock(state, poses, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            parts.clear();
+            random.setSeed(state.getSeed(block.pos));
+            dispatcher.get(state).collectParts(mc.level, block.pos, state, random, parts);
+            for (var part : parts) {
+                for (int side = 0; side <= 6; side++) {
+                    var direction = side == 6 ? null : net.minecraft.core.Direction.from3DDataValue(side);
+                    for (var quad : part.getQuads(direction)) {
+                        var material = quad.materialInfo();
+                        var tint = material.isTinted() ? mc.getBlockColors().getTintSource(state, material.tintIndex()) : null;
+                        instance.setColor(tint == null ? -1 : tint.colorInWorld(state, mc.level, block.pos));
+                        var layer = material.layer().translucent() ? net.minecraft.client.renderer.Sheets.translucentBlockSheet()
+                                : net.minecraft.client.renderer.Sheets.cutoutBlockSheet();
+                        buffers.getBuffer(layer).putBakedQuad(poses.last(), quad, instance);
+                    }
+                }
+            }
             poses.popPose();
             block.modelDrawn = true;
             drawn++;
@@ -338,11 +356,8 @@ public final class ConstructionMatrixRenderer {
     /** Crisp sky-sea emergence glints, slender starlight descent filaments, and landing lock-in sparkles. */
     private static void renderDescendingTrails(PoseStack poses, MultiBufferSource buffers, Camera camera,
             Vec3 camPos, Site site, float partial, boolean detailed) {
-        VertexConsumer starOut = OmniShaders.constructionStarflare() != null
-                ? buffers.getBuffer(OmniRenderLayers.constructionStarflare()) : null;
-        VertexConsumer linkOut = OmniShaders.constructionStarLink() != null
-                ? buffers.getBuffer(OmniRenderLayers.constructionStarLink()) : null;
-        if (starOut == null && linkOut == null) return;
+        VertexConsumer starOut = buffers.getBuffer(OmniRenderLayers.constructionStarflare());
+        VertexConsumer linkOut = buffers.getBuffer(OmniRenderLayers.constructionStarLink());
 
         var pose = poses.last();
         for (var block : site.descendingBlocks) {
@@ -359,14 +374,14 @@ public final class ConstructionMatrixRenderer {
             int rgb = block.gold ? STAR_GOLD : STAR_CYAN;
 
             // 1. Crisp sky-sea emergence starflare right where the block pierces out of the nebula
-            if (starOut != null && t < 0.45F) {
+            if (t < 0.45F) {
                 float ef = 1.0F - (t / 0.45F);
                 billboardStarQuad(poses, starOut, camera, new Vec3(block.startX, block.startY - 0.12D, block.startZ),
                         0.42F + ef * 0.48F, rgb, ef * 0.90F);
             }
 
             // 2. Slender vertical starlight descent filament trailing behind the falling material toward the Sky Star-Sea
-            if (linkOut != null && t < 0.94F) {
+            if (t < 0.94F) {
                 float tailT = Mth.clamp(t - 0.28F, 0.0F, 1.0F);
                 float tailInv = 1.0F - tailT;
                 float tailEase = 1.0F - tailInv * tailInv * tailInv;
@@ -382,7 +397,7 @@ public final class ConstructionMatrixRenderer {
             }
 
             // 3. Fallback bright star bead if the block's model isn't available, plus crisp landing lock-in diamond glint
-            if (starOut != null) {
+            {
                 if (!block.modelDrawn && t < .96F) {
                     billboardStarQuad(poses, starOut, camera, new Vec3(curX, curY, curZ),
                             0.36F + inv * 0.22F, BRIGHT, inv * 0.92F);
@@ -407,14 +422,14 @@ public final class ConstructionMatrixRenderer {
         Vec3 target = Vec3.atCenterOf(site.controller);
         Vec3 corePos = top.lerp(target, ease);
 
-        if (OmniShaders.constructionStarLink() != null) {
+        {
             var linkOut = buffers.getBuffer(OmniRenderLayers.constructionStarLink());
             float w = Mth.clamp(0.045F + site.span * 0.0014F, 0.05F, 0.14F);
             cameraFacingRibbon(poses.last(), linkOut, camPos, top, corePos, w, 1.0F, STAR_GOLD, fade * 0.88F);
             cameraFacingRibbon(poses.last(), linkOut, camPos, corePos, target, w * 0.55F, 1.0F, STAR_CYAN, fade * 0.48F);
         }
 
-        if (OmniShaders.constructionStarflare() != null) {
+        {
             var starOut = buffers.getBuffer(OmniRenderLayers.constructionStarflare());
             float coreSize = Mth.clamp(1.25F + site.span * 0.045F, 1.4F, 3.6F) * (0.85F + 0.35F * p);
             billboardStarQuad(poses, starOut, camera, corePos, coreSize, BRIGHT, fade);
@@ -456,7 +471,7 @@ public final class ConstructionMatrixRenderer {
         double minY = site.minY;
         double spanY = Math.max(1.0D, site.maxY - site.minY + 1.0D);
 
-        if (OmniShaders.constructionStarflare() != null) {
+        {
             var starOut = buffers.getBuffer(OmniRenderLayers.constructionStarflare());
             for (int i = 0; i < nodes.length; i++) {
                 float nodeStart = (i / (float) nodes.length) * 0.55F;
@@ -483,7 +498,7 @@ public final class ConstructionMatrixRenderer {
             }
         }
 
-        if (OmniShaders.constructionStarLink() != null) {
+        {
             var linkOut = buffers.getBuffer(OmniRenderLayers.constructionStarLink());
             var pose = poses.last();
             float halfW = Mth.clamp(0.032F + site.span * 0.0010F, 0.034F, 0.115F) * (1.0F + coreP * 0.30F);
@@ -582,17 +597,14 @@ public final class ConstructionMatrixRenderer {
         float t = Mth.clamp((site.completeTicks + partial) / COMPLETE_LIFETIME_TICKS, 0.0F, 1.0F);
         if (t <= 0.004F || t >= 0.996F) return;
 
-        VertexConsumer starOut = OmniShaders.constructionStarflare() != null
-                ? buffers.getBuffer(OmniRenderLayers.constructionStarflare()) : null;
-        VertexConsumer linkOut = OmniShaders.constructionStarLink() != null
-                ? buffers.getBuffer(OmniRenderLayers.constructionStarLink()) : null;
-        if (starOut == null && linkOut == null) return;
+        VertexConsumer starOut = buffers.getBuffer(OmniRenderLayers.constructionStarflare());
+        VertexConsumer linkOut = buffers.getBuffer(OmniRenderLayers.constructionStarLink());
 
         Vec3 zenith = new Vec3(site.center.x, site.skyY + site.skySeaArch, site.center.z);
         Vec3 controllerPos = Vec3.atCenterOf(site.controller);
 
         // 1. Controller crystalline diamond seal glint (t = 0.0 .. 0.44)
-        if (starOut != null && t < 0.44F) {
+        if (t < 0.44F) {
             float cf = t / 0.44F;
             float env = Mth.sin(cf * Mth.PI);
             float sz = Mth.clamp(site.span * 0.11F, 1.8F, 4.8F) * (0.45F + 0.65F * env);
@@ -601,7 +613,7 @@ public final class ConstructionMatrixRenderer {
         }
 
         // 2. Radiant Zenith Star condensing as the Sky Star-Sea spirals shut (t = 0.42 .. 0.92)
-        if (starOut != null && t > 0.42F && t < 0.92F) {
+        if (t > 0.42F && t < 0.92F) {
             float zf = (t - 0.42F) / 0.50F;
             // Fast bloom at closure moment (zf ~ 0.42), then crisp taper to a vanishing pinpoint
             float bloom = zf < 0.42F
@@ -659,11 +671,11 @@ public final class ConstructionMatrixRenderer {
                 default -> NEBULA_VIOLET;
             };
 
-            if (starOut != null) {
+            {
                 float sz = moteBaseSz * (0.60F + 0.65F * (float) fract(i * 0.1937D)) * (0.45F + 0.55F * alpha);
                 billboardStarQuad(poses, starOut, camera, new Vec3(mx, my, mz), sz, rgb, alpha * twinkle);
             }
-            if (linkOut != null && detailed && (i % 2 == 0)) {
+            if (detailed && (i % 2 == 0)) {
                 double trailLen = (1.1D + 1.5D * fract(i * 0.4142D)) * alpha;
                 if (trailLen > 0.22D) {
                     cameraFacingRibbon(pose, linkOut, camPos,
@@ -789,7 +801,7 @@ public final class ConstructionMatrixRenderer {
     }
 
     private static final class Site {
-        final ResourceLocation dimension;
+        final Identifier dimension;
         BlockPos controller;
         int minX, minY, minZ, maxX, maxY, maxZ;
         AABB bounds;
@@ -911,7 +923,7 @@ public final class ConstructionMatrixRenderer {
 
         private void addDescendingBlocks(java.util.List<BlockPos> positions, Level level) {
             int quality = ModConfig.DYNAMIC_EFFECT_LEVEL.get();
-            if (positions.isEmpty() || quality == 0 || !dimension.equals(level.dimension().location())) return;
+            if (positions.isEmpty() || quality == 0 || !dimension.equals(level.dimension().identifier())) return;
             int samples = Math.min(positions.size(), quality > 1 ? MAX_DESCENDING_PER_SITE / DESCENT_LIFETIME_TICKS : 3);
             int models = Math.min(samples, quality > 1 ? FULL_MODEL_LIMIT / DESCENT_LIFETIME_TICKS : 1);
             for (int index = 0; index < samples; index++) {

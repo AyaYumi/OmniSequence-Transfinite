@@ -321,7 +321,7 @@ class CPUSelectionListFormattingTest {
     private static CraftingStatusMenu.CraftingCpuListEntry entry(Component name, long storage,
             int coProcessors) {
         return new CraftingStatusMenu.CraftingCpuListEntry(1, storage, coProcessors, name,
-                CpuSelectionMode.ANY, null, 0.0F, 0L);
+                CpuSelectionMode.ANY, null, 0.0F, 0L, false);
     }
 
     private static Component shortenName(CraftingStatusMenu.CraftingCpuListEntry cpu,

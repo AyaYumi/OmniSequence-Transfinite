@@ -36,7 +36,7 @@ public abstract class RecipeLockQuickMoveMixin {
         }
 
         try (var scope = RecipeExecutionContext.open(player)) {
-            if (!player.level().isClientSide && RecipeLocks.hasRules(player.level()) && index == resultIndex) {
+            if (!player.level().isClientSide() && RecipeLocks.hasRules(player.level()) && index == resultIndex) {
                 Slot slot = menu.getSlot(index);
                 if (slot.container instanceof ResultContainer result) {
                     RecipeHolder<?> recipe = result.getRecipeUsed();

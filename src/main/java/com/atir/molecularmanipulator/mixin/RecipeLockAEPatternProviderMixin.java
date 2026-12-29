@@ -21,7 +21,7 @@ public abstract class RecipeLockAEPatternProviderMixin {
     private boolean recipeLock$beforeDispatch(IPatternDetails pattern, KeyCounter[] inputs, Operation<Boolean> original) {
         var machine = this.host.getBlockEntity();
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return false;
         }
         // Unidentified processing patterns must still be checked by their real target executor.

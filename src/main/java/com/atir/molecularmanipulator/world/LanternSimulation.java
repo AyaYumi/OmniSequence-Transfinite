@@ -43,7 +43,7 @@ public final class LanternSimulation {
     private LanternSimulation() {}
     public static synchronized boolean isActive(Player player) {
         if (player == null) return false;
-        if (player.level().isClientSide) return clientPlayer == player && clientActive;
+        if (player.level().isClientSide()) return clientPlayer == player && clientActive;
         Session session = SESSIONS.get(player);
         return session != null && session.active;
     }
@@ -81,16 +81,18 @@ public final class LanternSimulation {
         switch (action) {
             case LanternPayloads.CLOSE -> {
                 if (!session.active && heldHand(player, true) != null && !player.isInWater()) {
-                    session.closedAt = player.serverLevel().getGameTime();
+                    session.closedAt = player.level().getGameTime();
                 }
             }
             case LanternPayloads.OPEN -> {
-                long now = player.serverLevel().getGameTime();
+                long now = player.level().getGameTime();
                 if (!session.active && session.closedAt >= 0 && now - session.closedAt >= CLOSE_TICKS
                         && heldHand(player, true) != null && !player.isInWater()) {
                     session.active = true;
                     if (player.onGround()) session.lastGround = player.getOnPos().above();
-                    player.playNotifySound(SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, .35F, .65F);
+                    player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.BEACON_ACTIVATE), SoundSource.PLAYERS,
+                player.getX(), player.getY(), player.getZ(), .35F, .65F, player.getRandom().nextLong()));
                 }
                 session.closedAt = -1;
                 sync(player);
@@ -107,15 +109,15 @@ public final class LanternSimulation {
         HitResult target = player.pick(player.blockInteractionRange(), 1, false);
         if (!(target instanceof BlockHitResult hit) || target.getType() != HitResult.Type.BLOCK) return false;
         ItemStack stack = player.getItemInHand(hand);
-        BlockPlaceContext context = new BlockPlaceContext(player.serverLevel(), player, hand, stack, hit);
-        if (!player.mayBuild() || !player.serverLevel().mayInteract(player, context.getClickedPos())) return false;
+        BlockPlaceContext context = new BlockPlaceContext(player.level(), player, hand, stack, hit);
+        if (!player.mayBuild() || !player.level().mayInteract(player, context.getClickedPos())) return false;
         boolean wasLit = SimulationLanternContent.isLit(stack);
-        boolean water = player.serverLevel().getFluidState(context.getClickedPos()).is(net.minecraft.tags.FluidTags.WATER);
+        boolean water = player.level().getFluidState(context.getClickedPos()).is(net.minecraft.tags.FluidTags.WATER);
         if (water) SimulationLanternContent.setLit(stack, false);
         var result = SimulationLanternContent.ITEM.get().place(context);
         if (!result.consumesAction()) {
             if (water) SimulationLanternContent.setLit(stack, wasLit);
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.lantern_floor"), true);
+            player.sendOverlayMessage(Component.translatable("message.molecularmanipulator.lantern_floor"));
             return false;
         }
         // Even creative placement transfers the carried lantern rather than leaving a locked copy.
@@ -137,7 +139,7 @@ public final class LanternSimulation {
         } else {
             HitResult target = player.pick(player.blockInteractionRange(), 1, false);
             if (!(target instanceof BlockHitResult hit) || target.getType() != HitResult.Type.BLOCK) return false;
-            var level = player.serverLevel();
+            var level = player.level();
             var pos = hit.getBlockPos();
             var state = level.getBlockState(pos);
             if (!(state.getBlock() instanceof SimulationLanternBlock) || !player.mayBuild() || !level.mayInteract(player, pos)) return false;
@@ -145,7 +147,7 @@ public final class LanternSimulation {
             if (!lit && state.getValue(SimulationLanternBlock.WATERLOGGED)) return false;
             level.setBlockAndUpdate(pos, state.setValue(SimulationLanternBlock.LIT, !lit));
         }
-        player.serverLevel().playSound(null, player.blockPosition(), lit ? SoundEvents.FIRE_EXTINGUISH
+        player.level().playSound(null, player.blockPosition(), lit ? SoundEvents.FIRE_EXTINGUISH
                 : SoundEvents.FLINTANDSTEEL_USE, SoundSource.PLAYERS, .5F, lit ? 1.25F : .8F);
         if (lit) exit(player);
         return true;
@@ -167,7 +169,7 @@ public final class LanternSimulation {
             }
         }
         if (extinguished) {
-            player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, .5F, 1.3F);
+            player.level().playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, .5F, 1.3F);
             player.containerMenu.broadcastChanges();
             exit(player);
         }

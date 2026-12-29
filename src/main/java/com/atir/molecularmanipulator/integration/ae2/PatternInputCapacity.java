@@ -25,7 +25,6 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -40,11 +39,13 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.VanillaHopperItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.transfer.CombinedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
@@ -166,7 +167,7 @@ public final class PatternInputCapacity {
                 default -> hasOther = true;
             }
         }
-        var itemHandler = hasItems ? level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, target, inputSide)
+        var itemHandler = hasItems ? level.getCapability(Capabilities.Item.BLOCK, pos, state, target, inputSide)
                 : null;
         if (hasOther) return MekanismBatchSupport.limit(target, itemHandler, adapter, unitInputs, requestedCrafts);
         if (hasItems && !knownItems(level, pos, target, itemHandler)) {
@@ -174,17 +175,15 @@ public final class PatternInputCapacity {
         }
 
         long upper = requestedCrafts;
-        FluidFill fluidFill = null;
         if (hasFluids) {
-            var handler = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, state, target, inputSide);
-            if (handler == null || handler.getClass() != FluidTank.class) {
+            var handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, state, target, inputSide);
+            if (handler == null || handler.getClass() != FluidStacksResourceHandler.class || handler.size() != 1) {
                 return single == null ? -1 : probe(adapter, single, requestedCrafts);
             }
             // These exact implementations own separate backing and have no change hooks.
-            if (itemHandler != null && itemHandler.getClass() != ItemStackHandler.class) return -1;
-            var tank = (FluidTank) handler;
-            var stored = tank.getFluid();
-            long room = Math.max(0L, (long) tank.getCapacity() - stored.getAmount());
+            if (itemHandler != null && itemHandler.getClass() != ItemStacksResourceHandler.class) return -1;
+            var stored = handler.getResource(0);
+            long room = Math.max(0L, handler.getCapacityAsLong(0, FluidResource.EMPTY) - handler.getAmountAsLong(0));
             long perCraft = 0;
             AEFluidKey fluid = null;
             for (var unit : unitInputs) {
@@ -194,19 +193,15 @@ public final class PatternInputCapacity {
                     perCraft += unit.amount();
                 }
             }
-            if (!stored.isEmpty() && !fluid.matches(stored)) return 0;
+            if (!stored.isEmpty() && !stored.matches(fluid.toStack(1))) return 0;
             upper = Math.min(upper, room / perCraft);
-            fluidFill = new FluidFill(tank, fluid.toStack(1));
         }
 
         if (itemHandler != null && upper > 0) {
             upper = limitItems(itemHandler, unitInputs, upper);
             if (upper < 0) return single == null ? -1 : probe(adapter, single, requestedCrafts);
         }
-        if (upper == 0 || fluidFill == null || fluidFill.fit(unitInputs, upper)) return upper;
-        // A custom FluidTank validator can depend on the offered amount. Its rejection
-        // at the physical maximum says nothing about other positive batch sizes.
-        return upper == 1 ? 0 : -1;
+        return upper;
     }
 
     private static long limitCell(BasicCellInventory cell, PatternProviderTarget adapter, List<GenericStack> inputs, long maximum) {
@@ -322,64 +317,40 @@ public final class PatternInputCapacity {
     }
 
     private static boolean knownItems(ServerLevel level, BlockPos pos, @Nullable BlockEntity target,
-            @Nullable IItemHandler handler) {
+            @Nullable ResourceHandler<ItemResource> handler) {
         if (handler == null) return false;
-        if (handler.getClass() == ItemStackHandler.class) return true;
+        if (handler.getClass() == ItemStacksResourceHandler.class) return true;
         if (!(target instanceof RandomizableContainerBlockEntity container) || container.getLootTable() != null) {
             return false;
         }
-        if (handler.getClass() == VanillaHopperItemHandler.class) {
-            return target.getClass() == HopperBlockEntity.class && ((InvWrapper) handler).getInv() == target;
-        }
-        if (handler.getClass() != InvWrapper.class) return false;
-        var backing = ((InvWrapper) handler).getInv();
         var type = target.getClass();
-        if (backing == target) {
-            return type == ChestBlockEntity.class || type == TrappedChestBlockEntity.class
-                    || type == BarrelBlockEntity.class || type == DispenserBlockEntity.class
-                    || type == DropperBlockEntity.class;
+        if (handler.getClass() == VanillaContainerWrapper.class && handler == VanillaContainerWrapper.of(container)) {
+            return type == HopperBlockEntity.class || type == ChestBlockEntity.class || type == TrappedChestBlockEntity.class
+                    || type == BarrelBlockEntity.class || type == DispenserBlockEntity.class || type == DropperBlockEntity.class;
         }
-        if (backing == null || backing.getClass() != CompoundContainer.class
-                || type != ChestBlockEntity.class && type != TrappedChestBlockEntity.class) return false;
-
+        if (handler.getClass() != CombinedResourceHandler.class) return false;
+        if (type != ChestBlockEntity.class && type != TrappedChestBlockEntity.class) return false;
         var state = target.getBlockState();
         if (!state.hasProperty(ChestBlock.TYPE) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return false;
         var otherPos = pos.relative(ChestBlock.getConnectedDirection(state));
         if (!level.hasChunkAt(otherPos)) return false;
         var other = level.getBlockEntity(otherPos);
-        var combined = (CompoundContainer) backing;
         return other != target && other instanceof ChestBlockEntity chest && other.getClass() == type
-                && chest.getLootTable() == null && combined.contains(container) && combined.contains(chest);
+                && chest.getLootTable() == null && handler.size() == container.getContainerSize() + chest.getContainerSize();
     }
 
-    private record FluidFill(FluidTank tank, FluidStack stack) {
-        private boolean fit(List<GenericStack> unitInputs, long copies) {
-            // The room bound reserves space for all emissions of this key. Test
-            // the tank's validator with the amount AE2 will offer each time.
-            for (int i = 0; i < unitInputs.size(); i++) {
-                var unit = unitInputs.get(i);
-                if (unit.what() instanceof AEFluidKey) {
-                    stack.setAmount((int) (unit.amount() * copies));
-                    if (!tank.isFluidValid(0, stack)) return false;
-                }
-            }
-            return true;
-        }
-    }
-
-    static long limitItems(IItemHandler handler, List<GenericStack> unitInputs, long maximum) {
-        int slotCount = handler.getSlots();
+    static long limitItems(ResourceHandler<ItemResource> handler, List<GenericStack> unitInputs, long maximum) {
+        int slotCount = handler.size();
         if (slotCount <= 0 || maximum <= 0) return 0;
         var needs = new HashMap<AEItemKey, ItemNeed>();
         var ordered = new ItemNeed[unitInputs.size()];
-        int slotLimit = handler.getSlotLimit(0);
         for (int i = 0; i < ordered.length; i++) {
             var unit = unitInputs.get(i);
             if (!(unit.what() instanceof AEItemKey key)) continue;
             var need = needs.get(key);
             if (need == null) {
                 if (!hasConstantStackLimit(key)) return -1;
-                int limit = Math.min(slotLimit, key.getMaxStackSize());
+                int limit = Math.min(handler.getCapacityAsInt(0, ItemResource.of(key.toStack())), key.getMaxStackSize());
                 if (limit <= 0) return 0;
                 need = new ItemNeed(key, limit);
                 needs.put(key, need);
@@ -400,10 +371,9 @@ public final class PatternInputCapacity {
         for (var need : distinct) {
             emptySlotsNeeded += Math.ceilDiv(maximum * need.perCraft, need.slotLimit);
         }
-        IdentityHashMap<ItemStack, Boolean> seen = null;
         int emptySlots = 0;
         for (int slot = 0; slot < slotCount; slot++) {
-            var stack = handler.getStackInSlot(slot);
+            var stack = handler.getResource(slot).toStack(handler.getAmountAsInt(slot));
             if (stack.isEmpty()) {
                 if (++emptySlots >= emptySlotsNeeded) return maximum;
                 continue;
@@ -411,12 +381,6 @@ public final class PatternInputCapacity {
             int count = stack.getCount();
             for (var need : distinct) {
                 if (count >= need.slotLimit || !need.key.matches(stack)) continue;
-                if (handler.getClass() == ItemStackHandler.class) {
-                    // Growing one mutable resident also fills every alias of it. Only its
-                    // first slot supplies room in AE2's scan. Full and unrelated stacks need no entry.
-                    if (seen == null) seen = new IdentityHashMap<>();
-                    if (seen.put(stack, Boolean.TRUE) != null) break;
-                }
                 need.addRoom(emptySlots, need.slotLimit - count);
                 break;
             }

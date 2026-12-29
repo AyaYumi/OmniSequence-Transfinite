@@ -5,16 +5,13 @@ import com.atir.molecularmanipulator.blockentity.GravityCrystalBlockEntity;
 import com.atir.molecularmanipulator.integration.AntarchyGravityCompat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
-
-/** Choose an exposed mounting surface once per player tick; metadata synchronizes its physical frame. */
+/** Choose an exposed mounting surface once per player tick; an attachment synchronizes its physical frame. */
 public final class GravityController {
     public static final double SWITCH_MARGIN = .35;
     public static final int SWITCH_CONFIRM_TICKS = 3;
@@ -33,12 +30,12 @@ public final class GravityController {
     public static boolean eligible(Player player) {
         return player.isAlive() && !player.isSpectator() && !player.getAbilities().flying
                 && !player.isPassenger() && !player.isSleeping() && !player.isFallFlying()
-                && !player.isInWaterOrBubble() && !player.isInLava()
+                && !player.isInWater() && !player.isInLava()
                 && !AntarchyGravityCompat.controlsGravity(player);
     }
 
     public static void tick(Player player) {
-        if (player.level().isClientSide) return;
+        if (player.level().isClientSide()) return;
         var access = (GravityPlayerAccess) player;
         if (AntarchyGravityCompat.controlsGravity(player)) {
             releaseToExternalGravity(player);
@@ -96,7 +93,7 @@ public final class GravityController {
         return state.getBlock() instanceof GravityCrystalBlock && !state.getValue(GravityCrystalBlock.POWERED)
                 && !state.getValue(GravityCrystalBlock.REPEL)
                 && player.getBoundingBox().getCenter().subtract(source.getCenter()).dot(
-                        Vec3.atLowerCornerOf(state.getValue(DirectionalBlock.FACING).getNormal())) >= -.5
+                        Vec3.atLowerCornerOf(state.getValue(DirectionalBlock.FACING).getUnitVec3i())) >= -.5
                 && GravityCrystalBlockEntity.affects(player.level(), source, player);
     }
 
@@ -152,9 +149,7 @@ public final class GravityController {
         player.fallDistance = 0;
         player.setOnGround(false);
         if (player instanceof ServerPlayer serverPlayer && serverPlayer.connection != null) {
-            // Send self metadata before teleport; the local collision box must use the new frame immediately.
-            serverPlayer.connection.send(new ClientboundSetEntityDataPacket(player.getId(),
-                    List.of(access.omnisequence$gravityData())));
+            // setData already sent the new gravity frame before this teleport.
             serverPlayer.connection.teleport(safe.x, safe.y, safe.z, yaw, pitch);
         }
         return true;
@@ -175,7 +170,7 @@ public final class GravityController {
             search: for (int step = 1; step <= 20; step++) {
                 for (var offset : new Direction[]{previous.getOpposite(), Direction.DOWN, Direction.UP,
                         Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST}) {
-                    var displacement = Vec3.atLowerCornerOf(offset.getNormal()).scale(step * .1);
+                    var displacement = Vec3.atLowerCornerOf(offset.getUnitVec3i()).scale(step * .1);
                     if (player.level().noCollision(player, bounds.move(displacement).deflate(1.0E-7))) {
                         safe = feet.add(displacement);
                         break search;
@@ -186,8 +181,6 @@ public final class GravityController {
         player.setPos(safe);
         player.fallDistance = 0;
         if (player instanceof ServerPlayer serverPlayer && serverPlayer.connection != null) {
-            serverPlayer.connection.send(new ClientboundSetEntityDataPacket(player.getId(),
-                    List.of(access.omnisequence$gravityData())));
             if (!safe.equals(feet)) serverPlayer.connection.teleport(safe.x, safe.y, safe.z,
                     player.getYRot(), player.getXRot());
         }

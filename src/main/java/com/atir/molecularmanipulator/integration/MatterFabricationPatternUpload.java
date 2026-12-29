@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,7 +43,7 @@ public final class MatterFabricationPatternUpload {
         }
     }
 
-    public static void upload(ServerPlayer player, int containerId, ResourceLocation recipeId, List<ItemStack> selections) {
+    public static void upload(ServerPlayer player, int containerId, Identifier recipeId, List<ItemStack> selections) {
         if (!(player.containerMenu instanceof AEBaseMenu menu) || menu.containerId != containerId
                 || !MatterFabricationPatternEncoding.isEncodingMenu(menu) || menu.getPlayer() != player
                 || !menu.isValidMenu() || !menu.stillValid(player) || player.isSpectator()) return;
@@ -60,12 +60,12 @@ public final class MatterFabricationPatternUpload {
             return;
         }
         var team = FtbTeamOwnership.forPlayer(player);
-        var destinations = LOADED.getOrDefault(player.server, Set.of()).stream()
-                .filter(assembly -> isDestination(assembly, player.server, team))
+        var destinations = LOADED.getOrDefault(player.level().getServer(), Set.of()).stream()
+                .filter(assembly -> isDestination(assembly, player.level().getServer(), team))
                 .sorted(Comparator.<MatterFabricationPatternAssemblyBlockEntity>comparingInt(
                                 assembly -> assembly.getLevel() == player.level() ? 0 : 1)
                         .thenComparingDouble(assembly -> assembly.getBlockPos().distToCenterSqr(player.position()))
-                        .thenComparing(assembly -> assembly.getLevel().dimension().location().toString())
+                        .thenComparing(assembly -> assembly.getLevel().dimension().identifier().toString())
                         .thenComparingLong(assembly -> assembly.getBlockPos().asLong()))
                 .toList();
         if (destinations.isEmpty()) {
@@ -105,7 +105,7 @@ public final class MatterFabricationPatternUpload {
                 assembly.saveChanges();
                 var pos = assembly.getBlockPos();
                 message(player, "success", assembly.getDisplayName(),
-                        assembly.getLevel().dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+                        assembly.getLevel().dimension().identifier().toString(), pos.getX(), pos.getY(), pos.getZ());
                 return;
             }
         }

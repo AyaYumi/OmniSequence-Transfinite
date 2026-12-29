@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.redstone.Orientation;
 import appeng.block.AEBaseEntityBlock;
 import appeng.block.crafting.PatternProviderBlock;
 import appeng.block.crafting.PushDirection;
@@ -10,7 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -51,11 +52,9 @@ public final class MolecularCenterControllerBlock extends AEBaseEntityBlock<Mole
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!state.is(replacement.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            MultiblockChunkLoading.release(serverLevel, pos);
-        }
-        super.onRemove(state, level, pos, replacement, moved);
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        MultiblockChunkLoading.release(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 
     @Override
@@ -72,7 +71,7 @@ public final class MolecularCenterControllerBlock extends AEBaseEntityBlock<Mole
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hit) {
         if (InteractionUtil.canWrenchRotate(heldItem)) {
             if (!level.isClientSide()) {
@@ -83,7 +82,7 @@ public final class MolecularCenterControllerBlock extends AEBaseEntityBlock<Mole
                     be.refreshStructure();
                 }
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         return super.useItemOn(heldItem, state, level, pos, player, hand, hit);
     }
@@ -98,11 +97,11 @@ public final class MolecularCenterControllerBlock extends AEBaseEntityBlock<Mole
         if (!level.isClientSide()) {
             blockEntity.openMenu(player, appeng.menu.locator.MenuLocators.forBlockEntity(blockEntity));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos,
+    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, Orientation fromPos,
             boolean isMoving) {
         var blockEntity = getBlockEntity(level, pos);
         if (blockEntity != null && !level.isClientSide()) {

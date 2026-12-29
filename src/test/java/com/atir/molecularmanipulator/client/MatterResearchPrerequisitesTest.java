@@ -12,8 +12,6 @@ import com.atir.molecularmanipulator.research.MatterResearchRecipe;
 import com.atir.molecularmanipulator.research.ResearchDepth;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,7 +20,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -45,7 +43,7 @@ class MatterResearchPrerequisitesTest {
     @BeforeAll
     static void bootstrap() throws Exception {
         Class.forName(UiRenderRecorder.class.getName());
-        // Screen.hasShiftDown reads GLFW even in drawForeground/update. Only key polling needs
+        // Minecraft.hasShiftDown reads GLFW even in drawForeground/update. Only key polling needs
         // a native handle: this invisible NO_API window creates no OpenGL context or game client.
         oldWindow = field(Minecraft.getInstance(), "window");
         assertTrue(GLFW.glfwInit());
@@ -55,7 +53,7 @@ class MatterResearchPrerequisitesTest {
         finally { GLFW.glfwDefaultWindowHints(); }
         assertNotEquals(0L, keyWindow);
         var window = ResponsiveScreenTestFixture.allocate(com.mojang.blaze3d.platform.Window.class);
-        ResponsiveScreenTestFixture.set(window, "window", keyWindow);
+        ResponsiveScreenTestFixture.set(window, "handle", keyWindow);
         ResponsiveScreenTestFixture.set(Minecraft.getInstance(), "window", window);
     }
 
@@ -71,13 +69,13 @@ class MatterResearchPrerequisitesTest {
     void defaultRequirementIsOneRoundAndDrawsBeforeAGenuineMaterial(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = definition("foundation", "research.molecularmanipulator.ae_foundation", List.of(), List.of(), 9, Map.of());
-            var child = definition("child", "research.molecularmanipulator.sequence_array", List.of(parent.id()),
+            var child = definition("child", "research.molecularmanipulator.sequence_array", List.of(parent.id().identifier()),
                     List.of(cost(Items.IRON_INGOT, 64)), 9, Map.of());
             var input = panel(fonts, child, parent);
             var state = state(child);
             sync(input, state);
             var requirement = prerequisites(input, child).getFirst();
-            assertEquals(new Prerequisite(parent.id(), parent.value().title(), 0, 1, true), requirement);
+            assertEquals(new Prerequisite(parent.id().identifier(), parent.value().title(), 0, 1, true), requirement);
             assertFalse(requirement.met());
             assertGate(input, child, false);
 
@@ -86,7 +84,7 @@ class MatterResearchPrerequisitesTest {
             assertEquals(2, field(input.panel, "contentRows"));
             assertRow(fonts, ink, tr("prerequisite_name", requirement.name()), 182, 213, 378, input.ui.palette.ink);
             assertRow(fonts, ink, tr("prerequisite_progress", 0, 1), 194, 213, 378, input.ui.palette.warn);
-            assertRow(fonts, ink, Items.IRON_INGOT.getDescription(), 206, 235, 378, input.ui.palette.ink);
+            assertRow(fonts, ink, Items.IRON_INGOT.getDefaultInstance().getHoverName(), 206, 235, 378, input.ui.palette.ink);
             assertRow(fonts, ink, Component.literal("0 / 64"), 218, 235, 378, input.ui.palette.ink);
             assertEquals(1, ink.items.size());
             assertEquals(213, ink.items.getFirst().x());
@@ -94,13 +92,13 @@ class MatterResearchPrerequisitesTest {
             assertTooltip(input.panel, 250, 180, requirement);
             assertNull(input.panel.ingredientAt(250, 180), "A research prerequisite is not a JEI item");
             assertIngredient(input.panel, 250, 200, Items.IRON_INGOT, 64, 197);
-            assertEquals(List.of(Items.IRON_INGOT.getDescription().getString(),
+            assertEquals(List.of(Items.IRON_INGOT.getDefaultInstance().getHoverName().getString(),
                     tr("quantity_required", "64").getString(), tr("quantity_available", "0").getString()),
                     strings(input.panel.tooltipAt(250, 200)));
             assertProjectTooltip(input, child, requirement);
             assertHeading(ink, "prerequisites_materials");
 
-            state.getAsJsonObject("counts").addProperty(parent.id().toString(), 1);
+            state.getAsJsonObject("counts").addProperty(parent.id().identifier().toString(), 1);
             sync(input, state);
             assertSame(child, field(input.panel, "selectedDefinition"));
             requirement = prerequisites(input, child).getFirst();
@@ -118,17 +116,17 @@ class MatterResearchPrerequisitesTest {
     void satisfyingTheVisibleRequirementDoesNotBypassExistingMachineOrLiveSelectionGates(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "Parent", 9);
-            var child = definition("child", "Gated study", List.of(parent.id()), List.of(), 9, Map.of());
+            var child = definition("child", "Gated study", List.of(parent.id().identifier()), List.of(), 9, Map.of());
             var input = panel(fonts, child, parent);
             for (String blocker : List.of("none", "unformed", "dismantling", "offline", "unaffordable", "stale_live")) {
                 input.menu.formed = !blocker.equals("unformed");
                 input.menu.dismantling = blocker.equals("dismantling");
                 var state = state(child);
-                state.getAsJsonObject("counts").addProperty(parent.id().toString(), 1);
+                state.getAsJsonObject("counts").addProperty(parent.id().identifier().toString(), 1);
                 var live = state.getAsJsonObject("live");
                 live.addProperty("online", !blocker.equals("offline"));
                 live.addProperty("affordable", !blocker.equals("unaffordable"));
-                if (blocker.equals("stale_live")) live.addProperty("id", parent.id().toString());
+                if (blocker.equals("stale_live")) live.addProperty("id", parent.id().identifier().toString());
                 sync(input, state);
                 var requirement = prerequisites(input, child).getFirst();
                 assertTrue(requirement.met());
@@ -149,17 +147,17 @@ class MatterResearchPrerequisitesTest {
             var one = parent("one", "One round", 9);
             var three = parent("three", "Three rounds", 9);
             var all = parent("all", "All rounds", 5);
-            var child = definition("child", "Custom study", List.of(one.id(), three.id(), all.id()), List.of(), 9,
-                    Map.of(three.id(), 3, all.id(), 0));
+            var child = definition("child", "Custom study", List.of(one.id().identifier(), three.id().identifier(), all.id().identifier()), List.of(), 9,
+                    Map.of(three.id().identifier(), 3, all.id().identifier(), 0));
             var input = panel(fonts, child, one, three, all);
             var state = state(child);
             var counts = state.getAsJsonObject("counts");
-            counts.addProperty(one.id().toString(), 1);
-            counts.addProperty(three.id().toString(), 2);
-            counts.addProperty(all.id().toString(), 4);
+            counts.addProperty(one.id().identifier().toString(), 1);
+            counts.addProperty(three.id().identifier().toString(), 2);
+            counts.addProperty(all.id().identifier().toString(), 4);
             sync(input, state);
             var requirements = prerequisites(input, child);
-            assertEquals(List.of(one.id(), three.id(), all.id()), requirements.stream().map(Prerequisite::id).toList());
+            assertEquals(List.of(one.id().identifier(), three.id().identifier(), all.id().identifier()), requirements.stream().map(Prerequisite::id).toList());
             assertEquals(List.of(1, 3, 5), requirements.stream().map(Prerequisite::required).toList());
             assertEquals(List.of(true, false, false), requirements.stream().map(Prerequisite::met).toList());
             assertGate(input, child, false);
@@ -174,10 +172,10 @@ class MatterResearchPrerequisitesTest {
                 assertNull(input.panel.ingredientAt(250, 180 + row * 24));
                 assertProjectTooltip(input, child, requirement);
             }
-            counts.addProperty(three.id().toString(), 3);
+            counts.addProperty(three.id().identifier().toString(), 3);
             sync(input, state);
             assertGate(input, child, false, "Meeting explicit three must not bypass the independent all-max parent");
-            counts.addProperty(all.id().toString(), 5);
+            counts.addProperty(all.id().identifier().toString(), 5);
             sync(input, state);
             assertGate(input, child, true);
             assertTrue(prerequisites(input, child).stream().allMatch(Prerequisite::met));
@@ -189,18 +187,18 @@ class MatterResearchPrerequisitesTest {
     void countsStayLiveAndExplicitZeroOverridesTheLegacyCompletedFallback(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "research.molecularmanipulator.ae_foundation", 9);
-            var child = definition("child", "Live study", List.of(parent.id()), List.of(), 9, Map.of());
+            var child = definition("child", "Live study", List.of(parent.id().identifier()), List.of(), 9, Map.of());
             var input = panel(fonts, child, parent);
             var state = state(child);
             state.remove("counts"); // An old save has only the legacy completed set.
-            state.getAsJsonArray("completed").add(parent.id().toString());
+            state.getAsJsonArray("completed").add(parent.id().identifier().toString());
             int[] expectedCounts = {1, 0, 6, 1, 0};
             for (int step = 0; step < expectedCounts.length; step++) {
                 int expected = expectedCounts[step];
                 if (step == 4) state.getAsJsonArray("completed").remove(0);
                 if (step == 1 || step == 2) {
                     var counts = new JsonObject();
-                    counts.addProperty(parent.id().toString(), expected);
+                    counts.addProperty(parent.id().identifier().toString(), expected);
                     state.add("counts", counts);
                 } else state.remove("counts");
                 sync(input, state);
@@ -222,7 +220,7 @@ class MatterResearchPrerequisitesTest {
     @ValueSource(strings = {"zh_cn", "en_us"})
     void removedDefinitionsRemainUnavailableEvenWithSavedCompletionsAndUnresolvedMax(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
-            var missing = ResourceLocation.parse("removed:research/a_very_long_pack_defined_prerequisite_that_is_no_longer_installed");
+            var missing = Identifier.parse("removed:research/a_very_long_pack_defined_prerequisite_that_is_no_longer_installed");
             for (int requested : new int[] {1, 3, 0}) {
                 var child = definition("child", "Missing parent", List.of(missing), List.of(), 9,
                         requested == 1 ? Map.of() : Map.of(missing, requested));
@@ -259,22 +257,22 @@ class MatterResearchPrerequisitesTest {
     void sameIdReloadsReplaceNamesRequirementsAndTheParentsCurrentMaximum(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "Original parent", 4);
-            var child = definition("child", "Original child", List.of(parent.id()), List.of(), 9, Map.of());
+            var child = definition("child", "Original child", List.of(parent.id().identifier()), List.of(), 9, Map.of());
             var input = panel(fonts, child, parent);
             var state = state(child);
-            state.getAsJsonObject("counts").addProperty(parent.id().toString(), 2);
+            state.getAsJsonObject("counts").addProperty(parent.id().identifier().toString(), 2);
             sync(input, state);
             assertGate(input, child, true);
-            var explicit = new RecipeHolder<>(child.id(), child.value().withPrerequisiteLevels(Map.of(parent.id(), 3)));
+            var explicit = new RecipeHolder<>(child.id(), child.value().withPrerequisiteLevels(Map.of(parent.id().identifier(), 3)));
             definitions(input.panel, List.of(explicit, parent));
             input.panel.update(true);
             assertSame(explicit, field(input.panel, "selectedDefinition"));
             assertEquals(3, prerequisites(input, explicit).getFirst().required());
             assertGate(input, explicit, false);
 
-            var max = new RecipeHolder<>(child.id(), child.value().withPrerequisiteLevels(Map.of(parent.id(), 0)));
+            var max = new RecipeHolder<>(child.id(), child.value().withPrerequisiteLevels(Map.of(parent.id().identifier(), 0)));
             definitions(input.panel, List.of(max, parent));
-            state.getAsJsonObject("counts").addProperty(parent.id().toString(), 4);
+            state.getAsJsonObject("counts").addProperty(parent.id().identifier().toString(), 4);
             sync(input, state);
             assertEquals(4, prerequisites(input, max).getFirst().required());
             assertGate(input, max, true);
@@ -293,7 +291,7 @@ class MatterResearchPrerequisitesTest {
             assertFalse(listText(ink).stream().anyMatch(text -> text.value().contains("Original parent")));
             assertProjectTooltip(input, max, requirement);
             assertTooltip(input.panel, 250, 180, requirement);
-            state.getAsJsonObject("counts").addProperty(parent.id().toString(), 7);
+            state.getAsJsonObject("counts").addProperty(parent.id().identifier().toString(), 7);
             sync(input, state);
             assertGate(input, max, true);
         }
@@ -306,7 +304,7 @@ class MatterResearchPrerequisitesTest {
             var a = parent("a", "Parent A", 9);
             var b = parent("b", "Parent B", 9);
             var costs = List.of(cost(Items.IRON_INGOT, 64), cost(Items.GOLD_INGOT, 128), cost(Items.DIAMOND, 256));
-            var child = definition("child", "Indexed materials", List.of(a.id(), b.id()), costs, 9, Map.of());
+            var child = definition("child", "Indexed materials", List.of(a.id().identifier(), b.id().identifier()), costs, 9, Map.of());
             var input = panel(fonts, child, a, b);
             for (String mode : List.of("stock", "paid", "batch", "short_arrays")) {
                 var state = state(child);
@@ -316,11 +314,11 @@ class MatterResearchPrerequisitesTest {
                 if (!mode.equals("stock")) {
                     var task = task(batch);
                     task.add("paid", mode.equals("short_arrays") ? numbers(7) : numbers(7, 13, 17));
-                    state.getAsJsonObject("tasks").add(child.id().toString(), task);
+                    state.getAsJsonObject("tasks").add(child.id().identifier().toString(), task);
                 }
                 if (mode.equals("short_arrays")) state.getAsJsonObject("live").add("available", numbers(11, 22));
                 sync(input, state);
-                input.panel.restoreSelection(new MatterResearchPanel.Selection(child.id(), 0, 0));
+                input.panel.restoreSelection(new MatterResearchPanel.Selection(child.id().identifier(), 0, 0));
                 var first = draw(input);
                 assertEquals(5, field(input.panel, "contentRows"));
                 assertEquals(1, first.items.size());
@@ -337,7 +335,7 @@ class MatterResearchPrerequisitesTest {
                 assertEquals(3, ink.items.size());
                 for (int index = 0; index < costs.size(); index++) {
                     var cost = costs.get(index);
-                    var item = cost.ingredient().getItems()[0].getItem();
+                    var item = cost.ingredient().items().map(holder -> holder.value().getDefaultInstance()).toArray(net.minecraft.world.item.ItemStack[]::new)[0].getItem();
                     long required = cost.count() * (batch ? 3 : 1);
                     assertSame(item, ink.items.get(index).stack().getItem(), mode);
                     assertEquals(174 + index * 24, ink.items.get(index).y());
@@ -359,19 +357,19 @@ class MatterResearchPrerequisitesTest {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "Current parent", 9);
             var oldParent = parent("old_parent", "Obsolete parent", 9);
-            var child = definition("child", "Reloaded study", List.of(parent.id()), List.of(cost(Items.DIAMOND, 999)), 9,
-                    Map.of(parent.id(), 3));
-            var retained = definition("child", "Retained payment terms", List.of(oldParent.id()),
+            var child = definition("child", "Reloaded study", List.of(parent.id().identifier()), List.of(cost(Items.DIAMOND, 999)), 9,
+                    Map.of(parent.id().identifier(), 3));
+            var retained = definition("child", "Retained payment terms", List.of(oldParent.id().identifier()),
                     List.of(cost(Items.IRON_INGOT, 64)), 9, Map.of());
             var input = panel(fonts, child, parent, oldParent);
             var state = state(child);
             var task = task(false);
             task.add("paid", numbers(9));
-            state.getAsJsonObject("tasks").add(child.id().toString(), task);
-            state.getAsJsonObject("counts").addProperty(parent.id().toString(), 2);
+            state.getAsJsonObject("tasks").add(child.id().identifier().toString(), task);
+            state.getAsJsonObject("counts").addProperty(parent.id().identifier().toString(), 2);
             sync(input, state);
-            @SuppressWarnings("unchecked") var terms = (Map<ResourceLocation, MatterResearchRecipe>) field(input.panel, "taskTerms");
-            terms.put(child.id(), retained.value());
+            @SuppressWarnings("unchecked") var terms = (Map<Identifier, MatterResearchRecipe>) field(input.panel, "taskTerms");
+            terms.put(child.id().identifier(), retained.value());
             var ink = draw(input);
             var requirement = prerequisites(input, child).getFirst();
             assertEquals(3, requirement.required());
@@ -390,11 +388,11 @@ class MatterResearchPrerequisitesTest {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parents = List.of(parent("a", "Parent A", 9), parent("b", "Parent B", 9), parent("c", "Parent C", 9));
             for (int prefix = 0; prefix <= parents.size(); prefix++) for (boolean maxed : List.of(false, true)) {
-                var child = definition("child", "Empty materials", parents.subList(0, prefix).stream().map(RecipeHolder::id).toList(),
+                var child = definition("child", "Empty materials", parents.subList(0, prefix).stream().map(holder -> holder.id().identifier()).toList(),
                         maxed ? List.of(cost(Items.DIAMOND, 64)) : List.of(), 9, Map.of());
                 var input = panel(fonts, child, parents.toArray(RecipeHolder[]::new));
                 var state = state(child);
-                state.getAsJsonObject("counts").addProperty(child.id().toString(), maxed ? 9 : 0);
+                state.getAsJsonObject("counts").addProperty(child.id().identifier().toString(), maxed ? 9 : 0);
                 sync(input, state);
                 var ink = draw(input);
                 assertEquals(prefix + 1, field(input.panel, "contentRows"));
@@ -428,7 +426,7 @@ class MatterResearchPrerequisitesTest {
     void shrinkingAMaxedListKeepsTheFirstRedrawsPrerequisiteTooltipLive(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "Parent", 9);
-            var child = definition("child", "Study", List.of(parent.id()),
+            var child = definition("child", "Study", List.of(parent.id().identifier()),
                     List.of(cost(Items.IRON_INGOT, 64), cost(Items.GOLD_INGOT, 128), cost(Items.DIAMOND, 256)), 9, Map.of());
             var input = panel(fonts, child, parent);
             var state = state(child);
@@ -436,7 +434,7 @@ class MatterResearchPrerequisitesTest {
             input.panel.scroll(250, 200, -1);
             draw(input);
             assertEquals(24.0, input.panel.selection().scroll());
-            state.getAsJsonObject("counts").addProperty(child.id().toString(), 9);
+            state.getAsJsonObject("counts").addProperty(child.id().identifier().toString(), 9);
             sync(input, state);
             draw(input);
             assertEquals(0.0, input.panel.selection().scroll());
@@ -449,12 +447,12 @@ class MatterResearchPrerequisitesTest {
     void headingFollowsSelectionReloadAndMaterialUnlockOrderViewSwitches(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "Parent", 9);
-            var child = definition("child", "Study", List.of(parent.id()), List.of(), 9, Map.of());
+            var child = definition("child", "Study", List.of(parent.id().identifier()), List.of(), 9, Map.of());
             var input = panel(fonts, child, parent);
             assertHeading(draw(input), "prerequisites_materials");
-            input.panel.restoreSelection(new MatterResearchPanel.Selection(parent.id(), 0, 0));
+            input.panel.restoreSelection(new MatterResearchPanel.Selection(parent.id().identifier(), 0, 0));
             assertHeading(draw(input), "materials");
-            input.panel.restoreSelection(new MatterResearchPanel.Selection(child.id(), 0, 0));
+            input.panel.restoreSelection(new MatterResearchPanel.Selection(child.id().identifier(), 0, 0));
             assertHeading(draw(input), "prerequisites_materials");
             input.panel.showDetails(true);
             var orders = draw(input);
@@ -483,7 +481,7 @@ class MatterResearchPrerequisitesTest {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parents = List.of(parent("a", "Parent A", 9), parent("b", "Parent B", 9),
                     parent("c", "Parent C", 9), parent("d", "Parent D", 9));
-            var child = definition("child", "Scrollable study", parents.stream().map(RecipeHolder::id).toList(),
+            var child = definition("child", "Scrollable study", parents.stream().map(holder -> holder.id().identifier()).toList(),
                     List.of(cost(Items.IRON_INGOT, 64), cost(Items.GOLD_INGOT, 128), cost(Items.DIAMOND, 256)), 9, Map.of());
             var input = panel(fonts, child, parents.toArray(RecipeHolder[]::new));
             var ink = draw(input);
@@ -535,7 +533,7 @@ class MatterResearchPrerequisitesTest {
     void responsiveJeiLookupNeverTurnsThePrefixIntoAnIngredient(String language) throws Exception {
         try (var fonts = new VanillaFontTestFixture(language)) {
             var parent = parent("parent", "Parent", 9);
-            var child = definition("child", "Study", List.of(parent.id()), List.of(cost(Items.DIAMOND, 4096)), 9, Map.of());
+            var child = definition("child", "Study", List.of(parent.id().identifier()), List.of(cost(Items.DIAMOND, 4096)), 9, Map.of());
             var input = panel(fonts, child, parent);
             draw(input);
             var screen = ResponsiveScreenTestFixture.allocate(MatterFabricationScreen.class);
@@ -575,7 +573,7 @@ class MatterResearchPrerequisitesTest {
         // Existing fixture convention: real callbacks, server-side/no-op selection transport, no live world.
         var player = ResponsiveScreenTestFixture.allocate(net.minecraft.server.level.ServerPlayer.class);
         ResponsiveScreenTestFixture.set(player, "level", ResponsiveScreenTestFixture.allocate(net.minecraft.server.level.ServerLevel.class));
-        ResponsiveScreenTestFixture.set(menu, "playerInventory", new net.minecraft.world.entity.player.Inventory(player));
+        ResponsiveScreenTestFixture.set(menu, "playerInventory", new net.minecraft.world.entity.player.Inventory(player, new net.minecraft.world.entity.EntityEquipment()));
         var panel = new MatterResearchPanel(menu, fonts.font, 0, 0, button -> {});
         var definitions = new ArrayList<RecipeHolder<MatterResearchRecipe>>();
         definitions.add(child); definitions.addAll(List.of(parents));
@@ -589,9 +587,9 @@ class MatterResearchPrerequisitesTest {
         return definition(id, title, List.of(), List.of(), max, Map.of());
     }
 
-    private static RecipeHolder<MatterResearchRecipe> definition(String id, String title, List<ResourceLocation> prerequisites,
-            List<MatterResearchRecipe.Cost> costs, int max, Map<ResourceLocation, Integer> levels) {
-        return new RecipeHolder<>(ResourceLocation.parse("test:" + id), new MatterResearchRecipe(title, prerequisites, costs,
+    private static RecipeHolder<MatterResearchRecipe> definition(String id, String title, List<Identifier> prerequisites,
+            List<MatterResearchRecipe.Cost> costs, int max, Map<Identifier, Integer> levels) {
+        return new RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.parse("test:" + id)), new MatterResearchRecipe(title, prerequisites, costs,
                 100, 0, List.of(), List.of(), 0, 1, ResearchDepth.DEFAULTS.subList(0, max), levels));
     }
 
@@ -608,7 +606,7 @@ class MatterResearchPrerequisitesTest {
         var state = new JsonObject();
         state.add("completed", new JsonArray()); state.add("tasks", new JsonObject()); state.add("counts", new JsonObject());
         var live = new JsonObject();
-        live.addProperty("id", child.id().toString()); live.addProperty("online", true); live.addProperty("affordable", true);
+        live.addProperty("id", child.id().identifier().toString()); live.addProperty("online", true); live.addProperty("affordable", true);
         state.add("live", live);
         return state;
     }
@@ -662,8 +660,8 @@ class MatterResearchPrerequisitesTest {
         @SuppressWarnings("unchecked") var rows = (List<Button>) field(input.panel, "rows");
         @SuppressWarnings("unchecked") var definitions = (List<RecipeHolder<MatterResearchRecipe>>) field(input.panel, "definitions");
         var row = rows.get(definitions.indexOf(child));
-        assertNotNull(row.getTooltip());
-        return ((Component) field(row.getTooltip(), "message")).getString();
+        assertNotNull(UiRenderRecorder.tooltip(row));
+        return ((Component) field(UiRenderRecorder.tooltip(row), "message")).getString();
     }
     private static void assertProjectTooltip(Panel input, RecipeHolder<MatterResearchRecipe> child, Prerequisite requirement) throws Exception {
         String tooltip = projectTooltip(input, child);
@@ -688,7 +686,7 @@ class MatterResearchPrerequisitesTest {
         assertFalse(ink.text.stream().anyMatch(text -> text.value().equals(tr(key.equals("materials") ? "prerequisites_materials" : "materials").getString())));
     }
     private static void assertClip(UiRenderRecorder ink) {
-        assertEquals(1, ink.clips); assertEquals(0, ink.clipDepth); assertEquals(2, ink.flushes);
+        assertEquals(1, ink.clips); assertEquals(0, ink.clipDepth);
         var clip = ink.scissors.getFirst();
         assertEquals(211, clip.getX()); assertEquals(172, clip.getY());
         assertEquals(168, clip.getWidth()); assertEquals(76, clip.getHeight());
@@ -736,38 +734,23 @@ class MatterResearchPrerequisitesTest {
     /** Only the decorative 18x18 slot mesh is suppressed; the production list, text, item and hover code all execute. */
     private static UiRenderRecorder draw(Panel input) throws Exception {
         var ink = new UiRenderRecorder();
-        var pose = new org.joml.Matrix4f(ink.pose().last().pose());
+        var pose = new org.joml.Matrix4f(UiRenderRecorder.matrix(ink));
         var renderer = OsqSpriteRenderer.class;
         var keyType = Class.forName(renderer.getName() + "$Key");
         var meshType = Class.forName(renderer.getName() + "$Mesh");
-        var keyConstructor = keyType.getDeclaredConstructor(ResourceLocation.class, int.class, int.class, boolean.class);
-        var meshConstructor = meshType.getDeclaredConstructor(ResourceLocation.class, float[].class, boolean.class);
+        var keyConstructor = keyType.getDeclaredConstructor(Identifier.class, int.class, int.class, boolean.class);
+        var meshConstructor = meshType.getDeclaredConstructor(Identifier.class, float[].class, boolean.class);
         keyConstructor.setAccessible(true); meshConstructor.setAccessible(true);
-        var key = keyConstructor.newInstance(ResourceLocation.parse(input.ui.sprite("slot")), 18, 18, false);
+        var key = keyConstructor.newInstance(Identifier.parse(input.ui.sprite("slot")), 18, 18, false);
         @SuppressWarnings("unchecked") var cache = (Map<Object, Object>) field(renderer, "CACHE");
         var savedCache = new LinkedHashMap<>(cache);
-        var blend = field(GlStateManager.class, "BLEND");
-        var mode = field(blend, "mode");
-        var thread = declaredField(RenderSystem.class, "renderThread");
-        var enabled = declaredField(mode.getClass(), "enabled");
-        var src = declaredField(blend.getClass(), "srcRgb");
-        var dst = declaredField(blend.getClass(), "dstRgb");
-        var srcAlpha = declaredField(blend.getClass(), "srcAlpha");
-        var dstAlpha = declaredField(blend.getClass(), "dstAlpha");
-        var oldThread = thread.get(null); var oldEnabled = enabled.get(mode);
-        var oldSrc = src.get(blend); var oldDst = dst.get(blend);
-        var oldSrcAlpha = srcAlpha.get(blend); var oldDstAlpha = dstAlpha.get(blend);
         try {
-            thread.set(null, Thread.currentThread()); enabled.set(mode, true);
-            src.set(blend, 770); dst.set(blend, 771); srcAlpha.set(blend, 1); dstAlpha.set(blend, 0);
             cache.put(key, meshConstructor.newInstance(null, new float[0], false));
             input.panel.drawForeground(ink);
-            assertEquals(pose, ink.pose().last().pose(), "Drawing restores the caller's pose");
+            assertEquals(pose, UiRenderRecorder.matrix(ink), "Drawing restores the caller's pose");
             return ink;
         } finally {
             cache.clear(); cache.putAll(savedCache);
-            thread.set(null, oldThread); enabled.set(mode, oldEnabled);
-            src.set(blend, oldSrc); dst.set(blend, oldDst); srcAlpha.set(blend, oldSrcAlpha); dstAlpha.set(blend, oldDstAlpha);
         }
     }
 

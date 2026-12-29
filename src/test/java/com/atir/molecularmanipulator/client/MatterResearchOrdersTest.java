@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,8 +19,8 @@ class MatterResearchOrdersTest {
     @BeforeAll static void bootstrap() throws Exception { Class.forName(UiRenderRecorder.class.getName()); }
 
     @Test void selectionKeepsGlobalOrdersAndFlattensTargetsThenMissingWithoutSortingOrDeduplication() {
-        var selected = ResourceLocation.parse("test:selected");
-        var other = ResourceLocation.parse("test:other");
+        var selected = Identifier.parse("test:selected");
+        var other = Identifier.parse("test:other");
         var target = item(Items.DIAMOND, 4_000_000_000L);
         var iron = item(Items.IRON_INGOT, 8);
         var water = new GenericStack(AEFluidKey.of(Fluids.WATER), 1_250);
@@ -40,13 +40,13 @@ class MatterResearchOrdersTest {
         assertEquals(1, view.active());
         assertEquals("queued", view.status(), "The first matching order still supplies the status");
         assertEquals(4_000_000_000L, view.rows().getFirst().stack().amount());
-        assertSame(view, cache.forSelection(source, ResourceLocation.parse("test:selected")));
+        assertSame(view, cache.forSelection(source, Identifier.parse("test:selected")));
         assertEquals(List.of(global, hidden), cache.forSelection(source, other).entries());
         assertEquals(List.of(global), cache.forSelection(source, null).entries());
     }
 
     @Test void sourceChangesRefreshAmountsStatusesAndSummaryInsteadOfFreezingLiveOrders() {
-        var selected = ResourceLocation.parse("test:project");
+        var selected = Identifier.parse("test:project");
         var cache = new MatterResearchOrders();
         var old = List.of(entry(item(Items.DIAMOND, 100), 100, 0, "queued", List.of(item(Items.IRON_INGOT, 40)), selected));
         var first = cache.forSelection(old, selected);
@@ -84,7 +84,7 @@ class MatterResearchOrdersTest {
     }
 
     @Test void largeSourceIsTraversedOnlyWhenItsSourceOrSelectionChanges() {
-        var selected = ResourceLocation.parse("test:project");
+        var selected = Identifier.parse("test:project");
         var source = new ArrayList<MatterResearchOrders.Entry>();
         for (int i = 0; i < 10_000; i++) {
             source.add(entry(item(Items.DIAMOND, i + 1), i % 2, i % 3, "queued",
@@ -111,7 +111,7 @@ class MatterResearchOrdersTest {
         return new GenericStack(AEItemKey.of(item), amount);
     }
     private static MatterResearchOrders.Entry entry(GenericStack target, long queued, long active, String status,
-            List<GenericStack> missing, ResourceLocation owner) {
+            List<GenericStack> missing, Identifier owner) {
         return new MatterResearchOrders.Entry(target, queued, active, status, missing, owner);
     }
 }

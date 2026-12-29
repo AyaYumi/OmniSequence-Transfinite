@@ -1,5 +1,11 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.inventories.InternalInventory;
@@ -29,7 +35,7 @@ import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -39,8 +45,8 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.util.*;
 
@@ -201,7 +207,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     public String collectionItemIds() {
         return collectionResources().stream()
                 .map(BuiltInRegistries.ITEM::getKey)
-                .map(ResourceLocation::toString)
+                .map(Identifier::toString)
                 .collect(java.util.stream.Collectors.joining(","));
     }
     public int collectionBatchSizeForMenu() { return collectionBatchSize(); }
@@ -280,7 +286,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     }
     public void togglePause(ServerPlayer player) {
         if (isSingleBlock() || !canManage(player) || operation == Operation.IDLE
-                || !player.getUUID().equals(owner) && !player.hasPermissions(2)) return;
+                || !player.getUUID().equals(owner) && !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) return;
         paused = !paused;
         if (!paused) owner = player.getUUID();
         status = paused ? Status.PAUSED : Status.DISMANTLING;
@@ -289,7 +295,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
     public void cancel(ServerPlayer player) {
         if (isSingleBlock() || operation == Operation.IDLE && !packageReclaimRequested()) return;
         var requester = packageReclaimRequester != null ? packageReclaimRequester : owner;
-        if (!canManage(player) || !player.getUUID().equals(requester) && !player.hasPermissions(2)) return;
+        if (!canManage(player) || !player.getUUID().equals(requester) && !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) return;
         operation = Operation.IDLE; paused = false; dismantle = null;
         packageReclaimRequester = null;
         motion.cancelReclaimAfterDock();
@@ -485,26 +491,33 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
 
     private int consumeFeEnergy(int requestedUnits) {
         int perUnit = Math.max(1, ModConfig.SINGULARITY_DUPLICATION_FE_PER_UNIT.get());
-        long wanted = (long) requestedUnits * perUnit;
-        var storages = new ArrayList<IEnergyStorage>();
-        int available = 0;
+        int wanted = (int) Math.min(Integer.MAX_VALUE, (long) requestedUnits * perUnit);
+        var storages = new ArrayList<EnergyHandler>();
         for (Direction side : Direction.values()) {
-            var storage = level.getCapability(Capabilities.EnergyStorage.BLOCK, worldPosition.relative(side), side.getOpposite());
-            if (storage == null || !storage.canExtract()) continue;
-            storages.add(storage);
-            available = (int) Math.min(Integer.MAX_VALUE, (long) available + storage.extractEnergy((int) Math.min(Integer.MAX_VALUE, wanted), true));
+            var storage = level.getCapability(Capabilities.Energy.BLOCK, worldPosition.relative(side), side.getOpposite());
+            if (storage != null) storages.add(storage);
+        }
+        int available = 0;
+        try (var simulation = Transaction.openRoot()) {
+            for (var storage : storages) {
+                available += storage.extract(wanted - available, simulation);
+                if (available == wanted) break;
+            }
         }
         if (available == 0) return -1;
-        int units = Math.min(requestedUnits, available / perUnit);
+        int units = available / perUnit;
         if (units <= 0) return 0;
         int remaining = units * perUnit;
-        for (var storage : storages) {
-            if (remaining <= 0) break;
-            int extracted = storage.extractEnergy(remaining, false);
-            lastDuplicationFeConsumed += extracted;
-            remaining -= extracted;
+        try (var tx = Transaction.openRoot()) {
+            for (var storage : storages) {
+                remaining -= storage.extract(remaining, tx);
+                if (remaining == 0) break;
+            }
+            if (remaining != 0) return 0;
+            tx.commit();
         }
-        return remaining == 0 ? units : Math.max(0, units - (remaining + perUnit - 1) / perUnit);
+        lastDuplicationFeConsumed += units * perUnit;
+        return units;
     }
 
     private int consumeAeEnergy(int requestedUnits) {
@@ -621,7 +634,7 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
             if (!compatibilityNode && (part == null || !SingularityStructure.matches(current, part, operationFacing))) {
                 dismantle.advance(); continue;
             }
-            if (!allowed(player, pos) || NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, current, player)).isCanceled()) {
+            if (!allowed(player, pos) || NeoForge.EVENT_BUS.post(new BreakBlockEvent(level, pos, current, player)).isCanceled()) {
                 waitAt(Status.PROTECTED, pos); return;
             }
             if (!recovery.isEmpty()) { waitAt(Status.STORAGE_FULL, pos); return; }
@@ -650,19 +663,22 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         operation = Operation.IDLE; paused = false; status = Status.COMPLETE; problem = null;
         nextInspection = 0; saveChanges();
     }
-    @Override public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    @Override public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = new CompoundTag();
         wirelessLink.save(tag);
         machineEffects.save(tag);
         LegacyQuantumRecovery.save(tag, QUANTUM_INVENTORY_TAG, registries, legacyQuantumRecovery);
-        duplicationInventory.writeToNBT(tag, DUPLICATION_INVENTORY_TAG, registries);
+        tag.merge(MachineData.write(registries, dataOut -> duplicationInventory.writeToNBT(dataOut, DUPLICATION_INVENTORY_TAG)));
         tag.put("singularityDuplication", duplication.save(registries));
         tag.remove(PACKAGE_RECLAIM_REQUESTER_TAG);
         if (isSingleBlock()) {
             tag.putBoolean("singularityCollectionActive", collectionActive);
+            output.store(tag);
             return;
         }
-        if (packageReclaimRequester != null) tag.putUUID(PACKAGE_RECLAIM_REQUESTER_TAG, packageReclaimRequester);
+        if (packageReclaimRequester != null) tag.store(PACKAGE_RECLAIM_REQUESTER_TAG, UUIDUtil.CODEC, packageReclaimRequester);
         tag.put("singularityMotion", motion.save());
         tag.putInt("singularityMaterialVersion", SingularityStructure.MATERIAL_VERSION);
         tag.putInt("singularityVersion", structureVersion); tag.putInt("singularityLayout", structureVersion);
@@ -670,18 +686,21 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
         tag.putBoolean("paused", paused); tag.putBoolean("formed", formed);
         tag.putBoolean("singularityCollectionActive", collectionActive);
         tag.putString("operationFacing", operationFacing.getName());
-        if (owner != null) tag.putUUID("owner", owner);
+        if (owner != null) tag.store("owner", UUIDUtil.CODEC, owner);
         if (dismantle != null && operation == Operation.DISMANTLE) tag.put("dismantle", dismantle.save());
+        output.store(tag);
     }
-    @Override public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    @Override public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         tag = RetainedBlockContents.unpack(tag);
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         machineEffects.load(tag);
         collectionInterval = 0;
         legacyQuantumRecovery = LegacyQuantumRecovery.load(tag, QUANTUM_INVENTORY_TAG, registries);
-        duplicationInventory.readFromNBT(tag, DUPLICATION_INVENTORY_TAG, registries);
-        duplication.load(tag.getCompound("singularityDuplication"), registries);
+        duplicationInventory.readFromNBT(TagIo.input(registries, tag), DUPLICATION_INVENTORY_TAG);
+        duplication.load(tag.getCompoundOrEmpty("singularityDuplication"), registries);
         nextDuplicationGenerationTick = Long.MIN_VALUE;
         duplicationGenerationInterval = 0;
         clearDuplicationEnergyUsage();
@@ -691,28 +710,28 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
             formed = true; operation = Operation.IDLE; paused = false;
             structureVersion = SingularityStructure.VERSION; motion.clear();
             inspection = new SingularityStructure.Inspection(1, 0, 0, 0, Map.of(), null);
-            collectionActive = tag.getBoolean("singularityCollectionActive");
+            collectionActive = tag.getBooleanOr("singularityCollectionActive", false);
             collectionStartTick = Long.MIN_VALUE; nextCollectionTick = Long.MIN_VALUE;
             status = collectionActive ? Status.COLLECTING : Status.IDLE;
             return;
         }
-        int storedLayout = tag.contains("singularityLayout") ? tag.getInt("singularityLayout") : tag.getInt("singularityVersion");
+        int storedLayout = tag.contains("singularityLayout") ? tag.getIntOr("singularityLayout", 0) : tag.getIntOr("singularityVersion", 0);
         structureVersion = storedLayout == SingularityStructure.LEGACY_VERSION || storedLayout == SingularityStructure.EMBEDDED_VERSION
                 ? storedLayout : SingularityStructure.VERSION;
-        packageReclaimRequester = tag.hasUUID(PACKAGE_RECLAIM_REQUESTER_TAG) ? tag.getUUID(PACKAGE_RECLAIM_REQUESTER_TAG) : null;
+        packageReclaimRequester = tag.read(PACKAGE_RECLAIM_REQUESTER_TAG, UUIDUtil.CODEC).orElse(null);
         if (tag.contains("singularityPortableMaterials")) motion.loadPortable(SingularityStructure.readMaterialCounts(tag, "singularityPortableMaterials"));
-        else if (tag.contains("singularityMotion")) motion.load(tag.getCompound("singularityMotion"));
-        try { operation = Operation.valueOf(tag.getString("operation")); } catch (IllegalArgumentException ignored) { operation = Operation.IDLE; }
-        owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
-        operationFacing = Direction.byName(tag.getString("operationFacing"));
+        else if (tag.contains("singularityMotion")) motion.load(tag.getCompoundOrEmpty("singularityMotion"));
+        try { operation = Operation.valueOf(tag.getStringOr("operation", "")); } catch (IllegalArgumentException ignored) { operation = Operation.IDLE; }
+        owner = tag.read("owner", UUIDUtil.CODEC).orElse(null);
+        operationFacing = Direction.byName(tag.getStringOr("operationFacing", ""));
         if (operationFacing == null || operationFacing.getAxis().isVertical()) operationFacing = facing();
-        paused = tag.getBoolean("paused"); formed = tag.getBoolean("formed");
-        collectionActive = tag.getBoolean("singularityCollectionActive");
+        paused = tag.getBooleanOr("paused", false); formed = tag.getBooleanOr("formed", false);
+        collectionActive = tag.getBooleanOr("singularityCollectionActive", false);
         collectionStartTick = Long.MIN_VALUE;
         nextCollectionTick = Long.MIN_VALUE;
-        dismantle = tag.contains("dismantle") ? DismantlePlan.load(tag.getCompound("dismantle")) : null;
+        dismantle = tag.contains("dismantle") ? DismantlePlan.load(tag.getCompoundOrEmpty("dismantle")) : null;
         if (operation == Operation.DISMANTLE && dismantle == null) operation = Operation.IDLE;
-        if (operation != Operation.IDLE && tag.getInt("singularityVersion") != structureVersion) {
+        if (operation != Operation.IDLE && tag.getIntOr("singularityVersion", 0) != structureVersion) {
             operation = Operation.IDLE; status = Status.VERSION_CHANGED;
         } else if (collectionActive) status = Status.COLLECTING;
         else status = paused ? Status.PAUSED : Status.IDLE;
@@ -728,10 +747,10 @@ public final class SingularityBlockEntity extends AENetworkedInvBlockEntity
             legacyQuantumRecovery = ItemStack.EMPTY;
         }
         if (!hasRemovalRecovery()) return;
-        var data = new CompoundTag(); super.saveAdditional(data, level.registryAccess());
-        var portable = new CompoundTag(); portable.put("inv", data.getCompound("inv"));
+        var data = new CompoundTag(); data.merge(MachineData.write(level.registryAccess(), super::saveAdditional));
+        var portable = new CompoundTag(); portable.put("inv", data.getCompoundOrEmpty("inv"));
         wirelessLink.save(portable);
-        duplicationInventory.writeToNBT(portable, DUPLICATION_INVENTORY_TAG, level.registryAccess());
+        portable.merge(MachineData.write(level.registryAccess(), dataOut -> duplicationInventory.writeToNBT(dataOut, DUPLICATION_INVENTORY_TAG)));
         portable.put("singularityDuplication", duplication.save(level.registryAccess()));
         SingularityStructure.writeMaterialCounts(portable, "singularityPortableMaterials", motion.portableCounts());
         drops.add(RetainedBlockContents.createDrop(this, portable));

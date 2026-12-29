@@ -18,7 +18,8 @@ import appeng.crafting.CraftingLink;
 import appeng.crafting.CraftingPlan;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.execution.CraftingCpuLogic;
-import appeng.crafting.execution.EcoCpuDispatchJob;
+import appeng.crafting.execution.ExecutingCraftingJob;
+import com.atir.molecularmanipulator.mixin.access.ExactExecutingJobAccessor;
 import appeng.me.service.CraftingService;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
@@ -70,7 +71,10 @@ class OmniCpuDispatchHostTest {
     private static final BigInteger HUGE = BigInteger.ONE.shiftLeft(100);
     private static final HolderLookup.Provider REGISTRIES = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
     private Cpu cpu;
-    private EcoCpuDispatchJob job;
+    private ExecutingCraftingJob job;
+    private ExactExecutingJobAccessor access;
+    private final Map<IPatternDetails, Object> jobTasks = new LinkedHashMap<>();
+    private final ListCraftingInventory jobWaiting = new ListCraftingInventory(key -> {});
     private final EcoMolecularTestPattern pattern = new EcoMolecularTestPattern(CONTAINER, key -> RETURNED);
     private Task task;
     private appeng.api.networking.IGrid grid;
@@ -79,10 +83,13 @@ class OmniCpuDispatchHostTest {
     @BeforeEach void setup() throws Exception {
         previousAelisEnabled = AelisPlannerControlApi.isEnabled();
         AelisPlannerControlApi.setEnabled(true);
-        cpu = new Cpu(); job = allocate(EcoCpuDispatchJob.class);
-        job.tasks = new LinkedHashMap<>(); task = new Task(); task.value = 10; job.tasks.put(pattern, task);
-        job.waiting = new ListCraftingInventory(key -> {}); job.remaining = 100;
-        job.output = new GenericStack(OUTPUT, 100);
+        cpu = new Cpu(); job = allocate(ExecutingCraftingJob.class);
+        access = (ExactExecutingJobAccessor) job;
+        jobTasks.clear(); task = new Task(); task.value = 10; jobTasks.put(pattern, task);
+        set(ExecutingCraftingJob.class, job, "tasks", jobTasks);
+        set(ExecutingCraftingJob.class, job, "waitingFor", jobWaiting);
+        access.molecularmanipulator$setRemaining(100);
+        set(ExecutingCraftingJob.class, job, "finalOutput", new GenericStack(OUTPUT, 100));
         var cluster = allocate(CraftingCPUCluster.class);
         var core = allocate(Core.class);
         core.node = (IGridNode) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IGridNode.class},
@@ -105,7 +112,7 @@ class OmniCpuDispatchHostTest {
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$reflectionAvailable", true);
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$dispatchJob", job);
         cpu.link = new Link();
-        cpu.waiting = job.waiting.list;
+        cpu.waiting = jobWaiting.list;
     }
 
     @AfterEach void restoreAelis() {
@@ -155,7 +162,7 @@ class OmniCpuDispatchHostTest {
         var allowance = nativeAllowance(2);
         allowance.capacity = true;
         var other = new EcoMolecularTestPattern(MATERIAL, key -> null);
-        job.tasks.put(other, new Task());
+        jobTasks.put(other, new Task());
         task.value = 1;
         var provider = (ICraftingProvider) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] {ICraftingProvider.class}, (proxy, method, args) -> {
@@ -178,7 +185,7 @@ class OmniCpuDispatchHostTest {
         cpu.nativeCall = maximum -> {
             assertEquals(1, maximum);
             try {
-                var entries = (java.util.Iterator<?>) candidates.invoke(cpu, job.tasks.entrySet(), unexpected);
+                var entries = (java.util.Iterator<?>) candidates.invoke(cpu, jobTasks.entrySet(), unexpected);
                 var selected = (Map.Entry<?, ?>) entries.next();
                 assertSame(pattern, selected.getKey());
                 assertSame(task, selected.getValue());
@@ -205,24 +212,18 @@ class OmniCpuDispatchHostTest {
         assertEquals(1, cpu.omniDispatch$executeNativeSingle(pattern, provider, null, null, null));
         assertEquals(1, allowance.remainingCopies());
         assertEquals(1, cpu.legacyAccepted);
-        assertEquals(Set.of(other), job.tasks.keySet());
+        assertEquals(Set.of(other), jobTasks.keySet());
         assertNull(get("molecularmanipulator$nativePattern"));
     }
 
     @Test void sharedHostAndItsDescriptorsLoadWithoutTheOptionalImplementation() throws Exception {
-        var urls = java.util.Arrays.stream(System.getProperty("java.class.path").split(java.io.File.pathSeparator))
-                .filter(path -> !path.contains("neoecoae-"))
-                .map(path -> {
-                    try { return java.nio.file.Path.of(path).toUri().toURL(); }
-                    catch (java.net.MalformedURLException failure) { throw new AssertionError(failure); }
-                }).toArray(java.net.URL[]::new);
-        try (var isolated = new java.net.URLClassLoader(urls, ClassLoader.getPlatformClassLoader()) {
-            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("cn.dancingsnow.neoecoae.")) throw new ClassNotFoundException(name);
-                return super.loadClass(name, resolve);
-            }
-        }) {
-            for (var name : java.util.List.of(CraftingCpuLogicMixin.class.getName(), OmniCpuDispatchHost.class.getName(),
+        com.atir.molecularmanipulator.WithoutEcoProbe.run(WithoutEco.class);
+    }
+
+    public static final class WithoutEco {
+        public static void main(String[] args) throws Exception {
+            var isolated = WithoutEco.class.getClassLoader();
+            for (var name : java.util.List.of("com.atir.molecularmanipulator.mixin.CraftingCpuLogicMixin", OmniCpuDispatchHost.class.getName(),
                     OmniCpuDispatchLedger.class.getName(), OmniCpuDispatchReceipt.class.getName(), OmniCpuDispatchRunner.class.getName())) {
                 var type = Class.forName(name, false, isolated);
                 assertNotNull(type.getDeclaredMethods());
@@ -274,11 +275,11 @@ class OmniCpuDispatchHostTest {
 
     @Test void migrationKeepsEcoPhasePatternIdentitiesPinned() throws Exception {
         var scaled = new com.atir.molecularmanipulator.crafting.MolecularScaledPattern(pattern, 4);
-        job.tasks.clear();
-        job.tasks.put(scaled, task);
+        jobTasks.clear();
+        jobTasks.put(scaled, task);
         cpu.managed = true;
         assertFalse(normalize());
-        assertSame(task, job.tasks.get(scaled), "ECO dispatches its original atomic recipe units under the physical quota");
+        assertSame(task, jobTasks.get(scaled), "ECO dispatches its original atomic recipe units under the physical quota");
         assertEquals(10, task.value);
     }
 
@@ -289,11 +290,11 @@ class OmniCpuDispatchHostTest {
             public List<GenericStack> getOutputs() { return List.of(new GenericStack(OUTPUT, 200)); }
         };
         var scaled = new ScaledProcessingPattern(base, crafts, CONTAINER, false);
-        job.tasks.clear();
+        jobTasks.clear();
         task.value = 1;
-        job.tasks.put(scaled, task);
-        job.remaining = crafts * 200L;
-        job.output = new GenericStack(OUTPUT, job.remaining);
+        jobTasks.put(scaled, task);
+        access.molecularmanipulator$setRemaining(crafts * 200L);
+        set(ExecutingCraftingJob.class, job, "finalOutput", new GenericStack(OUTPUT, access.molecularmanipulator$getRemaining()));
         storePhysical(MATERIAL, BigInteger.valueOf(crafts));
         return base;
     }
@@ -302,8 +303,8 @@ class OmniCpuDispatchHostTest {
     @ValueSource(booleans = {false, true})
     void furnacePrerequisiteKeepsADispatchableDefinitionAcrossSubmissionAndReload(boolean aliases) throws Exception {
         var base = prepareFurnaceOrder(64);
-        var wrapper = job.tasks.keySet().iterator().next();
-        var plan = new CraftingPlan(job.output, 1, false, false, new KeyCounter(), new KeyCounter(),
+        var wrapper = jobTasks.keySet().iterator().next();
+        var plan = new CraftingPlan(access.molecularmanipulator$getFinalOutput(), 1, false, false, new KeyCounter(), new KeyCounter(),
                 new KeyCounter(), Map.of(wrapper, 1L));
         var runtime = bindCycle(aliases ? Set.of(CONTAINER, base.getDefinition()) : Set.of(CONTAINER),
                 List.of(new AelisCycleExecutionPlan.Step(RETURNED, 2, Map.of(), Set.of())));
@@ -312,7 +313,7 @@ class OmniCpuDispatchHostTest {
         assertEquals(aliases, runtime.canDispatch(base.getDefinition(), Set.of()));
         assertTrue(attach(plan, CraftingSubmitResult.successful(cpu.link)).getReturnValue().successful());
         var expected = aliases ? base : wrapper;
-        assertSame(task, job.tasks.get(expected));
+        assertSame(task, jobTasks.get(expected));
         assertEquals(aliases ? 64 : 1, task.value);
         assertFalse(normalize());
         assertNotNull(AelisBatchExecutionContext.acquire(runtime, expected.getDefinition(), cpu.inventory).inventory());
@@ -320,7 +321,7 @@ class OmniCpuDispatchHostTest {
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
         invoke("molecularmanipulator$migrateLoadedTasks");
-        assertSame(task, job.tasks.get(expected));
+        assertSame(task, jobTasks.get(expected));
         assertEquals(BigInteger.valueOf(aliases ? 64 : 1), cpu.omniDispatch$remaining(expected));
         if (aliases) {
             try (var scope = AelisCycleExecutionApi.openDispatchScope(() -> runtime)) {
@@ -332,7 +333,7 @@ class OmniCpuDispatchHostTest {
 
     @Test void legacyExactFurnaceTaskSplitsOnlyAfterPhaseUpgrade() throws Exception {
         var base = prepareFurnaceOrder(64);
-        var wrapper = job.tasks.keySet().iterator().next();
+        var wrapper = jobTasks.keySet().iterator().next();
         var steps = List.of(new AelisCycleExecutionPlan.Step(RETURNED, 2, Map.of(), Set.of()));
         var state = OmniExactCraftingState.create(Map.of(wrapper, HUGE), Map.of());
         state.setOutputRemaining(HUGE);
@@ -344,7 +345,7 @@ class OmniCpuDispatchHostTest {
         assertEquals(HUGE, cpu.aelis$getRemainingOutput());
         bindCycle(Set.of(CONTAINER), steps);
         invoke("molecularmanipulator$migrateLoadedTasks");
-        assertSame(task, job.tasks.get(wrapper));
+        assertSame(task, jobTasks.get(wrapper));
         assertEquals(HUGE, restored.remaining(wrapper));
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
@@ -352,7 +353,7 @@ class OmniCpuDispatchHostTest {
         bindCycle(Set.of(CONTAINER, base.getDefinition()), steps);
         invoke("molecularmanipulator$migrateLoadedTasks");
         assertSame(restored, cpu.ecoOmni$exactState());
-        assertSame(task, job.tasks.get(base));
+        assertSame(task, jobTasks.get(base));
         assertFalse(normalize());
         assertEquals(HUGE.multiply(BigInteger.valueOf(64)), restored.remaining(base));
     }
@@ -363,7 +364,7 @@ class OmniCpuDispatchHostTest {
                 new AelisCycleExecutionPlan.Step(RETURNED, 1, Map.of(), Set.of()),
                 new AelisCycleExecutionPlan.Step(base.getDefinition(), 64, Map.of(), Set.of())));
         assertTrue(normalize());
-        assertSame(task, job.tasks.get(base));
+        assertSame(task, jobTasks.get(base));
         assertEquals(64, task.value);
         assertFalse(runtime.canDispatch(base.getDefinition(), Set.of()));
     }
@@ -388,19 +389,19 @@ class OmniCpuDispatchHostTest {
     @ValueSource(ints = {2560, 2561, 5125})
     void furnaceOrderCanCommitInBaseRecipesAcrossEnergyWindows(int crafts) throws Exception {
         var base = prepareFurnaceOrder(crafts);
-        var plan = new CraftingPlan(job.output, 1, false, false, new KeyCounter(), new KeyCounter(),
-                new KeyCounter(), Map.of(job.tasks.keySet().iterator().next(), 1L));
+        var plan = new CraftingPlan(access.molecularmanipulator$getFinalOutput(), 1, false, false, new KeyCounter(), new KeyCounter(),
+                new KeyCounter(), Map.of(jobTasks.keySet().iterator().next(), 1L));
         assertTrue(attach(plan, CraftingSubmitResult.successful(cpu.link)).getReturnValue().successful());
-        assertSame(task, job.tasks.get(base));
+        assertSame(task, jobTasks.get(base));
         assertFalse(normalize());
-        assertEquals(BigInteger.valueOf(job.remaining), cpu.ecoOmni$exactState().outputProgress().remaining());
+        assertEquals(BigInteger.valueOf(access.molecularmanipulator$getRemaining()), cpu.ecoOmni$exactState().outputProgress().remaining());
         var batches = OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 3_200_000, 3_200_000, 3_200_000);
         var expected = new java.util.ArrayList<BigInteger>();
         for (int left = crafts; left > 0; left -= 2560) expected.add(BigInteger.valueOf(Math.min(left, 2560)));
         assertEquals(expected, batches);
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(MATERIAL));
-        assertTrue(job.tasks.isEmpty());
-        assertEquals(crafts * 200L, job.waiting.list.get(OUTPUT));
+        assertTrue(jobTasks.isEmpty());
+        assertEquals(crafts * 200L, jobWaiting.list.get(OUTPUT));
     }
 
     @Test void furnaceOrderResumesFromLegacySaveAndPartialCharge() throws Exception {
@@ -409,38 +410,38 @@ class OmniCpuDispatchHostTest {
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$readExactCraftingState", cpu, data);
         invoke("molecularmanipulator$migrateLoadedTasks");
-        assertSame(task, job.tasks.get(base));
+        assertSame(task, jobTasks.get(base));
         assertEquals(List.of(BigInteger.valueOf(1280)),
                 OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 0, 1_600_000));
         assertEquals(1281, task.value);
-        assertEquals(256_000, job.waiting.list.get(OUTPUT));
+        assertEquals(256_000, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.valueOf(1281), cpu.ecoOmni$physicalAmount(MATERIAL));
         assertEquals(List.of(BigInteger.valueOf(1281)),
                 OmniCapacityDispatcherTest.dispatchFurnace(cpu, base, 3_200_000));
-        assertTrue(job.tasks.isEmpty());
-        assertEquals(512_200, job.waiting.list.get(OUTPUT));
+        assertTrue(jobTasks.isEmpty());
+        assertEquals(512_200, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(MATERIAL));
     }
 
     @Test void furnaceWrapperWithPinnedInputsStaysAtomic() throws Exception {
         var scaled = new ScaledProcessingPattern(pattern, 2561, CONTAINER, true);
-        job.tasks.clear();
-        job.tasks.put(scaled, task);
+        jobTasks.clear();
+        jobTasks.put(scaled, task);
         assertFalse(normalize());
-        assertSame(task, job.tasks.get(scaled));
+        assertSame(task, jobTasks.get(scaled));
     }
 
     @Test void scaledOrderMigratesPastTheLongRangeWithoutPausingOrTruncation() throws Exception {
         var scaled = new com.atir.molecularmanipulator.crafting.MolecularScaledPattern(pattern, 4);
-        job.tasks.clear();
-        job.tasks.put(scaled, task);
+        jobTasks.clear();
+        jobTasks.put(scaled, task);
         task.value = Long.MAX_VALUE;
         assertTrue(normalize());
         assertEquals(BigInteger.valueOf(Long.MAX_VALUE).multiply(BigInteger.valueOf(4)),
                 cpu.ecoOmni$exactState().remaining(pattern));
         assertEquals(OmniExactCraftingState.MAX_WINDOW, task.value);
         assertEquals(BigInteger.valueOf(100), cpu.ecoOmni$exactState().outputProgress().remaining());
-        assertSame(task, job.tasks.get(pattern));
+        assertSame(task, jobTasks.get(pattern));
         assertFalse(normalize(), "Base tasks are never scaled twice");
         assertEquals(BigInteger.valueOf(Long.MAX_VALUE).multiply(BigInteger.valueOf(4)),
                 cpu.ecoOmni$exactState().remaining(pattern));
@@ -450,12 +451,12 @@ class OmniCpuDispatchHostTest {
         grid = (appeng.api.networking.IGrid) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{appeng.api.networking.IGrid.class}, (proxy, method, args) -> null);
         var scaled = new com.atir.molecularmanipulator.crafting.MolecularScaledPattern(pattern, 4);
-        job.tasks.clear();
-        job.tasks.put(scaled, task);
+        jobTasks.clear();
+        jobTasks.put(scaled, task);
         var state = OmniExactCraftingState.create(Map.of(scaled, BigInteger.TEN), Map.of());
         state.setOutputRemaining(HUGE);
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$exactState", state);
-        ledger().queueWaiting(job.waiting, state, RETURNED, BigInteger.TEN);
+        ledger().queueWaiting(jobWaiting, state, RETURNED, BigInteger.TEN);
         var callback = nativeCallback();
         assertTrue(normalize());
         assertSame(state, cpu.ecoOmni$exactState(), "In-flight native callbacks must keep their original ledger identity");
@@ -467,12 +468,12 @@ class OmniCpuDispatchHostTest {
         assertEquals(BigInteger.ONE, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
                 amount -> debited[0] = debited[0].add(amount)));
         assertEquals(BigInteger.ONE, debited[0]);
-        assertEquals(9, job.waiting.list.get(RETURNED));
+        assertEquals(9, jobWaiting.list.get(RETURNED));
         assertEquals(BigInteger.ONE, state.completedOutputs().get(RETURNED));
         callback.onOutputs(List.of(new OmniBigIntegerOutput(RETURNED, BigInteger.ONE)));
         assertEquals(BigInteger.ZERO, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
                 amount -> fail("Terminal callback must stop direct transfers")));
-        assertEquals(9, job.waiting.list.get(RETURNED));
+        assertEquals(9, jobWaiting.list.get(RETURNED));
     }
 
     @Test void terminalNativeOutputsDoNotAddUndeclaredByproductsOrBonusYieldToWaiting() throws Exception {
@@ -486,17 +487,17 @@ class OmniCpuDispatchHostTest {
                 new OmniBigIntegerOutput(RETURNED, BigInteger.valueOf(500)));
         callback.onOutputs(outputs);
         callback.onOutputs(outputs);
-        assertEquals(0, job.waiting.list.get(OUTPUT));
-        assertEquals(0, job.waiting.list.get(RETURNED));
-        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, OUTPUT));
-        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, RETURNED));
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
+        assertEquals(0, jobWaiting.list.get(RETURNED));
+        assertEquals(BigInteger.ZERO, ledger().available(jobWaiting, null, OUTPUT));
+        assertEquals(BigInteger.ZERO, ledger().available(jobWaiting, null, RETURNED));
         assertEquals(10, task.value);
         // After terminal onOutputs, direct return is closed and job completion is not blocked by undeclared byproducts.
         var receiver = (com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver) callback;
         assertEquals(BigInteger.ZERO, receiver.transferOutput(grid, RETURNED, BigInteger.ONE,
                 amount -> fail("Terminal callback must not debit source")));
-        job.tasks.clear();
-        job.remaining = 0;
+        jobTasks.clear();
+        access.molecularmanipulator$setRemaining(0);
         var hook = CraftingCpuLogicMixin.class.getDeclaredMethod("molecularmanipulator$holdDispatchAccounting",
                 boolean.class, CallbackInfo.class);
         hook.setAccessible(true);
@@ -510,7 +511,7 @@ class OmniCpuDispatchHostTest {
                 new Class<?>[]{appeng.api.networking.IGrid.class}, (proxy, method, args) -> null);
         var state = OmniExactCraftingState.create(Map.of(pattern, HUGE), Map.of());
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$exactState", state);
-        ledger().queueWaiting(job.waiting, state, RETURNED, BigInteger.TEN);
+        ledger().queueWaiting(jobWaiting, state, RETURNED, BigInteger.TEN);
         var callback = nativeCallback();
         callback.onCancelled(BigInteger.ONE);
         callback.onCancelled(BigInteger.ONE);
@@ -533,9 +534,9 @@ class OmniCpuDispatchHostTest {
         callback.onOutputs(produced);
         callback.confirmAccepted(BigInteger.TWO);
         callback.onOutputs(produced);
-        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, OUTPUT));
-        assertEquals(BigInteger.ZERO, ledger().available(job.waiting, null, RETURNED));
-        assertTrue(job.waiting.list.isEmpty());
+        assertEquals(BigInteger.ZERO, ledger().available(jobWaiting, null, OUTPUT));
+        assertEquals(BigInteger.ZERO, ledger().available(jobWaiting, null, RETURNED));
+        assertTrue(jobWaiting.list.isEmpty());
     }
 
     private OmniCpuDispatchHost.ExactBatchToken nativeCallback() {
@@ -546,12 +547,12 @@ class OmniCpuDispatchHostTest {
 
     @Test void ordinaryCommitAdvancesExactlyCraftCount() throws Exception {
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.valueOf(3)));
-        assertNotNull(stage); assertEquals(3, job.waiting.list.get(OUTPUT)); assertEquals(3, job.waiting.list.get(RETURNED));
+        assertNotNull(stage); assertEquals(3, jobWaiting.list.get(OUTPUT)); assertEquals(3, jobWaiting.list.get(RETURNED));
         assertEquals(10, task.value);
         stage.commit(); stage.commit();
         assertEquals(7, task.value, "No extra AE decrement is part of the independent dispatcher");
         var tail = cpu.omniDispatch$stage(receipt(BigInteger.valueOf(7))); tail.commit();
-        assertEquals(0, task.value); assertTrue(job.tasks.isEmpty());
+        assertEquals(0, task.value); assertTrue(jobTasks.isEmpty());
         assertEquals(0, cpu.legacyAccepted);
     }
     @Test void actualAcceptanceCommitsOnlyAcceptedCopiesAndWithdrawsExcessWaiting() {
@@ -559,8 +560,8 @@ class OmniCpuDispatchHostTest {
         assertNotNull(stage);
         stage.commit(receipt(BigInteger.TWO));
         assertEquals(8, task.value);
-        assertEquals(2, job.waiting.list.get(OUTPUT));
-        assertEquals(2, job.waiting.list.get(RETURNED));
+        assertEquals(2, jobWaiting.list.get(OUTPUT));
+        assertEquals(2, jobWaiting.list.get(RETURNED));
         assertEquals(0, cpu.legacyAccepted);
     }
     @Test void exactCommitStoresTheNextWindowWithoutTheLegacyPlusOne() throws Exception {
@@ -573,12 +574,12 @@ class OmniCpuDispatchHostTest {
         assertEquals(0, cpu.legacyAccepted);
     }
     @Test void rollbackAndRetainUseTheActualOrdinaryWaitingLedger() {
-        job.waiting.list.set(OUTPUT, 11);
+        jobWaiting.list.set(OUTPUT, 11);
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.valueOf(3)));
         stage.rollback();
-        assertEquals(11, job.waiting.list.get(OUTPUT)); assertEquals(0, job.waiting.list.get(RETURNED)); assertEquals(10, task.value);
+        assertEquals(11, jobWaiting.list.get(OUTPUT)); assertEquals(0, jobWaiting.list.get(RETURNED)); assertEquals(10, task.value);
         stage = cpu.omniDispatch$stage(receipt(BigInteger.valueOf(3))); stage.retain();
-        assertEquals(14, job.waiting.list.get(OUTPUT)); assertEquals(10, task.value); assertTrue(cpu.omniDispatch$stopped());
+        assertEquals(14, jobWaiting.list.get(OUTPUT)); assertEquals(10, task.value); assertTrue(cpu.omniDispatch$stopped());
     }
     @Test void synchronousBigIntermediateReceptionOwnsAllOverflowBeforeObserverFailures() throws Exception {
         var state = OmniExactCraftingState.create(Map.of(pattern, HUGE), Map.of());
@@ -588,9 +589,9 @@ class OmniCpuDispatchHostTest {
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(RETURNED));
         assertEquals(HUGE, cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), RETURNED, HUGE, Actionable.MODULATE));
         assertEquals(HUGE, cpu.ecoOmni$physicalAmount(RETURNED));
-        assertEquals(0, job.waiting.list.get(RETURNED)); assertEquals(BigInteger.ZERO, state.uncreditedOutput(RETURNED));
+        assertEquals(0, jobWaiting.list.get(RETURNED)); assertEquals(BigInteger.ZERO, state.uncreditedOutput(RETURNED));
         assertEquals(HUGE, state.completedOutputs().get(RETURNED));
-        stage.commit(); assertTrue(job.tasks.isEmpty());
+        stage.commit(); assertTrue(jobTasks.isEmpty());
         assertEquals(BigInteger.ZERO, cpu.omniDispatch$insertExact(UUID.randomUUID(), RETURNED, HUGE, Actionable.MODULATE));
     }
     @Test void finalReceptionHonorsRequesterCapacityAndDefersCompletionUntilAfterCommit() throws Exception {
@@ -599,13 +600,13 @@ class OmniCpuDispatchHostTest {
         assertEquals(BigInteger.TEN, cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), OUTPUT, BigInteger.TEN, Actionable.SIMULATE));
         assertEquals(0, cpu.link.delivered);
         assertEquals(BigInteger.TEN, cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), OUTPUT, BigInteger.TEN, Actionable.MODULATE));
-        assertEquals(0, cpu.link.delivered); assertEquals(100, job.remaining);
+        assertEquals(0, cpu.link.delivered); assertEquals(100, access.molecularmanipulator$getRemaining());
         invoke("molecularmanipulator$flushFinalStock"); assertEquals(0, cpu.link.delivered, "A staged task cannot finish early");
         stage.commit(); cpu.suspended = true; invoke("molecularmanipulator$flushFinalStock");
         assertEquals(0, cpu.link.delivered, "Paused jobs must not deliver buffered outputs");
         cpu.suspended = false; invoke("molecularmanipulator$flushFinalStock");
-        assertEquals(3, cpu.link.delivered); assertEquals(97, job.remaining);
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(3, cpu.link.delivered); assertEquals(97, access.molecularmanipulator$getRemaining());
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.valueOf(7), ledger().finalStock().get(OUTPUT));
     }
     @Test void standaloneFinalReceptionHonorsNetworkStorageCapacity() throws Exception {
@@ -627,17 +628,17 @@ class OmniCpuDispatchHostTest {
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.TEN));
         assertEquals(BigInteger.TEN, cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), OUTPUT, BigInteger.TEN, Actionable.MODULATE));
         assertEquals(0, stored[0]); stage.commit(); invoke("molecularmanipulator$flushFinalStock");
-        assertEquals(4, stored[0]); assertEquals(0, cpu.link.delivered); assertEquals(96, job.remaining);
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(4, stored[0]); assertEquals(0, cpu.link.delivered); assertEquals(96, access.molecularmanipulator$getRemaining());
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.valueOf(6), ledger().finalStock().get(OUTPUT));
     }
     @Test void fullRequesterRetainsOwnedProductsAndPauseAcknowledgesNoFurtherOwnership() throws Exception {
         cpu.link.capacity = 0;
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.valueOf(2)));
         assertEquals(BigInteger.TWO, cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), OUTPUT, BigInteger.TWO, Actionable.MODULATE));
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.TWO, cpu.ecoOmni$physicalAmount(OUTPUT));
-        assertEquals(100, job.remaining);
+        assertEquals(100, access.molecularmanipulator$getRemaining());
         stage.commit(); cpu.omniDispatch$pause(null, "uncertain provider");
         assertTrue(cpu.suspended);
         assertEquals(BigInteger.ZERO, cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), RETURNED, HUGE, Actionable.MODULATE));
@@ -661,9 +662,9 @@ class OmniCpuDispatchHostTest {
         invoke("molecularmanipulator$flushFinalStock");
         assertEquals(2, cpu.link.delivered);
         assertEquals(BigInteger.valueOf(98), state.outputProgress().remaining());
-        assertEquals(98, job.remaining);
+        assertEquals(98, access.molecularmanipulator$getRemaining());
         assertEquals(BigInteger.valueOf(8), ledger().finalStock().get(OUTPUT));
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
     }
     @Test void feedbackReserveRemainsSpendableAndReleasesAsTasksAdvance() throws Exception {
         cpu.reserve = BigInteger.valueOf(8);
@@ -680,10 +681,10 @@ class OmniCpuDispatchHostTest {
         invoke("molecularmanipulator$flushFinalStock");
         assertEquals(10, cpu.link.delivered);
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(OUTPUT));
-        assertEquals(90, job.remaining);
+        assertEquals(90, access.molecularmanipulator$getRemaining());
     }
     @Test void untaggedCpuKeepsInitialFinalKeyInputUntilItsActualTaskIsAccepted() throws Exception {
-        job.output = new GenericStack(MATERIAL, 100);
+        set(ExecutingCraftingJob.class, job, "finalOutput", new GenericStack(MATERIAL, 100));
         cpu.inventory.insert(MATERIAL, 1, Actionable.MODULATE);
         invoke("molecularmanipulator$flushFinalStock");
         assertEquals(0, cpu.link.delivered);
@@ -691,20 +692,20 @@ class OmniCpuDispatchHostTest {
         cpu.omniDispatch$stage(receipt(BigInteger.TEN)).commit();
         invoke("molecularmanipulator$flushFinalStock");
         assertEquals(1, cpu.link.delivered);
-        assertEquals(99, job.remaining);
+        assertEquals(99, access.molecularmanipulator$getRemaining());
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(MATERIAL));
     }
 
     @Test void surplusReceptionClearsAllExpectedWaitingAndNeverOverdeliversGoal() throws Exception {
-        job.remaining = 3;
+        access.molecularmanipulator$setRemaining(3);
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.valueOf(4)));
         assertEquals(BigInteger.valueOf(4), cpu.omniDispatch$insertExact(cpu.link.getCraftingID(), OUTPUT,
                 BigInteger.valueOf(4), Actionable.MODULATE));
         stage.commit(); // Six crafts remain, so the unit fixture need not invoke AE2's private finalizer.
         invoke("molecularmanipulator$flushFinalStock");
         assertEquals(3, cpu.link.delivered);
-        assertEquals(0, job.remaining);
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(0, access.molecularmanipulator$getRemaining());
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.ONE, cpu.ecoOmni$physicalAmount(OUTPUT));
         assertFalse(ledger().hasFinalStock());
     }
@@ -715,12 +716,12 @@ class OmniCpuDispatchHostTest {
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(MATERIAL));
         assertEquals(HUGE, cpu.omniDispatch$insertExact(id, MATERIAL, HUGE, Actionable.MODULATE));
         assertEquals(HUGE, cpu.ecoOmni$physicalAmount(MATERIAL));
-        assertEquals(4, job.waiting.list.get(OUTPUT));
+        assertEquals(4, jobWaiting.list.get(OUTPUT));
         assertEquals(10, task.value);
-        assertEquals(100, job.remaining);
+        assertEquals(100, access.molecularmanipulator$getRemaining());
         assertEquals(BigInteger.valueOf(7), cpu.omniDispatch$insertExact(id, OUTPUT,
                 BigInteger.valueOf(7), Actionable.MODULATE));
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.valueOf(7), cpu.ecoOmni$physicalAmount(OUTPUT));
         stage.commit();
         assertEquals(6, task.value);
@@ -733,7 +734,7 @@ class OmniCpuDispatchHostTest {
                 BigInteger.ONE, Actionable.MODULATE));
         assertThrows(IllegalStateException.class, stage::rollback);
         assertEquals(BigInteger.ONE, cpu.ecoOmni$physicalAmount(MATERIAL));
-        assertEquals(1, job.waiting.list.get(OUTPUT));
+        assertEquals(1, jobWaiting.list.get(OUTPUT));
         stage.retain();
         assertTrue(ledger().paused());
     }
@@ -745,12 +746,12 @@ class OmniCpuDispatchHostTest {
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.TEN));
         var id = cpu.link.getCraftingID();
         assertEquals(HUGE, cpu.omniDispatch$insertExact(id, OUTPUT, HUGE, Actionable.SIMULATE));
-        assertEquals(10, job.waiting.list.get(OUTPUT));
+        assertEquals(10, jobWaiting.list.get(OUTPUT));
         assertEquals(HUGE, cpu.omniDispatch$insertExact(id, OUTPUT, HUGE, Actionable.MODULATE));
         assertEquals(HUGE, cpu.ecoOmni$physicalAmount(OUTPUT));
         assertEquals(BigInteger.TEN, state.completedOutputs().get(OUTPUT));
         assertEquals(BigInteger.ZERO, state.uncreditedOutput(OUTPUT));
-        assertEquals(0, job.waiting.list.get(OUTPUT));
+        assertEquals(0, jobWaiting.list.get(OUTPUT));
         assertEquals(BigInteger.valueOf(100), state.outputProgress().remaining());
         stage.commit();
         var data = save();
@@ -773,9 +774,9 @@ class OmniCpuDispatchHostTest {
         assertTrue(cpu.omniDispatch$exactOrder());
         assertEquals(BigInteger.TEN, cpu.ecoOmni$exactState().remaining(pattern));
         assertEquals(10, task.value);
-        assertEquals(10, job.remaining);
+        assertEquals(10, access.molecularmanipulator$getRemaining());
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$physicalAmount(RETURNED), "Projected infinite stock is discarded");
-        assertTrue(save().getCompound(OmniCpuDispatchLedger.NBT_KEY).getBoolean("exactOrder"));
+        assertTrue(save().getCompoundOrEmpty(OmniCpuDispatchLedger.NBT_KEY).getBoolean("exactOrder").orElseThrow());
     }
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -790,7 +791,7 @@ class OmniCpuDispatchHostTest {
         assertFalse(cpu.omniDispatch$exactOrder());
         assertNull(cpu.ecoOmni$exactState());
         assertEquals(HUGE, cpu.ecoOmni$physicalAmount(MATERIAL));
-        assertFalse(save().getCompound(OmniCpuDispatchLedger.NBT_KEY).getBoolean("exactOrder"));
+        assertFalse(save().getCompoundOrEmpty(OmniCpuDispatchLedger.NBT_KEY).getBoolean("exactOrder").orElseThrow());
     }
     @Test void rejectedAelisSubmissionDoesNotEnableExactDispatch() throws Exception {
         assertFalse(attach(aelisPlan(), CraftingSubmitResult.INCOMPLETE_PLAN).getReturnValue().successful());
@@ -807,7 +808,7 @@ class OmniCpuDispatchHostTest {
         boolean expected = flag.equals("true");
         ledger().exactOrder(expected);
         var data = save();
-        if (flag.equals("missingFlag")) data.getCompound(OmniCpuDispatchLedger.NBT_KEY).remove("exactOrder");
+        if (flag.equals("missingFlag")) data.getCompoundOrEmpty(OmniCpuDispatchLedger.NBT_KEY).remove("exactOrder");
         if (flag.equals("legacySave")) data.remove(OmniCpuDispatchLedger.NBT_KEY);
         ledger().exactOrder(!expected);
         nbtHook(CraftingCpuLogicMixin.class, "molecularmanipulator$resetPreviousExactInventory", cpu, data);
@@ -832,9 +833,9 @@ class OmniCpuDispatchHostTest {
         assertEquals(0, cpu.finishedSuccessCount);
 
         stage.commit();
-        assertTrue(job.tasks.isEmpty());
+        assertTrue(jobTasks.isEmpty());
         assertFalse(ledger().staging());
-        assertEquals(1, job.waiting.list.get(OUTPUT));
+        assertEquals(1, jobWaiting.list.get(OUTPUT));
 
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
         invoke("molecularmanipulator$completeDeferredFinish");
@@ -881,7 +882,7 @@ class OmniCpuDispatchHostTest {
         var stage = cpu.omniDispatch$stage(receipt(BigInteger.ONE));
         assertTrue(holdFinish(true).isCancelled());
         stage.commit();
-        assertTrue(job.tasks.isEmpty());
+        assertTrue(jobTasks.isEmpty());
         assertFalse(state.uncreditedOutputs().isEmpty());
 
         set(CraftingCpuLogicMixin.class, cpu, "molecularmanipulator$executing", false);
@@ -1038,14 +1039,14 @@ class OmniCpuDispatchHostTest {
         long capacity = Long.MAX_VALUE, delivered, modulateLimit = Long.MAX_VALUE;
         boolean standalone;
         @Override public boolean isStandalone() { return standalone; }
-        Link() { super(tag(), (appeng.api.networking.crafting.ICraftingCPU) null); }
+        Link() { super(com.atir.molecularmanipulator.util.TagIo.input(net.minecraft.core.RegistryAccess.EMPTY, tag()), (appeng.api.networking.crafting.ICraftingCPU) null); }
         @Override public long insert(AEKey key, long amount, Actionable mode) {
             long accepted = Math.min(amount, Math.min(capacity, mode == Actionable.MODULATE ? modulateLimit : Long.MAX_VALUE));
             if (mode == Actionable.MODULATE) { delivered += accepted; capacity -= accepted; }
             return accepted;
         }
         private static CompoundTag tag() {
-            var tag = new CompoundTag(); tag.putUUID("craftId", UUID.randomUUID()); tag.putBoolean("req", false); return tag;
+            var tag = new CompoundTag(); tag.store("craftId", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()); tag.putBoolean("req", false); return tag;
         }
     }
 }

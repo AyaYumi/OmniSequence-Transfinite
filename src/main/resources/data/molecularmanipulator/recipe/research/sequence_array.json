@@ -7,57 +7,39 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:entro_crystal"
-      },
+      "ingredient": "extendedae:entro_crystal",
       "count": 256
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 128
     },
     {
-      "ingredient": {
-        "item": "extendedae:ex_molecular_assembler"
-      },
+      "ingredient": "extendedae:ex_molecular_assembler",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "extendedae:ex_pattern_provider"
-      },
+      "ingredient": "extendedae:ex_pattern_provider",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_frame"
-      },
+      "ingredient": "extendedae:assembler_matrix_frame",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_crafter"
-      },
+      "ingredient": "extendedae:assembler_matrix_crafter",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_speed"
-      },
+      "ingredient": "extendedae:assembler_matrix_speed",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_pattern"
-      },
+      "ingredient": "extendedae:assembler_matrix_pattern",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "extendedae:wireless_hub"
-      },
+      "ingredient": "extendedae:wireless_hub",
       "count": 1
     }
   ],
@@ -90,27 +72,19 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 32
         }
       ]
@@ -120,27 +94,19 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 64
         }
       ]
@@ -150,27 +116,19 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 128
         }
       ]
@@ -180,27 +138,19 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 256
         }
       ]
@@ -210,27 +160,19 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 512
         }
       ]
@@ -240,27 +182,19 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 1024
         }
       ]
@@ -270,27 +204,19 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 2048
         }
       ]
@@ -300,27 +226,19 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 65536
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_casing"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_casing",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 4096
         }
       ]

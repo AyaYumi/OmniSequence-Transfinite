@@ -3,13 +3,11 @@ package com.atir.molecularmanipulator.mixin;
 import com.atir.molecularmanipulator.world.gravity.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.syncher.*;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -18,34 +16,21 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(Player.class)
 public abstract class GravityPlayerMixin implements GravityPlayerAccess {
-    @Unique private static final EntityDataAccessor<Byte> omnisequence$DOWN =
-            SynchedEntityData.defineId(Player.class, EntityDataSerializers.BYTE);
     @Unique private boolean omnisequence$localMotion;
     @Unique private BlockPos omnisequence$source;
     @Unique private BlockPos omnisequence$candidate;
     @Unique private int omnisequence$candidateTicks;
 
-    @Inject(method = "defineSynchedData", at = @At("TAIL"))
-    private void omnisequence$define(SynchedEntityData.Builder builder, CallbackInfo ci) {
-        builder.define(omnisequence$DOWN, (byte) Direction.DOWN.get3DDataValue());
-    }
-
     @Override public Direction omnisequence$gravity() {
-        return Direction.from3DDataValue(((Player) (Object) this).getEntityData().get(omnisequence$DOWN));
+        var down = ((Player) (Object) this).getExistingDataOrNull(GravityAttachment.DOWN);
+        return down == null ? Direction.DOWN : down;
     }
     @Override public void omnisequence$gravity(Direction direction) {
         var player = (Player) (Object) this;
         if (omnisequence$gravity() == direction) return;
-        player.getEntityData().set(omnisequence$DOWN, (byte) direction.get3DDataValue());
+        player.setData(GravityAttachment.DOWN, direction);
         // Rebuild through Entity.makeBoundingBox so another active gravity frame can supply its own bounds.
         player.setPos(player.position());
-    }
-    @Override public SynchedEntityData.DataValue<?> omnisequence$gravityData() {
-        return new SynchedEntityData.DataValue<>(omnisequence$DOWN.id(), EntityDataSerializers.BYTE,
-                (byte) omnisequence$gravity().get3DDataValue());
-    }
-    @Override public boolean omnisequence$isGravityData(EntityDataAccessor<?> accessor) {
-        return omnisequence$DOWN.equals(accessor);
     }
     @Override public boolean omnisequence$localMotion() { return omnisequence$localMotion; }
     @Override public void omnisequence$localMotion(boolean local) { omnisequence$localMotion = local; }
@@ -75,27 +60,15 @@ public abstract class GravityPlayerMixin implements GravityPlayerAccess {
                 mover == MoverType.SELF || mover == MoverType.PLAYER ? GravityCollision.sneak(player, motion) : motion);
     }
 
-    @Inject(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;",
-            at = @At("RETURN"))
-    private void omnisequence$drop(ItemStack stack, boolean around, boolean includeThrower,
-            CallbackInfoReturnable<ItemEntity> cir) {
-        var player = (Player) (Object) this;
-        var item = cir.getReturnValue();
-        if (item != null && GravityController.rotated(player)) {
-            item.setPos(player.getEyePosition().subtract(GravityFrame.up(omnisequence$gravity()).scale(.3)));
-            item.setDeltaMovement(GravityFrame.toWorld(omnisequence$gravity(), item.getDeltaMovement()));
-        }
-    }
-
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
-    private void omnisequence$save(CompoundTag tag, CallbackInfo ci) {
+    private void omnisequence$save(ValueOutput tag, CallbackInfo ci) {
         tag.putByte("OmniGravityDirection", (byte) omnisequence$gravity().get3DDataValue());
         if (omnisequence$source != null) tag.putLong("OmniGravitySource", omnisequence$source.asLong());
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
-    private void omnisequence$load(CompoundTag tag, CallbackInfo ci) {
-        omnisequence$gravity(Direction.from3DDataValue(tag.getByte("OmniGravityDirection")));
-        omnisequence$source = tag.contains("OmniGravitySource") ? BlockPos.of(tag.getLong("OmniGravitySource")) : null;
+    private void omnisequence$load(ValueInput tag, CallbackInfo ci) {
+        omnisequence$gravity(Direction.from3DDataValue(tag.getByteOr("OmniGravityDirection", (byte) 0)));
+        omnisequence$source = tag.getLong("OmniGravitySource").map(BlockPos::of).orElse(null);
     }
 }

@@ -13,7 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class DefaultResearchAllocationTest {
@@ -29,7 +29,7 @@ class DefaultResearchAllocationTest {
         assertEquals(List.of("ae_foundation"), owners);
         var recipe = json(RECIPES.resolve("molecular_auto_crafter.json"));
         assertTrue(recipe.get("requires_research").getAsBoolean());
-        assertEquals(0, StarComputationRecipes.requiredMask(ResourceLocation.parse(id)),
+        assertEquals(0, StarComputationRecipes.requiredMask(Identifier.parse(id)),
                 "Well research remains required without an additional default star research lock");
         assertEquals(List.of(), strings(researches().get("ae_foundation"), "required_mods"));
     }
@@ -129,7 +129,7 @@ class DefaultResearchAllocationTest {
         assertEquals("sequence_array", owners.get(MOD + "infinite_parallel_matrix"));
         assertEquals("omni_computation", owners.get(MOD + "universal_pattern_matrix"));
         for (var matrix : List.of("infinite_crafting_storage", "infinite_parallel_matrix", "universal_pattern_matrix")) {
-            assertEquals(0, StarComputationRecipes.requiredMask(ResourceLocation.parse(MOD + matrix)),
+            assertEquals(0, StarComputationRecipes.requiredMask(Identifier.parse(MOD + matrix)),
                     "Matrices retain their well research owners without a default terminal lock");
         }
         assertEquals("stellar_fabrication", owners.get(MOD + "miniature_supernova"));
@@ -170,9 +170,9 @@ class DefaultResearchAllocationTest {
                         ownProducts.add(value.getAsJsonObject().get("id").getAsString()));
             }
             for (var raw : entry.getValue().getAsJsonArray("ingredients")) {
-                var cost = raw.getAsJsonObject().getAsJsonObject("ingredient");
-                if (cost.has("item")) {
-                    var item = cost.get("item").getAsString();
+                var cost = raw.getAsJsonObject().get("ingredient");
+                if (cost.isJsonPrimitive() && cost.getAsJsonPrimitive().isString() && !cost.getAsString().startsWith("#")) {
+                    var item = cost.getAsString();
                     assertTrue(!ownProducts.contains(item) || nativeBootstrap.contains(item),
                             "First round needs an independent source for " + item + ": " + entry.getKey());
                 }

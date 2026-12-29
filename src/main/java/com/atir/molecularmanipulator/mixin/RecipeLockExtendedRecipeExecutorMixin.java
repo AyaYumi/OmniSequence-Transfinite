@@ -11,24 +11,24 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** EAE 2.2.32: Circuit Cutter, Crystal Assembler and Crystal Fixer share this real executor. */
+/** ExtendedAE: Pulverizer, Circuit Cutter, Crystal Assembler and Crystal Fixer share this real executor. */
 @Mixin(targets = "com.glodblock.github.extendedae.util.RecipeExecutor", remap = false)
 public abstract class RecipeLockExtendedRecipeExecutorMixin {
     @Shadow @Final private IRecipeMachine<?, ?> machine;
 
     @WrapMethod(method = "execute")
-    private TickRateModulation recipeLock$beforeProgressAndConsumption(int speed, boolean usePower,
+    private TickRateModulation recipeLock$beforeProgressAndConsumption(int speed,
             Operation<TickRateModulation> original) {
-        // All three verified EAE hosts are real block entities. Do not invent an ME identity for others.
+        // All four verified EAE hosts are real block entities. Do not invent an ME identity for others.
         if (!(this.machine instanceof BlockEntity blockEntity)) {
-            return original.call(speed, usePower);
+            return original.call(speed);
         }
         var level = blockEntity.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return TickRateModulation.SLEEP;
         }
         if (!RecipeLocks.hasRules(level)) {
-            return original.call(speed, usePower);
+            return original.call(speed);
         }
         try (var scope = RecipeExecutionContext.open(blockEntity)) {
             var context = this.machine.getContext();
@@ -43,7 +43,7 @@ public abstract class RecipeLockExtendedRecipeExecutorMixin {
             if (context.currentRecipe == null) {
                 context.stuck = false;
             }
-            var rate = original.call(speed, usePower);
+            var rate = original.call(speed);
             return context.currentRecipe == null && rate == TickRateModulation.FASTER
                     ? TickRateModulation.SLOWER : rate;
         }

@@ -5,29 +5,25 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.junit.jupiter.api.Test;
 
 class MachineResearchGateTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static MatterResearchRecipe definition() {
         return new MatterResearchRecipe("custom", List.of(), List.of(), 600, 512,
-                List.of(ResourceLocation.parse("kubejs:output")), List.of(), 1000, 2);
+                List.of(Identifier.parse("kubejs:output")), List.of(), 1000, 2);
     }
 
     @Test
     void importsRequireBothThirdCompletionsForAdmissionAndLivePermission() {
         var gated = MachineResearchGate.apply(definition());
-        var available = List.of(new RecipeHolder<>(MachineResearchGate.SEQUENCE, definition()),
-                new RecipeHolder<>(MachineResearchGate.COMPUTATION, definition()));
+        var available = List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(MachineResearchGate.SEQUENCE), definition()),
+                new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(MachineResearchGate.COMPUTATION), definition()));
         assertEquals(4, gated.stage());
         for (int sequence : new int[] {0, 1, 2, 3, 9}) {
             for (int computation : new int[] {0, 1, 2, 3, 9}) {
@@ -43,7 +39,7 @@ class MachineResearchGateTest {
 
     @Test
     void customImportsCannotLowerMinimumAndKeepStricterParents() {
-        var extra = ResourceLocation.parse("kubejs:custom_parent");
+        var extra = Identifier.parse("kubejs:custom_parent");
         var configured = definition().withPrerequisiteLevels(Map.of(
                 MachineResearchGate.SEQUENCE, 1, MachineResearchGate.COMPUTATION, 5, extra, 2));
         var gated = MachineResearchGate.apply(configured);
@@ -62,8 +58,8 @@ class MachineResearchGateTest {
         var shortened = new MatterResearchRecipe(parent.title(), parent.prerequisites(), parent.ingredients(),
                 parent.duration(), parent.aePerTick(), parent.unlocks(), parent.requiredMods(),
                 parent.sortOrder(), parent.stage(), parent.depths().subList(0, 2));
-        var available = List.of(new RecipeHolder<>(MachineResearchGate.SEQUENCE, shortened),
-                new RecipeHolder<>(MachineResearchGate.COMPUTATION, parent));
+        var available = List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(MachineResearchGate.SEQUENCE), shortened),
+                new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(MachineResearchGate.COMPUTATION), parent));
         var gated = MachineResearchGate.apply(definition().withPrerequisiteLevels(Map.of(
                 MachineResearchGate.SEQUENCE, 0, MachineResearchGate.COMPUTATION, 0)), available);
         assertEquals(3, gated.prerequisiteLevels().get(MachineResearchGate.SEQUENCE));
@@ -75,7 +71,7 @@ class MachineResearchGateTest {
 
     @Test
     void stageMigrationPreservesPaidBranchesOnceWithoutInventingThirdStageOrCrystallization() {
-        var counts = new HashMap<ResourceLocation, Integer>();
+        var counts = new HashMap<Identifier, Integer>();
         counts.put(id("ae_foundation"), 5);
         counts.put(id("omni_computation"), 2);
         counts.put(id("event_horizon"), 1);
@@ -93,7 +89,7 @@ class MachineResearchGateTest {
         assertFalse(counts.containsKey(id("star_marrow_materials")), "Migration cannot re-grant reset research");
     }
 
-    private static ResourceLocation id(String path) {
-        return ResourceLocation.parse("molecularmanipulator:research/" + path);
+    private static Identifier id(String path) {
+        return Identifier.parse("molecularmanipulator:research/" + path);
     }
 }

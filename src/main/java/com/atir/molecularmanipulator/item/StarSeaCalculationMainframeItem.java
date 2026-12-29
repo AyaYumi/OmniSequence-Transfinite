@@ -1,7 +1,8 @@
 package com.atir.molecularmanipulator.item;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
 import com.atir.molecularmanipulator.block.StarSeaCalculationMainframeBlock;
-import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
@@ -22,10 +23,10 @@ public final class StarSeaCalculationMainframeItem extends BlockItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-        super.appendHoverText(stack, context, lines, flag);
-        lines.add(Component.translatable("tooltip.molecularmanipulator.star_sea_calculation_mainframe.place").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("tooltip.molecularmanipulator.star_sea_calculation_mainframe.operation").withStyle(ChatFormatting.DARK_AQUA));
-        lines.add(Component.translatable("tooltip.molecularmanipulator.star_sea_calculation_mainframe.network").withStyle(ChatFormatting.GRAY));
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> lines, TooltipFlag flag) {
+        super.appendHoverText(stack, context, display, lines, flag);
+        lines.accept(Component.translatable("tooltip.molecularmanipulator.star_sea_calculation_mainframe.place").withStyle(ChatFormatting.GRAY));
+        lines.accept(Component.translatable("tooltip.molecularmanipulator.star_sea_calculation_mainframe.operation").withStyle(ChatFormatting.DARK_AQUA));
+        lines.accept(Component.translatable("tooltip.molecularmanipulator.star_sea_calculation_mainframe.network").withStyle(ChatFormatting.GRAY));
     }
 }

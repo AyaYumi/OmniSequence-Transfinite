@@ -1,12 +1,14 @@
 package com.atir.molecularmanipulator.item;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
 import com.atir.molecularmanipulator.registry.ModContent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -20,8 +22,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.List;
-
 /**
  * Early-game entropy-stripping seed.
  *
@@ -31,13 +31,13 @@ import java.util.List;
  * a flawed rock during a lantern simulation, not by using a seed.
  */
 public final class StarMarrowSeedItem extends Item {
-    private static final ResourceLocation ENTRO_FULLY =
+    private static final Identifier ENTRO_FULLY =
             extendedae("entro_budding_fully");
-    private static final ResourceLocation ENTRO_MOSTLY =
+    private static final Identifier ENTRO_MOSTLY =
             extendedae("entro_budding_mostly");
-    private static final ResourceLocation ENTRO_HALF =
+    private static final Identifier ENTRO_HALF =
             extendedae("entro_budding_half");
-    private static final ResourceLocation ENTRO_HARDLY =
+    private static final Identifier ENTRO_HARDLY =
             extendedae("entro_budding_hardly");
 
     public StarMarrowSeedItem(Properties properties) {
@@ -54,10 +54,10 @@ public final class StarMarrowSeedItem extends Item {
             return InteractionResult.PASS;
         }
 
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             level.setBlockAndUpdate(pos, next.defaultBlockState());
             level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME,
-                    SoundSource.BLOCKS, 0.9F, 0.75F + level.random.nextFloat() * 0.25F);
+                    SoundSource.BLOCKS, 0.9F, 0.75F + level.getRandom().nextFloat() * 0.25F);
 
             if (level instanceof ServerLevel server) {
                 server.sendParticles(ParticleTypes.END_ROD,
@@ -73,13 +73,13 @@ public final class StarMarrowSeedItem extends Item {
                 context.getItemInHand().shrink(1);
             }
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context,
-                                List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.star_marrow_seed")
+                                TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.star_marrow_seed")
                 .withStyle(ChatFormatting.GRAY));
     }
 
@@ -105,18 +105,18 @@ public final class StarMarrowSeedItem extends Item {
         return null;
     }
 
-    private static boolean isState(BlockState state, ResourceLocation id) {
+    private static boolean isState(BlockState state, Identifier id) {
         Block block = extBlock(id.getPath());
         return block != null && state.is(block);
     }
 
     private static Block extBlock(String path) {
         return BuiltInRegistries.BLOCK
-                .getOptional(ResourceLocation.fromNamespaceAndPath("extendedae", path))
+                .getOptional(Identifier.fromNamespaceAndPath("extendedae", path))
                 .orElse(null);
     }
 
-    private static ResourceLocation extendedae(String path) {
-        return ResourceLocation.fromNamespaceAndPath("extendedae", path);
+    private static Identifier extendedae(String path) {
+        return Identifier.fromNamespaceAndPath("extendedae", path);
     }
 }

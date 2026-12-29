@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
@@ -9,21 +11,21 @@ import com.atir.molecularmanipulator.blockentity.MatterFabricationBlockEntity;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import com.atir.molecularmanipulator.research.MatterResearchMenuState;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 
 /** Status and structure-management terminal; all material I/O lives in service ports. */
 public final class MatterFabricationMenu extends BuildingMenu {
-    private static final String ACTION_REFRESH = "refresh_structure";
-    private static final String ACTION_DISMANTLE = "dismantle_structure";
-    private static final String ACTION_RESEARCH = "toggle_research";
-    private static final String ACTION_RESEARCH_ORDER = "order_research_materials";
-    private static final String ACTION_RESEARCH_ORDER_MAX = "order_research_max";
-    private static final String ACTION_RESEARCH_STOP = "stop_research_preparation";
-    private static final String ACTION_RESEARCH_PAGE = "research_page";
-    private static final String ACTION_RESEARCH_SELECT = "select_research";
+    private static final ClientActionKey<Void> ACTION_REFRESH = new ClientActionKey<>("refresh_structure");
+    private static final ClientActionKey<Void> ACTION_DISMANTLE = new ClientActionKey<>("dismantle_structure");
+    private static final ClientActionKey<String> ACTION_RESEARCH = new ClientActionKey<>("toggle_research");
+    private static final ClientActionKey<String> ACTION_RESEARCH_ORDER = new ClientActionKey<>("order_research_materials");
+    private static final ClientActionKey<String> ACTION_RESEARCH_ORDER_MAX = new ClientActionKey<>("order_research_max");
+    private static final ClientActionKey<String> ACTION_RESEARCH_STOP = new ClientActionKey<>("stop_research_preparation");
+    private static final ClientActionKey<Boolean> ACTION_RESEARCH_PAGE = new ClientActionKey<>("research_page");
+    private static final ClientActionKey<String> ACTION_RESEARCH_SELECT = new ClientActionKey<>("select_research");
 
     public static final MenuType<MatterFabricationMenu> TYPE = MenuTypeBuilder
             .create(MatterFabricationMenu::new, MatterFabricationBlockEntity.class)
@@ -67,7 +69,7 @@ public final class MatterFabricationMenu extends BuildingMenu {
     public boolean wirelessBound;
 
     private long lastResearchSync = Long.MIN_VALUE;
-    private ResourceLocation selectedResearch;
+    private Identifier selectedResearch;
     private boolean researchVisible;
 
     private final MatterFabricationBlockEntity machine;
@@ -88,14 +90,13 @@ public final class MatterFabricationMenu extends BuildingMenu {
         }
         registerClientAction(ACTION_REFRESH, this::refreshStructure);
         registerClientAction(ACTION_DISMANTLE, this::dismantleStructure);
-        registerClientAction(ACTION_RESEARCH, String.class, this::toggleResearch);
-        registerClientAction(ACTION_RESEARCH_ORDER, String.class, this::orderResearchMaterials);
-        registerClientAction(ACTION_RESEARCH_ORDER_MAX,String.class,researchId->orderResearchMaterials(researchId,true));
-        registerClientAction(ACTION_RESEARCH_STOP,String.class,this::stopResearchPreparation);
-        registerClientAction(ACTION_RESEARCH_PAGE, Boolean.class, this::showResearchPage);
-        registerClientAction(ACTION_RESEARCH_SELECT, String.class, this::selectResearch);
-        registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class,
-                value -> MachineEffectMenuAccess.apply(this, machine, value));
+        registerClientAction(ACTION_RESEARCH, ByteBufCodecs.STRING_UTF8, this::toggleResearch);
+        registerClientAction(ACTION_RESEARCH_ORDER, ByteBufCodecs.STRING_UTF8, this::orderResearchMaterials);
+        registerClientAction(ACTION_RESEARCH_ORDER_MAX, ByteBufCodecs.STRING_UTF8, researchId->orderResearchMaterials(researchId,true));
+        registerClientAction(ACTION_RESEARCH_STOP, ByteBufCodecs.STRING_UTF8, this::stopResearchPreparation);
+        registerClientAction(ACTION_RESEARCH_PAGE, ByteBufCodecs.BOOL, this::showResearchPage);
+        registerClientAction(ACTION_RESEARCH_SELECT, ByteBufCodecs.STRING_UTF8, this::selectResearch);
+        registerClientAction(MachineEffectMenuAccess.ACTION, ByteBufCodecs.VAR_INT, value -> MachineEffectMenuAccess.apply(this, machine, value));
         dynamicEffectOverride = machine.getMachineEffects().getOverride();
     }
 
@@ -110,7 +111,7 @@ public final class MatterFabricationMenu extends BuildingMenu {
     }
 
     public void selectResearch(String id) {
-        var parsed = ResourceLocation.tryParse(id);
+        var parsed = Identifier.tryParse(id);
         if (java.util.Objects.equals(selectedResearch, parsed)) return;
         selectedResearch = parsed;
         lastResearchSync = Long.MIN_VALUE;
@@ -126,7 +127,7 @@ public final class MatterFabricationMenu extends BuildingMenu {
         if (isClientSide()) {
             sendClientAction(ACTION_RESEARCH, researchId);
         } else if (getPlayer().mayBuild()) {
-            var id = ResourceLocation.tryParse(researchId);
+            var id = Identifier.tryParse(researchId);
             if (id == null) return;
             if (machine.getResearch().hasTask(id)) {
                 MatterResearchApi.setPaused(machine, researchId, !machine.getResearch().isPaused(id));
@@ -139,14 +140,14 @@ public final class MatterFabricationMenu extends BuildingMenu {
     public void orderResearchMaterials(String researchId,boolean toMaximum) {
         if(isClientSide()) {sendClientAction(toMaximum?ACTION_RESEARCH_ORDER_MAX:ACTION_RESEARCH_ORDER,researchId);}
         else if(getPlayer().mayBuild()) {
-            var id=ResourceLocation.tryParse(researchId);
+            var id=Identifier.tryParse(researchId);
             if(id!=null){MatterResearchApi.orderMissing(machine,id,toMaximum);syncResearch();}
         }
     }
     public void stopResearchPreparation(String researchId) {
         if(isClientSide())sendClientAction(ACTION_RESEARCH_STOP,researchId);
         else if(getPlayer().mayBuild()) {
-            var id=ResourceLocation.tryParse(researchId);if(id!=null) {MatterResearchApi.stopPreparation(machine,id);syncResearch();}
+            var id=Identifier.tryParse(researchId);if(id!=null) {MatterResearchApi.stopPreparation(machine,id);syncResearch();}
         }
     }
     public void requestResearchOrder(String id) {requestResearchOrder(id,false);}

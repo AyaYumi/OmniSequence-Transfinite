@@ -52,11 +52,11 @@ public final class BuildingPayloads {
         }, buf -> new Deployment(buf.readUUID(), buf.readBoolean()));
         @Override public Type<Deployment> type() { return TYPE; }
     }
-    public record DeploymentCancelled(net.minecraft.resources.ResourceLocation dimension, BlockPos controller) implements CustomPacketPayload {
+    public record DeploymentCancelled(net.minecraft.resources.Identifier dimension, BlockPos controller) implements CustomPacketPayload {
         public static final Type<DeploymentCancelled> TYPE = new Type<>(MolecularManipulator.id("star_chart_cancelled"));
         public static final StreamCodec<RegistryFriendlyByteBuf, DeploymentCancelled> CODEC = StreamCodec.of((buf, data) -> {
-            buf.writeResourceLocation(data.dimension); buf.writeBlockPos(data.controller);
-        }, buf -> new DeploymentCancelled(buf.readResourceLocation(), buf.readBlockPos()));
+            buf.writeIdentifier(data.dimension); buf.writeBlockPos(data.controller);
+        }, buf -> new DeploymentCancelled(buf.readIdentifier(), buf.readBlockPos()));
         @Override public Type<DeploymentCancelled> type() { return TYPE; }
     }
     public record TransferControl(UUID request, UUID operation, int slot, BlockPos target, boolean interrupt) implements CustomPacketPayload {
@@ -125,13 +125,13 @@ public final class BuildingPayloads {
         });
         @Override public Type<Details> type() { return TYPE; }
     }
-    public record ConstructionEffect(UUID id, net.minecraft.resources.ResourceLocation dimension, BlockPos controller,
+    public record ConstructionEffect(UUID id, net.minecraft.resources.Identifier dimension, BlockPos controller,
             int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
             byte stage, float progress, List<BlockPos> flashes) implements CustomPacketPayload {
         public static final Type<ConstructionEffect> TYPE = new Type<>(MolecularManipulator.id("construction_effect"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ConstructionEffect> CODEC = StreamCodec.of((buf, data) -> {
             buf.writeUUID(data.id);
-            buf.writeResourceLocation(data.dimension);
+            buf.writeIdentifier(data.dimension);
             buf.writeBlockPos(data.controller);
             buf.writeVarInt(data.minX); buf.writeVarInt(data.minY); buf.writeVarInt(data.minZ);
             buf.writeVarInt(data.maxX); buf.writeVarInt(data.maxY); buf.writeVarInt(data.maxZ);
@@ -142,7 +142,7 @@ public final class BuildingPayloads {
             for (int i = 0; i < count; i++) buf.writeBlockPos(data.flashes.get(i));
         }, buf -> {
             var id = buf.readUUID();
-            var dimension = buf.readResourceLocation();
+            var dimension = buf.readIdentifier();
             var controller = buf.readBlockPos();
             int minX = buf.readVarInt(), minY = buf.readVarInt(), minZ = buf.readVarInt();
             int maxX = buf.readVarInt(), maxY = buf.readVarInt(), maxZ = buf.readVarInt();
@@ -188,21 +188,21 @@ public final class BuildingPayloads {
         }));
         registrar.playToServer(DetailsQuery.TYPE, DetailsQuery.CODEC, (payload, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || !player.isHolding(BuildingContent.CALIBRATOR.get())
-                    || payload.slot < 0 || payload.slot >= player.getInventory().items.size()) return;
+                    || payload.slot < 0 || payload.slot >= player.getInventory().getNonEquipmentItems().size()) return;
             try {
                 var stack = player.getInventory().getItem(payload.slot); var id = BuildingPackage.archive(stack);
                 if (id == null) throw new java.io.IOException("No archive");
-                var store = BuildingArchiveStore.forServer(player.server); var manifest = store.readManifest(id);
+                var store = BuildingArchiveStore.forServer(player.level().getServer()); var manifest = store.readManifest(id);
                 var index = store.readIndex(id); var registry = player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK);
-                var rows = index.getList("entries", net.minecraft.nbt.Tag.TAG_COMPOUND).stream().map(value -> (net.minecraft.nbt.CompoundTag) value)
-                        .filter(value -> value.getInt("chunks") > 0).toList();
+                var rows = index.getListOrEmpty("entries").stream().map(value -> (net.minecraft.nbt.CompoundTag) value)
+                        .filter(value -> value.getIntOr("chunks", 0) > 0).toList();
                 int pages = Math.max(1, Math.ceilDiv(rows.size(), DETAILS_PAGE_ENTRIES)), page = Math.clamp(payload.page, 0, pages - 1);
                 var entries = new ArrayList<DetailEntry>();
                 for (int i = page * DETAILS_PAGE_ENTRIES; i < Math.min(rows.size(), (page + 1) * DETAILS_PAGE_ENTRIES); i++) {
-                    var row = rows.get(i); entries.add(new DetailEntry(BlockPos.of(row.getLong("offset")),
-                            Block.getId(net.minecraft.nbt.NbtUtils.readBlockState(registry, row.getCompound("state"))), row.getLong("bytes")));
+                    var row = rows.get(i); entries.add(new DetailEntry(BlockPos.of(row.getLongOr("offset", 0L)),
+                            Block.getId(net.minecraft.nbt.NbtUtils.readBlockState(registry, row.getCompoundOrEmpty("state"))), row.getLongOr("bytes", 0L)));
                 }
-                PacketDistributor.sendToPlayer(player, new Details(payload.request, page, pages, manifest.getInt("blocks"), index.getLong("native_bytes"), entries, false));
+                PacketDistributor.sendToPlayer(player, new Details(payload.request, page, pages, manifest.getIntOr("blocks", 0), index.getLongOr("native_bytes", 0L), entries, false));
             } catch (Exception error) { PacketDistributor.sendToPlayer(player, new Details(payload.request, 0, 1, 0, 0, List.of(), true)); }
         }));
         registrar.playToServer(Action.TYPE, Action.CODEC, (payload, context) -> context.enqueueWork(() -> {
@@ -216,7 +216,7 @@ public final class BuildingPayloads {
             var state = BuildingTransfer.transferState(player, control.operation, control.slot, control.target);
             if (control.interrupt && state.id() != null) {
                 if (!player.isHolding(BuildingContent.CALIBRATOR.get()))
-                    player.displayClientMessage(Component.translatable("star_chart.molecularmanipulator.hold_calibrator"), false);
+                    player.sendSystemMessage(Component.translatable("star_chart.molecularmanipulator.hold_calibrator"));
                 else if (player.mayBuild() && !player.isSpectator()) BuildingTransfer.cancelDeployment(player, state.id());
                 state = BuildingTransfer.transferState(player, state.id(), control.slot, control.target);
             }
@@ -237,7 +237,7 @@ public final class BuildingPayloads {
             if (controller != null) BuildingTransfer.seal(player, controller);
             return;
         }
-        if (action.slot < 0 || action.slot >= player.getInventory().items.size()) {
+        if (action.slot < 0 || action.slot >= player.getInventory().getNonEquipmentItems().size()) {
             if (action.action == DEPLOY) PacketDistributor.sendToPlayer(player, new Deployment(action.request, false));
             return;
         }

@@ -6,7 +6,7 @@
   ],
   "ambientocclusion": true,
   "textures": {
-    "atlas": "molecularmanipulator:item/simulation_lantern",
+    "atlas": "molecularmanipulator:block/simulation_lantern",
     "particle": "#atlas"
   },
   "elements": [

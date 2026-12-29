@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.integration.eco;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSubmitResult;
@@ -11,10 +12,10 @@ import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderRequest;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderState;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.bigorder.ECOBigCraftingOrder;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOBigOrderPlanner;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.crafting.execution.bigorder.ECOBigCraftingOrder;
+import cn.dancingsnow.neoecoae.crafting.planner.ECOBigOrderPlanner;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
+import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
@@ -28,8 +29,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 
 /** Omni ownership and persistence around ECO's public order state machine and asynchronous planner. */
@@ -166,7 +166,7 @@ public final class EcoOmniParentOrder {
     static boolean executable(ECOPlanningResult result, IGrid grid) {
         if (result == null || result.status() != PlanningStatus.SUCCESS || result.plan() == null
                 || result.plan().simulation() || !result.executionContract().executable()
-                || result.executionRequirement() == cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionRequirement.BLOCKED
+                || result.executionRequirement() == cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionRequirement.BLOCKED
                 || result.components().stream().anyMatch(component -> switch (component.status()) {
                     case UNRESOLVED, UNSUPPORTED, SOLVED_NOT_EMITTED -> true;
                     default -> false;
@@ -190,7 +190,7 @@ public final class EcoOmniParentOrder {
     public CompoundTag write(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
         tag.putInt("version", 1);
-        tag.putUUID("id", id());
+        tag.store("id", net.minecraft.core.UUIDUtil.CODEC, id());
         tag.putString("requested", order.requested().toString());
         tag.putString("completed", order.completed().toString());
         tag.putBoolean("forced", order.forced());
@@ -199,7 +199,7 @@ public final class EcoOmniParentOrder {
         tag.putLong("retryTicks", order.retryTicks());
         tag.putInt("retryDelay", order.retryDelay());
         tag.putString("reason", order.reason());
-        tag.put("goal", GenericStack.writeTag(registries, new GenericStack(goal, 1)));
+        tag.put("goal", TagIo.writeStack(registries, new GenericStack(goal, 1)));
         tag.putBoolean("cycles", options.cyclePlanningEnabled());
         tag.putBoolean("ignoreSubstitutions", options.ignorePatternSubstitutions());
         tag.putBoolean("planningLog", options.planningLogEnabled());
@@ -209,7 +209,7 @@ public final class EcoOmniParentOrder {
         var pending = new ListTag();
         preview.forEach((key, amount) -> {
             var entry = new CompoundTag();
-            entry.put("key", GenericStack.writeTag(registries, new GenericStack(key, 1)));
+            entry.put("key", TagIo.writeStack(registries, new GenericStack(key, 1)));
             entry.putString("amount", amount.toString());
             pending.add(entry);
         });
@@ -219,26 +219,26 @@ public final class EcoOmniParentOrder {
     }
 
     public static EcoOmniParentOrder read(CompoundTag tag, HolderLookup.Provider registries) {
-        if (tag.getInt("version") != 1) throw new IllegalArgumentException("Unsupported ECO Omni parent version");
-        var order = ECOBigCraftingOrder.restore(tag.getUUID("id"), ECOBigCraftingOrder.decode(tag.getString("requested")),
-                ECOBigCraftingOrder.decode(tag.getString("completed")), tag.getBoolean("forced"),
-                ECOBigOrderState.valueOf(tag.getString("state")), tag.getLong("child"), tag.getLong("retryTicks"),
-                tag.getInt("retryDelay"), tag.getString("reason"));
-        var goal = GenericStack.readTag(registries, tag.getCompound("goal"));
+        if (tag.getIntOr("version", 0) != 1) throw new IllegalArgumentException("Unsupported ECO Omni parent version");
+        var order = ECOBigCraftingOrder.restore(tag.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), ECOBigCraftingOrder.decode(tag.getStringOr("requested", "")),
+                ECOBigCraftingOrder.decode(tag.getStringOr("completed", "")), tag.getBooleanOr("forced", false),
+                ECOBigOrderState.valueOf(tag.getStringOr("state", "")), tag.getLongOr("child", 0L), tag.getLongOr("retryTicks", 0L),
+                tag.getIntOr("retryDelay", 0), tag.getStringOr("reason", ""));
+        var goal = GenericStack.readTag(TagIo.input(registries, tag.getCompoundOrEmpty("goal")));
         if (goal == null) throw new IllegalArgumentException("Missing parent goal");
-        var fuzzy = new LinkedHashSet<ResourceLocation>();
-        tag.getList("fuzzy", Tag.TAG_STRING).forEach(value -> fuzzy.add(ResourceLocation.parse(value.getAsString())));
-        var options = new ECOPlannerOptions(tag.getBoolean("cycles"), tag.getBoolean("ignoreSubstitutions"),
-                Set.copyOf(fuzzy), tag.getBoolean("planningLog"));
+        var fuzzy = new LinkedHashSet<Identifier>();
+        tag.getListOrEmpty("fuzzy").forEach(value -> fuzzy.add(Identifier.parse(value.asString().orElse(""))));
+        var options = new ECOPlannerOptions(tag.getBooleanOr("cycles", false), tag.getBooleanOr("ignoreSubstitutions", false),
+                Set.copyOf(fuzzy), tag.getBooleanOr("planningLog", false));
         var preview = new LinkedHashMap<AEKey, BigInteger>();
-        for (var value : tag.getList("preview", Tag.TAG_COMPOUND)) {
+        for (var value : tag.getListOrEmpty("preview")) {
             var entry = (CompoundTag) value;
-            var key = GenericStack.readTag(registries, entry.getCompound("key"));
-            if (key == null || preview.putIfAbsent(key.what(), ECOBigCraftingOrder.decode(entry.getString("amount"))) != null)
+            var key = GenericStack.readTag(TagIo.input(registries, entry.getCompoundOrEmpty("key")));
+            if (key == null || preview.putIfAbsent(key.what(), ECOBigCraftingOrder.decode(entry.getStringOr("amount", ""))) != null)
                 throw new IllegalArgumentException("Invalid parent preview key");
         }
         return new EcoOmniParentOrder(order, goal.what(), options, preview,
-                EcoOmniParentOrderSource.read(tag.getCompound("source")), ECOBigOrderPlanner::begin);
+                EcoOmniParentOrderSource.read(tag.getCompoundOrEmpty("source")), ECOBigOrderPlanner::begin);
     }
 
     @FunctionalInterface interface Planner {

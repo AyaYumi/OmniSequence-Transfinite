@@ -1,6 +1,9 @@
 #version 150
-#moj_import <light.glsl>
-#moj_import <fog.glsl>
+vec4 minecraft_mix_light(vec3 dir0, vec3 dir1, vec3 normal, vec4 color) {
+    float diffuse = max(0.0, dot(normalize(dir0), normal)) + max(0.0, dot(normalize(dir1), normal));
+    return vec4(color.rgb * min(1.0, 0.4 + 0.6 * diffuse), color.a);
+}
+#moj_import <molecularmanipulator:instance_fog.glsl>
 in vec3 Position;
 in vec2 UV0;
 in vec3 Normal;

@@ -37,7 +37,7 @@ final class SodiumVertexBatch {
         if (API == null || !(target instanceof BufferBuilder builder)) return null;
         try {
             var format = (VertexFormat) API.format.invokeExact(builder);
-            Object writer = (Object) API.writer.invokeExact(target, format);
+            Object writer = (Object) API.writer.invokeExact(target);
             return writer == null ? null : new Writer(builder, writer, format);
         } catch (Throwable failure) {
             throw new IllegalStateException("Cannot obtain native vertex writer", failure);
@@ -75,14 +75,16 @@ final class SodiumVertexBatch {
         static Api load() {
             try {
                 var type = Class.forName("net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter");
+                // An API-only installation does not transform the vanilla builder.
+                if (!type.isAssignableFrom(BufferBuilder.class)) return null;
                 var lookup = MethodHandles.lookup();
                 var finish = BufferBuilder.class.getDeclaredMethod("endLastVertex");
                 finish.setAccessible(true);
                 var format = BufferBuilder.class.getDeclaredField("format");
                 format.setAccessible(true);
                 return new Api(
-                        lookup.unreflect(type.getMethod("tryOf", VertexConsumer.class, VertexFormat.class))
-                                .asType(MethodType.methodType(Object.class, VertexConsumer.class, VertexFormat.class)),
+                        lookup.unreflect(type.getMethod("tryOf", VertexConsumer.class))
+                                .asType(MethodType.methodType(Object.class, VertexConsumer.class)),
                         lookup.unreflect(type.getMethod("push", MemoryStack.class, long.class, int.class, VertexFormat.class))
                                 .asType(MethodType.methodType(void.class, Object.class, MemoryStack.class, long.class, int.class, VertexFormat.class)),
                         lookup.unreflect(finish), lookup.unreflectGetter(format));

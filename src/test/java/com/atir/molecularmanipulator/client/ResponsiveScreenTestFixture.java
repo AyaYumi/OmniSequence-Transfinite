@@ -47,7 +47,11 @@ public final class ResponsiveScreenTestFixture {
     static <T> T allocate(Class<T> type) throws Exception {
         Field field = Unsafe.class.getDeclaredField("theUnsafe");
         field.setAccessible(true);
-        return type.cast(((Unsafe) field.get(null)).allocateInstance(type));
+        var instance = type.cast(((Unsafe) field.get(null)).allocateInstance(type));
+        if (instance instanceof net.minecraft.client.gui.screens.Screen screen) {
+            set(screen, "minecraft", net.minecraft.client.Minecraft.getInstance());
+        }
+        return instance;
     }
 
     public static void set(Object target, String name, Object value) throws Exception {

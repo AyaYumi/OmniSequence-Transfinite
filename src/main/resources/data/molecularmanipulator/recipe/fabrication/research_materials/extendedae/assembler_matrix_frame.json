@@ -8,21 +8,15 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "minecraft:lapis_lazuli"
-      },
+      "ingredient": "minecraft:lapis_lazuli",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:machine_frame"
-      },
+      "ingredient": "extendedae:machine_frame",
       "count": 1
     },
     {
-      "ingredient": {
-        "tag": "c:gems/quartz"
-      },
+      "ingredient": "#c:gems/quartz",
       "count": 4
     }
   ],
@@ -33,6 +27,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

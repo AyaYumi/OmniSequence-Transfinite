@@ -13,7 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import javax.imageio.ImageIO;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -358,7 +358,7 @@ class OsqRequestedUiTest {
             return OsqFonts.widthF(font,value,OsqFonts.id(entry.fontId),entry.size);
         }
         List<Rectangle2D.Float> render(OsqLayout layout,OsqLayout.Entry entry) throws Exception {
-            var graphics=(GuiGraphics)recorder.newInstance(context);var value=entry.staticText();
+            var graphics=(GuiGraphicsExtractor)recorder.newInstance(context);var value=entry.staticText();
             layout.renderSingleLine(graphics,font,entry,value,0,0);
             var result=new ArrayList<Rectangle2D.Float>();var text=new StringBuilder();
             for(var ink:(List<?>)runtimeField(graphics,"ink")) {

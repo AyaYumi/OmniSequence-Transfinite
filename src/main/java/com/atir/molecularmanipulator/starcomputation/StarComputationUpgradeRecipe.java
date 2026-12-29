@@ -15,9 +15,9 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
+import com.atir.molecularmanipulator.crafting.MachineRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
@@ -25,7 +25,7 @@ import net.minecraft.world.level.Level;
 /** Ordinary data-pack/KubeJS declaration; it never executes in a crafting inventory. */
 public record StarComputationUpgradeRecipe(int level, double energy, double aePerTick, Condition conditions,
                                            boolean autoBuild)
-        implements Recipe<MatterFabricationRecipeInput> {
+        implements MachineRecipe {
     public static final int MAX_DEPTH = 32;
     public static final int MAX_ELEMENTS = 1024;
     private static final Set<String> GROUPS = Set.of("all", "any", "at_least");
@@ -141,7 +141,7 @@ public record StarComputationUpgradeRecipe(int level, double energy, double aePe
                 }
                 String id = type.equals("machines") && target.id().startsWith("#") ? target.id().substring(1) : target.id();
                 if ((type.equals("machines") || type.equals("research"))
-                        && (id.isBlank() || ResourceLocation.tryParse(id) == null)) {
+                        && (id.isBlank() || Identifier.tryParse(id) == null)) {
                     return "Invalid upgrade target resource id: " + target.id();
                 }
             }
@@ -160,17 +160,12 @@ public record StarComputationUpgradeRecipe(int level, double energy, double aePe
     }
 
     @Override public boolean matches(MatterFabricationRecipeInput input, Level level) { return false; }
-    @Override public ItemStack assemble(MatterFabricationRecipeInput input, HolderLookup.Provider registries) { return ItemStack.EMPTY; }
-    @Override public boolean canCraftInDimensions(int width, int height) { return false; }
-    @Override public ItemStack getResultItem(HolderLookup.Provider registries) { return ItemStack.EMPTY; }
+    @Override public ItemStack assemble(MatterFabricationRecipeInput input) { return ItemStack.EMPTY; }
     @Override public boolean isSpecial() { return true; }
-    @Override public RecipeSerializer<?> getSerializer() { return ModContent.STAR_ORRERY_UPGRADE_RECIPE_SERIALIZER.get(); }
-    @Override public RecipeType<?> getType() { return ModContent.STAR_ORRERY_UPGRADE_RECIPE_TYPE.get(); }
+    @Override public RecipeSerializer<StarComputationUpgradeRecipe> getSerializer() { return ModContent.STAR_ORRERY_UPGRADE_RECIPE_SERIALIZER.get(); }
+    @Override public RecipeType<StarComputationUpgradeRecipe> getType() { return ModContent.STAR_ORRERY_UPGRADE_RECIPE_TYPE.get(); }
 
-    public static final class Serializer implements RecipeSerializer<StarComputationUpgradeRecipe> {
-        @Override public MapCodec<StarComputationUpgradeRecipe> codec() { return CODEC; }
-        @Override public StreamCodec<RegistryFriendlyByteBuf, StarComputationUpgradeRecipe> streamCodec() {
-            return ByteBufCodecs.fromCodecWithRegistries(CODEC.codec());
-        }
+    public static RecipeSerializer<StarComputationUpgradeRecipe> serializer() {
+        return new RecipeSerializer<>(CODEC, ByteBufCodecs.fromCodecWithRegistries(CODEC.codec()));
     }
 }

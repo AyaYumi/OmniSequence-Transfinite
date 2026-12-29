@@ -24,7 +24,6 @@ import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.network.Connection;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ChunkLevel;
@@ -77,13 +76,13 @@ class ServerRegressionFixture implements AutoCloseable {
     final void onCleanup(Runnable action) { cleanup.push(action); }
 
     final void force(ChunkPos chunk) {
-        chunks.putIfAbsent(chunk, level.getForcedChunks().contains(chunk.toLong()));
-        level.setChunkForced(chunk.x, chunk.z, true);
-        level.getChunk(chunk.x, chunk.z);
+        chunks.putIfAbsent(chunk, level.getForceLoadedChunks().contains(chunk.pack()));
+        level.setChunkForced(chunk.x(), chunk.z(), true);
+        level.getChunk(chunk.x(), chunk.z());
     }
 
     final BlockEntity place(BlockPos pos, BlockState state) {
-        force(new ChunkPos(pos));
+        force(ChunkPos.containing(pos));
         blocks.add(pos.immutable());
         level.setBlock(pos, state, 3);
         return level.getBlockEntity(pos);
@@ -128,7 +127,7 @@ class ServerRegressionFixture implements AutoCloseable {
         player.connection = new ServerGamePacketListenerImpl(server, connection, player,
                 CommonListenerCookie.createInitial(profile, false)) {
             @Override public void send(Packet<?> packet) { packets.add(packet); }
-            @Override public void send(Packet<?> packet, PacketSendListener listener) { packets.add(packet); }
+            @Override public void send(Packet<?> packet, io.netty.channel.ChannelFutureListener listener) { packets.add(packet); }
             @Override public void tick() {}
         };
         try {
@@ -177,7 +176,7 @@ class ServerRegressionFixture implements AutoCloseable {
                 var reversed = new ArrayList<>(blocks);
                 Collections.reverse(reversed);
                 for (var pos : reversed) {
-                    if (!level.hasChunkAt(pos)) force(new ChunkPos(pos));
+                    if (!level.hasChunkAt(pos)) force(ChunkPos.containing(pos));
                     MultiblockChunkLoading.release(level, pos);
                     // AE2 drops inventories even for setBlock. Remove the disposable BE first,
                     // so cleanup cannot scatter encoded patterns or packed controllers.
@@ -190,9 +189,8 @@ class ServerRegressionFixture implements AutoCloseable {
             } finally {
                 for (var entry : chunks.entrySet()) {
                     var chunk = entry.getKey();
-                    level.setChunkForced(chunk.x, chunk.z, entry.getValue());
-                    if (!entry.getValue()) level.getChunkSource().chunkMap.getDistanceManager().removeTicket(
-                            TicketType.UNKNOWN, chunk, ChunkLevel.byStatus(ChunkStatus.FULL), chunk);
+                    level.setChunkForced(chunk.x(), chunk.z(), entry.getValue());
+                    if (!entry.getValue()) level.getDataStorage().computeIfAbsent(net.minecraft.world.level.TicketStorage.TYPE).removeTicket(new net.minecraft.server.level.Ticket(TicketType.UNKNOWN, ChunkLevel.byStatus(ChunkStatus.FULL)), chunk);
                 }
             }
         }

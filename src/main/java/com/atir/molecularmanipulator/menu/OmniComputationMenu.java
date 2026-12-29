@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
@@ -12,8 +14,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 
 public final class OmniComputationMenu extends BuildingMenu {
-    private static final String ACTION_DISMANTLE = "omni_dismantle";
-    private static final String ACTION_REFRESH = "omni_refresh";
+    private static final ClientActionKey<Void> ACTION_DISMANTLE = new ClientActionKey<>("omni_dismantle");
+    private static final ClientActionKey<Void> ACTION_REFRESH = new ClientActionKey<>("omni_refresh");
 
     public static final MenuType<OmniComputationMenu> TYPE = MenuTypeBuilder
             .create(OmniComputationMenu::new, OmniComputationCoreBlockEntity.class)
@@ -66,7 +68,7 @@ public final class OmniComputationMenu extends BuildingMenu {
         positionPlayerInventory();
         registerClientAction(ACTION_DISMANTLE, this::dismantle);
         registerClientAction(ACTION_REFRESH, this::refresh);
-        registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class, value -> {
+        registerClientAction(MachineEffectMenuAccess.ACTION, ByteBufCodecs.VAR_INT, value -> {
             if (!core.isSingleBlock()) MachineEffectMenuAccess.apply(this, core, value);
         });
         dynamicEffectOverride = core.getMachineEffects().getOverride();

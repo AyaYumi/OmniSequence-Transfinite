@@ -6,10 +6,8 @@ import com.atir.molecularmanipulator.world.DetachedSignalRealm;
 import com.atir.molecularmanipulator.world.SimulationLanternLights;
 import com.atir.molecularmanipulator.world.LanternSimulation;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
@@ -28,24 +26,28 @@ import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
 public final class DetachedSignalRealmGameTests {
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
+
     public static void realmIsEmptyAndHasOneAnchorAndAnIndependentVariableClock(GameTestHelper helper) {
         var realm = realm(helper);
         DetachedSignalRealm.ensureAnchor(realm);
         helper.assertTrue(realm.getLevelData() instanceof DetachedSignalRealm.LevelData, "Realm owns its time data");
-        helper.assertTrue(realm.dimensionType().fixedTime().orElseThrow() == 18000L, "The dimension type fixes midnight");
-        realm.setDayTime(6000L);
-        helper.assertTrue(realm.getDayTime() == 18000L && !realm.isRaining(), "Commands and overworld weather cannot change eternal night");
+        helper.assertTrue(realm.dimensionType().hasFixedTime() && !realm.dimensionType().hasSkyLight()
+                        && realm.dimensionType().defaultClock().isEmpty(), "The dimension has no daylight cycle");
+        var overworld = helper.getLevel();
+        var clock = overworld.dimensionType().defaultClock().orElseThrow();
+        long previous = overworld.getDefaultClockTime();
+        try {
+            overworld.clockManager().setTotalTicks(clock, 6000L);
+            helper.assertTrue(!realm.isBrightOutside() && !realm.isRaining(), "Commands and overworld weather cannot change eternal night");
+        } finally {
+            overworld.clockManager().setTotalTicks(clock, previous);
+        }
         int blocks = 0;
         for (var pos : BlockPos.betweenClosed(-3, 60, -3, 3, 70, 3)) {
             if (!realm.getBlockState(pos).isAir()) blocks++;
@@ -63,7 +65,6 @@ public final class DetachedSignalRealmGameTests {
         });
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 750)
     public static void entitiesMachinesAndScheduledBlockTicksFollowBothTimeRates(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var realm = realm(helper);
@@ -138,24 +139,22 @@ public final class DetachedSignalRealmGameTests {
                 });
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void chunkGenerationTicketsKeepTheNormalServerLifetime(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var realm = realm(helper);
         var chunk = new ChunkPos(128, 128);
-        var ticket = TicketType.create("detached_signal_test", Comparator.comparingLong(ChunkPos::toLong), 6);
-        realm.getChunkSource().addRegionTicket(ticket, chunk, 2, chunk);
-        fixture.onCleanup(() -> realm.getChunkSource().removeRegionTicket(ticket, chunk, 2, chunk));
-        realm.getChunk(chunk.x, chunk.z);
+        var ticket = new TicketType(6, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION);
+        realm.getChunkSource().addTicketWithRadius(ticket, chunk, 2);
+        fixture.onCleanup(() -> realm.getChunkSource().removeTicketWithRadius(ticket, chunk, 2));
+        realm.getChunk(chunk.x(), chunk.z());
         helper.runAfterDelay(4, () -> {
-            helper.assertTrue(realm.getChunkSource().hasChunk(chunk.x, chunk.z),
+            helper.assertTrue(realm.getChunkSource().hasChunk(chunk.x(), chunk.z()),
                     "Six-tick chunk tickets must not expire after only four global ticks of double simulation");
             helper.assertTrue(!DetachedSignalRealm.isAdditionalTick(realm), "Additional-tick state never escapes the local tick");
             helper.succeed();
         });
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 250)
     public static void lanternVoidEntryWorksFromOverworldNetherAndEndWithoutVoidDamage(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var packets = new ArrayList<Packet<?>>();
@@ -166,7 +165,7 @@ public final class DetachedSignalRealmGameTests {
         for (var sourceKey : List.of(Level.OVERWORLD, Level.NETHER, Level.END)) {
             sequence.thenExecute(() -> {
                 var source = helper.getLevel().getServer().getLevel(sourceKey);
-                player.teleportTo(source, .5D, 100D, .5D, 0F, 0F);
+                player.teleportTo(source, .5D, 100D, .5D, java.util.Set.of(), 0F, 0F, true);
                 acknowledgeTeleport(player, packets);
                 var lantern = new ItemStack(SimulationLanternContent.ITEM.get());
                 SimulationLanternContent.setLit(lantern, true);
@@ -174,8 +173,8 @@ public final class DetachedSignalRealmGameTests {
                 LanternSimulation.action(player, LanternPayloads.CLOSE);
             }).thenIdle(21).thenExecute(() -> {
                 LanternSimulation.action(player, LanternPayloads.OPEN);
-                helper.assertTrue(LanternSimulation.isActive(player), "Native close/open activates simulation in " + sourceKey.location());
-                var source = player.serverLevel();
+                helper.assertTrue(LanternSimulation.isActive(player), "Native close/open activates simulation in " + sourceKey.identifier());
+                var source = player.level();
                 var floor = new BlockPos(8, 110, 8);
                 for (var pos : List.of(floor, floor.above(), floor.above(2))) {
                     var old = source.getBlockState(pos);
@@ -187,12 +186,12 @@ public final class DetachedSignalRealmGameTests {
                 LanternSimulation.tick(new PlayerTickEvent.Post(player));
                 player.setOnGround(false);
                 player.setHealth(1F);
-                player.setPos(.5D, player.level().getMinBuildHeight() - 33D, .5D);
+                player.setPos(.5D, player.level().getMinY() - 33D, .5D);
                 helper.assertTrue(SimulationLanternLights.illuminates(player.level(), player.getEyePosition()),
                         "Your own carried light follows you into the void");
                 helper.assertTrue(!DetachedSignalRealm.canEnter(player), "A carried lit lantern blocks entry");
                 player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                helper.assertTrue(DetachedSignalRealm.canEnter(player), "Leaving all light qualifies in " + sourceKey.location());
+                helper.assertTrue(DetachedSignalRealm.canEnter(player), "Leaving all light qualifies in " + sourceKey.identifier());
                 player.fallDistance = 100F;
                 player.setDeltaMovement(0D, -3D, 0D);
                 tickVoidTravel(player);
@@ -213,7 +212,7 @@ public final class DetachedSignalRealmGameTests {
                 player.setPos(100.5D, -97D, -80.5D);
                 tickVoidTravel(player);
                 helper.assertTrue(player.level() == source && player.position().equals(Vec3.atBottomCenterOf(floor.above())),
-                        "Signal loss returns to the last footing in " + sourceKey.location() + ", got " + player.level() + player.position());
+                        "Signal loss returns to the last footing in " + sourceKey.identifier() + ", got " + player.level() + player.position());
                 helper.assertTrue(player.getHealth() == 1F && player.fallDistance == 0F && player.getDeltaMovement().equals(Vec3.ZERO),
                         "Return preserves low health and clears velocity and fall damage");
                 helper.assertTrue(ItemStack.matches(player.getMainHandItem(), carried) && !LanternSimulation.isActive(player),
@@ -227,7 +226,7 @@ public final class DetachedSignalRealmGameTests {
     private static void acknowledgeTeleport(ServerPlayer player, List<Packet<?>> packets) {
         var teleport = packets.reversed().stream().filter(ClientboundPlayerPositionPacket.class::isInstance)
                 .map(ClientboundPlayerPositionPacket.class::cast).findFirst().orElseThrow();
-        player.connection.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(teleport.getId()));
+        player.connection.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(teleport.id()));
         packets.clear();
     }
 
@@ -237,13 +236,12 @@ public final class DetachedSignalRealmGameTests {
         NeoForge.EVENT_BUS.post(new PlayerTickEvent.Pre(player));
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE)
     public static void ordinaryVoidFallRemainsAvailableToForgivingVoid(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var player = fixture.player("ordinary-fall", fixture.origin);
         fixture.onCleanup(player::discard);
         fixture.level.addNewPlayer(player);
-        double y = fixture.level.getMinBuildHeight() - 33D;
+        double y = fixture.level.getMinY() - 33D;
         player.setPos(.5D, y, .5D);
         tickVoidTravel(player);
         double expectedY = ModList.get().isLoaded("forgivingvoid") ? 300D : y;
@@ -252,7 +250,6 @@ public final class DetachedSignalRealmGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 100)
     public static void signalLossRechecksRemovedFootingAndInterceptsFastVoidDamage(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var floor = fixture.origin;
@@ -278,7 +275,7 @@ public final class DetachedSignalRealmGameTests {
     }
 
     private static int cookingProgress(net.minecraft.world.level.block.entity.FurnaceBlockEntity furnace, ServerLevel level) {
-        return furnace.getItem(2).getCount() * 200 + furnace.saveWithFullMetadata(level.registryAccess()).getShort("CookTime");
+        return furnace.getItem(2).getCount() * 200 + furnace.saveWithFullMetadata(level.registryAccess()).getIntOr("cooking_time_spent", 0);
     }
 
     private static ServerLevel realm(GameTestHelper helper) {

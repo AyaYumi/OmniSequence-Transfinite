@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.GridHelper;
@@ -29,16 +30,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
-import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -49,28 +45,27 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
 import org.jetbrains.annotations.Nullable;
 
-@GameTestHolder(MolecularManipulator.MOD_ID)
-@PrefixGameTestTemplate(false)
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID)
 public final class PatternProviderFluidGameTests {
     private static final Map<BlockPos, FixtureStorage> STORAGE = new ConcurrentHashMap<>();
 
-    private record FixtureStorage(Level level, ItemStackHandler items, FluidTank tank) {}
+    private record FixtureStorage(Level level, ItemStacksResourceHandler items, FluidStacksResourceHandler tank) {}
 
     @SubscribeEvent
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlock(Capabilities.ItemHandler.BLOCK, (level, pos, state, entity, side) -> {
+        event.registerBlock(Capabilities.Item.BLOCK, (level, pos, state, entity, side) -> {
             var storage = storageAt(level, pos, side);
             return storage == null ? null : storage.items();
         }, Blocks.POLISHED_ANDESITE);
-        event.registerBlock(Capabilities.FluidHandler.BLOCK, (level, pos, state, entity, side) -> {
+        event.registerBlock(Capabilities.Fluid.BLOCK, (level, pos, state, entity, side) -> {
             var storage = storageAt(level, pos, side);
             return storage == null ? null : storage.tank();
         }, Blocks.POLISHED_ANDESITE);
@@ -82,14 +77,13 @@ public final class PatternProviderFluidGameTests {
         return storage != null && storage.level() == level ? storage : null;
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void jointItemAndFluidCapacity(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
                 PatternProviderBlockEntity.class);
-        var items = new ItemStackHandler(1);
-        items.setStackInSlot(0, new ItemStack(Items.COAL, 31));
-        var tank = new FluidTank(AEFluidKey.AMOUNT_BUCKET);
+        var items = new ItemStacksResourceHandler(1);
+        items.set(0, ItemResource.of(Items.COAL), 31);
+        var tank = new FluidStacksResourceHandler(1, AEFluidKey.AMOUNT_BUCKET);
         var destination = placeStorage(fixture, items, tank);
 
         var logic = provider.getLogic();
@@ -102,8 +96,8 @@ public final class PatternProviderFluidGameTests {
 
         powerProvider(fixture, provider)
                 .thenExecute(() -> {
-                    helper.assertTrue(fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, destination, Direction.EAST) == items
-                                    && fixture.level.getCapability(Capabilities.FluidHandler.BLOCK, destination, Direction.EAST) == tank,
+                    helper.assertTrue(fixture.level.getCapability(Capabilities.Item.BLOCK, destination, Direction.EAST) == items
+                                    && fixture.level.getCapability(Capabilities.Fluid.BLOCK, destination, Direction.EAST) == tank,
                             "The provider's target should expose the fixture's actual NeoForge handlers");
                     var competing = install(fixture, logic, List.of(new GenericStack(water, 250), new GenericStack(lava, 125)),
                             BigInteger.TEN);
@@ -112,10 +106,10 @@ public final class PatternProviderFluidGameTests {
                                 "Water and lava cannot share the one empty tank");
                     }
                     assertDrained(fixture, logic);
-                    helper.assertTrue(tank.isEmpty() && items.getStackInSlot(0).getCount() == 31,
+                    helper.assertTrue(tank.getResource(0).isEmpty() && ItemUtil.getStack(items, 0).getCount() == 31,
                             "A failed joint probe should leave the empty tank and the item slot unchanged");
 
-                    tank.setFluid(new FluidStack(Fluids.WATER, 100));
+                    tank.set(0, FluidResource.of(Fluids.WATER), 100);
                     var mixed = install(fixture, logic, mixedInputs, BigInteger.TEN);
                     try (var admission = capacity.omniDispatch$prepareTarget(mixed)) {
                         helper.assertTrue(admission != null && crafts.equals(admission.maximumCrafts()),
@@ -132,15 +126,15 @@ public final class PatternProviderFluidGameTests {
                     assertDrained(fixture, logic);
 
                     // The subclass retains normal insertion behavior but has no supported slot-layout proof.
-                    var nativeItems = new ItemStackHandler(1) {};
-                    tank.setFluid(FluidStack.EMPTY);
+                    var nativeItems = new ItemStacksResourceHandler(1) {};
+                    tank.set(0, FluidResource.EMPTY, 0);
                     STORAGE.put(destination, new FixtureStorage(fixture.level, nativeItems, tank));
                     fixture.level.invalidateCapabilities(destination);
                     var mixed = install(fixture, logic, mixedInputs, BigInteger.TEN);
                     try (var admission = capacity.omniDispatch$prepareTarget(mixed)) {
                         helper.assertTrue(admission == null, "The unproven handler should leave dispatch to native AE2");
                     }
-                    helper.assertTrue(tank.isEmpty() && nativeItems.getStackInSlot(0).isEmpty(),
+                    helper.assertTrue(tank.getResource(0).isEmpty() && ItemUtil.getStack(nativeItems, 0).isEmpty(),
                             "The unsupported probe should leave both handlers empty");
                     helper.assertTrue(logic.pushPattern(mixed.pattern(), mixed.unitInputs()),
                             "Native AE2 should push one craft through the same capabilities");
@@ -149,16 +143,15 @@ public final class PatternProviderFluidGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void mixedBatchUsesAllSlotsAndDeliversBulkFluid(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
                 PatternProviderBlockEntity.class);
         var logic = provider.getLogic();
-        var items = new ItemStackHandler(2_048);
-        int copies = items.getSlots() / 2 * 64;
+        var items = new ItemStacksResourceHandler(2_048);
+        int copies = items.size() / 2 * 64;
         int waterPerCraft = 250;
-        var tank = new FluidTank((copies + 1) * waterPerCraft);
+        var tank = new FluidStacksResourceHandler(1, (copies + 1) * waterPerCraft);
         placeStorage(fixture, items, tank);
         var coal = AEItemKey.of(Items.COAL);
         var gold = AEItemKey.of(Items.GOLD_INGOT);
@@ -177,23 +170,22 @@ public final class PatternProviderFluidGameTests {
                     new GenericStack(water, (long) copies * waterPerCraft));
         }).thenWaitUntil(() -> helper.assertTrue(!logic.isBusy(), "AE2 should drain all three inputs"))
                 .thenExecute(() -> {
-                    for (int slot = 0; slot < items.getSlots(); slot++) {
-                        var stack = items.getStackInSlot(slot);
-                        var expected = slot < items.getSlots() / 2 ? Items.COAL : Items.GOLD_INGOT;
+                    for (int slot = 0; slot < items.size(); slot++) {
+                        var stack = ItemUtil.getStack(items, slot);
+                        var expected = slot < items.size() / 2 ? Items.COAL : Items.GOLD_INGOT;
                         helper.assertTrue(stack.is(expected) && stack.getCount() == 64, "Incorrect delivered stack in slot " + slot);
                     }
-                    helper.assertTrue(tank.getFluid().getFluid() == Fluids.WATER && tank.getFluidAmount() == copies * waterPerCraft,
+                    helper.assertTrue(FluidUtil.getStack(tank, 0).getFluid() == Fluids.WATER && tank.getAmountAsInt(0) == copies * waterPerCraft,
                             "The target should receive exactly 16,384,000 mB of water alongside the items");
                     assertDrained(fixture, logic);
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void extendedInterfaceUsesItsFilteredAndSharedSlots(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var state = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState().setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.WEST);
         var provider = fixture.place(fixture.origin, state, PatternProviderBlockEntity.class);
-        var destination = fixture.place(fixture.origin.west(), EAESingletons.EX_INTERFACE.defaultBlockState(), InterfaceBlockEntity.class);
+        var destination = fixture.place(fixture.origin.west(), EAESingletons.EX_INTERFACE.get().defaultBlockState(), InterfaceBlockEntity.class);
         var logic = provider.getLogic();
         var config = destination.getInterfaceLogic().getConfig();
         var storage = destination.getInterfaceLogic().getStorage();
@@ -221,29 +213,28 @@ public final class PatternProviderFluidGameTests {
                 }).thenSucceed();
     }
 
-    @GameTestGenerator
-    public static List<TestFunction> appliedMekanisticsTests() {
+    public static List<MachineGameTests.TestCase> appliedMekanisticsTests() {
         if (!ModList.get().isLoaded("appmek")) return List.of();
-        return List.of(new TestFunction("defaultBatch", "reactionchamberusesallthreeinputs",
-                MolecularManipulator.MOD_ID + ":" + ServerRegressionFixture.TEMPLATE, 200, 0, true,
+        return List.of(new MachineGameTests.TestCase("defaultBatch", "reactionchamberusesallthreeinputs",
+                MolecularManipulator.MOD_ID + ":" + ServerRegressionFixture.TEMPLATE, 200,
                 PatternProviderFluidGameTests::reactionChamberUsesAllThreeInputs),
                 chemicalMachineTest("chemical_injection_chamber", Items.DIRT, "water_vapor", "minecraft:mud", 1),
                 chemicalMachineTest("osmium_compressor", Items.GLOWSTONE_DUST, "osmium", "mekanism:ingot_refined_glowstone", 1),
                 chemicalMachineTest("purification_chamber", Items.RAW_IRON, "oxygen", "mekanism:clump_iron", 2));
     }
 
-    private static TestFunction chemicalMachineTest(String machineId, Item ingredient, String chemicalId, String outputId, int outputCount) {
-        return new TestFunction("defaultBatch", machineId + "usesbothinputs", MolecularManipulator.MOD_ID + ":" + ServerRegressionFixture.TEMPLATE,
-                200, 0, true, helper -> {
+    private static MachineGameTests.TestCase chemicalMachineTest(String machineId, Item ingredient, String chemicalId, String outputId, int outputCount) {
+        return new MachineGameTests.TestCase("defaultBatch", machineId + "usesbothinputs", MolecularManipulator.MOD_ID + ":" + ServerRegressionFixture.TEMPLATE,
+                200, helper -> {
                     var fixture = new ServerRegressionFixture(helper);
                     var state = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState().setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.WEST);
                     var provider = fixture.place(fixture.origin, state, PatternProviderBlockEntity.class);
-                    var block = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("mekanism", machineId));
+                    var block = BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("mekanism", machineId));
                     var machine = fixture.place(fixture.origin.west(), block.defaultBlockState());
                     configureMekanismInputs(machine, Direction.EAST, "ITEM", "CHEMICAL");
                     var item = AEItemKey.of(ingredient);
                     var chemical = chemicalKey(fixture, chemicalId);
-                    var product = new GenericStack(AEItemKey.of(BuiltInRegistries.ITEM.get(ResourceLocation.parse(outputId))), outputCount);
+                    var product = new GenericStack(AEItemKey.of(BuiltInRegistries.ITEM.getValue(Identifier.parse(outputId))), outputCount);
                     var logic = provider.getLogic();
                     var copies = BigInteger.valueOf(37);
                     powerProvider(fixture, provider).thenExecute(() -> {
@@ -261,8 +252,8 @@ public final class PatternProviderFluidGameTests {
                     }).thenWaitUntil(() -> helper.assertTrue(!logic.isBusy(), "The machine should accept the complete queue"))
                             .thenExecute(() -> {
                                 var face = PatternProviderTarget.get(fixture.level, machine.getBlockPos(), machine, Direction.EAST, IActionSource.empty());
-                                var items = fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, machine.getBlockPos(), Direction.EAST);
-                                helper.assertTrue(items != null && item.matches(items.getStackInSlot(0)) && items.getStackInSlot(0).getCount() == 37
+                                var items = fixture.level.getCapability(Capabilities.Item.BLOCK, machine.getBlockPos(), Direction.EAST);
+                                helper.assertTrue(items != null && item.matches(ItemUtil.getStack(items, 0)) && ItemUtil.getStack(items, 0).getCount() == 37
                                                 && face != null && face.insert(chemical, 1, Actionable.SIMULATE) == 0,
                                         "All 37 items should arrive and the chemical tank should be full");
                             }).thenSucceed();
@@ -273,7 +264,7 @@ public final class PatternProviderFluidGameTests {
         var data = new CompoundTag();
         data.putString(AEKey.TYPE_FIELD, "appmek:chemical");
         data.putString("id", "mekanism:" + id);
-        var key = AEKey.fromTagGeneric(fixture.level.registryAccess(), data);
+        var key = AEKey.fromTagGeneric(TagIo.input(fixture.level.registryAccess(), data));
         fixture.helper.assertTrue(key != null, "Applied Mekanistics should decode " + id);
         return key;
     }
@@ -282,14 +273,14 @@ public final class PatternProviderFluidGameTests {
         var fixture = new ServerRegressionFixture(helper);
         var state = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState().setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.WEST);
         var provider = fixture.place(fixture.origin, state, PatternProviderBlockEntity.class);
-        var block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("mekanism:pressurized_reaction_chamber"));
+        var block = BuiltInRegistries.BLOCK.getValue(Identifier.parse("mekanism:pressurized_reaction_chamber"));
         var chamber = fixture.place(fixture.origin.west(), block.defaultBlockState());
         configureMekanismInputs(chamber, Direction.EAST, "ITEM", "FLUID", "CHEMICAL");
         var oxygen = chemicalKey(fixture, "oxygen");
         var water = AEFluidKey.of(Fluids.WATER);
         var coal = AEItemKey.of(Items.COAL);
         var inputs = List.of(new GenericStack(oxygen, 100), new GenericStack(water, 100), new GenericStack(coal, 1));
-        var sulfur = AEItemKey.of(BuiltInRegistries.ITEM.get(ResourceLocation.parse("mekanism:dust_sulfur")));
+        var sulfur = AEItemKey.of(BuiltInRegistries.ITEM.getValue(Identifier.parse("mekanism:dust_sulfur")));
         var outputs = List.of(new GenericStack(sulfur, 1), new GenericStack(chemicalKey(fixture, "hydrogen"), 100));
         var logic = provider.getLogic();
         var target = (OmniCapacityTarget) logic;
@@ -297,7 +288,7 @@ public final class PatternProviderFluidGameTests {
         powerProvider(fixture, provider).thenExecute(() -> {
             var face = PatternProviderTarget.get(fixture.level, chamber.getBlockPos(), chamber, Direction.EAST, IActionSource.empty());
             helper.assertTrue(face != null, "The reaction chamber should expose its three input channels");
-            var substrate = AEItemKey.of(BuiltInRegistries.ITEM.get(ResourceLocation.parse("mekanism:substrate")));
+            var substrate = AEItemKey.of(BuiltInRegistries.ITEM.getValue(Identifier.parse("mekanism:substrate")));
             var incompatible = List.of(new GenericStack(substrate, 1), new GenericStack(water, 100), new GenericStack(oxygen, 100));
             for (var input : incompatible) {
                 helper.assertTrue(face.insert(input.what(), input.amount(), Actionable.SIMULATE) == input.amount(),
@@ -322,10 +313,10 @@ public final class PatternProviderFluidGameTests {
             assertWestQueue(fixture, logic, new GenericStack(oxygen, 3_600), new GenericStack(water, 3_600), new GenericStack(coal, 36));
         }).thenWaitUntil(() -> helper.assertTrue(!logic.isBusy(), "The unpowered chamber should receive every input"))
                 .thenExecute(() -> {
-                    var items = fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, chamber.getBlockPos(), Direction.EAST);
-                    var fluids = fixture.level.getCapability(Capabilities.FluidHandler.BLOCK, chamber.getBlockPos(), Direction.EAST);
-                    helper.assertTrue(items != null && coal.matches(items.getStackInSlot(0)) && items.getStackInSlot(0).getCount() == 36
-                                    && fluids != null && water.matches(fluids.getFluidInTank(0)) && fluids.getFluidInTank(0).getAmount() == 10_000,
+                    var items = fixture.level.getCapability(Capabilities.Item.BLOCK, chamber.getBlockPos(), Direction.EAST);
+                    var fluids = fixture.level.getCapability(Capabilities.Fluid.BLOCK, chamber.getBlockPos(), Direction.EAST);
+                    helper.assertTrue(items != null && coal.matches(ItemUtil.getStack(items, 0)) && ItemUtil.getStack(items, 0).getCount() == 36
+                                    && fluids != null && water.matches(FluidUtil.getStack(fluids, 0)) && FluidUtil.getStack(fluids, 0).getAmount() == 10_000,
                             "The chamber should hold 36 coal and its full 10,000 mB of water");
                     try {
                         var tank = chamber.getClass().getField("inputGasTank").get(chamber);
@@ -354,7 +345,6 @@ public final class PatternProviderFluidGameTests {
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void fluidBatchStopsAtTheSignedLongBoundary(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var providerState = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
@@ -395,7 +385,7 @@ public final class PatternProviderFluidGameTests {
                 }).thenSucceed();
     }
 
-    private static BlockPos placeStorage(ServerRegressionFixture fixture, ItemStackHandler items, FluidTank tank) {
+    private static BlockPos placeStorage(ServerRegressionFixture fixture, ItemStacksResourceHandler items, FluidStacksResourceHandler tank) {
         var destination = fixture.origin.west();
         fixture.place(destination, Blocks.POLISHED_ANDESITE.defaultBlockState());
         STORAGE.put(destination, new FixtureStorage(fixture.level, items, tank));
@@ -439,21 +429,21 @@ public final class PatternProviderFluidGameTests {
         return new OmniCapacityRequest(UUID.randomUUID(), logic, pattern, unitInputs, unitOutputs, new KeyCounter(), maximum, fixture.level);
     }
 
-    private static void assertContents(GameTestHelper helper, ItemStackHandler items, FluidTank tank, int coal, int water) {
-        var stack = items.getStackInSlot(0);
-        helper.assertTrue(stack.is(Items.COAL) && stack.getCount() == coal && tank.getFluid().getFluid() == Fluids.WATER
-                        && tank.getFluidAmount() == water,
+    private static void assertContents(GameTestHelper helper, ItemStacksResourceHandler items, FluidStacksResourceHandler tank, int coal, int water) {
+        var stack = ItemUtil.getStack(items, 0);
+        helper.assertTrue(stack.is(Items.COAL) && stack.getCount() == coal && FluidUtil.getStack(tank, 0).getFluid() == Fluids.WATER
+                        && tank.getAmountAsInt(0) == water,
                 "Expected " + coal + " coal and " + water + " mB of water in the target");
     }
 
     private static void assertWestQueue(ServerRegressionFixture fixture, PatternProviderLogic logic, GenericStack... expected) {
         var saved = save(fixture, logic);
-        var queue = saved.getList(PatternProviderLogic.NBT_SEND_LIST, Tag.TAG_COMPOUND);
+        var queue = saved.getListOrEmpty(PatternProviderLogic.NBT_SEND_LIST);
         fixture.helper.assertTrue(logic.isBusy() && queue.size() == expected.length
-                        && saved.getByte(PatternProviderLogic.NBT_SEND_DIRECTION) == Direction.WEST.get3DDataValue(),
+                        && Direction.WEST.getSerializedName().equals(saved.getStringOr(PatternProviderLogic.NBT_SEND_DIRECTION, "")),
                 "The provider should own the complete batch for the west face");
         for (int index = 0; index < expected.length; index++) {
-            var actual = GenericStack.readTag(fixture.level.registryAccess(), queue.getCompound(index));
+            var actual = GenericStack.readTag(TagIo.input(fixture.level.registryAccess(), queue.getCompoundOrEmpty(index)));
             fixture.helper.assertTrue(expected[index].equals(actual),
                     "Expected " + expected[index] + " in queue entry " + index + ", got " + actual);
         }
@@ -461,14 +451,12 @@ public final class PatternProviderFluidGameTests {
 
     private static void assertDrained(ServerRegressionFixture fixture, PatternProviderLogic logic) {
         var saved = save(fixture, logic);
-        fixture.helper.assertTrue(!logic.isBusy() && saved.getList(PatternProviderLogic.NBT_SEND_LIST, Tag.TAG_COMPOUND).isEmpty()
+        fixture.helper.assertTrue(!logic.isBusy() && saved.getListOrEmpty(PatternProviderLogic.NBT_SEND_LIST).isEmpty()
                         && !saved.contains(PatternProviderLogic.NBT_SEND_DIRECTION),
                 "The idle provider should have no saved inputs or send direction");
     }
 
     private static CompoundTag save(ServerRegressionFixture fixture, PatternProviderLogic logic) {
-        var saved = new CompoundTag();
-        logic.writeToNBT(saved, fixture.level.registryAccess());
-        return saved;
+        return MachineData.write(fixture.level.registryAccess(), logic::writeToNBT);
     }
 }

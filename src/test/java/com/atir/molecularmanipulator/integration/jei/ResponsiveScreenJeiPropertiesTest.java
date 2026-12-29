@@ -93,8 +93,8 @@ class ResponsiveScreenJeiPropertiesTest {
         assertEquals(240, properties.screenHeight());
         screen.viewport(854, 480, 430, 286);
         properties = handler.apply(screen);
-        assertEquals(screen.getGuiLeft(), properties.guiLeft());
-        assertEquals(screen.getGuiTop(), properties.guiTop());
+        assertEquals(screen.getLeftPos(), properties.guiLeft());
+        assertEquals(screen.getTopPos(), properties.guiTop());
         assertEquals(430, properties.guiXSize());
         assertEquals(286, properties.guiYSize());
     }

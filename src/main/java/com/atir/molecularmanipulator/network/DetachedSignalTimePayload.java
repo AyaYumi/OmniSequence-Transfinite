@@ -10,7 +10,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** The server chooses the dimension's rate; clients use the same rate for prediction and animation. */
-@EventBusSubscriber(modid = MolecularManipulator.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = MolecularManipulator.MOD_ID)
 public record DetachedSignalTimePayload(boolean accelerated) implements CustomPacketPayload {
     public static final Type<DetachedSignalTimePayload> TYPE = new Type<>(MolecularManipulator.id("detached_signal_time"));
     public static final StreamCodec<RegistryFriendlyByteBuf, DetachedSignalTimePayload> CODEC = StreamCodec.of(

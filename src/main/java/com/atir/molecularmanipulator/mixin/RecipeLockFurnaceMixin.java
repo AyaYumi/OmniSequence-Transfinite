@@ -5,11 +5,13 @@ import com.atir.molecularmanipulator.recipelock.RecipeLocks;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.NonNullList;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.world.item.ItemStack;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import java.util.Optional;
+import net.minecraft.world.item.crafting.RecipeInput;
+import net.minecraft.world.item.crafting.RecipeManager;
+import org.spongepowered.asm.mixin.injection.At;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +20,7 @@ import org.spongepowered.asm.mixin.Mixin;
 @Mixin(AbstractFurnaceBlockEntity.class)
 public abstract class RecipeLockFurnaceMixin {
     @WrapMethod(method = "serverTick")
-    private static void recipeLock$tickAsFurnace(Level level, BlockPos pos, BlockState state,
+    private static void recipeLock$tickAsFurnace(ServerLevel level, BlockPos pos, BlockState state,
             AbstractFurnaceBlockEntity furnace, Operation<Void> original) {
         try (var scope = RecipeExecutionContext.open(furnace)) {
             original.call(level, pos, state, furnace);
@@ -26,7 +28,7 @@ public abstract class RecipeLockFurnaceMixin {
     }
 
     @WrapMethod(method = "getTotalCookTime")
-    private static int recipeLock$timeAsFurnace(Level level, AbstractFurnaceBlockEntity furnace,
+    private static int recipeLock$timeAsFurnace(ServerLevel level, AbstractFurnaceBlockEntity furnace,
             Operation<Integer> original) {
         // setItem also queries this outside serverTick; do not let its CachedCheck escape ownership.
         try (var scope = RecipeExecutionContext.open(furnace)) {
@@ -34,16 +36,13 @@ public abstract class RecipeLockFurnaceMixin {
         }
     }
 
-    @WrapMethod(method = "canBurn")
-    private static boolean recipeLock$checkBeforeFuelOrInput(RegistryAccess registries, RecipeHolder<?> recipe,
-            NonNullList<ItemStack> inventory, int maxStackSize, AbstractFurnaceBlockEntity furnace,
-            Operation<Boolean> original) {
-        Level level = furnace.getLevel();
-        if (recipe != null && level != null && !level.isClientSide && RecipeLocks.hasRules(level)
-                && !RecipeLocks.allowed(furnace, recipe)) {
-            return false;
-        }
-        // NeoForge 21.1's burn also calls canBurn, so direct cached execution is checked again.
-        return original.call(registries, recipe, inventory, maxStackSize, furnace);
+    // 26.1 resolves the output before canBurn; check the holder while it is still available.
+    @WrapOperation(method = "serverTick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/crafting/RecipeManager$CachedCheck;getRecipeFor(Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/server/level/ServerLevel;)Ljava/util/Optional;"))
+    private static Optional<RecipeHolder<?>> recipeLock$checkBeforeFuelOrInput(RecipeManager.CachedCheck<?, ?> check,
+            RecipeInput input, ServerLevel level, Operation<Optional<RecipeHolder<?>>> original,
+            ServerLevel serverLevel, BlockPos pos, BlockState state, AbstractFurnaceBlockEntity furnace) {
+        var recipe = original.call(check, input, level);
+        return RecipeLocks.hasRules(level) ? recipe.filter(holder -> RecipeLocks.allowed(furnace, holder)) : recipe;
     }
 }

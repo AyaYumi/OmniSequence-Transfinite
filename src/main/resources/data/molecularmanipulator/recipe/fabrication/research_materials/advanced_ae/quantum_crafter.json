@@ -8,27 +8,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_accelerator"
-      },
+      "ingredient": "advanced_ae:quantum_accelerator",
       "count": 2
     },
     {
-      "ingredient": {
-        "item": "ae2:cell_component_64k"
-      },
+      "ingredient": "ae2:cell_component_64k",
       "count": 2
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:shattered_singularity"
-      },
+      "ingredient": "advanced_ae:shattered_singularity",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_unit"
-      },
+      "ingredient": "advanced_ae:quantum_unit",
       "count": 1
     }
   ],
@@ -39,6 +31,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

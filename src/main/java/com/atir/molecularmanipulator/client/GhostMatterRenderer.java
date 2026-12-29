@@ -9,20 +9,20 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import com.atir.molecularmanipulator.client.render.EffectBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.AABB;
 
 /** Sparse, diffuse detection mist with a slow shared breathing glow above the solid crystal deposit. */
-public final class GhostMatterRenderer implements BlockEntityRenderer<GhostMatterBlockEntity> {
-    private static final ResourceLocation MIST = MolecularManipulator.id("textures/effect/ghost_matter_mist.png");
+public final class GhostMatterRenderer implements EffectBlockRenderer<GhostMatterBlockEntity> {
+    private static final Identifier MIST = MolecularManipulator.id("textures/effect/ghost_matter_mist.png");
     private final WeakHashMap<GhostMatterBlockEntity, Visibility> visibility = new WeakHashMap<>();
 
     private static final class Visibility {
@@ -89,7 +89,7 @@ public final class GhostMatterRenderer implements BlockEntityRenderer<GhostMatte
     private static void vertex(VertexConsumer buffer, PoseStack.Pose pose, float x, float y,
             float u, float v, float alpha) {
         buffer.addVertex(pose, x, y, 0).setColor(.18F, 1F, .72F, alpha).setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 0, 1);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(pose, 0, 0, 1);
     }
 
     @Override public int getViewDistance() { return 48; }

@@ -18,9 +18,9 @@ import java.util.Objects;
 import java.util.TreeMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.level.Level;
 
 /** Server-resolved outputs in current research-list order; contains no cached team/network authorization. */
@@ -30,7 +30,7 @@ public record StarComputationRecipeCatalog(List<List<Entry>> nodes) implements P
     public static final int MAX_OUTPUTS_PER_RECIPE = MatterFabricationRecipe.MAX_OUTPUTS * 2 + 1;
     public static final StarComputationRecipeCatalog EMPTY = new StarComputationRecipeCatalog(List.of());
 
-    public record Entry(ResourceLocation id, boolean present, List<GenericStack> outputs) {
+    public record Entry(Identifier id, boolean present, List<GenericStack> outputs) {
         public Entry {
             Objects.requireNonNull(id);
             outputs = List.copyOf(outputs);
@@ -63,7 +63,7 @@ public record StarComputationRecipeCatalog(List<List<Entry>> nodes) implements P
         for (var entries : nodes) {
             buffer.writeVarInt(entries.size());
             for (var entry : entries) {
-                buffer.writeResourceLocation(entry.id());
+                buffer.writeIdentifier(entry.id());
                 buffer.writeBoolean(entry.present());
                 buffer.writeVarInt(entry.outputs().size());
                 for (var output : entry.outputs()) GenericStack.STREAM_CODEC.encode(buffer, output);
@@ -80,7 +80,7 @@ public record StarComputationRecipeCatalog(List<List<Entry>> nodes) implements P
             int size = boundedSize(buffer, MAX_RECIPES_PER_NODE);
             var entries = new ArrayList<Entry>(size);
             for (int index = 0; index < size; index++) {
-                var id = buffer.readResourceLocation();
+                var id = buffer.readIdentifier();
                 boolean present = buffer.readBoolean();
                 int outputCount = boundedSize(buffer, MAX_OUTPUTS_PER_RECIPE);
                 var outputs = new ArrayList<GenericStack>(outputCount);
@@ -100,7 +100,7 @@ public record StarComputationRecipeCatalog(List<List<Entry>> nodes) implements P
         return size;
     }
 
-    private static Entry resolve(ResourceLocation id, RecipeHolder<?> holder, HolderLookup.Provider registries) {
+    private static Entry resolve(Identifier id, RecipeHolder<?> holder, Level level) {
         var outputs = new ArrayList<GenericStack>();
         if (holder != null) {
             if (holder.value() instanceof MatterFabricationRecipe recipe) {
@@ -113,16 +113,16 @@ public record StarComputationRecipeCatalog(List<List<Entry>> nodes) implements P
                 outputs.addAll(recipe.aeOutputs());
             } else {
                 // A data pack can replace a gated recipe with an ordinary crafting recipe.
-                var stack = holder.value().getResultItem(registries);
+                var stack = com.atir.molecularmanipulator.crafting.MatterRecipeBridge.displayResult(level, holder.value());
                 if (!stack.isEmpty()) outputs.add(new GenericStack(AEItemKey.of(stack), stack.getCount()));
             }
         }
         return new Entry(id, holder != null, outputs);
     }
 
-    /** Menu-local, server-only definition cache. Reload can replace holders without replacing RecipeManager. */
+    /** Menu-local, server-only definition cache. Reload can replace holders without replacing RecipeMap. */
     public static final class ServerCache {
-        private RecipeManager manager;
+        private RecipeMap manager;
         private Collection<RecipeHolder<?>> source;
         private long generation = Long.MIN_VALUE;
         private StarResearchNodes.Catalog directory;
@@ -134,35 +134,35 @@ public record StarComputationRecipeCatalog(List<List<Entry>> nodes) implements P
 
         /** Pass the same directory used for GuiSync 28 so every preview index addresses that exact list. */
         public StarComputationRecipeCatalog get(Level level, StarResearchNodes.Catalog currentNodes, long tick) {
-            var current = level.getRecipeManager();
-            var currentSource = current.getRecipes();
+            var current = PatternRecipeReloads.recipes(level);
+            var currentSource = current.values();
             long currentGeneration = PatternRecipeReloads.generation();
             // Cheap identity checks run every call; no polling delay may publish previews for a stale node list.
             if (current == manager && source == currentSource && generation == currentGeneration
                     && directory == currentNodes) return catalog;
 
-            var recipes = new TreeMap<ResourceLocation, RecipeHolder<?>>();
-            for (var holder : currentSource) recipes.put(holder.id(), holder);
-            // Imported fabrication holders are outside RecipeManager and also inherit their source ID's locks.
-            for (var holder : MatterRecipeIndex.get(level).fabrication()) recipes.putIfAbsent(holder.id(), holder);
+            var recipes = new TreeMap<Identifier, RecipeHolder<?>>();
+            for (var holder : currentSource) recipes.put(holder.id().identifier(), holder);
+            // Imported fabrication holders are outside RecipeMap and also inherit their source ID's locks.
+            for (var holder : MatterRecipeIndex.get(level).fabrication()) recipes.putIfAbsent(holder.id().identifier(), holder);
             // Preserve diagnostics for missing exact targets, but let RecipeLocks decide whether selectors match.
             for (var holder : currentSource) if (holder.value() instanceof RecipeLockRecipe lock && lock.match() != null) {
                 for (var id : lock.match().recipeIds()) recipes.putIfAbsent(id, null);
             }
 
-            var byNode = new LinkedHashMap<ResourceLocation, List<Entry>>();
+            var byNode = new LinkedHashMap<Identifier, List<Entry>>();
             currentNodes.nodes().keySet().forEach(id -> byNode.put(id, new ArrayList<>()));
             for (var recipe : recipes.entrySet()) {
                 var holder = recipe.getValue();
                 var requirements = holder == null ? RecipeLocks.requirements(level, recipe.getKey())
                         : RecipeLocks.requirements(level, holder);
-                var matchingNodes = new LinkedHashSet<ResourceLocation>();
+                var matchingNodes = new LinkedHashSet<Identifier>();
                 for (var rule : requirements) matchingNodes.addAll(rule.nodes());
                 Entry resolved = null;
                 for (var id : matchingNodes) {
                     var entries = byNode.get(id);
                     if (entries == null || entries.size() >= MAX_RECIPES_PER_NODE) continue;
-                    if (resolved == null) resolved = resolve(recipe.getKey(), holder, level.registryAccess());
+                    if (resolved == null) resolved = resolve(recipe.getKey(), holder, level);
                     entries.add(resolved);
                 }
             }

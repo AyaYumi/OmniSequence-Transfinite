@@ -7,15 +7,9 @@
     "QSQ"
   ],
   "key": {
-    "Q": {
-      "item": "ae2:quartz_block"
-    },
-    "S": {
-      "item": "ae2:sky_stone_block"
-    },
-    "P": {
-      "item": "ae2:logic_processor"
-    }
+    "Q": "ae2:quartz_block",
+    "S": "ae2:sky_stone_block",
+    "P": "ae2:logic_processor"
   },
   "result": {
     "id": "molecularmanipulator:matter_fabrication_casing",

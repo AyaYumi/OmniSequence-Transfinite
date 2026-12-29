@@ -23,12 +23,12 @@ public final class WirelessContent {
             COMPONENTS.register("sequence_wireless_binding", () -> DataComponentType.<CompoundTag>builder()
                     .persistent(CompoundTag.CODEC).networkSynchronized(ByteBufCodecs.COMPOUND_TAG).build());
     public static final DeferredBlock<SequenceWirelessHubBlock> HUB =
-            ModContent.BLOCKS.register("sequence_wireless_hub", SequenceWirelessHubBlock::new);
-    public static final DeferredItem<BlockItem> HUB_ITEM = ModContent.ITEMS.register("sequence_wireless_hub",
-            () -> new BlockItem(HUB.get(), new Item.Properties()));
+            ModContent.BLOCKS.registerBlock("sequence_wireless_hub", SequenceWirelessHubBlock::new);
+    public static final DeferredItem<BlockItem> HUB_ITEM = ModContent.ITEMS.registerItem("sequence_wireless_hub",
+            props -> new BlockItem(HUB.get(), props.useBlockDescriptionPrefix()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SequenceWirelessHubBlockEntity>> HUB_BE =
-            ModContent.BLOCK_ENTITIES.register("sequence_wireless_hub", () -> BlockEntityType.Builder.of(
-                    SequenceWirelessHubBlockEntity::new, HUB.get()).build(null));
+            ModContent.BLOCK_ENTITIES.register("sequence_wireless_hub", () -> new BlockEntityType<>(
+                    SequenceWirelessHubBlockEntity::new, HUB.get()));
 
     private WirelessContent() {}
 

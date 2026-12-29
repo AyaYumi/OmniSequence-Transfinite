@@ -248,8 +248,8 @@ class OmniCpuDispatchLedgerTest {
         assertTrue(ledger.paused());
         assertEquals(BigInteger.valueOf(7), ledger.finalStock().get(OUTPUT));
         var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-        var intent = ledger.write(registries).getList("deliveryIntent", net.minecraft.nbt.Tag.TAG_COMPOUND);
-        assertEquals("3", intent.getCompound(0).getString("amount"));
+        var intent = ledger.write(registries).getListOrEmpty("deliveryIntent");
+        assertEquals("3", intent.getCompoundOrEmpty(0).getString("amount").orElseThrow());
     }
     @Test void ordinaryOverflowExactFlagAndInterruptedStageSurviveReload() {
         var ledger = new OmniCpuDispatchLedger(); var waiting = window();

@@ -10,10 +10,10 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import org.objectweb.asm.Opcodes;
+import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,8 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Register this class and each nested mixin in the mixin configuration's client list. */
 @Mixin(MultiPlayerGameMode.class)
 public abstract class LanternClientInventoryMixin {
-    @Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
-    private void lantern$click(int containerId, int slotId, int button, ClickType type,
+    @Inject(method = "handleContainerInput", at = @At("HEAD"), cancellable = true)
+    private void lantern$click(int containerId, int slotId, int button, ContainerInput type,
             Player player, CallbackInfo ci) {
         if (containerId == player.containerMenu.containerId
                 && LanternInventoryLock.blocksClick(player, player.containerMenu, slotId, button, type)) {
@@ -53,8 +53,8 @@ public abstract class LanternClientInventoryMixin {
         }
     }
 
-    @Inject(method = "handlePickItem", at = @At("HEAD"), cancellable = true)
-    private void lantern$pick(int inventorySlot, CallbackInfo ci) {
+    @Inject(method = {"handlePickItemFromBlock", "handlePickItemFromEntity"}, at = @At("HEAD"), cancellable = true)
+    private void lantern$pick(CallbackInfo ci) {
         Player player = Minecraft.getInstance().player;
         if (player != null && LanternInventoryLock.locksMainHand(player)) {
             LanternInventoryLock.message(player);
@@ -64,8 +64,8 @@ public abstract class LanternClientInventoryMixin {
 
     @Mixin(Minecraft.class)
     public abstract static class HotbarKeys {
-        @WrapOperation(method = "handleKeybinds", at = @At(value = "FIELD",
-                target = "Lnet/minecraft/world/entity/player/Inventory;selected:I", opcode = Opcodes.PUTFIELD))
+        @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/world/entity/player/Inventory;setSelectedSlot(I)V"))
         private void lantern$select(Inventory inventory, int selected, Operation<Void> original) {
             if (LanternInventoryLock.blocksSelection(inventory.player, selected)) {
                 LanternInventoryLock.message(inventory.player);
@@ -74,7 +74,7 @@ public abstract class LanternClientInventoryMixin {
             }
         }
 
-        @Inject(method = "pickBlock", at = @At("HEAD"), cancellable = true)
+        @Inject(method = "pickBlockOrEntity", at = @At("HEAD"), cancellable = true)
         private void lantern$pickBlock(CallbackInfo ci) {
             Player player = ((Minecraft) (Object) this).player;
             if (player != null && LanternInventoryLock.locksMainHand(player)) {
@@ -84,17 +84,22 @@ public abstract class LanternClientInventoryMixin {
         }
     }
 
+    @Mixin(MouseHandler.class)
+    public abstract static class HotbarScroll {
+        @WrapOperation(method = "onScroll", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/world/entity/player/Inventory;setSelectedSlot(I)V"))
+        private void lantern$scroll(Inventory inventory, int selected, Operation<Void> original) {
+            if (LanternInventoryLock.blocksSelection(inventory.player, selected)) {
+                LanternInventoryLock.message(inventory.player);
+            } else {
+                original.call(inventory, selected);
+            }
+        }
+    }
+
     @Mixin(Inventory.class)
     public abstract static class Hotbar {
         @Shadow @Final public Player player;
-
-        @Inject(method = "swapPaint", at = @At("HEAD"), cancellable = true)
-        private void lantern$scroll(double direction, CallbackInfo ci) {
-            if (direction != 0 && LanternInventoryLock.locksMainHand(player)) {
-                LanternInventoryLock.message(player);
-                ci.cancel();
-            }
-        }
 
         @Inject(method = "removeFromSelected", at = @At("HEAD"), cancellable = true)
         private void lantern$drop(boolean fullStack, CallbackInfoReturnable<ItemStack> cir) {
@@ -108,7 +113,7 @@ public abstract class LanternClientInventoryMixin {
     @Mixin(CreativeModeInventoryScreen.class)
     public abstract static class CreativeScreen {
         @Inject(method = "slotClicked", at = @At("HEAD"), cancellable = true)
-        private void lantern$creativeClick(Slot slot, int slotId, int button, ClickType type, CallbackInfo ci) {
+        private void lantern$creativeClick(Slot slot, int slotId, int button, ContainerInput type, CallbackInfo ci) {
             Player player = Minecraft.getInstance().player;
             if (player == null || !LanternSimulation.isActive(player)) {
                 return;
@@ -116,7 +121,7 @@ public abstract class LanternClientInventoryMixin {
             AbstractContainerMenu menu = ((CreativeModeInventoryScreen) (Object) this).getMenu();
             // SlotWrapper delegates getSlotIndex(); its own menu index can be unset.
             if (LanternInventoryLock.blocksClick(player, menu, slot, button, type)
-                    || type == ClickType.THROW && slot != null && LanternInventoryLock.isLantern(slot.getItem())) {
+                    || type == ContainerInput.THROW && slot != null && LanternInventoryLock.isLantern(slot.getItem())) {
                 LanternInventoryLock.message(player);
                 ci.cancel();
             }

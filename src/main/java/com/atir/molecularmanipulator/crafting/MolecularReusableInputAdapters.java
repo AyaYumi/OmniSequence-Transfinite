@@ -191,7 +191,7 @@ public final class MolecularReusableInputAdapters {
         }
         ItemStack stack = itemKey.toStack();
         return hasFiniteMutableDurability(stack)
-                && stack.hasCraftingRemainingItem()
+                && stack.getItem().getCraftingRemainder(stack) != null
                 && !hasUnbreaking(stack);
     }
 

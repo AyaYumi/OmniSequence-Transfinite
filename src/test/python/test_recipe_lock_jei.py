@@ -3,13 +3,10 @@
 Run: python -B src/test/python/test_recipe_lock_jei.py -v
 Fixtures use these environment overrides, or exact-version NeoForge JEI Gradle cache entries
 under GRADLE_USER_HOME (default: Path.home() / ".gradle"):
-  RECIPE_LOCK_JEI_OLD_JAR: JEI 19.27.0.340
-  RECIPE_LOCK_JEI_INSTALLED_JAR: JEI 19.56.0.441
-  RECIPE_LOCK_JEI_PREVIOUS_JAR: JEI 19.70.0.469
-  RECIPE_LOCK_JEI_LATEST_JAR: JEI 19.76.1.484
+  RECIPE_LOCK_JEI_JAR: the project's JEI build from gradle.properties
 Missing cached jars are explicit per-version skips; overrides must exist and present jars must validate.
 No fixtures are downloaded or changed. These static tests do NOT perform Mixin transformation,
-JVM linking, or tooltip behavior tests. For actual Mixin transformation and Java 21 linking, use
+JVM linking, or tooltip behavior tests. For actual Mixin transformation and Java 25 linking, use
 python -B src/test/python/run_jei_mixin_smoke.py --runtime all (requested runtimes must be available).
 """
 
@@ -32,24 +29,19 @@ CATEGORY = "mezz/jei/api/recipe/category/IRecipeCategory"
 VIEW = "mezz/jei/api/gui/ingredient/IRecipeSlotView"
 DRAWABLE = "mezz/jei/api/gui/ingredient/IRecipeSlotDrawable"
 BUILDER = "Lmezz/jei/api/gui/builder/ITooltipBuilder;"
-TYPED = "Lmezz/jei/api/ingredients/ITypedIngredient;"
-DRAW_DESC = "(Lnet/minecraft/client/gui/GuiGraphics;II)V"
-LEGACY = ("getTooltip", "(" + BUILDER + TYPED + ")V")
-MODERN = ("addTooltip", "(" + BUILDER + ")V")
+INGREDIENT = "Lmezz/jei/library/ingredients/SlotIngredient;"
+DRAW_DESC = "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V"
+SLOT_TOOLTIP = ("addTooltip", "(" + BUILDER + ")V")
 CATEGORY_TOOLTIP = ("getTooltip", "(" + BUILDER + "Ljava/lang/Object;"
                     "Lmezz/jei/api/gui/ingredient/IRecipeSlotsView;DD)V")
 CATEGORY_TARGET = "L" + CATEGORY + ";" + "".join(CATEGORY_TOOLTIP)
 RICH_CALLBACK = ("mezz/jei/api/gui/ingredient/IRecipeSlotRichTooltipCallback", "onRichTooltip",
                  "(L" + VIEW + ";" + BUILDER + ")V")
+VERSIONS = dict(re.findall(r"^(minecraft_version|jei_version)=(\S+)",
+                           (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M))
 RUNTIMES = {
-    "19.27.0.340": ("RECIPE_LOCK_JEI_OLD_JAR",
-                    cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.27.0.340"), LEGACY),
-    "19.56.0.441": ("RECIPE_LOCK_JEI_INSTALLED_JAR",
-                    cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.56.0.441"), MODERN),
-    "19.70.0.469": ("RECIPE_LOCK_JEI_PREVIOUS_JAR",
-                    cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.70.0.469"), MODERN),
-    "19.76.1.484": ("RECIPE_LOCK_JEI_LATEST_JAR",
-                    cached_jar("mezz.jei", "jei-1.21.1-neoforge", "19.76.1.484"), MODERN),
+    VERSIONS["jei_version"]: ("RECIPE_LOCK_JEI_JAR", cached_jar(
+        "mezz.jei", f"jei-{VERSIONS['minecraft_version']}-neoforge", VERSIONS["jei_version"])),
 }
 
 
@@ -85,18 +77,6 @@ def body(text, declaration):
 class JeiContract(ClassContract):
     """Reuse the class reader, adding only exact overloads and lambda bootstrap edges."""
 
-    def __init__(self, data):
-        super().__init__(data)
-        self.bootstraps = []
-        for _ in range(self.u2()):
-            attribute, length = self.utf(self.u2()), self.u4()
-            end = self.pos + length
-            if attribute == "BootstrapMethods":
-                for _ in range(self.u2()):
-                    handle = self.u2()
-                    self.bootstraps.append((handle, [self.u2() for _ in range(self.u2())]))
-            self.pos = end
-
     def method(self, key):
         return (key, self.methods[key]) if isinstance(key, tuple) else super().method(key)
 
@@ -107,11 +87,7 @@ class JeiContract(ClassContract):
                 yield pos, ref
             elif op == 186:
                 dynamic = self.cp[struct.unpack_from(">H", code, pos + 1)[0]][1]
-                bootstrap, args = self.bootstraps[dynamic[0]]
-                bootstrap_ref = self.ref(struct.unpack_from(">H", self.cp[bootstrap][1], 1)[0])
-                if bootstrap_ref[0] != "java/lang/invoke/LambdaMetafactory":
-                    continue
-                for argument in args:
+                for argument in self.bootstraps[dynamic[0]]:
                     tag, value = self.cp[argument]
                     if tag == 15:  # The actual lambda implementation handle, not a name-based guess.
                         yield pos, self.ref(struct.unpack_from(">H", value, 1)[0])
@@ -133,24 +109,16 @@ class JeiContract(ClassContract):
 
 
 class JeiWiringTests(unittest.TestCase):
-    def test_slot_hooks_keep_exact_selectors_fail_loud_group_and_output_only_real_append(self):
+    def test_slot_hook_has_exact_selector_required_injection_and_output_only_real_append(self):
         text = source("JeiRecipeLockSlotMixin")
-        hooks, groups = list(annotations(text, "Inject")), list(annotations(text, "Group"))
-        self.assertEqual(2, len(hooks))
-        self.assertEqual(2, len(groups))
-        self.assertCountEqual([LEGACY, MODERN], [method_key(selector(ann)) for ann, _ in hooks])
-        for (ann, declaration), (group, grouped_declaration) in zip(hooks, groups):
-            with self.subTest(hook=selector(ann)):
-                self.assertTrue(grouped_declaration.endswith(declaration), "Group must bind to this injector")
-                self.assertEqual('name = "molecularmanipulator$researchTooltip", min = 1, max = 1',
-                                 " ".join(group.split()))
-                self.assertRegex(ann, r'at\s*=\s*@At\("TAIL"\)')
-                self.assertRegex(ann, r"\brequire\s*=\s*0\b")
-                self.assertEqual((False, method_key(selector(ann))[1], "CallbackInfo"),
-                                 handler_signature(text, declaration))
-                self.assertEqual(
-                    "if (((IRecipeSlotView) this).getRole() == RecipeIngredientRole.OUTPUT) { "
-                    "RecipeLockTooltips.appendCurrentRecipe(tooltip::add); }", body(text, declaration))
+        (ann, declaration), = annotations(text, "Inject")
+        self.assertEqual(SLOT_TOOLTIP, method_key(selector(ann)))
+        self.assertRegex(ann, r'at\s*=\s*@At\("TAIL"\)')
+        self.assertNotRegex(ann, r"\brequire\s*=\s*0\b")
+        self.assertEqual((False, SLOT_TOOLTIP[1], "CallbackInfo"), handler_signature(text, declaration))
+        self.assertEqual(
+            "if (((IRecipeSlotView) this).getRole() == RecipeIngredientRole.OUTPUT) { "
+            "RecipeLockTooltips.appendCurrentRecipe(tooltip::add); }", body(text, declaration))
         self.assertEqual(VIEW.replace("/", "."), imports_for(text)["IRecipeSlotView"])
         self.assertEqual("mezz.jei.api.recipe.RecipeIngredientRole", imports_for(text)["RecipeIngredientRole"])
 
@@ -180,7 +148,7 @@ class JeiWiringTests(unittest.TestCase):
 
 class JeiRuntimeContractTests(unittest.TestCase):
     def fixture(self, version):
-        env, fallback, _ = RUNTIMES[version]
+        env, fallback = RUNTIMES[version]
         configured = os.environ.get(env)
         if configured is not None and not configured.strip():
             self.fail(f"{env} is empty; set it to the JEI {version} JAR or unset it to use the cache")
@@ -205,36 +173,32 @@ class JeiRuntimeContractTests(unittest.TestCase):
 
     def test_exactly_one_slot_hook_matches_and_native_draw_reaches_it_including_real_lambdas(self):
         hooks = [method_key(selector(ann)) for ann, _ in annotations(source("JeiRecipeLockSlotMixin"), "Inject")]
-        for version, (_, _, expected) in RUNTIMES.items():
+        for version in RUNTIMES:
             with self.subTest(version=version):
                 slot = self.fixture(version)[SLOT]
                 matches = [hook for hook in hooks if hook in slot.methods]
-                self.assertEqual([expected], matches, "Group must match one hook, never zero or two")
-                self.assertEqual(2, slot.methods[expected][0] & 15, "Expected a private instance tooltip method")
+                self.assertEqual([SLOT_TOOLTIP], matches, "The slot tooltip hook must resolve exactly once")
+                self.assertEqual(2, slot.methods[SLOT_TOOLTIP][0] & 15, "Expected a private instance tooltip method")
                 self.assertEqual(("drawTooltip", DRAW_DESC), slot.method("drawTooltip")[0])
-                path = slot.path_to(("drawTooltip", DRAW_DESC), expected)
+                path = slot.path_to(("drawTooltip", DRAW_DESC), SLOT_TOOLTIP)
                 self.assertTrue(path, "Existing target alone is insufficient: native hover must reach it")
-                if expected == LEGACY:
-                    self.assertTrue(any(key[0].startswith("lambda$drawTooltip$") for key in path))
-                else:
-                    self.assertEqual([("drawTooltip", DRAW_DESC), expected], path)
+                self.assertEqual([("drawTooltip", DRAW_DESC), SLOT_TOOLTIP], path)
                 self.assertIn(VIEW, slot.interfaces)
                 self.assertIn(("getRole", "()Lmezz/jei/api/recipe/RecipeIngredientRole;"), slot.methods)
 
     def test_chosen_tail_is_after_native_rich_tooltip_callbacks_not_the_new_ingredient_only_helper(self):
-        for version, (_, _, selected) in RUNTIMES.items():
+        for version in RUNTIMES:
             with self.subTest(version=version):
                 slot = self.fixture(version)[SLOT]
-                instructions = list(slot.instructions(selected))
+                instructions = list(slot.instructions(SLOT_TOOLTIP))
                 callbacks = [pos for pos, op, ref in instructions if op == 185 and ref == RICH_CALLBACK]
                 returns = [pos for pos, op, _ in instructions if op == 177]
                 self.assertEqual(1, len(callbacks))
                 self.assertEqual([instructions[-1][0]], returns, "Single final TAIL after the callback loop")
                 self.assertLess(callbacks[0], returns[0])
-                if selected == MODERN:
-                    ingredient_only = ("addIngredientTooltip", "(" + BUILDER + TYPED + ")V")
-                    self.assertTrue(slot.path_to(selected, ingredient_only))
-                    self.assertNotIn(RICH_CALLBACK, slot.references(ingredient_only))
+                ingredient_only = ("addIngredientTooltip", "(" + BUILDER + INGREDIENT + ")V")
+                self.assertTrue(slot.path_to(SLOT_TOOLTIP, ingredient_only))
+                self.assertNotIn(RICH_CALLBACK, slot.references(ingredient_only))
 
     def test_layout_descriptors_shadows_and_category_invoke_are_valid_in_every_runtime(self):
         text = source("JeiRecipeLockLayoutMixin")
@@ -260,7 +224,7 @@ class JeiRuntimeContractTests(unittest.TestCase):
                 self.assertTrue(layout.path_to(draw, hits[0]), "The visible hover must reach the hooked call")
                 self.assertIn((DRAWABLE, "drawTooltip", DRAW_DESC), layout.references(draw))
                 self.assertEqual(1, category.methods[CATEGORY_TOOLTIP][0] & 15)
-                registry_name = ("getRegistryName", "(Ljava/lang/Object;)Lnet/minecraft/resources/ResourceLocation;")
+                registry_name = ("getRegistryName", "(Ljava/lang/Object;)Lnet/minecraft/resources/Identifier;")
                 self.assertEqual(1, category.methods[registry_name][0] & 15)
                 self.assertIn(("drawTooltip", DRAW_DESC), contracts[DRAWABLE].methods)
                 self.assertIn(("getRole", "()Lmezz/jei/api/recipe/RecipeIngredientRole;"), contracts[VIEW].methods)

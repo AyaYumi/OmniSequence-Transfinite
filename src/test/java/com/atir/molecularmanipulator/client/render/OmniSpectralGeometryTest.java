@@ -2,9 +2,7 @@ package com.atir.molecularmanipulator.client.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import net.minecraft.world.phys.Vec3;
@@ -46,15 +44,10 @@ class OmniSpectralGeometryTest {
 
     @Test
     void builtInSpectralResourcesMatchThePositionColorContract() throws Exception {
-        try (var stream = getClass().getResourceAsStream(
-                "/assets/molecularmanipulator/shaders/core/molecular_spectral.json")) {
-            assertNotNull(stream);
-            var json = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
-                    .getAsJsonObject();
-            assertEquals("molecularmanipulator:omni_effect", json.get("vertex").getAsString());
-            assertEquals("molecularmanipulator:molecular_spectral", json.get("fragment").getAsString());
-            assertTrue(json.getAsJsonArray("samplers").isEmpty());
-        }
+        var pipeline = OmniRenderLayers.molecularSpectralDepth().pipeline();
+        assertEquals("molecularmanipulator:core/omni_effect", pipeline.getVertexShader().toString());
+        assertEquals("molecularmanipulator:core/molecular_spectral", pipeline.getFragmentShader().toString());
+        assertTrue(pipeline.getSamplers().isEmpty());
         String vertex = resource("omni_effect.vsh");
         String fragment = resource("molecular_spectral.fsh");
         assertTrue(vertex.contains("in vec3 Position;"));
@@ -64,7 +57,7 @@ class OmniSpectralGeometryTest {
             assertTrue(vertex.contains(varying));
             assertTrue(fragment.contains(varying));
         }
-        assertTrue(fragment.contains("uniform float GameTime;"));
+        assertTrue(fragment.contains("#moj_import <minecraft:globals.glsl>"));
         assertTrue(fragment.contains("dFdx(viewPosition)"));
         assertTrue(fragment.contains("dFdy(viewPosition)"));
         assertFalse(fragment.contains("sampler2D"));

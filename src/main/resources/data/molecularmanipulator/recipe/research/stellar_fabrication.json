@@ -6,27 +6,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:black_hole"
-      },
+      "ingredient": "molecularmanipulator:black_hole",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:white_hole"
-      },
+      "ingredient": "molecularmanipulator:white_hole",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:event_horizon_lens"
-      },
+      "ingredient": "molecularmanipulator:event_horizon_lens",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:spacetime_anchor_pillar"
-      },
+      "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
       "count": 64
     }
   ],
@@ -53,27 +45,19 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 32
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 8
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 128
         }
       ]
@@ -83,27 +67,19 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 16
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 256
         }
       ]
@@ -113,27 +89,19 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 32
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 512
         }
       ]
@@ -143,27 +111,19 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 1024
         }
       ]
@@ -173,27 +133,19 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 2048
         }
       ]
@@ -203,27 +155,19 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 4096
         }
       ]
@@ -233,27 +177,19 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 8192
         }
       ]
@@ -263,27 +199,19 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:black_hole"
-          },
+          "ingredient": "molecularmanipulator:black_hole",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:white_hole"
-          },
+          "ingredient": "molecularmanipulator:white_hole",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:event_horizon_lens"
-          },
+          "ingredient": "molecularmanipulator:event_horizon_lens",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:spacetime_anchor_pillar"
-          },
+          "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
           "count": 16384
         }
       ]

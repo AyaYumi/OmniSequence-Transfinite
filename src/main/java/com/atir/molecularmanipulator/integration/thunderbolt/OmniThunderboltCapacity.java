@@ -8,7 +8,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityAdmission;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
-import com.atir.molecularmanipulator.mixin.ExactExecutingJobAccessor;
+import com.atir.molecularmanipulator.mixin.access.ExactExecutingJobAccessor;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapters;

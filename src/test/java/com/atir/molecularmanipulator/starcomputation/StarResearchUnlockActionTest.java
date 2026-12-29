@@ -3,6 +3,7 @@ package com.atir.molecularmanipulator.starcomputation;
 import static org.junit.jupiter.api.Assertions.*;
 
 import appeng.api.networking.IManagedGridNode;
+import appeng.menu.guisync.ClientActionKey;
 import com.atir.molecularmanipulator.menu.StarComputationEngineMenu.ActionResult;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Proxy;
@@ -13,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
@@ -30,8 +31,8 @@ import org.objectweb.asm.tree.ClassNode;
 /** Runs the production request/handler bytecode; substitutes only AE2 transport, permissions and the core payment boundary. */
 class StarResearchUnlockActionTest {
     private static final Class<?> ACTIONS = actions();
-    private static final ResourceLocation SELECTED = ResourceLocation.parse("pack:z_selected");
-    private static final ResourceLocation INSERTED = ResourceLocation.parse("pack:a_inserted");
+    private static final Identifier SELECTED = Identifier.parse("pack:z_selected");
+    private static final Identifier INSERTED = Identifier.parse("pack:a_inserted");
 
     @BeforeAll
     static void bootstrap() { StarResearchNodeRecipeTest.bootstrap(); }
@@ -67,7 +68,7 @@ class StarResearchUnlockActionTest {
         fixture.replace(SELECTED);
         fixture.menu.clientSide = true;
         fixture.menu.researchNodes = StarResearchMenuNodes.from(StarResearchNodes.catalog(fixture.level), Set.of());
-        invoke(fixture.menu, "requestUnlock", ResourceLocation.class, SELECTED);
+        invoke(fixture.menu, "requestUnlock", Identifier.class, SELECTED);
         assertEquals(SELECTED.toString(), fixture.menu.payload);
         fixture.replace(INSERTED);
         fixture.menu.clientSide = false;
@@ -81,8 +82,8 @@ class StarResearchUnlockActionTest {
     @Test
     void serverRevalidatesPermanentCustomPrerequisitesAndActualLevelAndBalanceRatherThanStaleGuiSync() throws Exception {
         var fixture = new Fixture();
-        var parent = ResourceLocation.parse("pack:parent");
-        fixture.manager.holders = List.of(node(parent), new RecipeHolder<>(SELECTED,
+        var parent = Identifier.parse("pack:parent");
+        fixture.manager.holders = List.of(node(parent), new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(SELECTED),
                 new StarResearchNodeRecipe("Paid child", 4, 11, List.of(parent))));
         fixture.menu.researchNodes = StarResearchMenuNodes.from(StarResearchNodes.catalog(fixture.level), Set.of(parent));
         fixture.core.actualLevel = 9;
@@ -110,7 +111,7 @@ class StarResearchUnlockActionTest {
     @Test
     void defaultMaterialAtIndexZeroPurchasesWithNoFoundationProgressOrInformationAtActualL3() throws Exception {
         var fixture = new Fixture();
-        var material = ResourceLocation.parse("molecularmanipulator:material");
+        var material = Identifier.parse("molecularmanipulator:material");
         assertEquals(material, fixture.menu.researchNodes.node(0).id());
         fixture.core.actualLevel = 3;
         fixture.core.balance = 0;
@@ -126,12 +127,12 @@ class StarResearchUnlockActionTest {
         fixture.replace(SELECTED);
         fixture.menu.clientSide = true;
         for (int index : new int[] {-1, 1, Integer.MAX_VALUE}) invoke(fixture.menu, "requestUnlock", int.class, index);
-        invoke(fixture.menu, "requestUnlock", ResourceLocation.class, null);
+        invoke(fixture.menu, "requestUnlock", Identifier.class, null);
         assertEquals(0, fixture.menu.sent);
         fixture.receive(SELECTED.toString());
         assertNull(fixture.menu.result, "A server handler invoked on the client is inert");
         fixture.menu.clientSide = false;
-        invoke(fixture.menu, "requestUnlock", ResourceLocation.class, SELECTED);
+        invoke(fixture.menu, "requestUnlock", Identifier.class, SELECTED);
         invoke(fixture.menu, "requestUnlock", int.class, 0);
         assertEquals(0, fixture.menu.sent, "Server-side callers cannot send client actions");
         for (String invalid : new String[] {null, "BAD ID", "", "pack:removed"}) {
@@ -160,12 +161,13 @@ class StarResearchUnlockActionTest {
             level = StarResearchTestLevel.create(manager, RegistryAccess.EMPTY);
             core.level = level;
         }
-        void replace(ResourceLocation... ids) { manager.holders = java.util.Arrays.stream(ids).<RecipeHolder<?>>map(StarResearchUnlockActionTest::node).toList(); }
+        void replace(Identifier... ids) { manager.holders = java.util.Arrays.stream(ids).<RecipeHolder<?>>map(StarResearchUnlockActionTest::node).toList(); }
         void deliver() throws Exception { receive((String) menu.payload); }
         void receive(String name) throws Exception { invoke(menu, "unlockRecipe", String.class, name); }
     }
 
     public static class Menu {
+        public static final ClientActionKey<String> ACTION_UNLOCK = new ClientActionKey<>("entropy_unlock");
         public Core core;
         public Player player;
         public StarResearchMenuNodes researchNodes;
@@ -174,14 +176,18 @@ class StarResearchUnlockActionTest {
         public String action;
         public Object payload;
         public ActionResult result;
-        public ResourceLocation resultId;
+        public Identifier resultId;
         public boolean isClientSide() { return clientSide; }
         public boolean isServerSide() { return !clientSide; }
         public boolean permitted() { return permitted; }
         public Player getPlayer() { return player; }
-        public void sendClientAction(String action, Object payload) { this.action = action; this.payload = payload; sent++; }
+        public <T> void sendClientAction(ClientActionKey<T> action, T payload) {
+            this.action = action.name();
+            this.payload = payload;
+            sent++;
+        }
         public void finish(ActionResult result, int index) { this.result = result; resultIndex = index; resultId = null; }
-        public void finish(ActionResult result, ResourceLocation id) { this.result = result; resultId = id; }
+        public void finish(ActionResult result, Identifier id) { this.result = result; resultId = id; }
     }
 
     public static final class Player {}
@@ -190,10 +196,10 @@ class StarResearchUnlockActionTest {
         public Level level;
         public int actualLevel = 9;
         public long balance = Long.MAX_VALUE;
-        public final Set<ResourceLocation> permanent = new HashSet<>();
-        public final List<ResourceLocation> purchases = new ArrayList<>();
+        public final Set<Identifier> permanent = new HashSet<>();
+        public final List<Identifier> purchases = new ArrayList<>();
         public Level getLevel() { return level; }
-        public Set<ResourceLocation> getUnlockedResearchIds() { return Set.copyOf(permanent); }
+        public Set<Identifier> getUnlockedResearchIds() { return Set.copyOf(permanent); }
         public boolean isFormed() { return true; }
         public IManagedGridNode getMainNode() {
             return (IManagedGridNode) Proxy.newProxyInstance(IManagedGridNode.class.getClassLoader(), new Class<?>[] {IManagedGridNode.class},
@@ -204,7 +210,7 @@ class StarResearchUnlockActionTest {
         }
         public StarComputationBenefits getBenefits() { return new StarComputationBenefits(actualLevel, false); }
         public long getInfoBalance() { return balance; }
-        public boolean tryUnlockResearch(Player player, ResourceLocation id) { purchases.add(id); return permanent.add(id); }
+        public boolean tryUnlockResearch(Player player, Identifier id) { purchases.add(id); return permanent.add(id); }
     }
 
     private static final class ReloadableRecipes extends RecipeManager {
@@ -213,8 +219,8 @@ class StarResearchUnlockActionTest {
         @Override public Collection<RecipeHolder<?>> getRecipes() { return holders; }
     }
 
-    private static RecipeHolder<StarResearchNodeRecipe> node(ResourceLocation id) {
-        return new RecipeHolder<>(id, new StarResearchNodeRecipe("Node", 1, 0, List.of()));
+    private static RecipeHolder<StarResearchNodeRecipe> node(Identifier id) {
+        return new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id), new StarResearchNodeRecipe("Node", 1, 0, List.of()));
     }
 
     private static void invoke(Menu target, String name, Class<?> parameter, Object argument) throws Exception {

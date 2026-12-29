@@ -35,17 +35,13 @@ import guideme.libs.mdast.model.MdAstLink;
 import guideme.libs.mdast.model.MdAstNode;
 import guideme.libs.mdast.model.MdAstParent;
 import guideme.libs.mdast.model.MdAstText;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.Bootstrap;
-import net.neoforged.fml.loading.LoadingModList;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,15 +95,11 @@ class GuideDocumentationTest {
 
     @BeforeAll
     static void bootstrap() {
-        if (LoadingModList.get() == null) {
-            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private record Page(String language, String path) {
-        ResourceLocation id() { return localId(path); }
+        Identifier id() { return localId(path); }
         Path file() { return GUIDE.resolve(language.equals("en_us") ? path : "_" + language + "/" + path); }
         @Override public String toString() { return language + "/" + path; }
     }
@@ -136,7 +128,7 @@ class GuideDocumentationTest {
     @Test
     void hotkeyEntryPointsHaveOneOwnerPerLanguage() {
         for (String language : LANGUAGES) {
-            var owners = new HashMap<ResourceLocation, String>();
+            var owners = new HashMap<Identifier, String>();
             for (String path : PAGE_PATHS) {
                 var page = new Page(language, path);
                 var parsed = assertDoesNotThrow(() -> parse(page), page.toString());
@@ -186,7 +178,7 @@ class GuideDocumentationTest {
     void allEightPublishedDiagramsAreDecodableAndReferencedInTheirLanguage(String language, String name) throws Exception {
         var id = localId("assets/diagrams/" + name + "-" + language + ".png");
         assertImage(id, "published " + id);
-        var referenced = new HashSet<ResourceLocation>();
+        var referenced = new HashSet<Identifier>();
         for (String path : PAGE_PATHS) {
             var page = new Page(language, path);
             referenced.addAll(audit(page, parse(page)).images);
@@ -196,7 +188,7 @@ class GuideDocumentationTest {
 
     @Test
     void noGuideImageOrStructureIsAnUnreferencedAsset() throws Exception {
-        var references = new HashSet<ResourceLocation>();
+        var references = new HashSet<Identifier>();
         for (var page : pages().toList()) {
             var audit = audit(page, parse(page));
             references.addAll(audit.images);
@@ -261,11 +253,11 @@ class GuideDocumentationTest {
         // Check the WHOLE volume, including all gaps/shaft cells; counts alone miss swaps, shifts and filled holes.
         for (var pos : BlockPos.betweenClosed(BlockPos.ZERO, actual.size.offset(-1, -1, -1))) {
             var state = actual.blocks.get(pos);
-            assertEquals(expected.get(pos), state == null ? null : state.getString("Name"), context + " at " + pos);
+            assertEquals(expected.get(pos), state == null ? null : state.getStringOr("Name", ""), context + " at " + pos);
             if (state != null) {
-                var props = state.getCompound("Properties");
-                assertNotEquals("true", props.getString("formed"), context + " must show physical blocks at " + pos);
-                assertNotEquals("true", props.getString("invisible"), context + " invisible member at " + pos);
+                var props = state.getCompoundOrEmpty("Properties");
+                assertNotEquals("true", props.getStringOr("formed", ""), context + " must show physical blocks at " + pos);
+                assertNotEquals("true", props.getStringOr("invisible", ""), context + " invisible member at " + pos);
             }
         }
         assertEquals(expected.keySet(), actual.blocks.keySet(), context + " exact occupied positions");
@@ -320,11 +312,11 @@ class GuideDocumentationTest {
         if (!ids.isEmpty()) assertTrue(ids.contains(nav.iconItemId()), page + " primary item is not indexed");
     }
 
-    private static Set<ResourceLocation> itemIds(ParsedGuidePage page) {
+    private static Set<Identifier> itemIds(ParsedGuidePage page) {
         var raw = page.getFrontmatter().additionalProperties().get("item_ids");
         if (raw == null) return Set.of();
         assertInstanceOf(List.class, raw, page + " item_ids must be a list");
-        var result = new TreeSet<ResourceLocation>();
+        var result = new TreeSet<Identifier>();
         for (Object value : (List<?>) raw) {
             assertInstanceOf(String.class, value, page + " item_ids must contain strings");
             assertTrue(result.add(resolveId((String) value, page + " item_ids")), page + " duplicate item_id: " + value);
@@ -333,7 +325,7 @@ class GuideDocumentationTest {
     }
 
     private static void assertNavigationReachesIndex(Page page, ParsedGuidePage parsed) throws Exception {
-        var visited = new HashSet<ResourceLocation>();
+        var visited = new HashSet<Identifier>();
         while (!parsed.getId().equals(localId(INDEX))) {
             assertTrue(visited.add(parsed.getId()), page + " navigation cycle: " + visited);
             var nav = parsed.getFrontmatter().navigationEntry();
@@ -346,12 +338,12 @@ class GuideDocumentationTest {
     }
 
     private static final class References {
-        final Set<ResourceLocation> images = new HashSet<>();
-        final Set<ResourceLocation> structures = new HashSet<>();
+        final Set<Identifier> images = new HashSet<>();
+        final Set<Identifier> structures = new HashSet<>();
         final Map<String, Integer> figures = new TreeMap<>();
         final ParsedGuidePage parsed;
         References(ParsedGuidePage parsed) { this.parsed = parsed; }
-        void figure(String kind, ResourceLocation id) {
+        void figure(String kind, Identifier id) {
             String canonical = id.toString().replaceAll("-(?:en_us|zh_cn)(?=\\.png$)", "-{language}");
             figures.merge(kind + " " + canonical, 1, Integer::sum);
         }
@@ -482,21 +474,21 @@ class GuideDocumentationTest {
         references.figure("image", id);
     }
 
-    private static void assertImage(ResourceLocation id, String context) throws Exception {
+    private static void assertImage(Identifier id, String context) throws Exception {
         var image = ImageIO.read(new ByteArrayInputStream(asset(id, context)));
         assertNotNull(image, context + " undecodable image " + id);
         assertTrue(image.getWidth() > 0 && image.getHeight() > 0, context + " empty image " + id);
     }
 
-    private static ResourceLocation localId(String path) { return ResourceLocation.fromNamespaceAndPath(MOD, path); }
+    private static Identifier localId(String path) { return Identifier.fromNamespaceAndPath(MOD, path); }
 
-    private static ResourceLocation resolveId(String value, String context) {
+    private static Identifier resolveId(String value, String context) {
         assertNotNull(value, context + " null ID");
         assertFalse(value.isBlank(), context + " empty ID");
         return assertDoesNotThrow(() -> IdUtils.resolveId(value.trim(), MOD), context + " invalid ID: " + value);
     }
 
-    private static ResourceLocation resolveLink(String value, ResourceLocation anchor, String context) {
+    private static Identifier resolveLink(String value, Identifier anchor, String context) {
         assertNotNull(value, context + " null resource link");
         assertFalse(value.isBlank(), context + " empty resource link");
         var id = assertDoesNotThrow(() -> IdUtils.resolveLink(value, anchor), context + " invalid resource link: " + value);
@@ -504,12 +496,12 @@ class GuideDocumentationTest {
         return id;
     }
 
-    private static void assertCanonical(ResourceLocation id, String context) {
+    private static void assertCanonical(Identifier id, String context) {
         assertFalse(Stream.of(id.getPath().split("/")).anyMatch(part -> part.startsWith("_") || part.equals("..") || part.equals(".")),
                 context + " use canonical guide IDs, not language directories or unresolved traversal: " + id);
     }
 
-    private static void assertPageExists(ResourceLocation id, String language, String context) throws Exception {
+    private static void assertPageExists(Identifier id, String language, String context) throws Exception {
         assertCanonical(id, context);
         assertTrue(id.getPath().endsWith(".md"), context + " is not a page ID: " + id);
         if (id.getNamespace().equals(MOD)) {
@@ -519,15 +511,15 @@ class GuideDocumentationTest {
         }
     }
 
-    private static void assertItem(ResourceLocation id, String context) throws Exception {
+    private static void assertItem(Identifier id, String context) throws Exception {
         if (id.getNamespace().equals("minecraft")) {
             assertTrue(BuiltInRegistries.ITEM.containsKey(id), context + " unknown vanilla item " + id);
         } else {
-            resource("assets/" + id.getNamespace() + "/models/item/" + id.getPath() + ".json", context + " item " + id);
+            resource("assets/" + id.getNamespace() + "/items/" + id.getPath() + ".json", context + " item " + id);
         }
     }
 
-    private static void assertBlock(ResourceLocation id, String context) throws Exception {
+    private static void assertBlock(Identifier id, String context) throws Exception {
         if (id.getNamespace().equals("minecraft")) {
             assertTrue(BuiltInRegistries.BLOCK.containsKey(id), context + " unknown vanilla block " + id);
         } else {
@@ -535,7 +527,7 @@ class GuideDocumentationTest {
         }
     }
 
-    private static byte[] asset(ResourceLocation id, String context) throws Exception {
+    private static byte[] asset(Identifier id, String context) throws Exception {
         assertCanonical(id, context);
         return resource("assets/" + id.getNamespace() + "/ae2guide/" + id.getPath(), context);
     }
@@ -555,11 +547,11 @@ class GuideDocumentationTest {
 
     private record Structure(BlockPos size, Map<BlockPos, CompoundTag> blocks) { }
 
-    private static Structure readStructure(ResourceLocation id, String context) throws Exception {
+    private static Structure readStructure(Identifier id, String context) throws Exception {
         return decodeStructure(id, asset(id, context), context);
     }
 
-    private static Structure decodeStructure(ResourceLocation id, byte[] bytes, String context) throws Exception {
+    private static Structure decodeStructure(Identifier id, byte[] bytes, String context) throws Exception {
         CompoundTag nbt;
         if (id.getPath().endsWith(".snbt")) {
             // Exactly the conversion used by GuideME's ImportStructureElementCompiler, not TagParser alone.
@@ -568,33 +560,33 @@ class GuideDocumentationTest {
             assertTrue(id.getPath().endsWith(".nbt"), context + " unsupported structure type: " + id);
             nbt = NbtIo.readCompressed(new ByteArrayInputStream(bytes), NbtAccounter.unlimitedHeap());
         }
-        var sizeTag = nbt.getList("size", Tag.TAG_INT);
+        var sizeTag = nbt.getListOrEmpty("size");
         assertEquals(3, sizeTag.size(), context + " missing/invalid structure size");
-        var size = new BlockPos(sizeTag.getInt(0), sizeTag.getInt(1), sizeTag.getInt(2));
+        var size = new BlockPos(sizeTag.getInt(0).orElseThrow(), sizeTag.getInt(1).orElseThrow(), sizeTag.getInt(2).orElseThrow());
         assertTrue(size.getX() > 0 && size.getY() > 0 && size.getZ() > 0, context + " empty structure bounds");
-        var palette = nbt.getList("palette", Tag.TAG_COMPOUND);
+        var palette = nbt.getListOrEmpty("palette");
         assertFalse(palette.isEmpty(), context + " missing structure palette");
         for (var entry : palette) {
             var state = (CompoundTag) entry;
-            assertTrue(state.contains("Name", Tag.TAG_STRING), context + " palette state has no block ID");
-            assertBlock(resolveId(state.getString("Name"), context), context + " palette");
+            assertTrue(state.getString("Name").isPresent(), context + " palette state has no block ID");
+            assertBlock(resolveId(state.getStringOr("Name", ""), context), context + " palette");
         }
-        assertTrue(nbt.contains("blocks", Tag.TAG_LIST), context + " missing block list");
+        assertTrue(nbt.getList("blocks").isPresent(), context + " missing block list");
         var blocks = new HashMap<BlockPos, CompoundTag>();
-        for (var entry : nbt.getList("blocks", Tag.TAG_COMPOUND)) {
+        for (var entry : nbt.getListOrEmpty("blocks")) {
             var block = (CompoundTag) entry;
-            var coords = block.getList("pos", Tag.TAG_INT);
+            var coords = block.getListOrEmpty("pos");
             assertEquals(3, coords.size(), context + " missing/invalid block position");
-            var pos = new BlockPos(coords.getInt(0), coords.getInt(1), coords.getInt(2));
+            var pos = new BlockPos(coords.getInt(0).orElseThrow(), coords.getInt(1).orElseThrow(), coords.getInt(2).orElseThrow());
             assertTrue(pos.getX() >= 0 && pos.getX() < size.getX() && pos.getY() >= 0 && pos.getY() < size.getY()
                     && pos.getZ() >= 0 && pos.getZ() < size.getZ(), context + " out of bounds: " + pos);
-            assertTrue(block.contains("state", Tag.TAG_INT), context + " missing palette index at " + pos);
-            int index = block.getInt("state");
+            assertTrue(block.getInt("state").isPresent(), context + " missing palette index at " + pos);
+            int index = block.getInt("state").orElseThrow();
             assertTrue(index >= 0 && index < palette.size(), context + " bad palette index " + index + " at " + pos);
-            assertNull(blocks.put(pos, palette.getCompound(index)), context + " duplicate block at " + pos);
+            assertNull(blocks.put(pos, palette.getCompoundOrEmpty(index)), context + " duplicate block at " + pos);
         }
         assertFalse(blocks.isEmpty(), context + " empty imported structure");
-        assertTrue(nbt.getList("entities", Tag.TAG_COMPOUND).isEmpty(), context + " diagrams must not depend on server-only entities");
+        assertTrue(nbt.getListOrEmpty("entities").isEmpty(), context + " diagrams must not depend on server-only entities");
         return new Structure(size, blocks);
     }
 

@@ -26,8 +26,7 @@
       "to": [16, 16, 16],
       "shade": false,
       "neoforge_data": {
-        "block_light": 15,
-        "sky_light": 15,
+        "light_emission": 15,
         "ambient_occlusion": false
       },
       "faces": {

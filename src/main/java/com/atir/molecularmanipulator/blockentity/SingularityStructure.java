@@ -23,9 +23,9 @@ public final class SingularityStructure {
         COLLECTION_NODE, CORE, STABILIZER, SPIRE, STAIRS, SLAB }
     static final int MATERIAL_VERSION = 2;
     static int[] readMaterialCounts(net.minecraft.nbt.CompoundTag tag, String key) {
-        var stored = tag.getIntArray(key);
+        var stored = tag.getIntArray(key).orElseGet(() -> new int[0]);
         var result = new int[Type.values().length];
-        boolean legacy = tag.getInt("singularityMaterialVersion") < MATERIAL_VERSION;
+        boolean legacy = tag.getIntOr("singularityMaterialVersion", 0) < MATERIAL_VERSION;
         for (int oldIndex = 0; oldIndex < stored.length; oldIndex++) {
             // The removed port occupied index 11; stairs and slabs followed it.
             if (legacy && oldIndex == 11) continue;

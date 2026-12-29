@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
@@ -11,7 +13,6 @@ import com.atir.molecularmanipulator.building.*;
 import com.atir.molecularmanipulator.registry.BuildingContent;
 import java.util.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -71,24 +72,29 @@ public final class FoldingAssemblerBlockEntity extends AENetworkedBlockEntity im
             }
         }
     }
-    @Override public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    @Override public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
         var contents = new CompoundTag(); pending.forEach((type, count) -> contents.putLong(type.id, count));
         tag.put("folding_pending", contents);
+        output.store(tag);
     }
-    @Override public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadTag(tag, registries); pending.clear();
-        var contents = tag.getCompound("folding_pending");
+    @Override public void loadTag(ValueInput input) {
+        var tag = MachineData.read(input);
+        super.loadTag(input); pending.clear();
+        var contents = tag.getCompoundOrEmpty("folding_pending");
         for (var type : BuildingType.values()) {
-            long count = contents.getLong(type.id); if (count > 0) pending.put(type, count);
+            long count = contents.getLongOr(type.id, 0L); if (count > 0) pending.put(type, count);
         }
     }
     public boolean hasPendingPackages() { return !pending.isEmpty(); }
     @Override public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         if (pending.isEmpty()) return;
-        var contents = new CompoundTag(); saveAdditional(contents, level.registryAccess()); contents.remove("proxy");
+        var contents = new CompoundTag(); contents.merge(MachineData.write(level.registryAccess(), this::saveAdditional)); contents.remove("proxy");
         var stack = new ItemStack(BuildingContent.ASSEMBLER_ITEM.get());
-        net.minecraft.world.item.BlockItem.setBlockEntityData(stack, getType(), contents);
+        var output = com.atir.molecularmanipulator.util.TagIo.output(level.registryAccess());
+        output.store(contents);
+        net.minecraft.world.item.BlockItem.setBlockEntityData(stack, getType(), output);
         drops.clear(); drops.add(stack);
     }
 }

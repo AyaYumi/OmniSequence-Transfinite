@@ -5,6 +5,9 @@ import com.atir.molecularmanipulator.blockentity.MolecularCenterStructure;
 import com.atir.molecularmanipulator.blockentity.OmniComputationStructure;
 import com.atir.molecularmanipulator.integration.AdvancedAEIntegration;
 import com.atir.molecularmanipulator.registry.BuildingContent;
+import com.atir.molecularmanipulator.registry.HighEnergyLabContent;
+import com.atir.molecularmanipulator.registry.SimulationLanternContent;
+import com.atir.molecularmanipulator.registry.SingularityContent;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.registry.ModFluids;
 import mezz.jei.api.neoforge.NeoForgeTypes;
@@ -28,7 +31,7 @@ import com.atir.molecularmanipulator.client.MatterFabricationScreen;
 import com.atir.molecularmanipulator.client.MolecularCenterScreen;
 import com.atir.molecularmanipulator.client.OmniComputationScreen;
 import com.atir.molecularmanipulator.client.ResponsiveContainerScreen;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 
@@ -38,7 +41,7 @@ import java.util.List;
 @JeiPlugin
 public final class MolecularCenterJeiPlugin implements IModPlugin {
     @Override
-    public ResourceLocation getPluginUid() {
+    public Identifier getPluginUid() {
         return MolecularManipulator.id("jei_plugin");
     }
 
@@ -104,26 +107,18 @@ public final class MolecularCenterJeiPlugin implements IModPlugin {
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
-        registration.addRecipeCatalyst(new ItemStack(
-                com.atir.molecularmanipulator.registry.HighEnergyLabContent.POWER_INTERFACE_ITEM.get()),
-                TwinSingularityObservationRingJeiCategory.TYPE);
-        registration.addRecipeCatalyst(new ItemStack(
-                com.atir.molecularmanipulator.registry.HighEnergyLabContent.INPUT_CRADLE_ITEM.get()),
-                TwinSingularityObservationRingJeiCategory.TYPE);
-        registration.addRecipeCatalyst(new ItemStack(
-                com.atir.molecularmanipulator.registry.HighEnergyLabContent.OUTPUT_CRADLE_ITEM.get()),
-                TwinSingularityObservationRingJeiCategory.TYPE);
-        registration.addRecipeCatalyst(com.atir.molecularmanipulator.registry.SimulationLanternContent.stack(true),
-                LanternSimulationJeiCategory.TYPE);
-        registration.addRecipeCatalyst(new ItemStack(com.atir.molecularmanipulator.registry.SingularityContent.CONTROLLER.get()), SingularityStructureJeiCategory.TYPE);
-        registration.addRecipeCatalyst(
-                new ItemStack(ModContent.MATTER_FABRICATION_CONTROLLER_ITEM.get()),
-                MatterFabricationJeiCategory.TYPE,
-                MatterFabricationStructureJeiCategory.TYPE);
-        registration.addRecipeCatalyst(new ItemStack(ModContent.STAR_COMPUTATION_ENGINE_CORE_ITEM.get()),
-                StarOrreryStructureJeiCategory.TYPE);
-        registration.addRecipeCatalyst(new ItemStack(BuildingContent.ASSEMBLER_ITEM.get()),
-                StarOrreryStructureJeiCategory.TYPE, SingularityStructureJeiCategory.TYPE);
+        registration.addCraftingStation(TwinSingularityObservationRingJeiCategory.TYPE,
+                HighEnergyLabContent.POWER_INTERFACE_ITEM.get(), HighEnergyLabContent.INPUT_CRADLE_ITEM.get(),
+                HighEnergyLabContent.OUTPUT_CRADLE_ITEM.get());
+        registration.addCraftingStation(LanternSimulationJeiCategory.TYPE, SimulationLanternContent.stack(true));
+        registration.addCraftingStation(SingularityStructureJeiCategory.TYPE,
+                SingularityContent.CONTROLLER.get(), BuildingContent.ASSEMBLER_ITEM.get());
+        registration.addCraftingStation(MatterFabricationJeiCategory.TYPE,
+                ModContent.MATTER_FABRICATION_CONTROLLER_ITEM.get());
+        registration.addCraftingStation(MatterFabricationStructureJeiCategory.TYPE,
+                ModContent.MATTER_FABRICATION_CONTROLLER_ITEM.get());
+        registration.addCraftingStation(StarOrreryStructureJeiCategory.TYPE,
+                ModContent.STAR_COMPUTATION_ENGINE_CORE_ITEM.get(), BuildingContent.ASSEMBLER_ITEM.get());
     }
 
     @Override

@@ -2,7 +2,7 @@ package com.atir.molecularmanipulator.world;
 
 import com.atir.molecularmanipulator.MolecularManipulator;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
 import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -32,8 +32,8 @@ public final class MultiblockSpawnProtection {
         }
     }
 
-    private static boolean isNaturalSpawn(MobSpawnType type) {
-        return type == MobSpawnType.NATURAL || type == MobSpawnType.CHUNK_GENERATION
-                || type == MobSpawnType.PATROL || type == MobSpawnType.REINFORCEMENT;
+    private static boolean isNaturalSpawn(EntitySpawnReason type) {
+        return type == EntitySpawnReason.NATURAL || type == EntitySpawnReason.CHUNK_GENERATION
+                || type == EntitySpawnReason.PATROL || type == EntitySpawnReason.REINFORCEMENT;
     }
 }

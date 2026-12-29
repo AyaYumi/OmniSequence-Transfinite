@@ -2,15 +2,11 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_storage_256"
-      },
+      "ingredient": "advanced_ae:quantum_storage_256",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "ae2:quantum_ring"
-      },
+      "ingredient": "ae2:quantum_ring",
       "count": 1
     }
   ],

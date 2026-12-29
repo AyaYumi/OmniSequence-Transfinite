@@ -1,16 +1,13 @@
-#version 150
+#version 330
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:globals.glsl>
 
-#moj_import <fog.glsl>
+#moj_import <minecraft:fog.glsl>
 
 in float vertexDistance;
 
 in vec2 wellUV;
 in vec4 vertexColor;
-
-uniform vec4 ColorModulator;
-uniform float GameTime;
-uniform float FogStart;
-uniform float FogEnd;
 
 out vec4 fragColor;
 
@@ -75,7 +72,7 @@ void main() {
     float inkAlpha = envelope * clamp(pigment * 0.70 + fray * 0.32 + wet * 0.085, 0.0, 0.76);
     float poolAlpha = envelope * 0.62 * (1.0 - smoothstep(0.23, 0.46, radius));
     float pigmentAlpha = max(inkAlpha, poolAlpha);
-    float alpha = pigmentAlpha * linear_fog_fade(vertexDistance, FogStart, FogEnd);
+    float alpha = pigmentAlpha * (1.0 - linear_fog_value(vertexDistance, FogRenderDistanceStart, FogRenderDistanceEnd));
     if (alpha < 0.003) discard;
 
     vec3 pigmentColor = vertexColor.rgb * (0.12 + wet * 0.36);

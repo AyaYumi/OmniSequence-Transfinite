@@ -1,13 +1,14 @@
 package com.atir.molecularmanipulator.crafting;
 
+import static com.atir.molecularmanipulator.TestRecipes.jsonOps;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -18,25 +19,56 @@ import org.junit.jupiter.api.Test;
 
 class MatterFabricationRecipeOutputsTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), java.util.Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
     void defaultsToTwentySecondsAndPreservesExplicitCustomTimes() {
-        var codec = new MatterFabricationRecipe.Serializer().codec().codec();
+        var codec = MatterFabricationRecipe.serializer().codec().codec();
         var json = JsonParser.parseString("""
-                {"ingredients":[{"ingredient":{"item":"minecraft:cobblestone"},"count":1}],
+                {"ingredients":[{"ingredient": "minecraft:cobblestone","count":1}],
                  "results":[{"id":"minecraft:stone","count":1}]}
                 """).getAsJsonObject();
-        assertEquals(400, codec.parse(JsonOps.INSTANCE, json).getOrThrow().processingTime());
+        assertEquals(400, codec.parse(jsonOps(), json).getOrThrow().processingTime());
         for (int ticks : new int[] {1, 73, 1200}) {
             json.addProperty("processing_time", ticks);
-            assertEquals(ticks, codec.parse(JsonOps.INSTANCE, json).getOrThrow().processingTime());
+            assertEquals(ticks, codec.parse(jsonOps(), json).getOrThrow().processingTime());
         }
+    }
+
+    @Test
+    void rejectsIncompleteOrOversizedRecipesBeforeResolvingStacks() {
+        var codec = MatterFabricationRecipe.serializer().codec().codec();
+        var json = JsonParser.parseString("""
+                {"results":[{"id":"minecraft:stone"}]}
+                """).getAsJsonObject();
+        assertTrue(codec.parse(jsonOps(), json).error().isPresent());
+        var results = json.remove("results");
+        json.add("ingredients", JsonParser.parseString("""
+                [{"ingredient":"minecraft:stone"}]
+                """));
+        assertTrue(codec.parse(jsonOps(), json).error().isPresent());
+        json.add("results", results);
+        var catalysts = new com.google.gson.JsonArray();
+        for (int i = 0; i < MatterFabricationRecipe.MAX_INPUTS; i++) catalysts.add(json.getAsJsonArray("ingredients").get(0));
+        json.add("catalysts", catalysts);
+        assertTrue(codec.parse(jsonOps(), json).error().isPresent());
+    }
+
+    @Test
+    void aeKeysRetainLongAmountsAndItemComponentsAcrossReload() {
+        var codec = MatterFabricationRecipe.serializer().codec().codec();
+        var item = new ItemStack(Items.DIAMOND);
+        item.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Catalyst"));
+        var original = new MatterFabricationRecipe(List.of(), List.of(), FluidStack.EMPTY, FluidStack.EMPTY,
+                List.of(new GenericStack(AEItemKey.of(item), 4_294_967_296L)),
+                List.of(new GenericStack(AEFluidKey.of(Fluids.WATER), Long.MAX_VALUE)), 100, 10.0, true);
+        var encoded = codec.encodeStart(jsonOps(), original).getOrThrow().getAsJsonObject();
+        var decoded = codec.parse(jsonOps(), encoded).getOrThrow();
+        assertEquals(original.aeInputs(), decoded.aeInputs());
+        assertEquals(original.aeOutputs(), decoded.aeOutputs());
+        encoded.getAsJsonArray("ae_inputs").get(0).getAsJsonObject().addProperty("#", 0);
+        assertTrue(codec.parse(jsonOps(), encoded).error().isPresent());
     }
 
     @Test
@@ -48,11 +80,11 @@ class MatterFabricationRecipeOutputsTest {
                  {"id":"minecraft:copper_ingot","count":4}]
                 """);
 
-        var outputs = MatterRecipeBridge.readItemOutputs(JsonOps.INSTANCE, json);
+        var outputs = MatterRecipeBridge.readItemOutputs(jsonOps(), json);
         assertEquals(List.of(Items.DIAMOND, Items.GOLD_INGOT, Items.IRON_INGOT, Items.COPPER_INGOT),
                 outputs.stream().map(ItemStack::getItem).toList());
         assertEquals(List.of(1, 2, 3, 4), outputs.stream().map(ItemStack::getCount).toList());
-        var largeOutput = MatterRecipeBridge.readItemOutputs(JsonOps.INSTANCE,
+        var largeOutput = MatterRecipeBridge.readItemOutputs(jsonOps(),
                 JsonParser.parseString("{\"id\":\"minecraft:amethyst_shard\",\"count\":72}"));
         assertEquals(72, largeOutput.getFirst().getCount());
     }

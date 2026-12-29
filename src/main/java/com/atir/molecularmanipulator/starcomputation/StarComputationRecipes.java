@@ -3,12 +3,12 @@ package com.atir.molecularmanipulator.starcomputation;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Shared legacy research costs, stable save bits and default recipe display lists. */
 public final class StarComputationRecipes {
     public record Node(int index, String id, long entropy, long informationCost, int prerequisiteMask,
-                       List<ResourceLocation> recipeIds) {
+                       List<Identifier> recipeIds) {
         public Node {
             recipeIds = List.copyOf(recipeIds);
         }
@@ -27,21 +27,21 @@ public final class StarComputationRecipes {
             node(3, "terminal", 18000, 16384, 1),
             node(4, "transfinite", 90000, 65536, (1 << 2) | (1 << 3)));
     public static final int ALL_UNLOCKS = (1 << NODES.size()) - 1;
-    private static final Map<ResourceLocation, Integer> RECIPE_MASKS = recipeMasks();
+    private static final Map<Identifier, Integer> RECIPE_MASKS = recipeMasks();
 
     private StarComputationRecipes() {}
 
     /** Immutable default recipe IDs for the research menu; data-pack lock rules are resolved separately. */
-    public static List<ResourceLocation> recipeIds(int index) {
+    public static List<Identifier> recipeIds(int index) {
         return index >= 0 && index < NODES.size() ? NODES.get(index).recipeIds() : List.of();
     }
 
     /** Default gate mask for menu and legacy callers; data-pack lock rules and matter research apply separately. */
-    public static int requiredMask(ResourceLocation recipeId) {
+    public static int requiredMask(Identifier recipeId) {
         return RECIPE_MASKS.getOrDefault(recipeId, 0);
     }
 
-    public static boolean isUnlocked(ResourceLocation recipeId, int mask) {
+    public static boolean isUnlocked(Identifier recipeId, int mask) {
         int required = requiredMask(recipeId);
         return (mask & required) == required;
     }
@@ -50,11 +50,11 @@ public final class StarComputationRecipes {
                              String... recipes) {
         return new Node(index, id, entropy, informationCost, prerequisites,
                 java.util.Arrays.stream(recipes)
-                        .map(path -> ResourceLocation.fromNamespaceAndPath("molecularmanipulator", path)).toList());
+                        .map(path -> Identifier.fromNamespaceAndPath("molecularmanipulator", path)).toList());
     }
 
-    private static Map<ResourceLocation, Integer> recipeMasks() {
-        var result = new LinkedHashMap<ResourceLocation, Integer>();
+    private static Map<Identifier, Integer> recipeMasks() {
+        var result = new LinkedHashMap<Identifier, Integer>();
         for (var node : NODES) {
             for (var recipe : node.recipeIds()) {
                 if (result.putIfAbsent(recipe, 1 << node.index()) != null) {

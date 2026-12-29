@@ -3,7 +3,7 @@ package com.atir.molecularmanipulator.client.render;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.network.WarpScreenPayload;
 import com.atir.molecularmanipulator.world.WarpAnimation;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -34,7 +34,7 @@ public final class WarpTransitionOverlay {
         if (phase == WarpAnimation.PREPARING) {
             int alpha = 14 + Math.round(6 * (.5F + .5F * (float) Math.sin(age * .15F)));
             graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), alpha << 24 | 0x15221D);
-            graphics.drawCenteredString(mc.font, Component.translatable("message.molecularmanipulator.end_warp.preparing"),
+            graphics.centeredText(mc.font, Component.translatable("message.molecularmanipulator.end_warp.preparing"),
                     graphics.guiWidth() / 2, graphics.guiHeight() / 2 + 28, 0xFFE9D5A0);
             return;
         }

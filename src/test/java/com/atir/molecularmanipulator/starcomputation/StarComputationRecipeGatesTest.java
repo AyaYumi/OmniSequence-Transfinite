@@ -12,13 +12,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class StarComputationRecipeGatesTest {
     private static final Path RECIPES = Path.of("src/main/resources/data/molecularmanipulator/recipe");
-    private static final ResourceLocation CONTROLLER = id("matter_fabrication_controller");
-    private static final List<ResourceLocation> DEFAULT_TARGETS = List.of(
+    private static final Identifier CONTROLLER = id("matter_fabrication_controller");
+    private static final List<Identifier> DEFAULT_TARGETS = List.of(
             id("molecular_manipulator"), id("transfinite_compute_nexus"));
     private static final List<String> WELL_RESEARCH_TARGETS = List.of(
             "molecular_auto_crafter", "molecular_center_casing", "molecular_center_coil",
@@ -72,10 +72,10 @@ class StarComputationRecipeGatesTest {
         assertFalse(lock.has("neoforge:conditions"));
         var match = lock.getAsJsonObject("match");
         assertEquals(Set.of("recipe_ids"), match.keySet(), "No broad selectors or exclusions in the default lock");
-        var targets = strings(match, "recipe_ids").stream().map(ResourceLocation::parse).toList();
+        var targets = strings(match, "recipe_ids").stream().map(Identifier::parse).toList();
         assertEquals(DEFAULT_TARGETS, targets);
 
-        var displayed = new ArrayList<ResourceLocation>();
+        var displayed = new ArrayList<Identifier>();
         for (var node : StarComputationRecipes.NODES) {
             assertEquals(node.id().equals("material") ? targets : List.of(), node.recipeIds(), node.id());
             for (var id : node.recipeIds()) {
@@ -135,7 +135,7 @@ class StarComputationRecipeGatesTest {
             assertTrue(recipe.get("requires_research").getAsBoolean(), "Star research does not replace well research: " + target);
             var ingredients = recipe.getAsJsonArray("ingredients").asList().stream()
                     .map(value -> value.getAsJsonObject()).collect(java.util.stream.Collectors.toMap(
-                            value -> value.getAsJsonObject("ingredient").get("item").getAsString(),
+                            value -> value.get("ingredient").getAsString(),
                             value -> value.get("count").getAsInt()));
             assertEquals(expectedIngredients.get(target), ingredients, target.toString());
             assertEquals(400, recipe.get("processing_time").getAsInt());
@@ -177,8 +177,8 @@ class StarComputationRecipeGatesTest {
             assertEquals(0, StarComputationRecipes.requiredMask(id(path)), path);
             assertTrue(StarComputationRecipes.isUnlocked(id(path), 0));
         }
-        assertEquals(0, StarComputationRecipes.requiredMask(ResourceLocation.parse("ae2:crafting_unit")));
-        assertEquals(0, StarComputationRecipes.requiredMask(ResourceLocation.parse("advanced_ae:quantum_core")));
+        assertEquals(0, StarComputationRecipes.requiredMask(Identifier.parse("ae2:crafting_unit")));
+        assertEquals(0, StarComputationRecipes.requiredMask(Identifier.parse("advanced_ae:quantum_core")));
         assertEquals(List.of(), StarComputationRecipes.recipeIds(-1));
         assertEquals(List.of(), StarComputationRecipes.recipeIds(32));
     }
@@ -193,7 +193,7 @@ class StarComputationRecipeGatesTest {
         assertEquals(1, recipe.getAsJsonObject("result").get("count").getAsInt());
         assertFalse(recipe.getAsJsonObject("key").entrySet().isEmpty());
         for (var entry : recipe.getAsJsonObject("key").entrySet()) {
-            var ingredient = ResourceLocation.parse(entry.getValue().getAsJsonObject().get("item").getAsString());
+            var ingredient = Identifier.parse(entry.getValue().getAsString());
             assertEquals(0, StarComputationRecipes.requiredMask(ingredient), ingredient.toString());
             assertNotEquals(CONTROLLER, ingredient, "The controller must not consume its own output");
         }
@@ -222,8 +222,8 @@ class StarComputationRecipeGatesTest {
         return json.getAsJsonArray(field).asList().stream().map(value -> value.getAsString()).toList();
     }
 
-    private static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath("molecularmanipulator", path);
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("molecularmanipulator", path);
     }
 
     private static JsonObject json(Path path) throws IOException {

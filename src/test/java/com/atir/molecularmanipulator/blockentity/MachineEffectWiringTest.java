@@ -143,7 +143,7 @@ class MachineEffectWiringTest {
         var button = read(ROOT + "client/MachineEffectButton");
         assertEquals(ROOT + "client/OsqUi$SkinButton", button.superName);
         assertEquals("net/minecraft/client/gui/components/Button", read(button.superName).superName);
-        assertCall(method(button, "onPress"), "net/minecraft/client/gui/screens/Screen", "hasShiftDown");
+        assertCall(method(button, "onPress"), "net/minecraft/client/Minecraft", "hasShiftDown");
         assertCall(method(button, "onPress"), SETTINGS, "nextLevel");
         assertCall(method(button, "refresh"), "java/util/function/IntSupplier", "getAsInt");
         assertCall(method(button, "refresh"), button.name, "setMessage");
@@ -234,9 +234,12 @@ class MachineEffectWiringTest {
             assertTrue(java.util.Arrays.stream(method(type, hook).instructions.toArray())
                     .anyMatch(instruction -> instruction instanceof LdcInsnNode literal && tag.equals(literal.cst)), hook);
         }
-        assertCall(method(type, "saveAdditional"), "net/minecraft/nbt/CompoundTag", "putUUID");
-        assertCall(method(type, "loadTag"), "net/minecraft/nbt/CompoundTag", "hasUUID");
-        assertCall(method(type, "loadTag"), "net/minecraft/nbt/CompoundTag", "getUUID");
+        assertCall(method(type, "saveAdditional"), "net/minecraft/nbt/CompoundTag", "store");
+        assertCall(method(type, "loadTag"), "net/minecraft/nbt/CompoundTag", "read");
+        for (var hook : List.of("saveAdditional", "loadTag")) {
+            assertTrue(fields(method(type, hook)).stream().anyMatch(field -> field.owner.equals("net/minecraft/core/UUIDUtil")
+                    && field.name.equals("CODEC")), hook);
+        }
         assertCall(method(type, "saveAdditional"), ROOT + "blockentity/SingularityDuplicationProcessor", "save");
         assertCall(method(type, "loadTag"), ROOT + "blockentity/SingularityDuplicationProcessor", "load");
         for (var hook : List.of("toggleCollection")) {

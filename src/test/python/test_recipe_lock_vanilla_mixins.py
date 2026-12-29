@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[3]
 MIXINS = ROOT / "src/main/java/com/atir/molecularmanipulator/mixin"
-ARTIFACT = ROOT / "build/moddev/artifacts/neoforge-21.1.220.jar"
+ARTIFACT = ROOT / "build/moddev/artifacts/minecraft-patched-26.1.2.130.jar"
 TARGETS = {
     "RecipeLockRecipeManagerMixin": ("net/minecraft/world/item/crafting/RecipeManager",),
     "RecipeLockCraftingMenuMixin": ("net/minecraft/world/inventory/CraftingMenu",),
@@ -52,7 +52,9 @@ def java_descriptor(type_name, imports):
         return primitives[erased]
     if erased == "I":  # Generic input parameter of RecipeManager.getRecipeFor.
         erased = "RecipeInput"
-    return "L" + imports[erased].replace(".", "/") + ";"
+    outer, *nested = erased.split(".")
+    path = imports[outer].replace(".RecipeBookMenu.PostPlaceAction", ".RecipeBookMenu$PostPlaceAction")
+    return "L" + "$".join([path.replace(".", "/"), *nested]) + ";"
 
 
 class ClassMembers:
@@ -124,12 +126,13 @@ class RecipeLockVanillaWiringTest(unittest.TestCase):
     def test_manager_filters_only_execution_lookup_and_tries_later_candidates(self):
         text = source("RecipeLockRecipeManagerMixin")
         selectors = re.findall(r'@WrapMethod\(method = "([^"]+)"', text)
-        self.assertEqual(1, len(selectors))
-        self.assertTrue(selectors[0].startswith("getRecipeFor("))
-        self.assertIn("RecipeHolder;)", selectors[0])
+        self.assertEqual(2, len(selectors))
+        self.assertTrue(all(selector.startswith("getRecipeFor(") for selector in selectors))
+        self.assertEqual(1, sum("RecipeHolder;)" in selector for selector in selectors))
+        self.assertEqual(2, text.count("return recipeLock$filter(type, input, level, original.call("))
         for gate in ("level.isClientSide", "!RecipeExecutionContext.active()", "!RecipeLocks.hasRules(level)"):
             self.assertIn(gate, text)
-        tail = text[text.index(".getAllRecipesFor(type)"):]
+        tail = text[text.index(".recipeMap().byType(type)"):]
         self.assertIn("candidate.value().matches(input, level)", tail)
         self.assertIn("RecipeLocks.allowedInContext(level, candidate)", tail)
         self.assertIn(".findFirst()", tail)
@@ -166,38 +169,43 @@ class RecipeLockVanillaWiringTest(unittest.TestCase):
 
     def test_recipe_book_denial_happens_before_grid_or_inventory_changes(self):
         text = source("RecipeLockServerPlaceRecipeMixin")
-        self.assertLess(text.index("!RecipeLocks.allowedForPlayer"), text.index("original.call(player, recipe, placeAll)"))
+        self.assertLess(text.index("!RecipeLocks.allowedForPlayer"), text.index("original.call(recipe, availableItems)"))
 
     def test_furnace_checks_ignition_and_direct_burn_in_shared_base(self):
         text = source("RecipeLockFurnaceMixin")
-        for selector in ("serverTick", "getTotalCookTime", "canBurn"):
+        for selector in ("serverTick", "getTotalCookTime"):
             self.assertIn(f'@WrapMethod(method = "{selector}")', text)
-        check = text[text.index("private static boolean recipeLock$checkBeforeFuelOrInput"):]
-        self.assertLess(check.index("!RecipeLocks.allowed(furnace, recipe)"), check.index("return original.call("))
+        self.assertIn('@WrapOperation(method = "serverTick"', text)
+        self.assertIn("RecipeManager$CachedCheck;getRecipeFor(", text)
+        check = text[text.index("recipeLock$checkBeforeFuelOrInput("):]
+        self.assertIn("recipe.filter(holder -> RecipeLocks.allowed(furnace, holder))", check)
 
     def test_stonecutter_preserves_recipe_list_indices_but_blocks_selected_output(self):
         text = source("RecipeLockStonecutterMenuMixin")
         self.assertIn("inventory.player", text)
-        self.assertIn("this.recipes.get(index)", text)
+        self.assertIn("recipes.entries().get(index).recipe().recipe()", text)
         self.assertIn("this.resultSlot.set(ItemStack.EMPTY)", text)
-        self.assertNotIn(".filter(", text)
+        self.assertIn(".filter(recipe -> RecipeLocks.allowedForPlayer(player, recipe)).isEmpty()", text)
+        self.assertNotIn("recipes.entries().stream()", text)
         self.assertNotIn("this.recipes =", text)
 
     def test_smithing_filters_all_local_candidates_and_rechecks_take(self):
         text = source("RecipeLockSmithingMenuMixin")
-        self.assertIn('@WrapOperation(method = "createResult"', text)
-        self.assertIn("candidates.stream().filter(recipe -> RecipeLocks.allowedForPlayer(this.player, recipe)).toList()", text)
-        for selector in ("createResult", "mayPickup", "onTake"):
+        for selector in ("createResult", "onTake"):
             self.assertIn(f'@WrapMethod(method = "{selector}")', text)
-        self.assertIn("this.selectedRecipe = null", text)
-        self.assertIn("this.resultSlots.setRecipeUsed(null)", text)
+        self.assertIn("RecipeExecutionContext.open(this.player)", text)
+        self.assertIn("protected boolean mayPickup(Player player, boolean hasStack)", text)
+        self.assertIn("this.resultSlots.getRecipeUsed()", text)
+        self.assertIn("recipe == null || !RecipeLocks.allowedForPlayer(player, recipe)", text)
+        self.assertLess(text.index("if (!mayPickup(player, true))"), text.index("original.call(player, stack)"))
 
     def test_campfire_checks_placement_and_skips_locked_slots_before_progress(self):
         text = source("RecipeLockCampfireMixin")
-        for selector in ("getCookableRecipe", "placeFood", "cookTick"):
-            self.assertIn(f'@WrapMethod(method = "{selector}")', text)
-        self.assertIn("return selected.isPresent() && original.call(entity, food,", text)
-        self.assertIn("RecipeLocks.allowedForPlayer(player, recipe)", text)
+        self.assertIn('@WrapOperation(method = "placeFood"', text)
+        self.assertIn('@WrapMethod(method = "cookTick")', text)
+        self.assertIn('RecipeManager;getRecipeFor(', text)
+        self.assertIn("RecipeLocks.allowedForPlayer(player, selected.get())", text)
+        self.assertIn("RecipeLocks.allowed(campfire, recipe) && RecipeLocks.allowedForPlayer(player, recipe)", text)
         self.assertIn("target = \"Lnet/minecraft/world/item/ItemStack;isEmpty()Z\"", text)
         self.assertIn(".filter(recipe -> RecipeLocks.allowed(campfire, recipe))\n                .isEmpty()", text)
         self.assertNotIn(".orElse(stack)", text)
@@ -207,8 +215,8 @@ class RecipeLockVanillaWiringTest(unittest.TestCase):
         self.assertIn('@WrapMethod(method = "dispenseFrom")', text)
         self.assertIn('@WrapOperation(method = "dispenseFrom"', text)
         self.assertNotIn('@WrapMethod(method = "getPotentialResults")', text)
-        self.assertIn("getRecipeFor(RecipeType.CRAFTING, input, level)", text)
-        self.assertIn(".filter(recipe -> RecipeLocks.allowed(crafter, recipe))", text)
+        self.assertIn("getRecipesFor(RecipeType.CRAFTING, input, level)", text)
+        self.assertIn(".filter(recipe -> RecipeLocks.allowed(crafter, recipe)).findFirst()", text)
         self.assertNotIn("RECIPE_CACHE.get(", text)
         self.assertNotIn(".insert(", text)
 

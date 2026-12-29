@@ -30,7 +30,7 @@ public final class MatterFabricationProviderUpload {
     public static boolean accepts(PatternContainer container, ServerPlayer player) {
         if (!(container instanceof MatterFabricationPatternAssemblyBlockEntity assembly)
                 || player == null || player.isSpectator() || assembly.isRemoved()
-                || !(assembly.getLevel() instanceof ServerLevel level) || level.getServer() != player.server
+                || !(assembly.getLevel() instanceof ServerLevel level) || level.getServer() != player.level().getServer()
                 || !level.hasChunkAt(assembly.getBlockPos())) return false;
         var controller = assembly.getController();
         var team = FtbTeamOwnership.forPlayer(player);

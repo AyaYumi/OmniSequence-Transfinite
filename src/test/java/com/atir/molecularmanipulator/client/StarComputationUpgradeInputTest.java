@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import net.minecraft.client.InputType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.Rect2i;
@@ -206,7 +206,7 @@ class StarComputationUpgradeInputTest {
             var list = input.requirements;
             int grabY = list.getY() + 3;
             // onClick skips only the native click sound; reproduce the focus/drag state set by a left click.
-            list.onClick(list.getRight() - 3, grabY);
+            list.onClick(UiRenderRecorder.mouse(list.getRight() - 3, grabY), false);
             screen.setFocused(list);
             screen.setDragging(true);
             assertEquals(true, field(list, "draggingScrollbar"));
@@ -215,25 +215,25 @@ class StarComputationUpgradeInputTest {
             double startY = screen.responsiveScreenY(grabY);
             int thumbHeight = (int) invoke(list, "thumbHeight");
             double quarterY = screen.responsiveScreenY(grabY + (list.getHeight() - thumbHeight) / 4);
-            assertTrue(screen.mouseDragged(startX, quarterY, 0, 0, quarterY - startY));
+            assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(startX, quarterY), 0, quarterY - startY));
             assertEquals(input.maxScroll() / 4.0, input.viewport.scroll, input.maxScroll() * .02,
                     "Raw drag coordinates must be converted to the fitted list's logical coordinates");
 
             double outsideX = screen.responsiveScreenX(list.getX() - 30);
             double bottomY = screen.responsiveScreenY(list.getBottom() + 30);
             double topY = screen.responsiveScreenY(list.getY() - 30);
-            assertTrue(screen.mouseDragged(outsideX, bottomY, 0, outsideX - startX, bottomY - quarterY));
+            assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(outsideX, bottomY), outsideX - startX, bottomY - quarterY));
             assertPosition(input, input.maxScroll());
-            assertTrue(screen.mouseDragged(outsideX, topY, 0, 0, topY - bottomY));
+            assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(outsideX, topY), 0, topY - bottomY));
             assertPosition(input, 0);
-            assertTrue(screen.mouseReleased(outsideX, topY, 0));
+            assertTrue(screen.mouseReleased(UiRenderRecorder.mouse(outsideX, topY)));
             assertFalse(screen.isDragging());
             assertEquals(false, field(list, "draggingScrollbar"));
             assertSame(list, screen.getFocused());
 
             // A stray native callback must not move the released thumb. Avoid AE's unrelated inventory
             // fallback here: its private findSlot access requires the live client's access transformer.
-            list.mouseDragged(list.getX() - 30, list.getBottom() + 30, 0, 0, 60);
+            list.mouseDragged(UiRenderRecorder.mouse(list.getX() - 30, list.getBottom() + 30), 0, 60);
             assertPosition(input, 0);
             assertFalse(screen.isDragging());
             assertEquals(false, field(list, "draggingScrollbar"));
@@ -247,7 +247,7 @@ class StarComputationUpgradeInputTest {
             var input = input(fonts, 320, 240, language);
             var screen = input.screen;
             var list = input.requirements;
-            assertFalse(list.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0));
+            assertFalse(list.keyPressed(new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_DOWN, 0, 0)));
             assertPosition(input, 0);
             screen.setFocused(list);
             for (int[] step : new int[][] {
@@ -255,14 +255,14 @@ class StarComputationUpgradeInputTest {
                     {GLFW.GLFW_KEY_PAGE_DOWN, list.getHeight() - RequirementViewport.LINE_HEIGHT},
                     {GLFW.GLFW_KEY_PAGE_UP, 0}, {GLFW.GLFW_KEY_END, input.maxScroll()},
                     {GLFW.GLFW_KEY_HOME, 0}, {GLFW.GLFW_KEY_UP, 0}}) {
-                assertTrue(screen.keyPressed(step[0], 0, 0));
+                assertTrue(screen.keyPressed(new net.minecraft.client.input.KeyEvent(step[0], 0, 0)));
                 assertPosition(input, step[1]);
             }
             list.visible = false;
-            assertFalse(list.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0));
+            assertFalse(list.keyPressed(new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_DOWN, 0, 0)));
             list.visible = true;
             screen.setFocused(input.otherControl);
-            assertFalse(list.keyPressed(GLFW.GLFW_KEY_END, 0, 0));
+            assertFalse(list.keyPressed(new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_END, 0, 0)));
             assertPosition(input, 0);
         }
     }
@@ -277,7 +277,7 @@ class StarComputationUpgradeInputTest {
             var previousInputType = client.getLastInputType();
             try {
                 client.setLastInputType(InputType.MOUSE);
-                list.onClick(list.getX() + 12, list.getY() + 12);
+                list.onClick(UiRenderRecorder.mouse(list.getX() + 12, list.getY() + 12), false);
                 input.screen.setFocused(list);
                 assertTrue(list.isFocused());
                 assertEquals(false, field(list, "draggingScrollbar"));
@@ -396,7 +396,7 @@ class StarComputationUpgradeInputTest {
     private static void assertOutline(Input input, boolean expected) throws Exception {
         var list = input.requirements;
         var recorder = new UiRenderRecorder();
-        var render = list.getClass().getDeclaredMethod("renderWidget", GuiGraphics.class, int.class, int.class, float.class);
+        var render = list.getClass().getDeclaredMethod("extractWidgetRenderState", GuiGraphicsExtractor.class, int.class, int.class, float.class);
         render.setAccessible(true);
         render.invoke(list, recorder, list.getX() + 12, list.getY() + 12, 0f);
         assertFalse(recorder.text.isEmpty(), "Execute the real row renderer, not a synthetic focus-only widget");

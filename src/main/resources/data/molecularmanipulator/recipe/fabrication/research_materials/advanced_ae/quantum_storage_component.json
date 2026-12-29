@@ -8,27 +8,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:cell_component_256k"
-      },
+      "ingredient": "ae2:cell_component_256k",
       "count": 3
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_processor"
-      },
+      "ingredient": "advanced_ae:quantum_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:quartz_vibrant_glass"
-      },
+      "ingredient": "ae2:quartz_vibrant_glass",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "ae2:spatial_cell_component_2"
-      },
+      "ingredient": "ae2:spatial_cell_component_2",
       "count": 1
     }
   ],
@@ -39,6 +31,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

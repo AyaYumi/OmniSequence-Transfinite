@@ -13,7 +13,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
@@ -29,18 +29,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 @Isolated("Temporarily replaces the global Language")
 class RecipeLockTooltipsTest {
-    private static final ResourceLocation A = ResourceLocation.parse("pack:a");
-    private static final ResourceLocation B = ResourceLocation.parse("pack:b");
-    private static final ResourceLocation C = ResourceLocation.parse("pack:c");
+    private static final Identifier A = Identifier.parse("pack:a");
+    private static final Identifier B = Identifier.parse("pack:b");
+    private static final Identifier C = Identifier.parse("pack:c");
     private Language previousLanguage;
 
     @BeforeAll
     static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @BeforeEach
@@ -99,7 +95,7 @@ class RecipeLockTooltipsTest {
     void invalidResearchKeepsTheMissingIdAndAddsAWarningEvenWithAKnownAlternative(
             String locale, String expected, String warning) {
         useLanguage(locale);
-        var missing = ResourceLocation.parse("removed:research");
+        var missing = Identifier.parse("removed:research");
         var invalid = new ResearchRequirement(Set.of(missing, A), true, false);
         var lines = RecipeLockTooltips.lines(List.of(invalid), letterNodes());
         assertEquals(List.of(expected, warning), text(lines));
@@ -136,7 +132,7 @@ class RecipeLockTooltipsTest {
         return new StarResearchNodeRecipe(title, 3, 0, List.of());
     }
 
-    private static Map<ResourceLocation, StarResearchNodeRecipe> letterNodes() {
+    private static Map<Identifier, StarResearchNodeRecipe> letterNodes() {
         return Map.of(A, node("A"), B, node("B"), C, node("C"));
     }
 

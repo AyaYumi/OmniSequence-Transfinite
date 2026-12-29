@@ -11,7 +11,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class StarResearchDataMigrationTest {
@@ -20,7 +20,7 @@ class StarResearchDataMigrationTest {
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
         var data = new StarComputationResearchData();
-        var expected = new HashSet<ResourceLocation>();
+        var expected = new HashSet<Identifier>();
         for (int index = 0; index < 128; index++) {
             var id = id("kubejs:research/" + index);
             expected.add(id);
@@ -80,9 +80,9 @@ class StarResearchDataMigrationTest {
         assertTrue(data.addUnlock(team, 2));
         assertTrue(data.addUnlock(team, ids.get(4)));
         assertEquals(31, data.getUnlockMask(team));
-        var entry = data.save(new CompoundTag(), RegistryAccess.EMPTY).getList("teams", Tag.TAG_COMPOUND).getCompound(0);
-        assertEquals(31, entry.getInt("unlock_mask"));
-        assertEquals(6, entry.getList("unlocked_nodes", Tag.TAG_STRING).size());
+        var entry = data.save(new CompoundTag(), RegistryAccess.EMPTY).getListOrEmpty("teams").getCompoundOrEmpty(0);
+        assertEquals(31, entry.getIntOr("unlock_mask", 0));
+        assertEquals(6, entry.getListOrEmpty("unlocked_nodes").size());
         assertEquals(data.getUnlockedNodes(team), reload(data).getUnlockedNodes(team));
     }
 
@@ -107,13 +107,13 @@ class StarResearchDataMigrationTest {
         assertEquals(Set.of(id("molecularmanipulator:foundation"), id("molecularmanipulator:material"),
                 id("molecularmanipulator:quantum"), id("removed_pack:still_paid")), data.getUnlockedNodes(team));
         assertFalse(data.isDirty());
-        assertEquals(1, data.save(new CompoundTag(), RegistryAccess.EMPTY).getList("teams", Tag.TAG_COMPOUND).size());
+        assertEquals(1, data.save(new CompoundTag(), RegistryAccess.EMPTY).getListOrEmpty("teams").size());
         assertEquals(data.getUnlockedNodes(team), reload(data).getUnlockedNodes(team));
     }
 
     private static CompoundTag entry(UUID team) {
         var tag = new CompoundTag();
-        tag.putUUID("team", team);
+        tag.store("team", net.minecraft.core.UUIDUtil.CODEC, team);
         return tag;
     }
 
@@ -127,5 +127,5 @@ class StarResearchDataMigrationTest {
         return StarComputationResearchData.load(data.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
     }
 
-    private static ResourceLocation id(String id) { return ResourceLocation.parse(id); }
+    private static Identifier id(String id) { return Identifier.parse(id); }
 }

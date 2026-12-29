@@ -6,5 +6,8 @@
   "automatic_culling": false,
   "emissive_ambient": false,
   "shade_quads": false,
-  "ambientocclusion": false
+  "ambientocclusion": false,
+  "textures": {
+    "molecularmanipulator:block/star_orrery/reference/crystal": "molecularmanipulator:block/star_orrery/reference/crystal"
+  }
 }

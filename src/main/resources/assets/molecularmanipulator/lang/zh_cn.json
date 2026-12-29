@@ -494,7 +494,7 @@
   "item.molecularmanipulator.star_chart_processor": "星图处理器",
   "item.molecularmanipulator.star_chart_circuit_board": "星图电路板",
   "block.molecularmanipulator.simulation_lantern": "模拟灯笼",
-  "key.categories.molecularmanipulator.lantern": "OmniSequence：模拟灯笼",
+  "key.category.molecularmanipulator.lantern": "OmniSequence：模拟灯笼",
   "key.molecularmanipulator.close_eyes": "闭眼 / 睁眼进入模拟",
   "key.molecularmanipulator.place_lantern": "放置灯笼",
   "key.molecularmanipulator.lantern_fire": "点燃 / 吹灭灯笼",

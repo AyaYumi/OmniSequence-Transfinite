@@ -9,7 +9,7 @@ import com.atir.molecularmanipulator.entity.HighEnergyLabEffectsEntity;
 import com.atir.molecularmanipulator.world.HighEnergyLabPiece;
 import com.atir.molecularmanipulator.world.HighEnergyLabStructure;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
@@ -27,32 +27,29 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 
 /** The Twin Singularity Observation Ring's devices, structure and visual effects. */
 public final class HighEnergyLabContent {
-    public static final ResourceLocation ID = MolecularManipulator.id("twin_singularity_observation_ring");
+    public static final Identifier ID = MolecularManipulator.id("twin_singularity_observation_ring");
     public static final DeferredBlock<HighEnergyLabPowerInterfaceBlock> POWER_INTERFACE =
-            ModContent.BLOCKS.register("twin_singularity_observation_ring_power_interface", HighEnergyLabPowerInterfaceBlock::new);
-    public static final DeferredItem<BlockItem> POWER_INTERFACE_ITEM = ModContent.ITEMS.register(
-            "twin_singularity_observation_ring_power_interface", () -> new BlockItem(POWER_INTERFACE.get(), new Item.Properties()));
+            ModContent.BLOCKS.registerBlock("twin_singularity_observation_ring_power_interface", HighEnergyLabPowerInterfaceBlock::new);
+    public static final DeferredItem<BlockItem> POWER_INTERFACE_ITEM = ModContent.ITEMS.registerItem(
+            "twin_singularity_observation_ring_power_interface", props -> new BlockItem(POWER_INTERFACE.get(), props.useBlockDescriptionPrefix()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HighEnergyLabPowerInterfaceBlockEntity>> POWER_INTERFACE_BE =
-            ModContent.BLOCK_ENTITIES.register("twin_singularity_observation_ring_power_interface", () -> BlockEntityType.Builder.of(
-                    HighEnergyLabPowerInterfaceBlockEntity::new, POWER_INTERFACE.get()).build(null));
-    public static final DeferredBlock<HighEnergyLabPlatformBlock> PLATFORM = ModContent.BLOCKS.register(
-            "twin_singularity_observation_ring_platform", () -> new HighEnergyLabPlatformBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties
-                    .of().strength(5, 1200).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.STONE)));
-    public static final DeferredBlock<HighEnergyLabCradleBlock> INPUT_CRADLE = ModContent.BLOCKS.register(
-            "twin_singularity_observation_ring_input_cradle", () -> new HighEnergyLabCradleBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties
-                    .of().strength(5, 1200).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL), true));
-    public static final DeferredBlock<HighEnergyLabCradleBlock> OUTPUT_CRADLE = ModContent.BLOCKS.register(
-            "twin_singularity_observation_ring_output_cradle", () -> new HighEnergyLabCradleBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties
-                    .of().strength(5, 1200).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL), false));
+            ModContent.BLOCK_ENTITIES.register("twin_singularity_observation_ring_power_interface", () -> new BlockEntityType<>(
+                    HighEnergyLabPowerInterfaceBlockEntity::new, POWER_INTERFACE.get()));
+    public static final DeferredBlock<HighEnergyLabPlatformBlock> PLATFORM = ModContent.BLOCKS.registerBlock(
+            "twin_singularity_observation_ring_platform", props -> new HighEnergyLabPlatformBlock(props.strength(5, 1200).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.STONE)));
+    public static final DeferredBlock<HighEnergyLabCradleBlock> INPUT_CRADLE = ModContent.BLOCKS.registerBlock(
+            "twin_singularity_observation_ring_input_cradle", props -> new HighEnergyLabCradleBlock(props.strength(5, 1200).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL), true));
+    public static final DeferredBlock<HighEnergyLabCradleBlock> OUTPUT_CRADLE = ModContent.BLOCKS.registerBlock(
+            "twin_singularity_observation_ring_output_cradle", props -> new HighEnergyLabCradleBlock(props.strength(5, 1200).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL), false));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.atir.molecularmanipulator.blockentity.HighEnergyLabCradleBlockEntity>> CRADLE_BE =
-            ModContent.BLOCK_ENTITIES.register("twin_singularity_observation_ring_cradle", () -> BlockEntityType.Builder.of(
-                    com.atir.molecularmanipulator.blockentity.HighEnergyLabCradleBlockEntity::new, INPUT_CRADLE.get(), OUTPUT_CRADLE.get()).build(null));
-    public static final DeferredItem<BlockItem> PLATFORM_ITEM = ModContent.ITEMS.register(
-            "twin_singularity_observation_ring_platform", () -> new BlockItem(PLATFORM.get(), new Item.Properties()));
-    public static final DeferredItem<BlockItem> INPUT_CRADLE_ITEM = ModContent.ITEMS.register(
-            "twin_singularity_observation_ring_input_cradle", () -> new BlockItem(INPUT_CRADLE.get(), new Item.Properties()));
-    public static final DeferredItem<BlockItem> OUTPUT_CRADLE_ITEM = ModContent.ITEMS.register(
-            "twin_singularity_observation_ring_output_cradle", () -> new BlockItem(OUTPUT_CRADLE.get(), new Item.Properties()));
+            ModContent.BLOCK_ENTITIES.register("twin_singularity_observation_ring_cradle", () -> new BlockEntityType<>(
+                    com.atir.molecularmanipulator.blockentity.HighEnergyLabCradleBlockEntity::new, INPUT_CRADLE.get(), OUTPUT_CRADLE.get()));
+    public static final DeferredItem<BlockItem> PLATFORM_ITEM = ModContent.ITEMS.registerItem(
+            "twin_singularity_observation_ring_platform", props -> new BlockItem(PLATFORM.get(), props.useBlockDescriptionPrefix()));
+    public static final DeferredItem<BlockItem> INPUT_CRADLE_ITEM = ModContent.ITEMS.registerItem(
+            "twin_singularity_observation_ring_input_cradle", props -> new BlockItem(INPUT_CRADLE.get(), props.useBlockDescriptionPrefix()));
+    public static final DeferredItem<BlockItem> OUTPUT_CRADLE_ITEM = ModContent.ITEMS.registerItem(
+            "twin_singularity_observation_ring_output_cradle", props -> new BlockItem(OUTPUT_CRADLE.get(), props.useBlockDescriptionPrefix()));
     private static final DeferredRegister<StructureType<?>> STRUCTURE_TYPES = DeferredRegister.create(
             Registries.STRUCTURE_TYPE, MolecularManipulator.MOD_ID);
     private static final DeferredRegister<StructurePieceType> STRUCTURE_PIECES = DeferredRegister.create(
@@ -67,7 +64,7 @@ public final class HighEnergyLabContent {
             ENTITIES.register("twin_singularity_observation_ring_effects", () -> EntityType.Builder
                     .<HighEnergyLabEffectsEntity>of(HighEnergyLabEffectsEntity::new, MobCategory.MISC)
                     .sized(1, 1).fireImmune().clientTrackingRange(16).updateInterval(20)
-                    .build("molecularmanipulator:twin_singularity_observation_ring_effects"));
+                    .build(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, com.atir.molecularmanipulator.MolecularManipulator.id("twin_singularity_observation_ring_effects"))));
 
     private HighEnergyLabContent() {}
 
@@ -99,8 +96,8 @@ public final class HighEnergyLabContent {
 
     private static void aliasSavedStructures(ServerAboutToStartEvent event) {
         var registries = event.getServer().registryAccess();
-        registries.registryOrThrow(Registries.STRUCTURE).addAlias(MolecularManipulator.id("end_high_energy_lab"), ID);
-        registries.registryOrThrow(Registries.STRUCTURE_SET).addAlias(MolecularManipulator.id("end_high_energy_labs"),
+        registries.lookupOrThrow(Registries.STRUCTURE).addAlias(MolecularManipulator.id("end_high_energy_lab"), ID);
+        registries.lookupOrThrow(Registries.STRUCTURE_SET).addAlias(MolecularManipulator.id("end_high_energy_labs"),
                 MolecularManipulator.id("twin_singularity_observation_rings"));
     }
 }

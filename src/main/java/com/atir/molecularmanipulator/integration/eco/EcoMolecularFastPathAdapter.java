@@ -4,7 +4,10 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
-import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOCraftingFastPathCache;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOReusableStateModel;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOStatefulBatchCalculator;
+import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
 import com.atir.molecularmanipulator.crafting.MolecularBatchDispatchContext;
 import com.atir.molecularmanipulator.crafting.MolecularRemainderContext;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
@@ -27,7 +30,7 @@ public final class EcoMolecularFastPathAdapter {
             if (model == null) {
                 return null;
             }
-            var calculator = ECOFastPathFacade.prepareStatefulCalculator(context, model.calculatorModel());
+            var calculator = prepareStatefulCalculator(context, model.calculatorModel());
             if (calculator == null) {
                 return null;
             }
@@ -44,6 +47,20 @@ public final class EcoMolecularFastPathAdapter {
             // Preparation owns no materials. Let ECO try the existing route.
             return null;
         }
+    }
+
+    @Nullable
+    static ECOStatefulBatchCalculator prepareStatefulCalculator(ECOBatchDispatchContext context,
+            ECOReusableStateModel model) {
+        var execution = context.execution();
+        if (!execution.canUseFastPath() || execution.key() == null) return null;
+        // Bind the checked input transitions to this specific execution. ECO rechecks its
+        // input/output contract before issuing the calculator; no proof survives reload.
+        var cache = new ECOCraftingFastPathCache(ECOCraftingFastPathCache.MIN_CACHE_SIZE);
+        long tick = context.level().getGameTime();
+        cache.putPositive(execution.key(), context.outputs(), context.containerItems(), context.inputItems(), tick, model);
+        var lookup = cache.lookup(execution, tick, AE2PatternIntrospection.reloadGeneration());
+        return lookup.isVerified() ? ECOStatefulBatchCalculator.create(lookup.recipe(), execution) : null;
     }
 
     static boolean dispatch(ICraftingProvider provider, ECOBatchDispatchContext context,

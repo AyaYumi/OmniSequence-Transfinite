@@ -16,10 +16,4 @@ final class FoldedBuildingPackageSubtypeInterpreter implements ISubtypeInterpret
         var type = BuildingPackage.type(stack);
         return type == null ? null : type.id;
     }
-
-    @Override
-    public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
-        var data = getSubtypeData(stack, context);
-        return data == null ? "" : data;
-    }
 }

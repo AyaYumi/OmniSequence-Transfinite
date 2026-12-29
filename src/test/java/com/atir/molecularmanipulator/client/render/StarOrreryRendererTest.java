@@ -80,7 +80,7 @@ class StarOrreryRendererTest {
     @Test
     void openWellDropsOnlyItsSolidCapAndPreservesTheMetalRimAndOtherParts() {
         for (String form : StarOrreryRenderer.FORMS) {
-            var fill = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("molecularmanipulator",
+            var fill = net.minecraft.resources.Identifier.fromNamespaceAndPath("molecularmanipulator",
                     "block/star_orrery/" + form + "/wellglow");
             var metal = fill.withPath("block/star_orrery/" + form + "/metal");
             assertFalse(StarOrreryRenderer.keepWellMaterial("energy_well", fill));

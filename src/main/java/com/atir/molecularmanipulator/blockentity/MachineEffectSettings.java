@@ -1,7 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 
 /** Persistent controller-local override. INHERIT is absence, not a fourth effect tier. */
@@ -44,7 +44,7 @@ public final class MachineEffectSettings {
 
     /** Old, missing, wrongly typed or corrupt data must retain the client's global default. */
     public void load(CompoundTag tag) {
-        int stored = tag.contains(NBT_KEY, Tag.TAG_INT) ? tag.getInt(NBT_KEY) : INHERIT;
+        int stored = tag.get(NBT_KEY) instanceof IntTag ? tag.getIntOr(NBT_KEY, 0) : INHERIT;
         override = isValidOverride(stored) ? stored : INHERIT;
     }
 

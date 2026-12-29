@@ -14,9 +14,8 @@ import net.neoforged.fml.ModList;
  * Optional, read-only FTB Quests bridge. Call on the server thread with the engine's boundTeam, never
  * the current viewer's UUID. No player lookup, team-data creation, detection or completion is run.
  *
- * <p>Verified against FTB Quests v2101.1.38 (Minecraft 1.21.1, NeoForge):
- * <a href="https://github.com/FTBTeam/FTB-Quests/tree/v2101.1.38/common/src/main/java/dev/ftb/mods/ftbquests/quest">source</a>.
- * ServerQuestFile exposes INSTANCE, server and isLoading(); BaseQuestFile exposes getBase(long) and
+ * <p>Verified against FTB Quests 26.1.2.1 and 26.1.2.10 (NeoForge). ServerQuestFile exposes
+ * exists(), getInstance(), server and isLoading(); BaseQuestFile exposes getBase(long) and
  * getNullableTeamData(UUID); TeamData exposes isCompleted(QuestObject) and getProgress(Task).
  * Task.getMaxProgress() returns long, and QuestObjectBase.getTitle() returns Component.
  */
@@ -121,7 +120,8 @@ public final class FtbQuestsProgress {
                     throw new NoSuchMethodException("Incompatible Quest/Task hierarchy");
                 }
                 return new Api(new Accessors(quest, task,
-                        field(file, "INSTANCE", file, true), field(file, "server", server, false),
+                        field(file, "server", server), staticMethod(file, "exists", boolean.class),
+                        staticMethod(file, "getInstance", file),
                         method(file, "isLoading", boolean.class), method(file, "getBase", base, long.class),
                         method(file, "getNullableTeamData", data, UUID.class),
                         method(data, "getTeamId", UUID.class), method(base, "getTitle", Component.class),
@@ -132,10 +132,10 @@ public final class FtbQuestsProgress {
             }
         }
 
-        private static Field field(Class<?> owner, String name, Class<?> type, boolean isStatic)
+        private static Field field(Class<?> owner, String name, Class<?> type)
                 throws NoSuchFieldException {
             Field field = owner.getField(name);
-            if (field.getType() != type || Modifier.isStatic(field.getModifiers()) != isStatic) {
+            if (field.getType() != type || Modifier.isStatic(field.getModifiers())) {
                 throw new NoSuchFieldException(owner.getName() + "." + name + " has an incompatible type/modifier");
             }
             return field;
@@ -143,19 +143,29 @@ public final class FtbQuestsProgress {
 
         private static Method method(Class<?> owner, String name, Class<?> returns, Class<?>... parameters)
                 throws NoSuchMethodException {
+            return checkedMethod(owner, name, returns, false, parameters);
+        }
+
+        private static Method staticMethod(Class<?> owner, String name, Class<?> returns) throws NoSuchMethodException {
+            return checkedMethod(owner, name, returns, true);
+        }
+
+        private static Method checkedMethod(Class<?> owner, String name, Class<?> returns, boolean isStatic,
+                                            Class<?>... parameters) throws NoSuchMethodException {
             Method method = owner.getMethod(name, parameters);
-            if (method.getReturnType() != returns || Modifier.isStatic(method.getModifiers())) {
+            if (method.getReturnType() != returns || Modifier.isStatic(method.getModifiers()) != isStatic) {
                 throw new NoSuchMethodException(owner.getName() + "." + name + " has an incompatible return type/modifier");
             }
             return method;
         }
     }
 
-    private record Accessors(Class<?> quest, Class<?> task, Field instance, Field owningServer,
+    private record Accessors(Class<?> quest, Class<?> task, Field owningServer, Method exists, Method getInstance,
                              Method isLoading, Method getBase, Method getNullableTeamData, Method getTeamId,
                              Method getTitle, Method isCompleted, Method getMaxProgress, Method getProgress) {
         Result query(Object server, UUID teamId, long id) throws ReflectiveOperationException {
-            Object file = instance.get(null);
+            // getInstance() throws outside the server lifecycle; exists() checks validity as well.
+            Object file = (boolean) exists.invoke(null) ? getInstance.invoke(null) : null;
             if (file == null || owningServer.get(file) != server || (boolean) isLoading.invoke(file)) {
                 return unavailable("FTB Quests server data is not ready for this server");
             }

@@ -3,7 +3,7 @@ package com.atir.molecularmanipulator.client;
 import appeng.api.stacks.AEFluidKey;
 import appeng.client.gui.style.FluidBlitter;
 import com.atir.molecularmanipulator.client.gui.theme.OsqPalette;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** A real bottom-up tank surface; the scale stays above the fluid, not behind an item icon. */
 final class OsqFluidGauge {
@@ -22,13 +22,12 @@ final class OsqFluidGauge {
                 .round(new java.math.MathContext(3, java.math.RoundingMode.HALF_UP)).doubleValue());
     }
 
-    static void draw(GuiGraphics graphics, AEFluidKey fluid, long amount, long capacity,
+    static void draw(GuiGraphicsExtractor graphics, AEFluidKey fluid, long amount, long capacity,
             int x, int y, int width, int height, OsqPalette palette) {
         int innerWidth = width - 4, innerHeight = height - 4;
         int filled = fluid == null ? 0 : fillHeight(amount, capacity, innerHeight);
         int surface = y + height - 2 - filled;
         if (filled > 0) {
-            graphics.flush();
             var texture = FluidBlitter.create(fluid);
             int sx = texture.getSrcX(), sy = texture.getSrcY();
             int sw = texture.getSrcWidth(), sh = texture.getSrcHeight();

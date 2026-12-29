@@ -3,6 +3,9 @@ package com.atir.molecularmanipulator.client;
 import com.atir.molecularmanipulator.client.gui.theme.OsqFonts;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.font.GlyphInfo;
+import com.mojang.blaze3d.font.GlyphBitmap;
+import com.mojang.blaze3d.font.UnbakedGlyph;
+import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import com.mojang.blaze3d.font.GlyphProvider;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
@@ -27,8 +30,7 @@ import net.minecraft.client.resources.IndexedAssetSource;
 import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.FilePackResources;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackType;
@@ -44,14 +46,15 @@ import net.minecraft.server.packs.resources.ReloadableResourceManager;
  * Like the live UI fixtures, this temporarily replaces client globals and must not run in parallel.
  */
 public final class VanillaFontTestFixture implements AutoCloseable {
-    public static final ResourceLocation DEFAULT_FONT = Style.DEFAULT_FONT;
+    public static final Identifier DEFAULT_FONT = Identifier.withDefaultNamespace("default");
     public final ReloadableResourceManager resources = new ReloadableResourceManager(PackType.CLIENT_RESOURCES);
     public final Font font;
     private final FileSystem resourceJar;
-    private final Map<ResourceLocation, List<GlyphProvider>> providers = new HashMap<>();
+    private final Map<Identifier, List<GlyphProvider>> providers = new HashMap<>();
     private final List<GlyphProvider> loadedProviders = new ArrayList<>();
+    private final Map<GlyphInfo, UnbakedGlyph> sourceGlyphs = new java.util.IdentityHashMap<>();
     private final Map<GlyphInfo, float[]> inkBounds = new java.util.IdentityHashMap<>();
-    private final Set<ResourceLocation> loading = new HashSet<>();
+    private final Set<Identifier> loading = new HashSet<>();
     private final Object oldResources, oldFont, oldOptions;
     private final Language oldLanguage;
 
@@ -59,13 +62,12 @@ public final class VanillaFontTestFixture implements AutoCloseable {
         Class.forName(UiRenderRecorder.class.getName());
         var assets = assetDirectory();
         var index = assetIndex(assets);
-        Path extraJar;
+        Path gameJar;
         try (var paths = Files.list(Path.of("build/moddev/artifacts"))) {
-            extraJar = paths.filter(path -> path.getFileName().toString()
-                    .endsWith("-client-extra-aka-minecraft-resources.jar")).findFirst()
-                    .orElseThrow(() -> new IOException("Missing ModDev Minecraft client resources JAR"));
+            gameJar = paths.filter(path -> path.getFileName().toString().matches("minecraft-patched-[0-9.]+[.]jar"))
+                    .findFirst().orElseThrow(() -> new IOException("Missing patched Minecraft resources JAR"));
         }
-        resourceJar = FileSystems.newFileSystem(extraJar, Map.of());
+        resourceJar = FileSystems.newFileSystem(gameJar, Map.of());
         try {
             var packs = new ArrayList<net.minecraft.server.packs.PackResources>();
             packs.add(new VanillaPackResourcesBuilder().exposeNamespace("minecraft")
@@ -99,12 +101,11 @@ public final class VanillaFontTestFixture implements AutoCloseable {
         oldOptions = client.options;
         oldLanguage = Language.getInstance();
         field.set(client, resources);
-        var options = ResponsiveScreenTestFixture.allocate(net.minecraft.client.Options.class);
-        options.languageCode = language;
+        var options = UiRenderRecorder.options(language);
         ResponsiveScreenTestFixture.set(client, "options", options);
         Language.inject(ClientLanguage.loadFrom(resources, List.of(language), false));
-        var splitter = new StringSplitter((codepoint, style) -> glyph(style.getFont(), codepoint).getAdvance());
-        font = new Font(id -> null, false) {
+        var splitter = new StringSplitter((codepoint, style) -> glyph(((net.minecraft.network.chat.FontDescription.Resource) style.getFont()).id(), codepoint).getAdvance());
+        font = new Font(null) {
             @Override public StringSplitter getSplitter() { return splitter; }
         };
         // Native EditBox's substring helpers also read Font's private splitter field directly.
@@ -120,13 +121,17 @@ public final class VanillaFontTestFixture implements AutoCloseable {
     private static Path assetDirectory() {
         String gradleHome = System.getProperty("gradle.user.home", System.getenv("GRADLE_USER_HOME"));
         var home = gradleHome == null ? Path.of(System.getProperty("user.home"), ".gradle") : Path.of(gradleHome);
-        return Path.of(System.getProperty("osq.test.minecraftAssets", home.resolve("caches/minecraft/assets").toString()));
+        return Path.of(System.getProperty("osq.test.minecraftAssets", home.resolve("caches/neoformruntime/assets").toString()));
     }
 
     private static String assetIndex(Path assets) throws IOException {
+        var properties = new java.util.Properties();
+        try (var stream = Files.newInputStream(Path.of("build/moddev/minecraft_assets.properties"))) {
+            properties.load(stream);
+        }
+        var expected = properties.getProperty("asset_index") + ".json";
         try (var paths = Files.list(assets.resolve("indexes"))) {
-            var indexes = paths.filter(path -> path.toString().endsWith(".json"))
-                    .sorted(java.util.Comparator.comparing(path -> !path.getFileName().toString().equals("asset-index.json")))
+            var indexes = paths.filter(path -> path.getFileName().toString().equals(expected))
                     .toList();
             for (var path : indexes) {
                 try (var reader = Files.newBufferedReader(path)) {
@@ -145,7 +150,7 @@ public final class VanillaFontTestFixture implements AutoCloseable {
         throw new IOException("No Minecraft asset index with the real Unifont providers in " + assets);
     }
 
-    private List<GlyphProvider> providers(ResourceLocation face) {
+    private List<GlyphProvider> providers(Identifier face) {
         var cached = providers.get(face);
         if (cached != null) return cached;
         if (!loading.add(face)) throw new AssertionError("Cyclic Minecraft font reference: " + face);
@@ -177,12 +182,30 @@ public final class VanillaFontTestFixture implements AutoCloseable {
     }
 
     /** Null means genuinely absent; coverage tests must not mistake the missing-glyph box for coverage. */
-    public GlyphInfo findGlyph(ResourceLocation face, int codepoint) {
+    public GlyphInfo findGlyph(Identifier face, int codepoint) {
         var provider = providerFor(face, codepoint);
-        return provider == null ? null : provider.getGlyph(codepoint);
+        if (provider == null) return null;
+        var glyph = provider.getGlyph(codepoint);
+        var info = glyph.info();
+        sourceGlyphs.put(info, glyph);
+        return info;
     }
 
-    public GlyphProvider providerFor(ResourceLocation face, int codepoint) {
+    public GlyphBitmap bitmap(GlyphInfo info) {
+        var source = sourceGlyphs.get(info);
+        if (source == null) return null;
+        var result = new GlyphBitmap[1];
+        source.bake(new UnbakedGlyph.Stitcher() {
+            @Override public BakedGlyph stitch(GlyphInfo metrics, GlyphBitmap bitmap) {
+                result[0] = bitmap;
+                return null;
+            }
+            @Override public BakedGlyph getMissing() { return null; }
+        });
+        return result[0];
+    }
+
+    public GlyphProvider providerFor(Identifier face, int codepoint) {
         for (var provider : providers(face)) if (provider.getGlyph(codepoint) != null) return provider;
         return null;
     }
@@ -192,17 +215,19 @@ public final class VanillaFontTestFixture implements AutoCloseable {
         return inkBounds.computeIfAbsent(glyph, value -> {
             float[] bounds = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
                     Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
-            value.bake(sheet -> {
+            var sheet = bitmap(value);
+            var source = sourceGlyphs.get(value);
+            if (sheet != null) {
                 bounds[0] = sheet.getLeft(); bounds[1] = sheet.getTop();
                 bounds[2] = sheet.getRight(); bounds[3] = sheet.getBottom();
-                if (value.getClass().getName().equals("net.minecraft.client.gui.font.providers.BitmapProvider$Glyph")) {
+                if (source.getClass().getName().equals("net.minecraft.client.gui.font.providers.BitmapProvider$Glyph")) {
                     try {
-                        var image = (com.mojang.blaze3d.platform.NativeImage) glyphField(value, "image");
-                        int x = (int) glyphField(value, "offsetX"), y = (int) glyphField(value, "offsetY");
+                        var image = (com.mojang.blaze3d.platform.NativeImage) glyphField(source, "image");
+                        int x = (int) glyphField(source, "offsetX"), y = (int) glyphField(source, "offsetY");
                         int minX = sheet.getPixelWidth(), minY = sheet.getPixelHeight(), maxX = -1, maxY = -1;
                         for (int row = 0; row < sheet.getPixelHeight(); row++)
                             for (int col = 0; col < sheet.getPixelWidth(); col++) {
-                                if ((image.getPixelRGBA(x + col, y + row) >>> 24) == 0) continue;
+                                if ((image.getPixel(x + col, y + row) >>> 24) == 0) continue;
                                 minX = Math.min(minX, col); minY = Math.min(minY, row);
                                 maxX = Math.max(maxX, col); maxY = Math.max(maxY, row);
                             }
@@ -212,20 +237,19 @@ public final class VanillaFontTestFixture implements AutoCloseable {
                         bounds[3] = sheet.getTop() + (maxY + 1) / sheet.getOversample();
                     } catch (ReflectiveOperationException exception) { throw new AssertionError(exception); }
                 }
-                return null;
-            });
+            }
             return bounds;
         });
     }
 
-    private static Object glyphField(GlyphInfo glyph, String name) throws ReflectiveOperationException {
+    private static Object glyphField(UnbakedGlyph glyph, String name) throws ReflectiveOperationException {
         var field = glyph.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return field.get(glyph);
     }
 
     /** Match vanilla's real missing-glyph fallback, rather than manufacturing a space advance. */
-    public GlyphInfo glyph(ResourceLocation face, int codepoint) {
+    public GlyphInfo glyph(Identifier face, int codepoint) {
         var glyph = findGlyph(face, codepoint);
         return glyph == null ? SpecialGlyphs.MISSING : glyph;
     }

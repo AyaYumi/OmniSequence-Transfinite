@@ -17,12 +17,17 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.LightCoordsUtil;
+import net.neoforged.neoforge.client.model.quad.BakedNormals;
+import net.neoforged.neoforge.client.model.quad.BakedColors;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.system.MemoryUtil;
@@ -38,7 +43,7 @@ class StarOrreryModelCacheTest {
                 pose.mulPose(Axis.YP.rotationDegrees(37));
                 pose.mulPose(Axis.ZP.rotationDegrees(-90));
                 pose.scale(xScale, .40F, .18F);
-                for (int light : new int[] {LightTexture.FULL_BRIGHT, LightTexture.pack(12, 3), 0, LightTexture.pack(3, 15)}) {
+                for (int light : new int[] {LightCoordsUtil.FULL_BRIGHT, LightCoordsUtil.pack(12, 3), 0, LightCoordsUtil.pack(3, 15)}) {
                     for (float brightness : new float[] {1F, .25F}) for (float alpha : new float[] {1F, .35F}) {
                         mesh.transform(pose.last(), light, brightness, alpha);
                         mesh.transform(output, pose.last(), light, brightness, alpha);
@@ -46,11 +51,11 @@ class StarOrreryModelCacheTest {
                         mesh.transform(pose.last(), light, brightness, alpha);
                         mesh.transform(output, pose.last(), light, brightness, alpha);
                         try (var storage = new ByteBufferBuilder(2048)) {
-                            var expected = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+                            var expected = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
                             for (var quad : quads) {
-                                expected.putBulkData(pose.last(), quad, new float[] {1,1,1,1}, brightness,
-                                        brightness, brightness, alpha, new int[] {light,light,light,light},
-                                        OverlayTexture.NO_OVERLAY, false);
+                                expected.putBakedQuad(pose.last(), quad, EffectModels.instance(
+                                        ARGB.colorFromFloat(alpha, brightness, brightness, brightness),
+                                        light, OverlayTexture.NO_OVERLAY));
                             }
                             try (var data = expected.buildOrThrow()) {
                                 assertVerticesMatch(data.vertexBuffer(), mesh.transformed(), mesh.format, mesh.count);
@@ -76,9 +81,9 @@ class StarOrreryModelCacheTest {
 
     @Test
     void cacheClosureLeavesCallerOwnedOutputAvailableForSubmission() {
-        var model = ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath("test", "star_orrery"));
+        var model = Identifier.fromNamespaceAndPath("test", "star_orrery");
         try (var cache = new StarOrreryModelCache()) {
-            var mesh = cache.mesh(model, List.of(quad(0, LightTexture.pack(12, 3))));
+            var mesh = cache.mesh(model, List.of(quad(0, 12)));
             assertSame(mesh, cache.mesh(model, List.of(quad(99, 0))));
             try (var output = mesh.newOutput()) {
                 var input = input(1, 2);
@@ -112,14 +117,14 @@ class StarOrreryModelCacheTest {
 
     @Test
     void transformedShaderTangentsRetainMaterialIdsMidUvAndHandedness() throws Exception {
-        var tangent = element(VertexFormatElement.Type.BYTE, VertexFormatElement.Usage.GENERIC, 4);
-        var material = element(VertexFormatElement.Type.SHORT, VertexFormatElement.Usage.GENERIC, 3);
-        var midUv = element(VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 2);
+        var tangent = element(VertexFormatElement.Type.BYTE, 4);
+        var material = element(VertexFormatElement.Type.SHORT, 3);
+        var midUv = element(VertexFormatElement.Type.FLOAT, 2);
         var format = VertexFormat.builder().add("Position", VertexFormatElement.POSITION)
                 .add("Color", VertexFormatElement.COLOR).add("UV0", VertexFormatElement.UV0)
                 .add("UV1", VertexFormatElement.UV1).add("UV2", VertexFormatElement.UV2)
                 .add("Normal", VertexFormatElement.NORMAL).padding(1)
-                .add("iris_Entity", material).add("mc_midTexCoord", midUv).add("at_tangent", tangent).build();
+                .add("iris_Entity", material).padding(2).add("mc_midTexCoord", midUv).add("at_tangent", tangent).build();
         int stride = format.getVertexSize(), count = 64;
         try (var storage = new ByteBufferBuilder(stride * count)) {
             long pointer = storage.reserve(stride * count);
@@ -135,7 +140,7 @@ class StarOrreryModelCacheTest {
                 MemoryUtil.memPutFloat(p + format.getOffset(VertexFormatElement.UV0), .125F * corner);
                 MemoryUtil.memPutFloat(p + format.getOffset(VertexFormatElement.UV0) + 4, .25F * corner);
                 MemoryUtil.memPutInt(p + format.getOffset(VertexFormatElement.UV1), OverlayTexture.NO_OVERLAY);
-                MemoryUtil.memPutInt(p + format.getOffset(VertexFormatElement.UV2), LightTexture.pack(corner * 2, 7 - corner));
+                MemoryUtil.memPutInt(p + format.getOffset(VertexFormatElement.UV2), LightCoordsUtil.pack(corner * 2, 7 - corner));
                 MemoryUtil.memPutByte(p + format.getOffset(VertexFormatElement.NORMAL), (byte) 0);
                 MemoryUtil.memPutByte(p + format.getOffset(VertexFormatElement.NORMAL) + 1, (byte) 127);
                 MemoryUtil.memPutByte(p + format.getOffset(VertexFormatElement.NORMAL) + 2, (byte) 0);
@@ -160,8 +165,8 @@ class StarOrreryModelCacheTest {
                     pose.mulPose(Axis.YP.rotationDegrees(71));
                     pose.mulPose(Axis.XP.rotationDegrees(24));
                     pose.scale(xScale, .40F, .18F);
-                    mesh.transform(pose.last(), LightTexture.FULL_BRIGHT, 1, .35F);
-                    mesh.transform(output, pose.last(), LightTexture.FULL_BRIGHT, 1, .35F);
+                    mesh.transform(pose.last(), LightCoordsUtil.FULL_BRIGHT, 1, .35F);
+                    mesh.transform(output, pose.last(), LightCoordsUtil.FULL_BRIGHT, 1, .35F);
                     assertArrayEquals(snapshot(mesh.transformed()), snapshot(output.buffer()));
                     var normal = pose.last().transformNormal(0, 1, 0, new Vector3f());
                     if (xScale < 0) normal.negate();
@@ -191,10 +196,10 @@ class StarOrreryModelCacheTest {
         pose.mulPose(Axis.ZP.rotationDegrees(-90 + step * 11));
         pose.scale(((worker + step) & 1) == 0 ? .28F : -.28F, .40F + worker * .03F, .18F + step * .01F);
         int light = switch ((worker + step / 2) % 4) {
-            case 0 -> LightTexture.FULL_BRIGHT;
+            case 0 -> LightCoordsUtil.FULL_BRIGHT;
             case 1 -> 0;
-            case 2 -> LightTexture.pack(12, 3);
-            default -> LightTexture.pack(3, 15);
+            case 2 -> LightCoordsUtil.pack(12, 3);
+            default -> LightCoordsUtil.pack(3, 15);
         };
         float brightness = (worker + step / 2) % 3 == 0 ? 1F : .25F;
         float alpha = (worker + step / 3) % 3 == 0 ? 1F : .35F;
@@ -291,42 +296,27 @@ class StarOrreryModelCacheTest {
     }
 
     private static List<BakedQuad> normalQuads() {
-        var generatedNormals = quad(6, 0);
-        for (int corner = 0; corner < 4; corner++) generatedNormals.getVertices()[corner * 8 + 7] = 0;
-        var mixedNormals = quad(-4, LightTexture.pack(2, 7));
-        for (int corner = 0; corner < 4; corner++) {
-            mixedNormals.getVertices()[corner * 8 + 7] = switch (corner) {
-                case 0 -> 127;
-                case 1 -> 127 << 8;
-                case 2 -> 127 << 16;
-                default -> 0xFF;
-            };
-        }
-        return List.of(quad(0, 0), quad(3, LightTexture.pack(12, 3)), generatedNormals, mixedNormals);
+        var generatedNormals = quad(6, 0, BakedNormals.UNSPECIFIED);
+        var mixedNormals = quad(-4, 7, BakedNormals.of(127, 127 << 8, 127 << 16, 0xFF));
+        var partialNormals = quad(-7, 2, BakedNormals.of(0, 127, 0, 127 << 8));
+        return List.of(quad(0, 0), quad(3, 12), generatedNormals, mixedNormals, partialNormals);
     }
 
-    private static VertexFormatElement element(VertexFormatElement.Type type, VertexFormatElement.Usage usage, int count) {
-        int id = 0;
-        while (VertexFormatElement.byId(id) != null) id++;
-        return VertexFormatElement.register(id, 0, type, usage, count);
+    private static VertexFormatElement element(VertexFormatElement.Type type, int count) {
+        return VertexFormatElement.register(VertexFormatElement.findNextId(), 0, type, false, count);
     }
 
-    private static BakedQuad quad(float offset, int bakedLight) {
-        int[] vertices = new int[32];
-        for (int vertex = 0; vertex < 4; vertex++) {
-            int p = vertex * 8;
-            float x = vertex == 1 || vertex == 2 ? 2.5F : -.75F;
-            float y = vertex >= 2 ? 3.25F : -.25F;
-            vertices[p] = Float.floatToRawIntBits(x + offset);
-            vertices[p + 1] = Float.floatToRawIntBits(y);
-            vertices[p + 2] = Float.floatToRawIntBits(.5F);
-            vertices[p + 3] = 0x9D57A6D3;
-            vertices[p + 4] = Float.floatToRawIntBits(vertex == 1 || vertex == 2 ? .75F : .125F);
-            vertices[p + 5] = Float.floatToRawIntBits(vertex >= 2 ? .625F : .25F);
-            vertices[p + 6] = bakedLight;
-            vertices[p + 7] = 127 << 16;
-        }
-        return new BakedQuad(vertices, -1, Direction.SOUTH, null, false);
+    private static BakedQuad quad(float offset, int emission) {
+        return quad(offset, emission, BakedNormals.of(127 << 16));
+    }
+
+    private static BakedQuad quad(float offset, int emission, BakedNormals normals) {
+        float left = offset - .75F, right = offset + 2.5F;
+        var material = new BakedQuad.MaterialInfo(null, ChunkSectionLayer.CUTOUT, null, -1, false, emission, true);
+        return new BakedQuad(new Vector3f(left, -.25F, .5F), new Vector3f(right, -.25F, .5F),
+                new Vector3f(right, 3.25F, .5F), new Vector3f(left, 3.25F, .5F),
+                UVPair.pack(.125F, .25F), UVPair.pack(.75F, .25F), UVPair.pack(.75F, .625F), UVPair.pack(.125F, .625F),
+                Direction.SOUTH, material, normals, BakedColors.DEFAULT);
     }
 
     private static void assertVerticesMatch(ByteBuffer expected, ByteBuffer actual, VertexFormat format, int count) {

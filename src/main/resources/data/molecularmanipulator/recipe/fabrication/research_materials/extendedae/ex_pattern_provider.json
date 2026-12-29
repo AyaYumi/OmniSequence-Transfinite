@@ -8,33 +8,23 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "tag": "ae2:pattern_provider"
-      },
+      "ingredient": "#ae2:pattern_provider",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "ae2:capacity_card"
-      },
+      "ingredient": "ae2:capacity_card",
       "count": 3
     },
     {
-      "ingredient": {
-        "item": "minecraft:crafting_table"
-      },
+      "ingredient": "minecraft:crafting_table",
       "count": 3
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 1
     },
     {
-      "ingredient": {
-        "tag": "ae2:glass_cable"
-      },
+      "ingredient": "#ae2:glass_cable",
       "count": 6
     }
   ],
@@ -45,6 +35,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

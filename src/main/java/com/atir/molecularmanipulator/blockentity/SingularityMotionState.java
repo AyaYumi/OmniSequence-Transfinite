@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.minecraft.core.UUIDUtil;
 import com.atir.molecularmanipulator.entity.SingularityAssemblyEntity;
 import com.atir.molecularmanipulator.registry.SingularityContent;
 import com.atir.molecularmanipulator.world.SingularityMotionWorld;
@@ -47,7 +49,7 @@ public final class SingularityMotionState {
     private void changed() { machine.saveChanges(); machine.markForClientUpdate(); }
     private void fail(String reason) { message = reason; changed(); }
     private boolean allLoaded() {
-        for (var chunk : machine.getMotionChunks()) if (!machine.getLevel().hasChunk(chunk.x, chunk.z)) return false;
+        for (var chunk : machine.getMotionChunks()) if (!machine.getLevel().hasChunk(chunk.x(), chunk.z())) return false;
         return true;
     }
     public boolean startForCollection(ServerPlayer player) {
@@ -93,7 +95,7 @@ public final class SingularityMotionState {
         for (var part : parts) {
             var pos = home(part);
             if (!level.hasChunkAt(pos) || !SingularityStructure.matches(level.getBlockState(pos), part, machine.facing())) { fail("incomplete"); return; }
-            if (!machine.allowed(player, pos) || NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, level.getBlockState(pos), player)).isCanceled()) { fail("protected"); return; }
+            if (!machine.allowed(player, pos) || NeoForge.EVENT_BUS.post(new BreakBlockEvent(level, pos, level.getBlockState(pos), player)).isCanceled()) { fail("protected"); return; }
         }
         var removed = new ArrayList<SingularityStructure.Part>();
         for (var part : parts) {
@@ -205,7 +207,7 @@ public final class SingularityMotionState {
             @Override public boolean test(int x, int y, int z) {
                 probe.set(x, y, z);
                 if (!border.isWithinBounds(probe)) return true;
-                if (chunk == null || chunk.getPos().x != x >> 4 || chunk.getPos().z != z >> 4) {
+                if (chunk == null || chunk.getPos().x() != x >> 4 || chunk.getPos().z() != z >> 4) {
                     if (!level.hasChunkAt(x, z)) return true;
                     chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
                 }
@@ -312,7 +314,7 @@ public final class SingularityMotionState {
     }
     public CompoundTag save() {
         var tag = new CompoundTag(); tag.putInt("version", geometryVersion); tag.putInt("mask", mask);
-        tag.putInt("mode", mode); tag.putUUID("token", token); if (operator != null) tag.putUUID("operator", operator);
+        tag.putInt("mode", mode); tag.store("token", UUIDUtil.CODEC, token); if (operator != null) tag.store("operator", UUIDUtil.CODEC, operator);
         tag.putLong("phase", machine.getLevel() == null ? phase : clock());
         tag.putLong("dockingElapsed", mode == DOCKING ? dockingElapsed() : 0);
         tag.putBoolean("dockingFrozen", dockingFrozen); tag.putString("message", message);
@@ -321,17 +323,17 @@ public final class SingularityMotionState {
     }
     private long restoredDockingElapsed;
     public void load(CompoundTag tag) {
-        int storedVersion = tag.getInt("version");
+        int storedVersion = tag.getIntOr("version", 0);
         if (storedVersion != 2 && storedVersion != SingularityMotionGeometry.VERSION) { loadPortable(SingularityStructure.readMaterialCounts(tag, "ownedMaterials")); return; }
         geometryVersion = storedVersion;
-        mask = tag.getInt("mask") & SingularityMotionGeometry.ALL_GROUPS; mode = Math.clamp(tag.getInt("mode"), 0, 3);
+        mask = tag.getIntOr("mask", 0) & SingularityMotionGeometry.ALL_GROUPS; mode = Math.clamp(tag.getIntOr("mode", 0), 0, 3);
         if (mask == 0) geometryVersion = SingularityMotionGeometry.VERSION;
-        token = tag.hasUUID("token") ? tag.getUUID("token") : UUID.randomUUID(); operator = tag.hasUUID("operator") ? tag.getUUID("operator") : null;
-        phase = Math.max(0, tag.getLong("phase")); restoredDockingElapsed = Math.max(0, tag.getLong("dockingElapsed"));
-        reclaimAfterDock = tag.getBoolean("reclaim"); var stored = SingularityStructure.readMaterialCounts(tag, "portable");
-        Arrays.fill(portable, 0); dockingFrozen = tag.getBoolean("dockingFrozen");
+        token = tag.read("token", UUIDUtil.CODEC).orElseGet(UUID::randomUUID); operator = tag.read("operator", UUIDUtil.CODEC).orElse(null);
+        phase = Math.max(0, tag.getLongOr("phase", 0L)); restoredDockingElapsed = Math.max(0, tag.getLongOr("dockingElapsed", 0L));
+        reclaimAfterDock = tag.getBooleanOr("reclaim", false); var stored = SingularityStructure.readMaterialCounts(tag, "portable");
+        Arrays.fill(portable, 0); dockingFrozen = tag.getBooleanOr("dockingFrozen", false);
         for (int i = 0; i < Math.min(stored.length, portable.length); i++) portable[i] = Math.max(0, stored[i]);
         loaded = false; message = mode == RUNNING ? "running" : mode == PAUSED ? "paused" : mode == DOCKING ? "docking" : "off";
-        if (tag.contains("message")) message = tag.getString("message");
+        if (tag.contains("message")) message = tag.getStringOr("message", "");
     }
 }

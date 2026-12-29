@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:computation_energy_stabilizer"
-      },
+      "ingredient": "molecularmanipulator:computation_energy_stabilizer",
       "count": 400
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_block"
-      },
+      "ingredient": "ae2:fluix_block",
       "count": 800
     },
     {
-      "ingredient": {
-        "item": "minecraft:copper_ingot"
-      },
+      "ingredient": "minecraft:copper_ingot",
       "count": 1600
     }
   ],

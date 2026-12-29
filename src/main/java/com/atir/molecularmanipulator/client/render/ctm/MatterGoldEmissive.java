@@ -5,11 +5,12 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.util.ARGB;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.model.IQuadTransformer;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.neoforged.neoforge.client.model.quad.MutableQuad;
 
 /** Partitions final CTM faces at original texel boundaries; gold and fluid-port blue markings are full-bright. */
 public final class MatterGoldEmissive {
@@ -49,7 +50,7 @@ public final class MatterGoldEmissive {
                 && red - green >= 20 && blue - green >= 20;
     }
 
-    public static boolean isEmissivePixel(ResourceLocation texture, int abgr) {
+    public static boolean isEmissivePixel(Identifier texture, int abgr) {
         if (!texture.getNamespace().equals("molecularmanipulator")) return false;
         if (texture.getPath().equals("block/molecular_manipulator")) return isPurplePixel(abgr);
         if (!texture.getPath().startsWith("block/matter_fabrication_")) return false;
@@ -58,7 +59,7 @@ public final class MatterGoldEmissive {
         return isGoldPixel(abgr) || fluidPort && isBluePixel(abgr);
     }
 
-    private static boolean isEmissivePixel(ResourceLocation texture, int abgr, int x, int y) {
+    private static boolean isEmissivePixel(Identifier texture, int abgr, int x, int y) {
         if (texture.getPath().equals("block/matter_fabrication_controller")
                 || texture.getPath().equals("block/matter_fabrication_controller_on")) {
             // The center panel has a dark bronze base that is intentionally not emissive.
@@ -72,11 +73,8 @@ public final class MatterGoldEmissive {
     }
 
     public static boolean isEmissive(BakedQuad quad) {
-        if (quad.isShade() || quad.hasAmbientOcclusion()) return false;
-        for (int vertex = 0; vertex < 4; vertex++) {
-            if (quad.getVertices()[vertex * IQuadTransformer.STRIDE + IQuadTransformer.UV2] != LightTexture.FULL_BRIGHT) return false;
-        }
-        return true;
+        var material = quad.materialInfo();
+        return !material.shade() && !material.ambientOcclusion() && material.lightEmission() == 15;
     }
 
     private List<Region> mask(TextureAtlasSprite sprite) {
@@ -89,7 +87,7 @@ public final class MatterGoldEmissive {
         if (image.getWidth() % 16 != 0 || image.getHeight() % 16 != 0) return List.of();
         int columns = image.getWidth() / 16;
         int[] frames = image.getWidth() == 16 && image.getHeight() == 16
-                ? new int[]{0} : contents.getUniqueFrames().toArray();
+                ? new int[]{0} : contents.getUniqueFrames().toIntArray();
         boolean[][] emissive = new boolean[16][16], used = new boolean[16][16];
         boolean any = false;
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
@@ -97,8 +95,8 @@ public final class MatterGoldEmissive {
             // can be full-bright. This keeps the neutral shell dark while highlights move.
             boolean stable = frames.length > 0;
             for (int frame : frames) {
-                if (!isEmissivePixel(contents.name(), image.getPixelRGBA(
-                        x + frame % columns * 16, y + frame / columns * 16), x, y)) {
+                if (!isEmissivePixel(contents.name(), ARGB.toABGR(image.getPixel(
+                        x + frame % columns * 16, y + frame / columns * 16)), x, y)) {
                     stable = false;
                     break;
                 }
@@ -125,17 +123,14 @@ public final class MatterGoldEmissive {
     }
 
     private List<BakedQuad> partition(BakedQuad source) {
-        var sprite = source.getSprite();
+        var sprite = source.materialInfo().sprite();
         var regions = masks.computeIfAbsent(sprite, this::mask);
         if (regions.isEmpty()) return List.of(source);
-        int[] input = source.getVertices();
-        if (input.length != IQuadTransformer.STRIDE * 4) return List.of(source);
         float[] us = new float[4], vs = new float[4];
         float minU = Float.POSITIVE_INFINITY, maxU = Float.NEGATIVE_INFINITY, minV = minU, maxV = maxU;
         for (int i = 0; i < 4; i++) {
-            int base = i * IQuadTransformer.STRIDE;
-            us[i] = sprite.getUOffset(Float.intBitsToFloat(input[base + IQuadTransformer.UV0]));
-            vs[i] = sprite.getVOffset(Float.intBitsToFloat(input[base + IQuadTransformer.UV0 + 1]));
+            us[i] = (UVPair.unpackU(source.packedUV(i)) - sprite.getU0()) / (sprite.getU1() - sprite.getU0());
+            vs[i] = (UVPair.unpackV(source.packedUV(i)) - sprite.getV0()) / (sprite.getV1() - sprite.getV0());
             minU = Math.min(minU, us[i]); maxU = Math.max(maxU, us[i]);
             minV = Math.min(minV, vs[i]); maxV = Math.max(maxV, vs[i]);
         }
@@ -156,43 +151,31 @@ public final class MatterGoldEmissive {
             float u0 = Math.max(minU, region.x0() / 16F), u1 = Math.min(maxU, region.x1() / 16F);
             float v0 = Math.max(minV, region.y0() / 16F), v1 = Math.min(maxV, region.y1() / 16F);
             if (u1 - u0 < 1e-7F || v1 - v0 < 1e-7F) continue;
-            int[] output = new int[input.length];
+            var output = new MutableQuad().setFrom(source);
+            if (region.emissive()) output.setLightEmission(15).setShade(false).setAmbientOcclusion(false);
             for (int i = 0; i < 4; i++) {
-                int base = i * IQuadTransformer.STRIDE;
-                System.arraycopy(input, base, output, base, IQuadTransformer.STRIDE);
                 float u = ux[i] == 0 ? u0 : u1, v = vy[i] == 0 ? v0 : v1;
                 float x = (u-minU)/(maxU-minU), y = (v-minV)/(maxV-minV);
-                for (int axis = 0; axis < 3; axis++) output[base + IQuadTransformer.POSITION + axis]
-                        = Float.floatToRawIntBits(interpolate(input, corners, IQuadTransformer.POSITION + axis, x, y));
-                output[base + IQuadTransformer.COLOR] = packed(input, corners, IQuadTransformer.COLOR, x, y, 8);
-                output[base + IQuadTransformer.UV2] = region.emissive() ? LightTexture.FULL_BRIGHT
-                        : packed(input, corners, IQuadTransformer.UV2, x, y, 16);
-                output[base + IQuadTransformer.UV0] = Float.floatToRawIntBits(sprite.getU(u));
-                output[base + IQuadTransformer.UV0 + 1] = Float.floatToRawIntBits(sprite.getV(v));
+                var a = new org.joml.Vector3f(source.position(corners[0])).lerp(source.position(corners[1]), x);
+                var b = new org.joml.Vector3f(source.position(corners[2])).lerp(source.position(corners[3]), x);
+                output.setPosition(i, a.lerp(b, y)).setColor(i, color(source, corners, x, y));
+                output.setUv(i, sprite.getU(u), sprite.getV(v));
             }
             hasEmissive |= region.emissive();
-            result.add(new BakedQuad(output, source.getTintIndex(), source.getDirection(), sprite,
-                    region.emissive() ? false : source.isShade(), region.emissive() ? false : source.hasAmbientOcclusion()));
+            result.add(output.toBakedQuad());
         }
         return hasEmissive ? List.copyOf(result) : List.of(source);
     }
 
-    private static float interpolate(int[] input, int[] corners, int attribute, float x, float y) {
-        float a = Float.intBitsToFloat(input[corners[0]*IQuadTransformer.STRIDE+attribute]);
-        float b = Float.intBitsToFloat(input[corners[1]*IQuadTransformer.STRIDE+attribute]);
-        float c = Float.intBitsToFloat(input[corners[2]*IQuadTransformer.STRIDE+attribute]);
-        float d = Float.intBitsToFloat(input[corners[3]*IQuadTransformer.STRIDE+attribute]);
-        return (a+(b-a)*x)*(1-y)+(c+(d-c)*x)*y;
-    }
-
-    private static int packed(int[] input, int[] corners, int attribute, float x, float y, int bits) {
-        int result = 0; long mask = (1L<<bits)-1;
-        for (int shift = 0; shift < 32; shift += bits) {
-            double a=input[corners[0]*IQuadTransformer.STRIDE+attribute]>>>shift & mask;
-            double b=input[corners[1]*IQuadTransformer.STRIDE+attribute]>>>shift & mask;
-            double c=input[corners[2]*IQuadTransformer.STRIDE+attribute]>>>shift & mask;
-            double d=input[corners[3]*IQuadTransformer.STRIDE+attribute]>>>shift & mask;
-            result |= (int)Math.round((a+(b-a)*x)*(1-y)+(c+(d-c)*x)*y)<<shift;
+    static int color(BakedQuad source, int[] corners, float x, float y) {
+        var colors = source.bakedColors();
+        int result = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            double a = colors.color(corners[0]) >>> shift & 255;
+            double b = colors.color(corners[1]) >>> shift & 255;
+            double c = colors.color(corners[2]) >>> shift & 255;
+            double d = colors.color(corners[3]) >>> shift & 255;
+            result |= (int)Math.round((a + (b-a)*x)*(1-y) + (c + (d-c)*x)*y) << shift;
         }
         return result;
     }

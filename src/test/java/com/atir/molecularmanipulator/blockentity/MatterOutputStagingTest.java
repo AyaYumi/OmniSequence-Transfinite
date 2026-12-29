@@ -5,7 +5,6 @@ import appeng.api.stacks.AEKey;
 import com.atir.molecularmanipulator.integration.ae2.AEKeyTransferScheduler;
 import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
@@ -14,11 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MatterOutputStagingTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
     private static final AEKey OUTPUT = AEItemKey.of(Items.DIAMOND);
 

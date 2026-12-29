@@ -1,9 +1,9 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.InteractionResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -50,13 +50,13 @@ public final class StarComputationObservationPortBlock extends TransparentBlock 
     }
 
     @Override
-    public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(INVISIBLE) ? Shapes.empty() : super.getOcclusionShape(state, level, pos);
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return state.getValue(INVISIBLE) ? Shapes.empty() : super.getOcclusionShape(state);
     }
 
     @Override
-    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(INVISIBLE) ? 0 : super.getLightBlock(state, level, pos);
+    public int getLightDampening(BlockState state) {
+        return state.getValue(INVISIBLE) ? 0 : super.getLightDampening(state);
     }
 
     @Override

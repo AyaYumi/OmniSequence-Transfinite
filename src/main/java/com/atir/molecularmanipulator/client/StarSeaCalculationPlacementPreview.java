@@ -4,9 +4,8 @@ import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.client.render.StarSeaCalculationModel;
 import com.atir.molecularmanipulator.registry.StarSeaCalculationContent;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -33,8 +32,7 @@ public final class StarSeaCalculationPlacementPreview {
     private StarSeaCalculationPlacementPreview() {}
 
     @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+    public static void render(RenderLevelStageEvent.AfterTranslucentBlocks event) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.screen != null || mc.player.isSpectator()
                 || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != BlockHitResult.Type.BLOCK) {
@@ -58,22 +56,22 @@ public final class StarSeaCalculationPlacementPreview {
             checkedHand = hand;
         }
         var bounds = com.atir.molecularmanipulator.block.StarSeaCalculationMainframeBlock.bounds(origin, facing);
-        if (!event.getFrustum().isVisible(bounds)) return;
+        if (!event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(bounds)) return;
         float r = valid ? .35F : 1F, g = valid ? 1F : .24F, b = valid ? .85F : .16F;
-        var camera = event.getCamera().getPosition();
+        var camera = event.getLevelRenderState().cameraRenderState.pos;
         var poses = event.getPoseStack();
         var buffers = mc.renderBuffers().bufferSource();
         poses.pushPose();
         poses.translate(origin.getX() - camera.x, origin.getY() - camera.y, origin.getZ() - camera.z);
         StarSeaCalculationModel.transform(poses, facing);
-        StarSeaCalculationModel.draw(poses, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+        StarSeaCalculationModel.draw(poses, buffers, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                 r, g, b, .42F, true);
-        buffers.endBatch(Sheets.translucentCullBlockSheet());
+        buffers.endBatch(Sheets.translucentBlockSheet());
         poses.popPose();
         poses.pushPose();
         poses.translate(-camera.x, -camera.y, -camera.z);
-        LevelRenderer.renderLineBox(poses, buffers.getBuffer(RenderType.lines()), bounds.inflate(.003), r, g, b, .8F);
-        buffers.endBatch(RenderType.lines());
+        StructureGeometry.lineBox(poses, buffers.getBuffer(RenderTypes.lines()), bounds.inflate(.003), r, g, b, .8F);
+        buffers.endBatch(RenderTypes.lines());
         poses.popPose();
     }
 

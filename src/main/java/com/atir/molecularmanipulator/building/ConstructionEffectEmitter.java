@@ -19,7 +19,7 @@ public final class ConstructionEffectEmitter {
 
     public static UUID siteId(Level level, BlockPos controller) {
         long high = controller.asLong();
-        long low = level.dimension().location().toString().hashCode();
+        long low = level.dimension().identifier().toString().hashCode();
         return new UUID(high, low ^ 0x535441524D415452L);
     }
 
@@ -71,7 +71,7 @@ public final class ConstructionEffectEmitter {
         List<BlockPos> sampled = sampleFlashes(placedThisTick);
         float clamped = Math.max(0.0F, Math.min(1.0F, progress));
         BuildingPayloads.broadcastConstructionEffect(level, new BuildingPayloads.ConstructionEffect(
-                id, level.dimension().location(), controller.immutable(),
+                id, level.dimension().identifier(), controller.immutable(),
                 bounds.minX(), bounds.minY(), bounds.minZ(),
                 bounds.maxX(), bounds.maxY(), bounds.maxZ(),
                 stage, clamped, sampled));
@@ -80,7 +80,7 @@ public final class ConstructionEffectEmitter {
     public static void cancel(ServerLevel level, UUID id, BlockPos controller) {
         if (level == null) return;
         BuildingPayloads.broadcastConstructionEffect(level, new BuildingPayloads.ConstructionEffect(
-                id, level.dimension().location(), controller.immutable(),
+                id, level.dimension().identifier(), controller.immutable(),
                 controller.getX(), controller.getY(), controller.getZ(),
                 controller.getX(), controller.getY(), controller.getZ(),
                 BuildingPayloads.EFFECT_CANCEL, 0.0F, List.of()));

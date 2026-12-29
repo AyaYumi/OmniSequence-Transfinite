@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 public abstract class BuildingChunkLockMixin {
     @Shadow public abstract Level getLevel();
     @Inject(method = "setBlockState", at = @At("HEAD"), cancellable = true)
-    private void folding$lock(BlockPos pos, BlockState state, boolean moving, CallbackInfoReturnable<BlockState> callback) {
+    private void folding$lock(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> callback) {
         if (BuildingTransfer.locked(getLevel(), pos) && !BuildingTransfer.mayMutate(pos)
                 && !(state.isAir() && BuildingTransfer.mayClearObstruction(getLevel(), pos))) callback.setReturnValue(null);
     }

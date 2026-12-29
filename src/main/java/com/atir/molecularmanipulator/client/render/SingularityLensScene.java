@@ -2,14 +2,10 @@ package com.atir.molecularmanipulator.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
@@ -32,48 +28,46 @@ final class SingularityLensScene {
         padding = (int) Math.ceil(target.height * .12D) + 2;
     }
 
-    void draw(ShaderInstance shader, Vector3f center, SingularityLensProjection.ScreenBounds bounds) {
+    void draw(EffectProgram shader, Vector3f center, SingularityLensProjection.ScreenBounds bounds) {
         if (scene != null && (scene.width != target.width || scene.height != target.height
-                || scene.isStencilEnabled() != target.isStencilEnabled())) {
+                || scene.useStencil != target.useStencil)) {
             scene.destroyBuffers();
             scene = null;
         }
         if (scene == null) {
-            scene = new TextureTarget(target.width, target.height, true, Minecraft.ON_OSX);
-            if (target.isStencilEnabled()) scene.enableStencil();
-            scene.setFilterMode(GL11.GL_LINEAR);
-            RenderSystem.disableDepthTest();
+            scene = new TextureTarget("Omni scene", target.width, target.height, true, target.useStencil);
+            GlStateManager._disableDepthTest();
         }
         lastUse = System.nanoTime();
         copyRegion(target, scene, bounds.expand(padding, target.width, target.height));
-        shader.setSampler("SceneColor", scene.getColorTextureId());
-        shader.setSampler("SceneDepth", scene.getDepthTextureId());
+        shader.setSampler("SceneColor", scene.getColorTexture());
+        shader.setSampler("SceneDepth", scene.getDepthTexture());
         shader.safeGetUniform("SceneSize").set((float) scene.width, (float) scene.height);
         shader.safeGetUniform("CoreCenter").set(center);
         shader.safeGetUniform("ViewOrigin").set(eye);
         shader.safeGetUniform("LensProjection").set(projection);
         shader.safeGetUniform("InverseProjection").set(inverse);
-        drawRegion(bounds, target.width, target.height);
+        drawRegion(shader, bounds, target.width, target.height);
     }
 
     static void copyRegion(RenderTarget source, RenderTarget destination, SingularityLensProjection.ScreenBounds bounds) {
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source.frameBufferId);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, destination.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, EffectProgram.fbo(source));
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, EffectProgram.fbo(destination));
         int right = bounds.x() + bounds.width(), top = bounds.y() + bounds.height();
         GlStateManager._glBlitFrameBuffer(bounds.x(), bounds.y(), right, top,
                 bounds.x(), bounds.y(), right, top,
                 GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        source.bindWrite(false);
+        EffectProgram.bind(source);
     }
 
-    static void drawRegion(SingularityLensProjection.ScreenBounds bounds, int width, int height) {
+    static void drawRegion(EffectProgram shader, SingularityLensProjection.ScreenBounds bounds, int width, int height) {
         float left = 2F * bounds.x() / width - 1F, bottom = 2F * bounds.y() / height - 1F;
         float right = 2F * (bounds.x() + bounds.width()) / width - 1F;
         float top = 2F * (bounds.y() + bounds.height()) / height - 1F;
         var mesh = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
         mesh.addVertex(left, bottom, 0); mesh.addVertex(right, bottom, 0);
         mesh.addVertex(right, top, 0); mesh.addVertex(left, top, 0);
-        BufferUploader.drawWithShader(mesh.buildOrThrow());
+        shader.drawRegion(mesh.buildOrThrow());
     }
 
     static void releaseIfIdle() {

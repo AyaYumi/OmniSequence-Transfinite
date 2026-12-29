@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.client.render;
 
+import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -9,7 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class DetachedSignalRendererTest {
         var expected = new RecordingColorConsumer();
         DetachedSignalRenderer.renderCell(new PoseStack(), expected, camera, 0, 1, 0, 10.1D, 2);
         assertFalse(expected.vertices().isEmpty());
-        var format = DefaultVertexFormat.NEW_ENTITY;
+        var format = DefaultVertexFormat.ENTITY;
         try (var storage = new ByteBufferBuilder(4096)) {
             var builder = new BufferBuilder(storage, VertexFormat.Mode.QUADS, format);
             DetachedSignalRenderer.renderCell(new PoseStack(), new SingularityShaderVertices(builder),
@@ -58,7 +59,7 @@ class DetachedSignalRendererTest {
                     assertEquals(vertex.argb() & 255, Byte.toUnsignedInt(bytes.get(color + 2)));
                     assertEquals(vertex.alpha(), Byte.toUnsignedInt(bytes.get(color + 3)));
                     assertEquals(OverlayTexture.NO_OVERLAY, bytes.getInt(base + format.getOffset(VertexFormatElement.UV1)));
-                    assertEquals(LightTexture.FULL_BRIGHT, bytes.getInt(base + format.getOffset(VertexFormatElement.UV2)));
+                    assertEquals(LightCoordsUtil.FULL_BRIGHT, bytes.getInt(base + format.getOffset(VertexFormatElement.UV2)));
                     int uv = base + format.getOffset(VertexFormatElement.UV0);
                     assertEquals(i % 4 == 1 || i % 4 == 2 ? 1F : 0F, bytes.getFloat(uv));
                     assertEquals(i % 4 >= 2 ? 1F : 0F, bytes.getFloat(uv + 4));
@@ -76,13 +77,13 @@ class DetachedSignalRendererTest {
         String selector = layers.substring(layers.indexOf("public static RenderType detachedSignalStreams()"),
                 layers.indexOf("public static RenderType starOrreryWellInk()"));
         assertTrue(selector.contains("SingularityEffectLayers.shadersActive() ? starOrreryRainShader(true) : DETACHED_SIGNAL_STREAMS"));
-        String rain = layers.substring(layers.indexOf("private static RenderType createStarOrreryRain("),
-                layers.indexOf("private static RenderType createStarOrreryColor("));
-        assertTrue(rain.contains("DefaultVertexFormat.NEW_ENTITY"));
-        assertTrue(rain.contains("RENDERTYPE_BEACON_BEAM_SHADER"));
-        assertTrue(rain.contains("LEQUAL_DEPTH_TEST"));
-        assertTrue(rain.contains("NO_CULL"));
-        assertTrue(rain.contains("writeDepth ? COLOR_DEPTH_WRITE : COLOR_WRITE"));
+        var rain = OmniRenderLayers.starOrreryRainShader(true).pipeline();
+        assertSame(DefaultVertexFormat.ENTITY, rain.getVertexFormat());
+        assertEquals("minecraft:core/rendertype_beacon_beam", rain.getVertexShader().toString());
+        assertEquals(CompareOp.LESS_THAN_OR_EQUAL, rain.getDepthStencilState().depthTest());
+        assertFalse(rain.isCull());
+        assertFalse(rain.getDepthStencilState().writeDepth());
+        assertTrue(OmniRenderLayers.starOrreryRainShader(false).pipeline().getDepthStencilState().writeDepth());
         String renderer = Files.readString(root.resolve("DetachedSignalRenderer.java"));
         assertTrue(renderer.contains("Tesselator.getInstance().begin(layer.mode(), layer.format())"));
         assertTrue(renderer.contains("new SingularityShaderVertices(mesh)"));

@@ -12,11 +12,11 @@ import guideme.document.block.LytBlock;
 import guideme.document.block.LytParagraph;
 import guideme.document.block.LytSlotGrid;
 import guideme.document.block.recipes.LytStandardRecipeBox;
-import java.util.Arrays;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 /** GuideME's shared recipe extension also supports RecipeFor in the AE2 guide. */
@@ -39,15 +39,16 @@ public final class MatterFabricationGuideRecipes implements RecipeTypeMappingSup
             inputs.setRenderEmptySlots(false);
             for (int i = 0; i < recipe.ingredients().size(); i++) {
                 var counted = recipe.ingredients().get(i);
-                inputs.setIngredient(i % columns, i / columns, Ingredient.of(Arrays.stream(counted.ingredient().getItems())
-                        .map(stack -> GenericStack.wrapInItemStack(
-                                new GenericStack(AEItemKey.of(stack), counted.count())))));
+                var choices = counted.ingredient().items().<SlotDisplay>map(item ->
+                        new SlotDisplay.ItemStackSlotDisplay(ItemStackTemplate.fromNonEmptyStack(GenericStack.wrapInItemStack(
+                                new GenericStack(AEItemKey.of(item.value()), counted.count()))))).toList();
+                inputs.setDisplay(i % columns, i / columns, new SlotDisplay.Composite(choices));
             }
             int index = recipe.ingredients().size();
             for (var input : recipe.aeInputs()) {
                 if (input.what() instanceof AEItemKey item) {
                     inputs.setItem(index % columns, index / columns,
-                            GenericStack.wrapInItemStack(input));
+                            ItemStackTemplate.fromNonEmptyStack(GenericStack.wrapInItemStack(input)));
                     index++;
                 }
             }
@@ -55,12 +56,12 @@ public final class MatterFabricationGuideRecipes implements RecipeTypeMappingSup
         }
         if (!recipe.results().isEmpty()) {
             var outputs = new LytSlotGrid(recipe.results().size(), 1);
-            for (int i = 0; i < recipe.results().size(); i++) outputs.setItem(i, 0, recipe.results().get(i).copy());
+            for (int i = 0; i < recipe.results().size(); i++) outputs.setItem(i, 0, ItemStackTemplate.fromNonEmptyStack(recipe.results().get(i)));
             box.output(outputs);
         }
         var level = Minecraft.getInstance().level;
         String owners = level == null ? "" : MatterResearchApi.definitions(level).stream()
-                .filter(research -> research.value().unlocks().contains(holder.id()))
+                .filter(research -> research.value().unlocks().contains(holder.id().identifier()))
                 .map(research -> Component.translatable(research.value().title()).getString())
                 .collect(Collectors.joining(" / "));
         box.addTop(paragraph(owners.isEmpty()
@@ -72,7 +73,8 @@ public final class MatterFabricationGuideRecipes implements RecipeTypeMappingSup
         for (var input : recipe.aeInputs()) box.addBottom(paragraph(text("ae_input",
                 input.what().getDisplayName().getString(), DisplayNumbers.compact(input.amount()))));
         for (var catalyst : recipe.catalysts()) box.addBottom(paragraph(text("catalyst",
-                Arrays.stream(catalyst.ingredient().getItems()).map(stack -> stack.getHoverName().getString()).collect(Collectors.joining(" / ")),
+                catalyst.ingredient().items().map(item -> item.value().getDefaultInstance().getHoverName().getString())
+                        .collect(Collectors.joining(" / ")),
                 DisplayNumbers.exact(catalyst.count()))));
         if (!recipe.fluidResult().isEmpty()) box.addBottom(paragraph(text("fluid_output",
                 recipe.fluidResult().getHoverName().getString(), DisplayNumbers.exact(recipe.fluidResult().getAmount()))));

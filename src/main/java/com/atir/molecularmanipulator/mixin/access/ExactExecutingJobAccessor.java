@@ -1,4 +1,4 @@
-package com.atir.molecularmanipulator.mixin;
+package com.atir.molecularmanipulator.mixin.access;
 
 import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;

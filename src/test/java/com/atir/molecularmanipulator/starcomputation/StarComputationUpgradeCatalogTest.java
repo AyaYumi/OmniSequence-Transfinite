@@ -19,7 +19,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -32,9 +32,9 @@ class StarComputationUpgradeCatalogTest {
     void fixedNineLevelsExposeAutomaticCostsAndRulesWithoutFallbacks() {
         var manager = new StarComputationUpgradesTest.ReloadableRecipes();
         manager.replaceRecipes(List.of(
-                new RecipeHolder<>(ResourceLocation.parse("kubejs:ignored_auto"), StarComputationUpgradesTest.recipe(1, 999)),
-                new RecipeHolder<>(ResourceLocation.parse("kubejs:four"), StarComputationUpgradesTest.recipe(4, 4096)),
-                new RecipeHolder<>(ResourceLocation.parse("kubejs:nine"), StarComputationUpgradesTest.recipe(9, 9000))));
+                new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("kubejs:ignored_auto")), StarComputationUpgradesTest.recipe(1, 999)),
+                new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("kubejs:four")), StarComputationUpgradesTest.recipe(4, 4096)),
+                new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("kubejs:nine")), StarComputationUpgradesTest.recipe(9, 9000))));
         var rows = List.of(new Row(0, true, StarComputationUpgrades.text("group.all", 1, 1, 1)));
         var catalog = StarComputationUpgrades.catalog(manager, rule -> new Evaluation(rule.recipe().level() == 4, rows));
         assertEquals(9, catalog.entries().size());
@@ -51,7 +51,7 @@ class StarComputationUpgradeCatalogTest {
         assertTrue(catalog.entry(9).configured());
         assertFalse(catalog.entry(9).conditionsMet());
         assertEquals(catalog, roundTrip(catalog));
-        manager.holders.add(new RecipeHolder<>(ResourceLocation.parse("other:four"), StarComputationUpgradesTest.recipe(4, 0)));
+        manager.holders.add(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("other:four")), StarComputationUpgradesTest.recipe(4, 0)));
         var conflict = StarComputationUpgrades.catalog(manager, rule -> new Evaluation(true, rows));
         assertFalse(conflict.entry(4).configured());
         assertFalse(conflict.entry(4).conditionsMet());

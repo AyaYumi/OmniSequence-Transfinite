@@ -6,5 +6,9 @@
   "automatic_culling": false,
   "emissive_ambient": false,
   "shade_quads": false,
-  "ambientocclusion": false
+  "ambientocclusion": false,
+  "textures": {
+    "molecularmanipulator:block/star_orrery/terminal/floating_pedestal_glow": "molecularmanipulator:block/star_orrery/terminal/floating_pedestal_glow",
+    "molecularmanipulator:block/star_orrery/terminal/floating_pedestal_lightband": "molecularmanipulator:block/star_orrery/terminal/floating_pedestal_lightband"
+  }
 }

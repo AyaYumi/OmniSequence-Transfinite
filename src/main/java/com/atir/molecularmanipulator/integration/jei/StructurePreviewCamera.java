@@ -1,8 +1,8 @@
 package com.atir.molecularmanipulator.integration.jei;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import org.joml.Matrix3x2fc;
+import org.joml.Vector2f;
 
 /** Recipe-local orbit camera. Pan is measured in GUI pixels, independently of zoom. */
 final class StructurePreviewCamera {
@@ -51,14 +51,14 @@ final class StructurePreviewCamera {
                 (viewHeight - 14) / Math.max(1, projectedHeight));
     }
 
-    static ScreenRectangle screenBounds(Matrix4f pose, ScreenRectangle local) {
-        // GuiGraphics scissor coordinates in 1.21.1 are absolute, unlike its drawing coordinates.
+    static ScreenRectangle screenBounds(Matrix3x2fc pose, ScreenRectangle local) {
+        // Round both transformed edges outwards so fractional GUI scales never lose a pixel.
         float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
         for (int corner = 0; corner < 4; corner++) {
-            var point = pose.transformPosition(new Vector3f(
+            var point = pose.transformPosition(new Vector2f(
                     (corner & 1) == 0 ? local.left() : local.right(),
-                    (corner & 2) == 0 ? local.top() : local.bottom(), 0));
+                    (corner & 2) == 0 ? local.top() : local.bottom()));
             minX = Math.min(minX, point.x);
             minY = Math.min(minY, point.y);
             maxX = Math.max(maxX, point.x);

@@ -9,6 +9,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,8 +23,10 @@ public final class WhiteHoleRegistry extends SavedData {
     private static final String HOLES_TAG = "holes";
     private static final String POS_TAG = "position";
     private static final String TEAM_TAG = "team";
-    private static final SavedData.Factory<WhiteHoleRegistry> FACTORY = new SavedData.Factory<>(
-            WhiteHoleRegistry::new, WhiteHoleRegistry::load);
+    private static final SavedDataType<WhiteHoleRegistry> FACTORY = new SavedDataType<>(
+            com.atir.molecularmanipulator.MolecularManipulator.id(DATA_NAME), WhiteHoleRegistry::new,
+            CompoundTag.CODEC.xmap(tag -> WhiteHoleRegistry.load(tag, net.minecraft.core.RegistryAccess.EMPTY),
+                    data -> data.save(new CompoundTag(), net.minecraft.core.RegistryAccess.EMPTY)));
 
     private final Map<BlockPos, UUID> owners = new HashMap<>();
     private final Map<UUID, Set<BlockPos>> byTeam = new HashMap<>();
@@ -94,30 +97,29 @@ public final class WhiteHoleRegistry extends SavedData {
     }
 
     private static WhiteHoleRegistry get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+        return level.getDataStorage().computeIfAbsent(FACTORY);
     }
 
     private static WhiteHoleRegistry load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new WhiteHoleRegistry();
-        for (var element : tag.getList(HOLES_TAG, Tag.TAG_COMPOUND)) {
+        for (var element : tag.getListOrEmpty(HOLES_TAG)) {
             var entry = (CompoundTag) element;
-            if (!entry.contains(POS_TAG, Tag.TAG_LONG) || !entry.hasUUID(TEAM_TAG)) continue;
-            var pos = BlockPos.of(entry.getLong(POS_TAG));
+            if (!entry.getLong(POS_TAG).isPresent() || !entry.read(TEAM_TAG, net.minecraft.core.UUIDUtil.CODEC).isPresent()) continue;
+            var pos = BlockPos.of(entry.getLongOr(POS_TAG, 0L));
             data.remove(pos);
-            data.add(pos, entry.getUUID(TEAM_TAG));
+            data.add(pos, entry.read(TEAM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         }
         // The old single `position` had no ownership. Do not turn it into a
         // shared exit; re-placing the old block establishes its team binding.
         return data;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         var list = new ListTag();
         for (var hole : owners.entrySet()) {
             var entry = new CompoundTag();
             entry.putLong(POS_TAG, hole.getKey().asLong());
-            entry.putUUID(TEAM_TAG, hole.getValue());
+            entry.store(TEAM_TAG, net.minecraft.core.UUIDUtil.CODEC, hole.getValue());
             list.add(entry);
         }
         tag.remove(POS_TAG);

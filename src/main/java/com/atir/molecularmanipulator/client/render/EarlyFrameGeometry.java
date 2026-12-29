@@ -12,7 +12,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
@@ -50,44 +49,50 @@ public final class EarlyFrameGeometry {
     }
 
     @SubscribeEvent
-    public static void stage(RenderLevelStageEvent event) {
-        var stage = event.getStage();
-        if (stage != RenderLevelStageEvent.Stage.AFTER_SKY && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL
-                && (stage != RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS || inFrame)) return;
-        if (shadowPass()) return;
-        if (stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            if (inFrame) finish();
-            inFrame = true;
-            var client = Minecraft.getInstance();
-            var dispatcher = client.getBlockEntityRenderDispatcher();
-            long now = System.nanoTime();
-            var iterator = ENTRIES.iterator();
-            while (iterator.hasNext()) {
-                var entry = iterator.next();
-                var machine = entry.machine.get();
-                if (machine == null || machine.isRemoved() || machine.getLevel() != client.level
-                        || !entry.requested && now - entry.lastSeen > 10_000_000_000L) {
-                    entry.close();
-                    iterator.remove();
-                    continue;
-                }
-                if (!entry.requested) continue;
-                entry.requested = false;
-                entry.lastSeen = now;
-                var renderer = dispatcher.getRenderer(machine);
-                if (renderer != entry.source) {
-                    entry.close();
-                    iterator.remove();
-                    continue;
-                }
-                if (!machine.getType().isValid(machine.getBlockState())
-                        || !renderer.shouldRender(machine, event.getCamera().getPosition())
-                        || !renderer.shouldRenderOffScreen(machine)
-                        && !ClientHooks.isBlockEntityRendererVisible(dispatcher, machine, event.getFrustum())) continue;
-                entry.prepare(event);
+    public static void afterSky(RenderLevelStageEvent.AfterSky event) {
+        if (!shadowPass()) begin(event);
+    }
+
+    @SubscribeEvent
+    public static void afterBlocks(RenderLevelStageEvent.AfterOpaqueBlocks event) {
+        if (!inFrame && !shadowPass()) begin(event);
+    }
+
+    @SubscribeEvent
+    public static void afterLevel(RenderLevelStageEvent.AfterLevel event) {
+        if (inFrame && !shadowPass()) finish();
+    }
+
+    private static void begin(RenderLevelStageEvent event) {
+        if (inFrame) finish();
+        inFrame = true;
+        var client = Minecraft.getInstance();
+        var dispatcher = client.getBlockEntityRenderDispatcher();
+        long now = System.nanoTime();
+        var iterator = ENTRIES.iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            var machine = entry.machine.get();
+            if (machine == null || machine.isRemoved() || machine.getLevel() != client.level
+                    || !entry.requested && now - entry.lastSeen > 10_000_000_000L) {
+                entry.close();
+                iterator.remove();
+                continue;
             }
-        } else if (inFrame) {
-            finish();
+            if (!entry.requested) continue;
+            entry.requested = false;
+            entry.lastSeen = now;
+            var renderer = dispatcher.getRenderer(machine);
+            if (renderer != entry.source) {
+                entry.close();
+                iterator.remove();
+                continue;
+            }
+            if (!machine.getType().isValid(machine.getBlockState())
+                    || !renderer.shouldRender(machine, event.getLevelRenderState().cameraRenderState.pos)
+                    || !renderer.shouldRenderOffScreen()
+                    && !event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(renderer.getRenderBoundingBox(machine))) continue;
+            entry.prepare(event);
         }
     }
 
@@ -142,13 +147,13 @@ public final class EarlyFrameGeometry {
         void prepare(RenderLevelStageEvent event) {
             var value = machine.get();
             if (value == null) return;
-            var eye = event.getCamera().getPosition();
+            var eye = event.getLevelRenderState().cameraRenderState.pos;
             var pos = value.getBlockPos();
             // Both vanilla and Sodium start BER with a fresh stack and this translation.
             // The event model-view matrix is applied separately by the world renderer.
             var base = new PoseStack();
             base.translate(pos.getX() - eye.x, pos.getY() - eye.y, pos.getZ() - eye.z);
-            float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+            float partialTick = net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
             pending.set(source.capture(value, partialTick, base, geometry), partialTick, base);
         }
 
@@ -175,7 +180,7 @@ public final class EarlyFrameGeometry {
     }
 
     public static void clear() {
-        if (!RenderSystem.isOnRenderThread()) { RenderSystem.recordRenderCall(EarlyFrameGeometry::clear); return; }
+        if (!RenderSystem.isOnRenderThread()) { net.minecraft.client.Minecraft.getInstance().execute(EarlyFrameGeometry::clear); return; }
         inFrame = false;
         Throwable failure = null;
         for (var entry : ENTRIES) {

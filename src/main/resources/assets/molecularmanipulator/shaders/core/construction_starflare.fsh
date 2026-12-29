@@ -1,15 +1,12 @@
-#version 150
+#version 330
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:globals.glsl>
 
-#moj_import <fog.glsl>
+#moj_import <minecraft:fog.glsl>
 
 in float vertexDistance;
 in vec2 pulseUV;
 in vec4 vertexColor;
-
-uniform vec4 ColorModulator;
-uniform float GameTime;
-uniform float FogStart;
-uniform float FogEnd;
 
 out vec4 fragColor;
 
@@ -31,7 +28,7 @@ void main() {
     float tightAura = exp(-r * 8.5) * (0.258 + 0.004 * pulse);
 
     float sharp = clamp(max(max(spikeX, spikeY), max(diamond, diag)), 0.0, 1.0);
-    float alpha = vertexColor.a * clamp(sharp * 0.98 + tightAura, 0.0, 1.0) * linear_fog_fade(vertexDistance, FogStart, FogEnd);
+    float alpha = vertexColor.a * clamp(sharp * 0.98 + tightAura, 0.0, 1.0) * (1.0 - linear_fog_value(vertexDistance, FogRenderDistanceStart, FogRenderDistanceEnd));
     if (alpha < 0.005) discard;
 
     vec3 bright = vec3(1.0, 0.99, 0.92);

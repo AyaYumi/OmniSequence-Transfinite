@@ -22,7 +22,7 @@ public abstract class DataEnergisticsCpuIdentityMixin {
         long laneId = owner.laneId(cpu);
         if (laneId < 0L) return;
 
-        var dimension = node.getLevel().dimension().location();
+        var dimension = node.getLevel().dimension().identifier();
         callback.setReturnValue("omnisequence:" + dimension.getNamespace() + ':' + dimension.getPath()
                 + ':' + owner.getBlockPos().asLong() + ':' + laneId);
     }

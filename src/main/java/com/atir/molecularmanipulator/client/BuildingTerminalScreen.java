@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import appeng.client.gui.style.ScreenStyle;
 import com.atir.molecularmanipulator.client.gui.theme.OsqFonts;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
@@ -13,7 +15,7 @@ import com.atir.molecularmanipulator.terminal.BuildingTerminal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -21,8 +23,7 @@ import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -35,8 +36,8 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
     private static final int ROW_HEIGHT = 49;
     private static final int ROW_HEADER_CENTER = 13;
     private static final int LIST_HEIGHT = VISIBLE_ROWS * ROW_HEIGHT;
-    private static final ResourceLocation ROW_FONT = Style.DEFAULT_FONT;
-    private static final ResourceLocation DETAIL_FONT = Style.DEFAULT_FONT;
+    private static final Identifier ROW_FONT = net.minecraft.resources.Identifier.withDefaultNamespace("default");
+    private static final Identifier DETAIL_FONT = net.minecraft.resources.Identifier.withDefaultNamespace("default");
     private final List<RowView> rows = new ArrayList<>();
     private final Button[] openButtons = new Button[VISIBLE_ROWS];
     private final Button[] removeButtons = new Button[VISIBLE_ROWS];
@@ -110,14 +111,16 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         // ContainerScreen consumes drags without forwarding them to its focused native widget.
         if (button == 0 && isDragging() && getFocused() == scrollbar) {
-            return scrollbar.mouseDragged(logicalMouseX(mouseX), logicalMouseY(mouseY), button,
+            return scrollbar.mouseDragged(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()),
                     logicalMouseX(mouseX) - logicalMouseX(mouseX - dragX),
                     logicalMouseY(mouseY) - logicalMouseY(mouseY - dragY));
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     private void openRow(int row) {
@@ -152,11 +155,11 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
     }
 
     @Override
-    public void drawBG(GuiGraphics g, int x, int y, int mx, int my, float pt) {
+    public void drawBG(GuiGraphicsExtractor g, int x, int y, int mx, int my, float pt) {
         if (ui == null) return;
         ui.background(g, font, x, y);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
         for (int i = 0; i < visibleRowCount(); i++) {
             var box = ui.layout.find("card." + i);
             boolean hovered = openButtons[i].isHoveredOrFocused();
@@ -164,21 +167,20 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
             if (hovered) {
                 fill(g, box.x + 1, box.y + 1, box.w - 2, box.h - 2,
                         OsqPalette.withAlpha(color("accent"), .12f));
-                g.renderOutline(Math.round(box.x), Math.round(box.y), Math.round(box.w), Math.round(box.h), color("accent"));
+                g.outline(Math.round(box.x), Math.round(box.y), Math.round(box.w), Math.round(box.h), color("accent"));
             }
             ui.slotBackground(g, box.x + 8, box.y + ROW_HEADER_CENTER - 9);
         }
         fill(g, 285, 98, 98, 2, color("feature_track"));
         fill(g, 285, 98, 98f * rows.size() / BuildingTerminal.MAX_BINDINGS, 2, color("level"));
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     @Override
-    public void drawFG(GuiGraphics g, int x, int y, int mx, int my) {
+    public void drawFG(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
         if (ui == null) return;
         // Item rendering changes GUI depth/buffer state. Finish every icon before drawing any labels.
         drawIcons(g);
-        g.flush();
         text(g, tr("title"), 12, 19, 304, 13, "ink", "left");
         small(g, tr("subtitle"), 12, 30, 304, "muted", "left");
         label(g, tr("list"), 17, 47, 110, "ink");
@@ -190,24 +192,24 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         centered(g, tr("remove_note"), 17, 340, 366, "muted");
     }
 
-    private void drawIcons(GuiGraphics g) {
+    private void drawIcons(GuiGraphicsExtractor g) {
         if (rows.isEmpty()) {
-            g.pose().pushPose();
-            g.pose().translate(122, 111, 0);
-            g.pose().scale(2, 2, 1);
-            g.renderItem(terminalIcon, 0, 0);
-            g.pose().popPose();
+            g.pose().pushMatrix();
+            g.pose().translate(122, 111);
+            g.pose().scale(2, 2);
+            g.item(terminalIcon, 0, 0);
+            g.pose().popMatrix();
             return;
         }
         for (int i = 0; i < visibleRowCount(); i++) {
             var row = rows.get(firstRow() + i);
             var box = ui.layout.find("card." + i);
-            if (!row.icon().isEmpty()) g.renderItem(row.icon(), Math.round(box.x) + 9,
+            if (!row.icon().isEmpty()) g.item(row.icon(), Math.round(box.x) + 9,
                     Math.round(box.y) + ROW_HEADER_CENTER - 8);
         }
     }
 
-    private void drawRows(GuiGraphics g) {
+    private void drawRows(GuiGraphicsExtractor g) {
         for (int i = 0; i < visibleRowCount(); i++) {
             var row = rows.get(firstRow() + i);
             var box = ui.layout.find("card." + i);
@@ -233,7 +235,7 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         }
     }
 
-    private void drawSummary(GuiGraphics g) {
+    private void drawSummary(GuiGraphicsExtractor g) {
         long ready = lastEntries.stream().filter(entry -> entry.status() == Status.READY || entry.status() == Status.INCOMPLETE).count();
         label(g, tr("summary"), 285, 48, 98, "feature_muted");
         text(g, Component.literal(Integer.toString(rows.size())), 284, 78, 60,
@@ -244,7 +246,7 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         small(g, tr("availability", ready, rows.size() - ready), 285, 113, 98, "feature_ink", "left");
     }
 
-    private void drawHelp(GuiGraphics g) {
+    private void drawHelp(GuiGraphicsExtractor g) {
         label(g, tr("help.title"), 285, 141, 98, "ink");
         label(g, tr("help.bind"), 285, 160, 98, "accent");
         float y=helpBody(g,tr("help.bind_click"),173);
@@ -255,13 +257,13 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         helpBody(g,tr("help.no_force_load"),y);
     }
 
-    private float helpBody(GuiGraphics g,Component value,float baseline){
+    private float helpBody(GuiGraphicsExtractor g,Component value,float baseline){
         var lines=OsqFonts.wrap(font,value.getString(),DETAIL_FONT,98);
         for(var line:lines){small(g,Component.literal(line),285,baseline,98,"ink2","left");baseline+=11;}
         return baseline+3;
     }
 
-    private void drawEmpty(GuiGraphics g) {
+    private void drawEmpty(GuiGraphicsExtractor g) {
         text(g, tr("empty.title"), 25, 166, 226, 9, "ink2", "center");
         wrapped(g, tr("empty.hint.bind"), 35, 187, 206);
         wrapped(g, tr("empty.hint.open"), 35, 220, 206);
@@ -281,19 +283,19 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
     private static Component tr(String suffix, Object... args) { return Component.translatable(KEY + suffix, args); }
     private static Component statusLabel(Status status) { return tr("status." + status.name().toLowerCase(Locale.ROOT)); }
 
-    private static void fill(GuiGraphics g, float x, float y, float w, float h, int tint) {
+    private static void fill(GuiGraphicsExtractor g, float x, float y, float w, float h, int tint) {
         g.fill(Math.round(x), Math.round(y), Math.round(x + w), Math.round(y + h), tint);
     }
 
-    private void small(GuiGraphics g, Component value, float x, float y, float width, String tint, String alignment) {
+    private void small(GuiGraphicsExtractor g, Component value, float x, float y, float width, String tint, String alignment) {
         text(g, value, x, y, width, 7.5f, tint, alignment);
     }
 
-    private void label(GuiGraphics g, Component value, float x, float y, float width, String tint) {
+    private void label(GuiGraphicsExtractor g, Component value, float x, float y, float width, String tint) {
         text(g, value, x, y, width, 7.5f, tint, "left");
     }
 
-    private void text(GuiGraphics g, Component value, float x, float baseline, float width,
+    private void text(GuiGraphicsExtractor g, Component value, float x, float baseline, float width,
             float size, String tint, String alignment) {
         var entry = new OsqLayout.Entry();
         entry.x = x; entry.baseline = baseline; entry.w = width; entry.size = size;
@@ -303,11 +305,11 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         ui.layout.renderSingleLine(g, font, entry, value, 0, 0);
     }
 
-    private void centered(GuiGraphics g, Component value, float x, float centerY, float width, String tint) {
+    private void centered(GuiGraphicsExtractor g, Component value, float x, float centerY, float width, String tint) {
         centered(g,value,x,centerY,width,tint,"center");
     }
 
-    private void centered(GuiGraphics g, Component value, float x, float centerY, float width,
+    private void centered(GuiGraphicsExtractor g, Component value, float x, float centerY, float width,
             String tint, String alignment) {
         var entry = new OsqLayout.Entry();
         entry.x = x; entry.centerY = centerY; entry.w = width; entry.size = 7.5f;
@@ -317,14 +319,14 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
         ui.layout.renderSingleLine(g, font, entry, value, 0, 0);
     }
 
-    private void wrapped(GuiGraphics g, Component value, float x, float baseline, float width) {
+    private void wrapped(GuiGraphicsExtractor g, Component value, float x, float baseline, float width) {
         for (String line : OsqFonts.wrap(font, value.getString(), DETAIL_FONT, width)) {
             small(g, Component.literal(line), x, baseline, width, "muted", "center");
             baseline += 10;
         }
     }
 
-    private Component ellipsize(Component value, ResourceLocation face, float width) {
+    private Component ellipsize(Component value, Identifier face, float width) {
         String text = value.getString();
         if (OsqFonts.widthF(font, text, face) <= width) return value;
         int low = 0, high = text.codePointCount(0, text.length());
@@ -342,7 +344,7 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
             var block = BuiltInRegistries.BLOCK.getOptional(entry.block()).orElse(Blocks.AIR);
             var icon = block == Blocks.AIR ? ItemStack.EMPTY : new ItemStack(block);
             Component name = icon.isEmpty() ? Component.literal(entry.block().toString()) : icon.getHoverName();
-            var dimensionId = entry.target().dimension().location();
+            var dimensionId = entry.target().dimension().identifier();
             String fallback = dimensionId.getNamespace().equals("minecraft") ? dimensionId.getPath() : dimensionId.toString();
             var dimension = Component.translatableWithFallback(dimensionId.toLanguageKey("dimension"), fallback);
             var pos = entry.target().pos();
@@ -357,7 +359,7 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
             super(leftPos + Math.round(box.x), topPos + Math.round(box.y), Math.round(box.w), Math.round(box.h),
                     Component.empty(), button -> action.run(), DEFAULT_NARRATION);
         }
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float pt) { }
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float pt) { }
     }
 
     /** Uses native focus/capture; the screen forwards container drags in logical GUI coordinates. */
@@ -373,18 +375,20 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
             return getY() + (maxScroll() == 0 ? 0 : (int)Math.round((getHeight() - thumbHeight()) * (double)scroll / maxScroll()));
         }
 
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float pt) {
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
             fill(g, getX(), getY(), getWidth(), getHeight(), color("hair"));
             fill(g, getX(), thumbY(), getWidth(), thumbHeight(), color(active ? "accent" : "disabled"));
-            if (active && isHoveredOrFocused()) g.renderOutline(getX() - 1, thumbY(), getWidth() + 2, thumbHeight(), color("accent"));
+            if (active && isHoveredOrFocused()) g.outline(getX() - 1, thumbY(), getWidth() + 2, thumbHeight(), color("accent"));
         }
 
-        @Override public void onClick(double mouseX, double mouseY) {
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            double mouseY = event.y();
             grabOffset = mouseY >= thumbY() && mouseY < thumbY() + thumbHeight() ? mouseY - thumbY() : thumbHeight() / 2.0;
             scrollFromMouse(mouseY);
         }
 
-        @Override protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
+        @Override protected void onDrag(MouseButtonEvent event, double dragX, double dragY) {
+            double mouseY = event.y();
             scrollFromMouse(mouseY);
         }
 
@@ -392,7 +396,8 @@ public final class BuildingTerminalScreen extends ResponsiveContainerScreen<Buil
             if (active) setScroll((mouseY - getY() - grabOffset) * maxScroll() / (getHeight() - thumbHeight()));
         }
 
-        @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        @Override public boolean keyPressed(KeyEvent event) {
+            int keyCode = event.key();
             if (!active) return false;
             switch (keyCode) {
                 case GLFW.GLFW_KEY_UP -> setScroll(scroll - ROW_HEIGHT);

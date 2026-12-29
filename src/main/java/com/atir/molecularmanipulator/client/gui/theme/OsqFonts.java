@@ -1,17 +1,17 @@
 package com.atir.molecularmanipulator.client.gui.theme;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Minecraft's active font, measured and drawn in the layout's explicit GUI-pixel sizes. */
 public final class OsqFonts {
     private OsqFonts() {}
 
     /** Vanilla glyph providers use a seven-pixel baseline in the native nine-pixel line. */
-    public static float baselineFromTop(ResourceLocation fontId) { return 7; }
+    public static float baselineFromTop(Identifier fontId) { return 7; }
 
     private static boolean usesModernText(Font font) {
         // Check the active splitter, not merely the installed mod: users may disable its text engine.
@@ -49,10 +49,10 @@ public final class OsqFonts {
         static float baseline() { return OsqFontMetrics.baseline(read(BASELINE, 7)); }
     }
 
-    private record WidthKey(ResourceLocation font, String text, float size) {}
-    private record WrapKey(ResourceLocation font, String text, float size, float width) {}
-    private record GlyphKey(ResourceLocation font, String text) {}
-    private static final java.util.Map<String, ResourceLocation> IDS = new java.util.HashMap<>();
+    private record WidthKey(Identifier font, String text, float size) {}
+    private record WrapKey(Identifier font, String text, float size, float width) {}
+    private record GlyphKey(Identifier font, String text) {}
+    private static final java.util.Map<String, Identifier> IDS = new java.util.HashMap<>();
     private static final java.util.Map<WidthKey, Float> WIDTHS = bounded(2048);
     private static final java.util.Map<WrapKey, java.util.List<String>> WRAPS = bounded(256);
     private static final java.util.Map<GlyphKey, Component> GLYPHS = bounded(256);
@@ -96,56 +96,56 @@ public final class OsqFonts {
     }
 
     /** Shared immutable-by-convention literal glyphs, kept private to rendering. */
-    private static Component glyph(String text, ResourceLocation font) {
+    private static Component glyph(String text, Identifier font) {
         return GLYPHS.computeIfAbsent(new GlyphKey(font, text), key -> styled(Component.literal(key.text), key.font));
     }
 
-    public static float centeredBaselineOffset(Component text, ResourceLocation fontId, float size) {
+    public static float centeredBaselineOffset(Component text, Identifier fontId, float size) {
         var font = net.minecraft.client.Minecraft.getInstance().font;
         // Vanilla bitmap and Unifont glyph cells are eight pixels tall. Modern UI uses its em box.
         float offset = usesModernText(font) ? ModernMetrics.baseline() - ModernMetrics.baseSize() / 2 : 3;
         return offset * renderingScale(font, size);
     }
 
-    public static ResourceLocation id(String fontId) {
-        return IDS.computeIfAbsent(fontId, ResourceLocation::parse);
+    public static Identifier id(String fontId) {
+        return IDS.computeIfAbsent(fontId, Identifier::parse);
     }
 
-    public static Component styled(Component text, ResourceLocation font) {
-        return text.copy().withStyle(Style.EMPTY.withFont(font));
+    public static Component styled(Component text, Identifier font) {
+        return text.copy().withStyle(Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(font)));
     }
 
     /** 画一段文字：x = 左边，baseline = 基线（GUI px，可为小数），letterSpacing 非 0 时逐字绘制。 */
-    public static void draw(GuiGraphics g, Font font, Component text, ResourceLocation fontId, float size,
+    public static void draw(GuiGraphicsExtractor g, Font font, Component text, Identifier fontId, float size,
                             float x, float baseline, int argb, float letterSpacing) {
         metricContext(font);
         float scale = renderingScale(font, size);
         float nativeBaseline = usesModernText(font) ? ModernMetrics.baseline() : baselineFromTop(fontId);
-        g.pose().pushPose();
-        g.pose().translate(x, baseline - nativeBaseline * scale, 0);
-        g.pose().scale(scale, scale, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(x, baseline - nativeBaseline * scale);
+        g.pose().scale(scale, scale);
         if (Math.abs(letterSpacing) < 0.05f) {
-            g.drawString(font, styled(text, fontId), 0, 0, argb, false);
+            g.text(font, styled(text, fontId), 0, 0, argb, false);
         } else {
             String s = text.getString(); float cx = 0;
             for (int i = 0; i < s.length(); ) {
                 int cp = s.codePointAt(i); String ch = new String(Character.toChars(cp)); i += Character.charCount(cp);
                 Component c = glyph(ch, fontId);
-                g.pose().pushPose(); g.pose().translate(cx, 0, 0); g.drawString(font, c, 0, 0, argb, false); g.pose().popPose();
+                g.pose().pushMatrix(); g.pose().translate(cx, 0); g.text(font, c, 0, 0, argb, false); g.pose().popMatrix();
                 cx += font.getSplitter().stringWidth(c) + letterSpacing / scale; // 用浮点字宽：font.width() 逐字取整会累积误差
             }
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    public static int width(Font font, Component text, ResourceLocation fontId) {
+    public static int width(Font font, Component text, Identifier fontId) {
         return (int) Math.ceil(font.getSplitter().stringWidth(styled(text, fontId)) * renderingScale(font, 7.5f));
     }
     /** Body-copy convenience; layout entries pass their explicit size to the overload. */
-    public static float widthF(Font font, String text, ResourceLocation fontId) {
+    public static float widthF(Font font, String text, Identifier fontId) {
         return widthF(font, text, fontId, 7.5f);
     }
-    public static float widthF(Font font, String text, ResourceLocation fontId, float size) {
+    public static float widthF(Font font, String text, Identifier fontId, float size) {
         metricContext(font);
         var key = new WidthKey(fontId, text, size);
         var cached = WIDTHS.get(key);
@@ -155,11 +155,11 @@ public final class OsqFonts {
         return width;
     }
 
-    public static java.util.List<String> wrap(Font font, String text, ResourceLocation fontId, float maxWidth) {
+    public static java.util.List<String> wrap(Font font, String text, Identifier fontId, float maxWidth) {
         return wrap(font, text, fontId, 7.5f, maxWidth);
     }
     /** Preserve whole integers/English words; CJK can break between characters. */
-    public static java.util.List<String> wrap(Font font, String text, ResourceLocation fontId, float size, float maxWidth) {
+    public static java.util.List<String> wrap(Font font, String text, Identifier fontId, float size, float maxWidth) {
         metricContext(font);
         var key = new WrapKey(fontId, text, size, maxWidth);
         var cached = WRAPS.get(key);

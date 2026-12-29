@@ -104,8 +104,7 @@ class StarComputationRecipesTest {
             var symbols = pattern.get(row).getAsString();
             assertEquals(3, symbols.length());
             for (int column = 0; column < 3; column++) {
-                assertEquals(expected[row][column], keys.getAsJsonObject(String.valueOf(symbols.charAt(column)))
-                        .get("item").getAsString(), "Row " + row + ", column " + column);
+                assertEquals(expected[row][column], keys.get(String.valueOf(symbols.charAt(column))).getAsString(), "Row " + row + ", column " + column);
             }
         }
         assertEquals(Map.of("ae2:quartz_vibrant_glass", 2, MOD + "star_marrow_crystal_dust", 3,
@@ -179,7 +178,7 @@ class StarComputationRecipesTest {
             assertTrue(recipe.get("ae_per_tick").getAsInt() > 0);
         }
         for (var cost : foundation.getAsJsonArray("ingredients")) {
-            var item = cost.getAsJsonObject().getAsJsonObject("ingredient").get("item").getAsString();
+            var item = cost.getAsJsonObject().get("ingredient").getAsString();
             assertFalse(TYPES.containsKey(item.replace(MOD, "")), "Research must not consume its own locked products");
         }
     }
@@ -273,7 +272,7 @@ class StarComputationRecipesTest {
     }
 
     private static String slot(JsonObject recipe, String slot) {
-        return recipe.getAsJsonObject("ingredients").getAsJsonObject(slot).get("item").getAsString();
+        return recipe.getAsJsonObject("ingredients").get(slot).getAsString();
     }
 
     private static JsonObject result(JsonObject recipe) {
@@ -293,22 +292,22 @@ class StarComputationRecipesTest {
             var keys = recipe.getAsJsonObject("key");
             for (var row : recipe.getAsJsonArray("pattern")) {
                 for (char symbol : row.getAsString().toCharArray()) {
-                    if (symbol != ' ') inputs.merge(keys.getAsJsonObject(String.valueOf(symbol)).get("item").getAsString(), 1, Integer::sum);
+                    if (symbol != ' ') inputs.merge(keys.get(String.valueOf(symbol)).getAsString(), 1, Integer::sum);
                 }
             }
         } else if (recipe.has("input_items")) {
             for (var input : recipe.getAsJsonArray("input_items")) {
                 var entry = input.getAsJsonObject();
-                inputs.merge(entry.getAsJsonObject("ingredient").get("item").getAsString(), entry.get("amount").getAsInt(), Integer::sum);
+                inputs.merge(entry.get("ingredient").getAsString(), entry.get("amount").getAsInt(), Integer::sum);
             }
         } else if (recipe.get("ingredients").isJsonObject()) {
             for (var ingredient : recipe.getAsJsonObject("ingredients").entrySet()) {
-                inputs.merge(ingredient.getValue().getAsJsonObject().get("item").getAsString(), 1, Integer::sum);
+                inputs.merge(ingredient.getValue().getAsString(), 1, Integer::sum);
             }
         } else {
             for (JsonElement ingredient : recipe.getAsJsonArray("ingredients")) {
                 var entry = ingredient.getAsJsonObject();
-                inputs.merge(entry.getAsJsonObject("ingredient").get("item").getAsString(), entry.get("count").getAsInt(), Integer::sum);
+                inputs.merge(entry.get("ingredient").getAsString(), entry.get("count").getAsInt(), Integer::sum);
             }
         }
         return inputs;

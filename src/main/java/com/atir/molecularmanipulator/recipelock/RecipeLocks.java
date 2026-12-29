@@ -28,13 +28,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.Nullable;
@@ -42,9 +42,9 @@ import org.jetbrains.annotations.Nullable;
 /** Server-authoritative recipe admission shared by manual crafting, executors and cached batches. */
 public final class RecipeLocks {
     private record Cached(long generation, Collection<RecipeHolder<?>> source, RecipeLockIndex index) {}
-    private static final Map<RecipeManager, Cached> INDEXES = new WeakHashMap<>();
+    private static final Map<RecipeMap, Cached> INDEXES = new WeakHashMap<>();
     /** AE2 generates name-press tasks instead of registering recipes; expose one stable operation ID. */
-    public static final ResourceLocation NAME_PRESS_RECIPE = ResourceLocation.parse("ae2:inscriber/name_press");
+    public static final Identifier NAME_PRESS_RECIPE = Identifier.parse("ae2:inscriber/name_press");
     private static final Set<Recipe<?>> NAME_PRESS_TASKS = Collections.synchronizedSet(
             Collections.newSetFromMap(new WeakHashMap<Recipe<?>, Boolean>()));
 
@@ -56,13 +56,13 @@ public final class RecipeLocks {
     private RecipeLocks() {}
 
     private static synchronized RecipeLockIndex index(Level level) {
-        var manager = level.getRecipeManager();
+        var manager = PatternRecipeReloads.recipes(level);
         long generation = PatternRecipeReloads.generation();
-        var source = manager.getRecipes();
+        var source = manager.values();
         var cached = INDEXES.get(manager);
         if (cached == null || cached.generation() != generation || cached.source() != source) {
             var recipes = new ArrayList<RecipeHolder<?>>(source);
-            // Bridge holders live outside RecipeManager. Include them so type/namespace/regex selectors
+            // Bridge holders live outside RecipeMap. Include them so type/namespace/regex selectors
             // protect their internal IDs as well as the independent checks on their source IDs.
             recipes.addAll(MatterRecipeIndex.get(level).fabrication());
             cached = new Cached(generation, source, RecipeLockIndex.compile(recipes, StarResearchNodes.catalog(level)));
@@ -72,17 +72,17 @@ public final class RecipeLocks {
     }
 
     /** Definition-only display data; it does not report a player or network's current authorization. */
-    public record ResearchRequirement(Set<ResourceLocation> nodes, boolean any, boolean valid) {
+    public record ResearchRequirement(Set<Identifier> nodes, boolean any, boolean valid) {
         public ResearchRequirement { nodes = Set.copyOf(nodes); }
     }
 
-    public static List<ResearchRequirement> requirements(Level level, ResourceLocation recipeId) {
+    public static List<ResearchRequirement> requirements(Level level, Identifier recipeId) {
         return index(level).requirements(recipeId);
     }
 
     /** Include both a bridge holder's internal ID and its original recipe ID, just like admission. */
     public static List<ResearchRequirement> requirements(Level level, RecipeHolder<?> recipe) {
-        return requirementsWithSource(level, recipe.id(), recipe.value());
+        return requirementsWithSource(level, recipe.id().identifier(), recipe.value());
     }
 
     public static List<ResearchRequirement> requirements(Level level, Recipe<?> recipe) {
@@ -92,7 +92,7 @@ public final class RecipeLocks {
     }
 
     private static List<ResearchRequirement> requirementsWithSource(
-            Level level, @Nullable ResourceLocation id, Recipe<?> recipe) {
+            Level level, @Nullable Identifier id, Recipe<?> recipe) {
         var result = new ArrayList<ResearchRequirement>();
         if (id != null) result.addAll(requirements(level, id));
         if (recipe instanceof MatterFabricationRecipe matter && matter.sourceRecipeId() != null) {
@@ -102,11 +102,11 @@ public final class RecipeLocks {
     }
 
     public static boolean hasRules(Level level) {
-        return !level.isClientSide && index(level).hasRules();
+        return !level.isClientSide() && index(level).hasRules();
     }
 
     /** The personal team's permanent grants plus the current, live network grants; this never writes either. */
-    public static boolean allowed(Level level, ResourceLocation recipeId, @Nullable UUID team, @Nullable IGrid grid) {
+    public static boolean allowed(Level level, Identifier recipeId, @Nullable UUID team, @Nullable IGrid grid) {
         if (!(level instanceof ServerLevel server)) return true;
         var index = index(level);
         if (!index.locked(recipeId)) return true;
@@ -115,13 +115,13 @@ public final class RecipeLocks {
         return index.allowed(recipeId, grants);
     }
 
-    public static boolean allowedForPlayer(Player player, ResourceLocation recipeId) {
+    public static boolean allowedForPlayer(Player player, Identifier recipeId) {
         if (!(player instanceof ServerPlayer server)) return true;
         return allowed(server.level(), recipeId, FtbTeamOwnership.forPlayer(server), playerGrid(server));
     }
 
     public static boolean allowedForPlayer(Player player, RecipeHolder<?> recipe) {
-        return allowedForPlayer(player, recipe.id()) && sourceAllowed(player, recipe.value());
+        return allowedForPlayer(player, recipe.id().identifier()) && sourceAllowed(player, recipe.value());
     }
 
     private static boolean sourceAllowed(Player player, Recipe<?> recipe) {
@@ -136,10 +136,10 @@ public final class RecipeLocks {
         return host == null ? null : activeGrid(host.getActionableNode());
     }
 
-    public static boolean allowed(BlockEntity machine, ResourceLocation recipeId) {
+    public static boolean allowed(BlockEntity machine, Identifier recipeId) {
         var level = machine.getLevel();
         if (level == null) return false;
-        if (level.isClientSide || !index(level).locked(recipeId)) return true;
+        if (level.isClientSide() || !index(level).locked(recipeId)) return true;
         var team = RecipeMachineOwnership.team(machine);
         if (allowed(level, recipeId, team, null)) return true;
         for (var grid : machineGrids(machine)) {
@@ -149,17 +149,17 @@ public final class RecipeLocks {
     }
 
     public static boolean allowed(BlockEntity machine, RecipeHolder<?> recipe) {
-        return allowed(machine, recipe.id()) && sourceAllowed(machine, recipe.value());
+        return allowed(machine, recipe.id().identifier()) && sourceAllowed(machine, recipe.value());
     }
 
     public static boolean allowed(BlockEntity machine, Recipe<?> recipe) {
         var level = machine.getLevel();
         if (level == null) return false;
-        if (level.isClientSide || !hasRules(level)) return true;
+        if (level.isClientSide() || !hasRules(level)) return true;
         var id = index(level).idOf(recipe);
         if (id != null) return allowed(machine, id) && sourceAllowed(machine, recipe);
         if (NAME_PRESS_TASKS.contains(recipe)) return allowed(machine, NAME_PRESS_RECIPE);
-        // Bridge-created recipes are outside RecipeManager but retain the authoritative source ID.
+        // Bridge-created recipes are outside RecipeMap but retain the authoritative source ID.
         if (recipe instanceof MatterFabricationRecipe matter && matter.sourceRecipeId() != null) {
             return allowed(machine, matter.sourceRecipeId());
         }
@@ -175,11 +175,11 @@ public final class RecipeLocks {
     /** Processing patterns have no trustworthy recipe ID; their actual target machine is the enforcement point. */
     public static boolean allowedPattern(BlockEntity machine, IPatternDetails pattern) {
         var encoded = pattern.getDefinition().get(AEComponents.ENCODED_CRAFTING_PATTERN);
-        return encoded == null || allowed(machine, encoded.recipeId());
+        return encoded == null || allowed(machine, encoded.recipeId().identifier());
     }
 
     public static boolean allowedInContext(Level level, RecipeHolder<?> recipe) {
-        if (level.isClientSide) return true;
+        if (level.isClientSide()) return true;
         var actor = RecipeExecutionContext.actor();
         if (actor instanceof BlockEntity machine) return machine.getLevel() == level && allowed(machine, recipe);
         if (actor instanceof Player player) return player.level() == level && allowedForPlayer(player, recipe);

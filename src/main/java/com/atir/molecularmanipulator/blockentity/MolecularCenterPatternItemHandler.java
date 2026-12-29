@@ -1,13 +1,15 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.ResourceHandler;
 import com.atir.molecularmanipulator.config.ModConfig;
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 /** External automation sees only the configured main pattern library. */
-final class MolecularCenterPatternItemHandler implements IItemHandler {
+final class MolecularCenterPatternItemHandler implements ResourceHandler<ItemResource> {
     private final MolecularCenterBlockEntity controller;
-    private ItemStack[] snapshot = new ItemStack[0];
+    private ItemResource[] snapshot = new ItemResource[0];
     private int snapshotRevision = Integer.MIN_VALUE;
 
     MolecularCenterPatternItemHandler(MolecularCenterBlockEntity controller) {
@@ -15,7 +17,7 @@ final class MolecularCenterPatternItemHandler implements IItemHandler {
     }
 
     @Override
-    public int getSlots() {
+    public int size() {
         return Math.min(ModConfig.activePatternSlots(), controller.getLogic().getFullPatternInventory().size());
     }
 
@@ -25,63 +27,63 @@ final class MolecularCenterPatternItemHandler implements IItemHandler {
      * changes; this avoids copying/reading every pattern NBT on every poll.
      */
     private void refreshSnapshotIfNeeded() {
-        int slots = getSlots();
+        int slots = size();
         int revision = controller.getLogic().getPatternRevision();
         if (snapshot.length == slots && snapshotRevision == revision) return;
-        var next = new ItemStack[slots];
+        var next = new ItemResource[slots];
         var inventory = controller.getLogic().getFullPatternInventory();
         for (int slot = 0; slot < slots; slot++) {
             var stack = inventory.getStackInSlot(slot);
-            next[slot] = stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
+            next[slot] = ItemResource.of(stack);
         }
         snapshot = next;
         snapshotRevision = revision;
     }
 
     private boolean available(int slot) {
-        return slot >= 0 && slot < getSlots() && controller.canAccessExternalPatterns();
+        return slot >= 0 && slot < size() && controller.canAccessExternalPatterns();
     }
 
     @Override
-    public ItemStack getStackInSlot(int slot) {
-        if (!available(slot)) return ItemStack.EMPTY;
+    public ItemResource getResource(int slot) {
+        if (!available(slot)) return ItemResource.EMPTY;
+        // A transaction can see uncommitted changes before the inventory revision advances.
+        if (Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+            return controller.getLogic().getFullPatternInventory().toResourceHandler().getResource(slot);
+        }
         refreshSnapshotIfNeeded();
-        // ItemStack is mutable even though its components are shared. Protect the
-        // cached snapshot from callers changing the returned stack's count.
-        return snapshot[slot].copy();
+        return snapshot[slot];
     }
 
     @Override
-    public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-        // Ordinary and empty stacks are the overwhelmingly common automation
-        // input. Reject them with a constant number of item/component checks
-        // before touching crystal structure state or decoding pattern NBT.
-        if (stack.isEmpty() || !MolecularCenterLogic.isSupportedPattern(stack)) return stack;
-        if (!available(slot)) return stack;
+    public long getAmountAsLong(int slot) {
+        return getResource(slot).isEmpty() ? 0 : 1;
+    }
+
+    @Override
+    public int insert(int slot, ItemResource resource, int amount, TransactionContext tx) {
+        if (amount <= 0 || resource.isEmpty() || !MolecularCenterLogic.isSupportedPattern(resource.toStack())) return 0;
+        if (!available(slot)) return 0;
         var inventory = controller.getLogic().getFullPatternInventory();
-        if (!inventory.getStackInSlot(slot).isEmpty()) return stack;
-        // Supported patterns still need the crystal ownership guard and a real
-        // decode; simulation runs exactly the same validation as modification.
-        if (!controller.isSupportedExternalPattern(stack) || !controller.canMutateExternalPatterns()) return stack;
-        var rejected = inventory.insertItem(slot, stack.copyWithCount(1), simulate);
-        if (!rejected.isEmpty()) return stack;
-        return stack.getCount() == 1 ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - 1);
+        if (!inventory.getStackInSlot(slot).isEmpty()) return 0;
+        if (!controller.isSupportedExternalPattern(resource.toStack()) || !controller.canMutateExternalPatterns()) return 0;
+        return inventory.toResourceHandler().insert(slot, resource, 1, tx);
     }
 
     @Override
-    public ItemStack extractItem(int slot, int amount, boolean simulate) {
-        if (!available(slot) || amount <= 0 || !controller.canMutateExternalPatterns()) return ItemStack.EMPTY;
-        return controller.getLogic().getFullPatternInventory().extractItem(slot, amount, simulate);
+    public int extract(int slot, ItemResource resource, int amount, TransactionContext tx) {
+        if (!available(slot) || amount <= 0 || !controller.canMutateExternalPatterns()) return 0;
+        return controller.getLogic().getFullPatternInventory().toResourceHandler().extract(slot, resource, amount, tx);
     }
 
     @Override
-    public int getSlotLimit(int slot) {
-        return slot >= 0 && slot < getSlots() ? 1 : 0;
+    public long getCapacityAsLong(int slot, ItemResource resource) {
+        return slot >= 0 && slot < size() ? 1 : 0;
     }
 
     @Override
-    public boolean isItemValid(int slot, ItemStack stack) {
-        return MolecularCenterLogic.isSupportedPattern(stack)
-                && available(slot) && controller.isSupportedExternalPattern(stack);
+    public boolean isValid(int slot, ItemResource resource) {
+        return !resource.isEmpty() && MolecularCenterLogic.isSupportedPattern(resource.toStack())
+                && available(slot) && controller.isSupportedExternalPattern(resource.toStack());
     }
 }

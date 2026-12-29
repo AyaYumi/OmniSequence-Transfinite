@@ -48,7 +48,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -72,19 +72,13 @@ class StarOrreryStructureJeiTest {
     private static final List<Block> FIXTURE_BLOCKS = new ArrayList<>();
     private static Field holderField;
     private static Field templateField;
-    private static Field clientField;
-    private static Object previousClient;
-    private static sun.misc.Unsafe unsafe;
-    private static Field distField;
-    private static Object previousDist;
+    private static Window previousWindow;
+    private static net.minecraft.client.gui.Font previousFont;
+    private static boolean installedClientFixtures;
 
     @BeforeAll
     static void bootstrapNativeBlueprintAndPackageFixtures() throws Exception {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
         holderField = DeferredHolder.class.getDeclaredField("holder");
         holderField.setAccessible(true);
         bind(ModContent.FOLDED_BUILDING_PACKAGE, Items.BUNDLE);
@@ -92,31 +86,31 @@ class StarOrreryStructureJeiTest {
         // Match the standalone block-state tests: register native block classes without a mod event bus.
         // Vanilla item identities make AE keys usable without registering a second mod item registry.
         var registry = (MappedRegistry<Block>) BuiltInRegistries.BLOCK;
-        registry.unfreeze();
+        registry.unfreeze(false);
         try {
             bindBlock("core", ModContent.STAR_COMPUTATION_ENGINE_CORE,
-                    new StarComputationEngineCoreBlock(BlockBehaviour.Properties.of()),
+                    new StarComputationEngineCoreBlock(properties("core")),
                     ModContent.STAR_COMPUTATION_ENGINE_CORE_ITEM, Items.BEACON);
             bindBlock("casing", ModContent.STAR_COMPUTATION_ENGINE_CASING,
-                    new StarComputationEngineCasingBlock(BlockBehaviour.Properties.of()),
+                    new StarComputationEngineCasingBlock(properties("casing")),
                     ModContent.STAR_COMPUTATION_ENGINE_CASING_ITEM, Items.IRON_BLOCK);
             bindBlock("observation", ModContent.STAR_COMPUTATION_OBSERVATION_PORT,
-                    new StarComputationObservationPortBlock(BlockBehaviour.Properties.of()),
+                    new StarComputationObservationPortBlock(properties("observation")),
                     ModContent.STAR_COMPUTATION_OBSERVATION_PORT_ITEM, Items.GLASS);
             bindBlock("engraved", ModContent.STAR_ORRERY_ENGRAVED_PLINTH,
-                    new StarOrreryFoundationBlock(BlockBehaviour.Properties.of()),
+                    new StarOrreryFoundationBlock(properties("engraved")),
                     ModContent.STAR_ORRERY_ENGRAVED_PLINTH_ITEM, Items.CHISELED_QUARTZ_BLOCK);
             bindBlock("gilded", ModContent.STAR_ORRERY_GILDED_PLINTH,
-                    new StarOrreryFoundationBlock(BlockBehaviour.Properties.of()),
+                    new StarOrreryFoundationBlock(properties("gilded")),
                     ModContent.STAR_ORRERY_GILDED_PLINTH_ITEM, Items.GOLD_BLOCK);
             bindBlock("reference", ModContent.REFERENCE_STAR_POSITION_ANCHOR,
-                    new StarPositionAnchorBlock(BlockBehaviour.Properties.of()),
+                    new StarPositionAnchorBlock(properties("reference")),
                     ModContent.REFERENCE_STAR_POSITION_ANCHOR_ITEM, Items.AMETHYST_BLOCK);
             bindBlock("quantum", ModContent.QUANTUM_STAR_POSITION_ANCHOR,
-                    new StarPositionAnchorBlock(BlockBehaviour.Properties.of()),
+                    new StarPositionAnchorBlock(properties("quantum")),
                     ModContent.QUANTUM_STAR_POSITION_ANCHOR_ITEM, Items.DIAMOND_BLOCK);
             bindBlock("terminal", ModContent.TERMINAL_STAR_POSITION_ANCHOR,
-                    new StarPositionAnchorBlock(BlockBehaviour.Properties.of()),
+                    new StarPositionAnchorBlock(properties("terminal")),
                     ModContent.TERMINAL_STAR_POSITION_ANCHOR_ITEM, Items.EMERALD_BLOCK);
         } finally {
             registry.freeze();
@@ -129,24 +123,18 @@ class StarOrreryStructureJeiTest {
             templateField.set(type, null);
         }
 
-        // Allocate a native, headless client/window like UiRenderRecorder, never starting Minecraft or GL.
+        // Reuse the recorder's headless texture managers so real extraction can resolve the GUI atlas.
+        var font = new UiRenderRecorder.MetricsFont();
+        var client = Minecraft.getInstance();
+        previousWindow = client.getWindow();
+        previousFont = client.font;
         var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafeField.setAccessible(true);
-        unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-        // Native tooltip hooks consult the runtime distribution even without a running game.
-        distField = net.neoforged.fml.loading.FMLEnvironment.class.getDeclaredField("dist");
-        previousDist = unsafe.getObject(unsafe.staticFieldBase(distField), unsafe.staticFieldOffset(distField));
-        unsafe.putObject(unsafe.staticFieldBase(distField), unsafe.staticFieldOffset(distField),
-                net.neoforged.api.distmarker.Dist.DEDICATED_SERVER);
-        var client = (Minecraft) unsafe.allocateInstance(Minecraft.class);
-        var window = (Window) unsafe.allocateInstance(Window.class);
+        var window = (Window) ((sun.misc.Unsafe) unsafeField.get(null)).allocateInstance(Window.class);
         setField(Window.class, window, "guiScaledHeight", 360);
+        installedClientFixtures = true;
         setField(Minecraft.class, client, "window", window);
-        clientField = Minecraft.class.getDeclaredField("instance");
-        clientField.setAccessible(true);
-        previousClient = clientField.get(null);
-        clientField.set(null, client);
-        setField(Minecraft.class, client, "font", new UiRenderRecorder.MetricsFont());
+        setField(Minecraft.class, client, "font", font);
     }
 
     @AfterAll
@@ -154,8 +142,10 @@ class StarOrreryStructureJeiTest {
         for (var entry : PREVIOUS_TEMPLATES.entrySet()) templateField.set(entry.getKey(), entry.getValue());
         for (var entry : PREVIOUS_HOLDERS.entrySet()) holderField.set(entry.getKey(), entry.getValue());
         FIXTURE_BLOCKS.forEach(Item.BY_BLOCK::remove);
-        if (clientField != null) clientField.set(null, previousClient);
-        if (distField != null) unsafe.putObject(unsafe.staticFieldBase(distField), unsafe.staticFieldOffset(distField), previousDist);
+        if (installedClientFixtures) {
+            setField(Minecraft.class, Minecraft.getInstance(), "window", previousWindow);
+            setField(Minecraft.class, Minecraft.getInstance(), "font", previousFont);
+        }
     }
 
     @Test
@@ -175,7 +165,7 @@ class StarOrreryStructureJeiTest {
             assertSame(recipe.type(), BuildingPackage.type(output));
             assertNull(BuildingPackage.archive(output));
             assertNull(BuildingPackage.reservation(output));
-            assertEquals(Set.of("type", "template"), BuildingPackage.data(output).getAllKeys());
+            assertEquals(Set.of("type", "template"), BuildingPackage.data(output).keySet());
             BuildingPackage.reserve(output, UUID.randomUUID());
             assertNull(BuildingPackage.reservation(recipe.output()), "JEI must not retain mutable deployment receipts");
         }
@@ -348,7 +338,7 @@ class StarOrreryStructureJeiTest {
         var source = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/com/atir/molecularmanipulator/integration/jei/StructureJeiLayout.java"))
                 .replaceAll("(?m)//.*$", "").replaceAll("\\s+", "");
-        assertTrue(source.contains("staticvoiddrawMaterials(GuiGraphicsgraphics){drawMaterials(graphics,"
+        assertTrue(source.contains("staticvoiddrawMaterials(GuiGraphicsExtractorgraphics){drawMaterials(graphics,"
                 + "Component.translatable(\"gui.molecularmanipulator.jei_structure_controller\"));}"));
         assertTrue(source.contains("AeUiTheme.panel(graphics,0,top,InteractiveStructurePreviewWidget.WIDTH,top+58);"));
         assertTrue(source.contains("AeUiTheme.insetPanel(graphics,3,top+2,195,top+57);"));
@@ -390,12 +380,11 @@ class StarOrreryStructureJeiTest {
             var sealed = BuildingPackage.sealed(type, UUID.randomUUID(), Integer.MAX_VALUE);
             BuildingPackage.reserve(sealed, UUID.randomUUID());
             CustomData.update(DataComponents.CUSTOM_DATA, sealed,
-                    tag -> tag.getCompound("folded_building").putInt("template", 999));
+                    tag -> tag.getCompound("folded_building").orElseThrow().putInt("template", 999));
             sealed.set(DataComponents.CUSTOM_NAME, Component.literal("An individual archived machine"));
             for (var context : UidContext.values()) {
                 assertEquals(type.id, interpreter.getSubtypeData(fresh, context));
                 assertEquals(interpreter.getSubtypeData(fresh, context), interpreter.getSubtypeData(sealed, context));
-                assertEquals(type.id, interpreter.getLegacyStringSubtypeInfo(sealed, context));
             }
             identities.add(interpreter.getSubtypeData(fresh, UidContext.Recipe));
         }
@@ -408,7 +397,6 @@ class StarOrreryStructureJeiTest {
         });
         for (var stack : List.of(invalid, new ItemStack(Items.APPLE), new ItemStack(ModContent.FOLDED_BUILDING_PACKAGE.get()))) {
             assertNull(interpreter.getSubtypeData(stack, UidContext.Recipe));
-            assertEquals("", interpreter.getLegacyStringSubtypeInfo(stack, UidContext.Ingredient));
         }
     }
 
@@ -431,9 +419,14 @@ class StarOrreryStructureJeiTest {
         holderField.set(deferred, Holder.direct(value));
     }
 
+    private static BlockBehaviour.Properties properties(String name) {
+        return BlockBehaviour.Properties.of().setId(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.BLOCK, Identifier.fromNamespaceAndPath("star_orrery_jei_test", name)));
+    }
+
     private static void bindBlock(String name, DeferredHolder<?, ?> deferred, Block block,
             DeferredHolder<?, ?> itemDeferred, Item item) throws IllegalAccessException {
-        Registry.register(BuiltInRegistries.BLOCK, ResourceLocation.fromNamespaceAndPath("star_orrery_jei_test", name), block);
+        Registry.register(BuiltInRegistries.BLOCK, Identifier.fromNamespaceAndPath("star_orrery_jei_test", name), block);
         FIXTURE_BLOCKS.add(block);
         Item.BY_BLOCK.put(block, item);
         bind(deferred, block);
@@ -465,7 +458,7 @@ class StarOrreryStructureJeiTest {
         IRecipeSlotBuilder builder() {
             return proxy(IRecipeSlotBuilder.class, (self, method, args) -> {
                 switch (method.getName()) {
-                    case "addItemStack" -> stack = (ItemStack) args[0];
+                    case "add" -> stack = (ItemStack) args[0];
                     case "setCustomRenderer" -> {
                         assertSame(VanillaTypes.ITEM_STACK, args[0]);
                         renderer = args[1];

@@ -2,27 +2,18 @@ package com.atir.molecularmanipulator.client;
 
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.registry.ModFluids;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
-import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
 
 public final class SingularityFluidClient {
-    public static final ResourceLocation STILL = MolecularManipulator.id("block/singularity_sequence_matter_still");
-    public static final ResourceLocation FLOWING = MolecularManipulator.id("block/singularity_sequence_matter_flow");
+    public static final Identifier STILL = MolecularManipulator.id("block/singularity_sequence_matter_still");
+    public static final Identifier FLOWING = MolecularManipulator.id("block/singularity_sequence_matter_flow");
 
-    public static void registerExtensions(RegisterClientExtensionsEvent event) {
-        event.registerFluidType(new IClientFluidTypeExtensions() {
-            @Override public ResourceLocation getStillTexture() { return STILL; }
-            @Override public ResourceLocation getFlowingTexture() { return FLOWING; }
-            @Override public int getTintColor() { return 0xFFFFFFFF; }
-        }, ModFluids.SEQUENCE_MATTER_TYPE.get());
-    }
-
-    public static void registerRenderLayers() {
-        ItemBlockRenderTypes.setRenderLayer(ModFluids.SEQUENCE_MATTER.get(), RenderType.translucent());
-        ItemBlockRenderTypes.setRenderLayer(ModFluids.FLOWING_SEQUENCE_MATTER.get(), RenderType.translucent());
+    public static void registerExtensions(RegisterFluidModelsEvent event) {
+        event.register(new FluidModel.Unbaked(new Material(STILL, true), new Material(FLOWING, true), null, null, null),
+                ModFluids.SEQUENCE_MATTER, ModFluids.FLOWING_SEQUENCE_MATTER);
     }
 
     private SingularityFluidClient() {}

@@ -15,8 +15,8 @@ import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement
 public final class FixedStructurePlacement extends RandomSpreadStructurePlacement {
     public static final MapCodec<FixedStructurePlacement> CODEC = RecordCodecBuilder.mapCodec(instance ->
             placementCodec(instance).and(instance.group(
-                    Codec.INT.fieldOf("chunk_x").forGetter(placement -> placement.chunk.x),
-                    Codec.INT.fieldOf("chunk_z").forGetter(placement -> placement.chunk.z)))
+                    Codec.INT.fieldOf("chunk_x").forGetter(placement -> placement.chunk.x()),
+                    Codec.INT.fieldOf("chunk_z").forGetter(placement -> placement.chunk.z())))
                     .apply(instance, FixedStructurePlacement::new));
 
     private final ChunkPos chunk;

@@ -10,9 +10,7 @@ import org.junit.jupiter.api.Test;
 
 class ResearchBatchTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null)
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
     private static MatterResearchRecipe.Cost cost(net.minecraft.world.item.Item item, long amount) {
         return new MatterResearchRecipe.Cost(Ingredient.of(item), amount);

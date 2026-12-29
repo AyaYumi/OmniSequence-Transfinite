@@ -19,8 +19,8 @@ import java.util.List;
 
 public final class AssemblerMatrixMolecularCoreBlock
         extends BlockAssemblerMatrixBase<AssemblerMatrixMolecularCoreBlockEntity> {
-    public AssemblerMatrixMolecularCoreBlock() {
-        super();
+    public AssemblerMatrixMolecularCoreBlock(Properties properties) {
+        super(properties);
         registerDefaultState(defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH));
     }
 

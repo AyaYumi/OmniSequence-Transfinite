@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.level.redstone.Orientation;
+import net.minecraft.world.InteractionResult;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import com.atir.molecularmanipulator.blockentity.StarOrreryOwnership;
 import com.atir.molecularmanipulator.blockentity.StarOrreryRings;
@@ -135,18 +137,18 @@ public final class StarPositionAnchorBlock extends Block {
     }
 
     @Override
-    public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(STAR_ORRERY) ? Shapes.empty() : super.getOcclusionShape(state, level, pos);
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return state.getValue(STAR_ORRERY) ? Shapes.empty() : super.getOcclusionShape(state);
     }
 
     @Override
-    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(STAR_ORRERY) ? 0 : super.getLightBlock(state, level, pos);
+    public int getLightDampening(BlockState state) {
+        return state.getValue(STAR_ORRERY) ? 0 : super.getLightDampening(state);
     }
 
     @Override
-    public boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(STAR_ORRERY) || super.propagatesSkylightDown(state, level, pos);
+    public boolean propagatesSkylightDown(BlockState state) {
+        return state.getValue(STAR_ORRERY) || super.propagatesSkylightDown(state);
     }
 
     @Override
@@ -162,16 +164,16 @@ public final class StarPositionAnchorBlock extends Block {
     }
 
     @Override
-    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, BlockPos neighborPos,
+    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, Orientation neighborPos,
             boolean moving) {
         super.neighborChanged(state, level, pos, neighbor, neighborPos, moving);
-        if (!level.isClientSide && state.getValue(FORMED)) {
+        if (!level.isClientSide() && state.getValue(FORMED)) {
             level.scheduleTick(pos, this, 1);
         }
     }
 
     public static void scheduleIntegrityCheck(Level level, BlockPos pos, BlockState state) {
-        if (!level.isClientSide && state.getValue(FORMED)) {
+        if (!level.isClientSide() && state.getValue(FORMED)) {
             // Scheduled ticks survive chunk unloads. This also repairs orphaned members
             // if their controller was removed while their chunk was not loaded.
             level.scheduleTick(pos, state.getBlock(), INTEGRITY_INTERVAL + Math.floorMod(pos.hashCode(), 10));

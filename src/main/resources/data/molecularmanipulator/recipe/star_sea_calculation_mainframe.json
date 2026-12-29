@@ -7,10 +7,10 @@
     "QEQ"
   ],
   "key": {
-    "Q": { "item": "minecraft:quartz_block" },
-    "E": { "item": "ae2:engineering_processor" },
-    "F": { "item": "ae2:fluix_crystal" },
-    "S": { "item": "molecularmanipulator:star_chart_processor" }
+    "Q": "minecraft:quartz_block",
+    "E": "ae2:engineering_processor",
+    "F": "ae2:fluix_crystal",
+    "S": "molecularmanipulator:star_chart_processor"
   },
   "result": {
     "id": "molecularmanipulator:star_sea_calculation_mainframe",

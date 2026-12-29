@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.level.redstone.Orientation;
+import java.util.function.Consumer;
 import appeng.block.AEBaseEntityBlock;
 import appeng.block.crafting.PatternProviderBlock;
 import appeng.block.crafting.PushDirection;
@@ -10,7 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -33,8 +34,8 @@ import java.util.List;
 
 public final class MolecularAutoCrafterBlock extends AEBaseEntityBlock<MolecularAutoCrafterBlockEntity> {
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
-    public MolecularAutoCrafterBlock() {
-        super(metalProps().noOcclusion());
+    public MolecularAutoCrafterBlock(Properties properties) {
+        super(metalProps(properties).noOcclusion());
         registerDefaultState(defaultBlockState()
                 .setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
                 .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.ALL)
@@ -55,13 +56,13 @@ public final class MolecularAutoCrafterBlock extends AEBaseEntityBlock<Molecular
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level,
+    protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level,
             BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (InteractionUtil.canWrenchRotate(heldItem)) {
             if (!level.isClientSide()) {
                 level.setBlockAndUpdate(pos, state.cycle(HorizontalDirectionalBlock.FACING));
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         return super.useItemOn(heldItem, state, level, pos, player, hand, hit);
     }
@@ -72,7 +73,7 @@ public final class MolecularAutoCrafterBlock extends AEBaseEntityBlock<Molecular
         if (!level.isClientSide() && getBlockEntity(level, pos) != null) {
             getBlockEntity(level, pos).openMenu(player, MenuLocators.forBlockEntity(getBlockEntity(level, pos)));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -88,16 +89,16 @@ public final class MolecularAutoCrafterBlock extends AEBaseEntityBlock<Molecular
 
     @Override
     public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block,
-            BlockPos fromPos, boolean isMoving) {
+            Orientation fromPos, boolean isMoving) {
         var entity = getBlockEntity(level, pos);
         if (entity != null) entity.getLogic().updateRedstoneState();
     }
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context,
-            List<net.minecraft.network.chat.Component> tooltip, TooltipFlag flag) {
+            Consumer<net.minecraft.network.chat.Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
-        tooltip.add(net.minecraft.network.chat.Component.translatable(
+        tooltip.accept(net.minecraft.network.chat.Component.translatable(
                 "tooltip.molecularmanipulator.molecular_auto_crafter"));
     }
 

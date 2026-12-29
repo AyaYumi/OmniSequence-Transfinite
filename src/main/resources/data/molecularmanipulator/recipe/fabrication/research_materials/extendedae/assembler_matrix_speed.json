@@ -8,27 +8,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_wall"
-      },
+      "ingredient": "extendedae:assembler_matrix_wall",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "ae2:speed_card"
-      },
+      "ingredient": "ae2:speed_card",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "ae2:red_lumen_paint_ball"
-      },
+      "ingredient": "ae2:red_lumen_paint_ball",
       "count": 6
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 1
     }
   ],
@@ -39,6 +31,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

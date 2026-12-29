@@ -2,27 +2,19 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_marrow_crystal_dust"
-      },
+      "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "minecraft:iron_ingot"
-      },
+      "ingredient": "minecraft:iron_ingot",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_dust"
-      },
+      "ingredient": "ae2:fluix_dust",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "ae2:sky_dust"
-      },
+      "ingredient": "ae2:sky_dust",
       "count": 8
     }
   ],

@@ -2,33 +2,23 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:quantum_star_position_anchor"
-      },
+      "ingredient": "molecularmanipulator:quantum_star_position_anchor",
       "count": 9
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_chart_processor"
-      },
+      "ingredient": "molecularmanipulator:star_chart_processor",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_marrow_alloy_ingot"
-      },
+      "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "minecraft:nether_star"
-      },
+      "ingredient": "minecraft:nether_star",
       "count": 1
     }
   ],

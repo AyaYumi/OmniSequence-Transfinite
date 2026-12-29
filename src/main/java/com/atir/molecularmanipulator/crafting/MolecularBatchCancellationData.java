@@ -7,6 +7,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -21,10 +22,10 @@ public final class MolecularBatchCancellationData extends SavedData {
             "molecularmanipulator_reusable_batch_cancellations";
     private static final String ENTRIES_TAG = "entries";
     private static final String ID_TAG = "id";
-    private static final SavedData.Factory<MolecularBatchCancellationData> FACTORY =
-            new SavedData.Factory<>(
-                    MolecularBatchCancellationData::new,
-                    MolecularBatchCancellationData::load);
+    private static final SavedDataType<MolecularBatchCancellationData> FACTORY = new SavedDataType<>(
+            com.atir.molecularmanipulator.MolecularManipulator.id(DATA_NAME), MolecularBatchCancellationData::new,
+            CompoundTag.CODEC.xmap(tag -> MolecularBatchCancellationData.load(tag, net.minecraft.core.RegistryAccess.EMPTY),
+                    data -> data.save(new CompoundTag(), net.minecraft.core.RegistryAccess.EMPTY)));
 
     private final Set<UUID> canceledCrafts = new HashSet<>();
     private Object revision = new Object();
@@ -63,29 +64,28 @@ public final class MolecularBatchCancellationData extends SavedData {
 
     private static MolecularBatchCancellationData get(ServerLevel level) {
         return level.getServer().overworld().getDataStorage()
-                .computeIfAbsent(FACTORY, DATA_NAME);
+                .computeIfAbsent(FACTORY);
     }
 
     private static MolecularBatchCancellationData load(CompoundTag tag,
             HolderLookup.Provider registries) {
         var data = new MolecularBatchCancellationData();
-        var entries = tag.getList(ENTRIES_TAG, Tag.TAG_COMPOUND);
+        var entries = tag.getListOrEmpty(ENTRIES_TAG);
         for (var entry : entries) {
             var compound = (CompoundTag) entry;
-            if (compound.hasUUID(ID_TAG)) {
-                data.canceledCrafts.add(compound.getUUID(ID_TAG));
+            if (compound.read(ID_TAG, net.minecraft.core.UUIDUtil.CODEC).isPresent()) {
+                data.canceledCrafts.add(compound.read(ID_TAG, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             }
         }
         return data;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag,
             HolderLookup.Provider registries) {
         var entries = new ListTag();
         for (var craftingId : canceledCrafts) {
             var entry = new CompoundTag();
-            entry.putUUID(ID_TAG, craftingId);
+            entry.store(ID_TAG, net.minecraft.core.UUIDUtil.CODEC, craftingId);
             entries.add(entry);
         }
         tag.put(ENTRIES_TAG, entries);

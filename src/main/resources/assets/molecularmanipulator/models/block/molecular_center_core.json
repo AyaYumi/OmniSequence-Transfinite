@@ -2,6 +2,7 @@
 	"credit": "Molecular Manipulator Blockbench editable export",
 	"parent": "block/block",
 	"textures": {
+		"particle": "#1",
 		"1": "molecularmanipulator:block/molecular_center_core_1"
 	},
 	"elements": [

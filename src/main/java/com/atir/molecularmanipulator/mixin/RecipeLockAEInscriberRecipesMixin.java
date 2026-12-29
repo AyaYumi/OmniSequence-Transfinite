@@ -28,7 +28,7 @@ public abstract class RecipeLockAEInscriberRecipesMixin {
     private static Iterable<RecipeHolder<InscriberRecipe>> recipeLock$executionCandidates(Level level,
             Operation<Iterable<RecipeHolder<InscriberRecipe>>> original) {
         var recipes = original.call(level);
-        if (level.isClientSide || !RecipeExecutionContext.active() || !RecipeLocks.hasRules(level)) {
+        if (level.isClientSide() || !RecipeExecutionContext.active() || !RecipeLocks.hasRules(level)) {
             return recipes;
         }
         // Keep searching after a denied match, but do not filter press validation or recipe viewers.

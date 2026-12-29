@@ -10,11 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SingularityAssemblyFluidTest {
     @Test void assemblyOverridesTheFullBoundsFluidScan() throws Exception {
-        var method = SingularityAssemblyEntity.class.getDeclaredMethod("updateFluidHeightAndDoFluidPushing");
+        var method = SingularityAssemblyEntity.class.getDeclaredMethod("updateFluidInteraction");
         assertSame(SingularityAssemblyEntity.class, method.getDeclaringClass(),
                 "Assembly bodies must own the fluid-scan override instead of inheriting Entity's full-AABB scan");
-        assertTrue(Modifier.isPublic(method.getModifiers()), "Entity's fluid-scan override is public");
-        assertEquals(void.class, method.getReturnType());
+        assertTrue(Modifier.isProtected(method.getModifiers()), "Entity's fluid-scan override is protected");
+        assertEquals(boolean.class, method.getReturnType());
         assertEquals(0, method.getParameterCount());
     }
 }

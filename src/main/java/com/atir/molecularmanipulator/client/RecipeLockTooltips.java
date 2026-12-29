@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.jetbrains.annotations.Nullable;
@@ -25,7 +25,7 @@ public final class RecipeLockTooltips {
 
     /** A single expression preserves (A or B) and C when several lock declarations overlap. */
     static List<Component> lines(List<ResearchRequirement> requirements,
-                                 Map<ResourceLocation, StarResearchNodeRecipe> nodes) {
+                                 Map<Identifier, StarResearchNodeRecipe> nodes) {
         if (requirements.isEmpty()) return List.of();
         var clauses = new ArrayList<Component>();
         for (var rule : requirements) {
@@ -58,7 +58,7 @@ public final class RecipeLockTooltips {
     }
 
     /** Binds output-slot and recipe-background tooltips to the recipe JEI is currently drawing. */
-    public static Scope recipeContext(@Nullable ResourceLocation id, Object recipe) {
+    public static Scope recipeContext(@Nullable Identifier id, Object recipe) {
         var previous = CURRENT_RECIPE.get();
         var level = Minecraft.getInstance().level;
         var requirements = new ArrayList<ResearchRequirement>();

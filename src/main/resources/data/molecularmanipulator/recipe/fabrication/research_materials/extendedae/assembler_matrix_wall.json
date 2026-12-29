@@ -8,34 +8,22 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "minecraft:iron_bars"
-      },
+      "ingredient": "minecraft:iron_bars",
       "count": 4
     },
     {
-      "ingredient": {
-        "tag": "c:gems/fluix"
-      },
+      "ingredient": "#c:gems/fluix",
       "count": 2
     },
     {
-      "ingredient": {
-        "tag": "c:ingots/infused_entro"
-      },
+      "ingredient": "#c:ingots/infused_entro",
       "count": 2
     },
     {
       "ingredient": [
-        {
-          "item": "minecraft:chiseled_quartz_block"
-        },
-        {
-          "item": "minecraft:quartz_block"
-        },
-        {
-          "item": "minecraft:quartz_pillar"
-        }
+        "minecraft:chiseled_quartz_block",
+        "minecraft:quartz_block",
+        "minecraft:quartz_pillar"
       ],
       "count": 1
     }
@@ -47,6 +35,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

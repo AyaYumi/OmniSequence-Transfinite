@@ -4,11 +4,22 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
+import com.atir.molecularmanipulator.MolecularManipulator;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.CompareOp;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+import java.util.ArrayList;
+import java.util.Optional;
+import static com.mojang.blaze3d.pipeline.BlendFunction.LIGHTNING;
+import static com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 import java.util.Map;
@@ -23,107 +34,47 @@ import java.util.concurrent.ConcurrentHashMap;
  * LEQUAL depth test but does not write depth, allowing a second pass to build
  * a controlled glow without turning the shape into a particle effect.</p>
  */
-@OnlyIn(Dist.CLIENT)
-public final class OmniRenderLayers extends RenderType {
-
-    private static final ResourceLocation EFFECT_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            "molecularmanipulator", "textures/effect/singularity_white.png");
-    private static final RenderType SHADER_EFFECT_DEPTH = createShaderEffect("omni_shader_effect_depth", true);
-    private static final RenderType SHADER_EFFECT_GLOW = createShaderEffect("omni_shader_effect_glow", false);
-    private static final RenderType SHADER_EFFECT_SOLID = RenderType.create(
-            "omni_shader_effect_solid", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS,
-            4096, false, false, CompositeState.builder()
-                    .setShaderState(RENDERTYPE_ENTITY_SOLID_SHADER)
-                    .setTextureState(new TextureStateShard(EFFECT_TEXTURE, false, false))
-                    .setTransparencyState(NO_TRANSPARENCY).setDepthTestState(LEQUAL_DEPTH_TEST)
-                    .setCullState(NO_CULL).setLightmapState(LIGHTMAP).setOverlayState(OVERLAY)
-                    .setWriteMaskState(COLOR_DEPTH_WRITE).createCompositeState(false));
-
-    private static final Map<ResourceLocation, RenderType> ADDITIVE_TEXTURE_CACHE =
-            new ConcurrentHashMap<>();
-    private static final RenderType SOLID_EMISSIVE_COLOR = createSolidEmissiveColor();
-    private static final RenderType TRANSLUCENT_EMISSIVE_COLOR =
-            createTranslucentEmissiveColor();
-    private static final RenderType ADDITIVE_DEPTH_COLOR = createAdditiveDepthColor();
-    private static final RenderType ADDITIVE_COLOR = createAdditiveColor();
-    private static final RenderType DETACHED_SIGNAL_STREAMS = RenderType.create(
-            "omni_detached_signal_streams", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
-            4096, false, false, CompositeState.builder()
-                    .setShaderState(POSITION_COLOR_SHADER).setTransparencyState(LIGHTNING_TRANSPARENCY)
-                    .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
-                    .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
-                    .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+public final class OmniRenderLayers {
+    private static final List<RenderPipeline> PIPELINES = new ArrayList<>();
+    private static final Map<Identifier, RenderType> ADDITIVE_TEXTURE_CACHE = new ConcurrentHashMap<>();
+    private static final Identifier EFFECT_TEXTURE = MolecularManipulator.id("textures/effect/singularity_white.png");
+    private static final RenderType SHADER_EFFECT_DEPTH = entity("omni_shader_effect_depth", EFFECT_TEXTURE, TRANSLUCENT);
+    private static final RenderType SHADER_EFFECT_GLOW = entity("omni_shader_effect_glow", EFFECT_TEXTURE, LIGHTNING);
+    private static final RenderType SHADER_EFFECT_SOLID = entity("omni_shader_effect_solid", EFFECT_TEXTURE, null);
+    private static final RenderType SOLID_EMISSIVE_COLOR = color("omni_solid_emissive_color", null, true, true, false);
+    private static final RenderType TRANSLUCENT_EMISSIVE_COLOR = color("omni_translucent_emissive_color", TRANSLUCENT, true, true, true);
+    private static final RenderType ADDITIVE_DEPTH_COLOR = color("omni_additive_depth_color", LIGHTNING, true, true, true);
+    private static final RenderType ADDITIVE_COLOR = color("omni_additive_color", LIGHTNING, false, true, false);
+    private static final RenderType DETACHED_SIGNAL_STREAMS = color("omni_detached_signal_streams", LIGHTNING, false, false, false);
     private static final RenderType STAR_ORRERY_CRYSTAL = createStarOrreryColor("omni_star_orrery_crystal", true);
     private static final RenderType STAR_ORRERY_GLOW = createStarOrreryColor("omni_star_orrery_glow", false);
     private static final RenderType STAR_ORRERY_RAIN_DEPTH = createStarOrreryRain("omni_star_orrery_rain_depth", true);
     private static final RenderType STAR_ORRERY_RAIN_GLOW = createStarOrreryRain("omni_star_orrery_rain_glow", false);
-    // The ink sheet is alpha-blended and depth-tested, but never seals the well
-    // with a depth-writing disk. UVs encode machine space, not camera-facing art.
-    private static final RenderType STAR_ORRERY_WELL_INK = RenderType.create(
-            "omni_star_orrery_well_ink", DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS,
-            256, false, true, CompositeState.builder()
-                    .setShaderState(new ShaderStateShard(OmniShaders::starOrreryWellInk))
-                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                    .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
-                    .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
-                    .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
-    private static final RenderType CONSTRUCTION_SKY_SEA = createConstructionLayer(
-            "omni_construction_sky_sea", OmniShaders::constructionSkySea, false);
-    private static final RenderType CONSTRUCTION_STARFLARE = createConstructionLayer(
-            "omni_construction_starflare", OmniShaders::constructionStarflare, true);
-    private static final RenderType CONSTRUCTION_STAR_LINK = createConstructionLayer(
-            "omni_construction_star_link", OmniShaders::constructionStarLink, true);
+    private static final RenderType STAR_ORRERY_WELL_INK = textured("star_orrery_well_ink", "star_orrery_well_ink", TRANSLUCENT);
+    private static final RenderType CONSTRUCTION_SKY_SEA = textured("construction_sky_sea", "construction_sky_sea", TRANSLUCENT);
+    private static final RenderType CONSTRUCTION_STARFLARE = textured("construction_quad", "construction_starflare", LIGHTNING);
+    private static final RenderType CONSTRUCTION_STAR_LINK = textured("construction_quad", "construction_star_link", LIGHTNING);
+    private static final RenderType PLACEMENT_LINES = simple("omni_placement_lines",
+            RenderPipeline.builder(RenderPipelines.LINES_SNIPPET).withDepthStencilState(Optional.empty()), false);
+    private static final RenderType MOLECULAR_SPECTRAL_DEPTH = effect("molecular_spectral", true, LIGHTNING);
+    private static final RenderType MOLECULAR_SPECTRAL_GLOW = effect("molecular_spectral", false, LIGHTNING);
+    private static final RenderType MATTER_CONDENSATION_DEPTH = effect("matter_condensation", true, TRANSLUCENT);
+    private static final RenderType MATTER_CONDENSATION_GLOW = effect("matter_condensation", false, LIGHTNING);
+    private static final RenderType SINGULARITY_COMPUTE_DEPTH = effect("singularity_compute", true, LIGHTNING);
+    private static final RenderType SINGULARITY_COMPUTE_GLOW = effect("singularity_compute", false, LIGHTNING);
+    private static final RenderPipeline EMISSIVE = pipeline("omni_additive_emissive",
+            state(RenderPipeline.builder(RenderPipelines.ENTITY_EMISSIVE_SNIPPET).withSampler("Sampler1"), LIGHTNING, false, false));
 
-    private static RenderType createConstructionLayer(String name,
-            java.util.function.Supplier<net.minecraft.client.renderer.ShaderInstance> shader, boolean additive) {
-        return RenderType.create(name, DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS,
-                512, false, !additive, CompositeState.builder()
-                        .setShaderState(new ShaderStateShard(shader))
-                        .setTransparencyState(additive ? LIGHTNING_TRANSPARENCY : TRANSLUCENT_TRANSPARENCY)
-                        .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
-                        .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
-                        .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
-    }
-    private static final RenderType PLACEMENT_LINES = RenderType.create(
-            "omni_placement_lines", DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536,
-            CompositeState.builder()
-                    .setShaderState(RENDERTYPE_LINES_SHADER)
-                    .setLineState(new LineStateShard(java.util.OptionalDouble.of(2.0)))
-                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                    .setDepthTestState(NO_DEPTH_TEST)
-                    .setCullState(NO_CULL)
-                    .setWriteMaskState(COLOR_WRITE)
-                    .createCompositeState(false));
-    private static final ShaderStateShard MOLECULAR_SPECTRAL_SHADER =
-            new ShaderStateShard(OmniShaders::molecularSpectral);
-    private static final ShaderStateShard MATTER_CONDENSATION_SHADER =
-            new ShaderStateShard(OmniShaders::matterCondensation);
-    private static final ShaderStateShard SINGULARITY_COMPUTE_SHADER =
-            new ShaderStateShard(OmniShaders::singularityCompute);
-    private static final RenderType MOLECULAR_SPECTRAL_DEPTH = createEffectColor(
-            "omni_molecular_spectral_depth", MOLECULAR_SPECTRAL_SHADER, true);
-    private static final RenderType MOLECULAR_SPECTRAL_GLOW = createEffectColor(
-            "omni_molecular_spectral_glow", MOLECULAR_SPECTRAL_SHADER, false);
-    private static final RenderType MATTER_CONDENSATION_DEPTH = createEffectColor(
-            "omni_matter_condensation_depth", MATTER_CONDENSATION_SHADER, true, false);
-    private static final RenderType MATTER_CONDENSATION_GLOW = createEffectColor(
-            "omni_matter_condensation_glow", MATTER_CONDENSATION_SHADER, false);
-    private static final RenderType SINGULARITY_COMPUTE_DEPTH = createEffectColor(
-            "omni_singularity_compute_depth", SINGULARITY_COMPUTE_SHADER, true);
-    private static final RenderType SINGULARITY_COMPUTE_GLOW = createEffectColor(
-            "omni_singularity_compute_glow", SINGULARITY_COMPUTE_SHADER, false);
+    private OmniRenderLayers() {}
 
-    private OmniRenderLayers(String name, VertexFormat vertexFormat,
-            List<RenderStateShard> states, boolean sortOnUpload) {
-        super(name, vertexFormat, VertexFormat.Mode.QUADS, 4096,
-                false, sortOnUpload,
-                () -> states.forEach(RenderStateShard::setupRenderState),
-                () -> states.forEach(RenderStateShard::clearRenderState));
+    static void register(RegisterRenderPipelinesEvent event) {
+        SingularityEffectLayers.initialize();
+        PIPELINES.forEach(event::registerPipeline);
     }
 
     /** A vanilla emissive textured layer for optional texture overlays. */
-    public static RenderType translucentEmissive(ResourceLocation texture) {
-        return RenderType.entityTranslucentEmissive(texture, false);
+    public static RenderType translucentEmissive(Identifier texture) {
+        return RenderTypes.entityTranslucentEmissive(texture, false);
     }
 
     /**
@@ -131,7 +82,7 @@ public final class OmniRenderLayers extends RenderType {
      * tested, but its fragments do not write depth so overlapping ribbons can
      * accumulate light.
      */
-    public static RenderType additiveEmissive(ResourceLocation texture) {
+    public static RenderType additiveEmissive(Identifier texture) {
         return ADDITIVE_TEXTURE_CACHE.computeIfAbsent(texture,
                 OmniRenderLayers::createAdditiveEmissive);
     }
@@ -264,165 +215,71 @@ public final class OmniRenderLayers extends RenderType {
     }
 
     private static RenderType createStarOrreryRain(String name, boolean writeDepth) {
-        return RenderType.create(name, DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS,
-                4096, false, false, CompositeState.builder()
-                        .setShaderState(RENDERTYPE_BEACON_BEAM_SHADER)
-                        .setTextureState(new TextureStateShard(EFFECT_TEXTURE, false, false))
-                        .setTransparencyState(writeDepth ? TRANSLUCENT_TRANSPARENCY : LIGHTNING_TRANSPARENCY)
-                        .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
-                        .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
-                        .setWriteMaskState(writeDepth ? COLOR_DEPTH_WRITE : COLOR_WRITE)
-                        .createCompositeState(false));
+        return beacon(name, writeDepth, false);
     }
 
     private static RenderType createStarOrreryColor(String name, boolean writeDepth) {
-        return RenderType.create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
-                4096, false, false, CompositeState.builder()
-                        .setShaderState(new ShaderStateShard(OmniShaders::starOrreryColor))
-                        .setTransparencyState(writeDepth ? TRANSLUCENT_TRANSPARENCY : LIGHTNING_TRANSPARENCY)
-                        .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
-                        .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
-                        .setWriteMaskState(writeDepth ? COLOR_DEPTH_WRITE : COLOR_WRITE)
-                        .createCompositeState(false));
+        return simple(name, state(custom("star_orrery_layer", "star_orrery_layer", DefaultVertexFormat.POSITION_COLOR),
+                writeDepth ? TRANSLUCENT : LIGHTNING, writeDepth, false), false);
     }
 
-    private static RenderType createShaderEffect(String name, boolean writeDepth) {
-        return RenderType.create(name, DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS,
-                4096, false, true, CompositeState.builder()
-                        .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
-                        .setTextureState(new TextureStateShard(EFFECT_TEXTURE, false, false))
-                        .setTransparencyState(writeDepth ? TRANSLUCENT_TRANSPARENCY : LIGHTNING_TRANSPARENCY)
-                        .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
-                        .setLightmapState(LIGHTMAP).setOverlayState(OVERLAY)
-                        // Deferred packs locate translucent effects using depthtex0.
-                        .setWriteMaskState(COLOR_DEPTH_WRITE)
-                        .createCompositeState(false));
+    static RenderType beacon(String name, boolean writeDepth, boolean sort) {
+        var builder = RenderPipeline.builder(RenderPipelines.BEACON_BEAM_SNIPPET)
+                .withVertexFormat(DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS);
+        var setup = RenderSetup.builder(pipeline(name, state(builder, writeDepth ? TRANSLUCENT : LIGHTNING, writeDepth, false)))
+                .withTexture("Sampler0", EFFECT_TEXTURE).bufferSize(4096);
+        if (sort) setup.sortOnUpload();
+        return RenderType.create(name, setup.createRenderSetup());
     }
 
-    private static RenderType createSolidEmissiveColor() {
-        List<RenderStateShard> states = List.of(
-                NO_TEXTURE,
-                POSITION_COLOR_SHADER,
-                NO_TRANSPARENCY,
-                LEQUAL_DEPTH_TEST,
-                CULL,
-                NO_LIGHTMAP,
-                NO_OVERLAY,
-                NO_LAYERING,
-                MAIN_TARGET,
-                DEFAULT_TEXTURING,
-                COLOR_DEPTH_WRITE,
-                DEFAULT_LINE,
-                NO_COLOR_LOGIC
-        );
-        return new OmniRenderLayers("omni_solid_emissive_color",
-                DefaultVertexFormat.POSITION_COLOR, states, false);
+    static RenderType entity(String name, Identifier texture, BlendFunction blend) {
+        var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET).withSampler("Sampler1");
+        var setup = RenderSetup.builder(pipeline(name, state(builder, blend, true, false)))
+                .withTexture("Sampler0", texture).useOverlay().useLightmap().bufferSize(4096);
+        if (blend != null) setup.sortOnUpload();
+        return RenderType.create(name, setup.createRenderSetup());
     }
 
-    private static RenderType createAdditiveColor() {
-        List<RenderStateShard> states = List.of(
-                NO_TEXTURE,
-                POSITION_COLOR_SHADER,
-                LIGHTNING_TRANSPARENCY,
-                LEQUAL_DEPTH_TEST,
-                CULL,
-                NO_LIGHTMAP,
-                NO_OVERLAY,
-                NO_LAYERING,
-                MAIN_TARGET,
-                DEFAULT_TEXTURING,
-                COLOR_WRITE,
-                DEFAULT_LINE,
-                NO_COLOR_LOGIC
-        );
-        return new OmniRenderLayers("omni_additive_color",
-                DefaultVertexFormat.POSITION_COLOR, states, false);
+    static RenderType color(String name, BlendFunction blend, boolean depth, boolean cull, boolean sort) {
+        return simple(name, state(RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET), blend, depth, cull), sort);
     }
 
-    private static RenderType createTranslucentEmissiveColor() {
-        List<RenderStateShard> states = List.of(
-                NO_TEXTURE,
-                POSITION_COLOR_SHADER,
-                TRANSLUCENT_TRANSPARENCY,
-                LEQUAL_DEPTH_TEST,
-                CULL,
-                NO_LIGHTMAP,
-                NO_OVERLAY,
-                NO_LAYERING,
-                MAIN_TARGET,
-                DEFAULT_TEXTURING,
-                COLOR_DEPTH_WRITE,
-                DEFAULT_LINE,
-                NO_COLOR_LOGIC
-        );
-        return new OmniRenderLayers("omni_translucent_emissive_color",
-                DefaultVertexFormat.POSITION_COLOR, states, true);
+    private static RenderType effect(String shader, boolean depth, BlendFunction blend) {
+        return simple("omni_" + shader + (depth ? "_depth" : "_glow"),
+                state(custom("omni_effect", shader, DefaultVertexFormat.POSITION_COLOR), blend, depth, true), depth);
     }
 
-    private static RenderType createAdditiveDepthColor() {
-        List<RenderStateShard> states = List.of(
-                NO_TEXTURE,
-                POSITION_COLOR_SHADER,
-                LIGHTNING_TRANSPARENCY,
-                LEQUAL_DEPTH_TEST,
-                CULL,
-                NO_LIGHTMAP,
-                NO_OVERLAY,
-                NO_LAYERING,
-                MAIN_TARGET,
-                DEFAULT_TEXTURING,
-                COLOR_DEPTH_WRITE,
-                DEFAULT_LINE,
-                NO_COLOR_LOGIC
-        );
-        return new OmniRenderLayers("omni_additive_depth_color",
-                DefaultVertexFormat.POSITION_COLOR, states, true);
+    private static RenderType textured(String vertex, String fragment, BlendFunction blend) {
+        return simple("omni_" + fragment, state(custom(vertex, fragment, DefaultVertexFormat.POSITION_TEX_COLOR),
+                blend, false, false), blend == TRANSLUCENT);
     }
 
-    private static RenderType createEffectColor(String name,
-            ShaderStateShard shader, boolean writeDepth) {
-        return createEffectColor(name, shader, writeDepth, true);
+    static RenderPipeline.Builder custom(String vertex, String fragment, VertexFormat format) {
+        return RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
+                .withVertexShader(MolecularManipulator.id("core/" + vertex))
+                .withFragmentShader(MolecularManipulator.id("core/" + fragment))
+                .withVertexFormat(format, VertexFormat.Mode.QUADS);
     }
 
-    private static RenderType createEffectColor(String name,
-            ShaderStateShard shader, boolean writeDepth, boolean additive) {
-        List<RenderStateShard> states = List.of(
-                NO_TEXTURE,
-                shader,
-                additive ? LIGHTNING_TRANSPARENCY : TRANSLUCENT_TRANSPARENCY,
-                LEQUAL_DEPTH_TEST,
-                CULL,
-                NO_LIGHTMAP,
-                NO_OVERLAY,
-                NO_LAYERING,
-                MAIN_TARGET,
-                DEFAULT_TEXTURING,
-                writeDepth ? COLOR_DEPTH_WRITE : COLOR_WRITE,
-                DEFAULT_LINE,
-                NO_COLOR_LOGIC
-        );
-        return new OmniRenderLayers(name,
-                DefaultVertexFormat.POSITION_COLOR, states, writeDepth || !additive);
+    private static RenderPipeline.Builder state(RenderPipeline.Builder builder, BlendFunction blend, boolean depth, boolean cull) {
+        return builder.withCull(cull).withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, depth))
+                .withColorTargetState(blend == null ? ColorTargetState.DEFAULT : new ColorTargetState(blend));
     }
 
-    private static RenderType createAdditiveEmissive(ResourceLocation texture) {
-        TextureStateShard textureState = new TextureStateShard(texture, false, false);
-        List<RenderStateShard> states = List.of(
-                textureState,
-                RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER,
-                LIGHTNING_TRANSPARENCY,
-                LEQUAL_DEPTH_TEST,
-                NO_CULL,
-                NO_LIGHTMAP,
-                OVERLAY,
-                NO_LAYERING,
-                MAIN_TARGET,
-                DEFAULT_TEXTURING,
-                COLOR_WRITE,
-                DEFAULT_LINE,
-                NO_COLOR_LOGIC
-        );
-        return new OmniRenderLayers("omni_additive_emissive_" + texture,
-                DefaultVertexFormat.NEW_ENTITY, states, false);
+    private static RenderPipeline pipeline(String name, RenderPipeline.Builder builder) {
+        var pipeline = builder.withLocation(MolecularManipulator.id("pipeline/" + name)).build();
+        PIPELINES.add(pipeline);
+        return pipeline;
+    }
+
+    private static RenderType simple(String name, RenderPipeline.Builder builder, boolean sort) {
+        var setup = RenderSetup.builder(pipeline(name, builder)).bufferSize(4096);
+        if (sort) setup.sortOnUpload();
+        return RenderType.create(name, setup.createRenderSetup());
+    }
+
+    private static RenderType createAdditiveEmissive(Identifier texture) {
+        return RenderType.create("omni_additive_emissive_" + texture,
+                RenderSetup.builder(EMISSIVE).withTexture("Sampler0", texture).useOverlay().bufferSize(4096).createRenderSetup());
     }
 }

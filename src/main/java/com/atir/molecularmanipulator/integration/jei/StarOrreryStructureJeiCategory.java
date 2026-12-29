@@ -8,15 +8,15 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 /** One category for the first one, two and three rings (L1/L2/L3), not three-ring tier groups. */
 public final class StarOrreryStructureJeiCategory implements IRecipeCategory<StarOrreryStructureJeiRecipe> {
-    public static final RecipeType<StarOrreryStructureJeiRecipe> TYPE = new RecipeType<>(
+    public static final IRecipeType<StarOrreryStructureJeiRecipe> TYPE = IRecipeType.create(
             MolecularManipulator.id("star_orrery_structure"), StarOrreryStructureJeiRecipe.class);
     private final IDrawable icon;
 
@@ -25,7 +25,7 @@ public final class StarOrreryStructureJeiCategory implements IRecipeCategory<Sta
     }
 
     @Override
-    public RecipeType<StarOrreryStructureJeiRecipe> getRecipeType() { return TYPE; }
+    public IRecipeType<StarOrreryStructureJeiRecipe> getRecipeType() { return TYPE; }
 
     @Override
     public Component getTitle() {
@@ -55,7 +55,7 @@ public final class StarOrreryStructureJeiCategory implements IRecipeCategory<Sta
     }
 
     @Override
-    public void draw(StarOrreryStructureJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphics graphics,
+    public void draw(StarOrreryStructureJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphicsExtractor graphics,
             double mouseX, double mouseY) {
         StructureJeiLayout.drawMaterials(graphics,
                 Component.translatable("gui.molecularmanipulator.jei_structure_package"));

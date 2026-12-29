@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.core.UUIDUtil;
 import appeng.api.networking.GridHelper;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.core.definitions.AEBlocks;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.ServerLevel;
@@ -22,17 +22,12 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.ServerLevelData;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Optional tickets are not an activation requirement; missing chunks pause ownership, not the session. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
-public final class SingularityMotionRegressionGameTests {
-    private static final TicketType<ChunkPos> FULL_FIXTURE = TicketType.create(
-            "omnisequence_regression_full", Comparator.comparingLong(ChunkPos::toLong));
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
+public final class SingularityMotionRegressionGameTests {
+    private static final TicketType FULL_FIXTURE = new TicketType(0, TicketType.FLAG_LOADING);
+
     public static void collectionRunsWithTicketsDisabledAndResumesAfterAnActualChunkUnload(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var machine = fixture.hub(fixture.origin, true);
@@ -45,15 +40,14 @@ public final class SingularityMotionRegressionGameTests {
         drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
         var player = fixture.player("motion-regression", fixture.origin);
         fixture.onCleanup(() -> {
-            for (var chunk : chunks) fixture.level.getChunkSource().chunkMap.getDistanceManager()
-                    .removeTicket(FULL_FIXTURE, chunk, 33, chunk);
+            for (var chunk : chunks) fixture.level.getDataStorage().computeIfAbsent(net.minecraft.world.level.TicketStorage.TYPE).removeTicket(new net.minecraft.server.level.Ticket(FULL_FIXTURE, 33), chunk);
         });
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(machine.getMainNode().getNode() != null
                         && drive.getMainNode().getNode() != null, "Real grid nodes initialize"))
                 .thenExecute(() -> GridHelper.createConnection(machine.getMainNode().getNode(), drive.getMainNode().getNode()))
                 .thenWaitUntil(() -> helper.assertTrue(machine.formed() && machine.networkOnline() && drive.getMainNode().isActive()
                                 && drive.getOriginalCellInventory(0) != null
-                                && chunks.stream().allMatch(chunk -> fixture.level.areEntitiesLoaded(chunk.toLong())),
+                                && chunks.stream().allMatch(chunk -> fixture.level.areEntitiesLoaded(chunk.pack())),
                         "The actual blueprint, powered grid, finite disk and entity storage are ready"))
                 .thenExecute(() -> {
                     var level = fixture.level;
@@ -89,49 +83,49 @@ public final class SingularityMotionRegressionGameTests {
                         helper.assertTrue(!MultiblockChunkLoading.ownedChunks(level, fixture.origin).isEmpty(), "Acquire real controller-owned tickets first");
                         ModConfig.FORCE_LOAD_CHUNKS.set(false);
                         MultiblockChunkLoading.maintain(machine);
-                        long runningPhase = machine.motion().save().getLong("phase");
+                        long runningPhase = machine.motion().save().getLongOr("phase", 0L);
                         advance(level, machine, 10);
                         helper.assertTrue(machine.motion().mode() == SingularityMotionState.RUNNING
-                                        && machine.motion().save().getLong("phase") > runningPhase
+                                        && machine.motion().save().getLongOr("phase", 0L) > runningPhase
                                         && MultiblockChunkLoading.ownedChunks(level, fixture.origin).isEmpty(),
                                 "Turning tickets off while moving releases them without pausing already-loaded motion");
 
                         // FULL (33) tickets do not propagate FULL status into a neighbor. Only body/owner
                         // chunks stay forced/entity-ticking, so a distant swept chunk can really unload.
                         var bodyChunks = new HashSet<ChunkPos>();
-                        bodyChunks.add(new ChunkPos(fixture.origin));
+                        bodyChunks.add(ChunkPos.containing(fixture.origin));
                         for (var body : SingularityMotionWorld.bodies(level))
                             if (body.configured() && !body.isRemoved() && body.controller().equals(fixture.origin))
-                                bodyChunks.add(new ChunkPos(body.blockPosition()));
+                                bodyChunks.add(ChunkPos.containing(body.blockPosition()));
                         for (var chunk : chunks) {
-                            level.getChunkSource().chunkMap.getDistanceManager().addTicket(FULL_FIXTURE, chunk, 33, chunk);
-                            level.setChunkForced(chunk.x, chunk.z, bodyChunks.contains(chunk));
+                            level.getDataStorage().computeIfAbsent(net.minecraft.world.level.TicketStorage.TYPE).addTicket(new net.minecraft.server.level.Ticket(FULL_FIXTURE, 33), chunk);
+                            level.setChunkForced(chunk.x(), chunk.z(), bodyChunks.contains(chunk));
                         }
                         var dropped = chunks.stream().filter(chunk -> !bodyChunks.contains(chunk))
                                 .max(Comparator.comparingInt(chunk -> distance(chunk, bodyChunks))).orElseThrow();
                         helper.assertTrue(distance(dropped, bodyChunks) > 1, "The isolated chunk lies beyond forced-neighbor propagation");
-                        level.getChunkSource().chunkMap.getDistanceManager().removeTicket(FULL_FIXTURE, dropped, 33, dropped);
+                        level.getDataStorage().computeIfAbsent(net.minecraft.world.level.TicketStorage.TYPE).removeTicket(new net.minecraft.server.level.Ticket(FULL_FIXTURE, 33), dropped);
                         unload(level, dropped);
-                        helper.assertTrue(!level.hasChunk(dropped.x, dropped.z)
-                                        && chunks.stream().filter(chunk -> !chunk.equals(dropped)).allMatch(chunk -> level.hasChunk(chunk.x, chunk.z)),
+                        helper.assertTrue(!level.hasChunk(dropped.x(), dropped.z())
+                                        && chunks.stream().filter(chunk -> !chunk.equals(dropped)).allMatch(chunk -> level.hasChunk(chunk.x(), chunk.z())),
                                 "Exactly one previously loaded swept chunk really unloads");
                         int[] owned = machine.motion().portableCounts();
                         advance(level, machine, 1);
                         helper.assertTrue(machine.collectionActive() && machine.motion().mode() == SingularityMotionState.PAUSED
                                         && machine.motion().message().equals("unloaded"),
                                 "Missing chunks pause the existing collection session instead of silently docking/cancelling it");
-                        long frozen = machine.motion().save().getLong("phase");
+                        long frozen = machine.motion().save().getLongOr("phase", 0L);
                         advance(level, machine, 40);
-                        helper.assertTrue(machine.collectionActive() && machine.motion().save().getLong("phase") == frozen
+                        helper.assertTrue(machine.collectionActive() && machine.motion().save().getLongOr("phase", 0L) == frozen
                                         && Arrays.equals(owned, machine.motion().portableCounts())
                                         && bodyCount(level, fixture.origin) == SingularityMotionGeometry.GROUP_COUNT
-                                        && !level.hasChunk(dropped.x, dropped.z),
+                                        && !level.hasChunk(dropped.x(), dropped.z()),
                                 "A full inspection interval preserves phase, bodies and every material, without synchronous chunk loading");
                         fixture.force(dropped);
                         level.getChunkSource().tick(() -> true, true);
                         advance(level, machine, 3);
                         helper.assertTrue(machine.collectionActive() && machine.motion().mode() == SingularityMotionState.RUNNING
-                                        && machine.motion().save().getLong("phase") > frozen
+                                        && machine.motion().save().getLongOr("phase", 0L) > frozen
                                         && Arrays.equals(owned, machine.motion().portableCounts()),
                                 "Reloading the actual chunk resumes the same session automatically");
                         var legacyPause = machine.motion().save();
@@ -167,20 +161,19 @@ public final class SingularityMotionRegressionGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void missingChunksRejectActivationAndFreezeRestoredRunningAndDockingClocks(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var machine = fixture.hub(fixture.origin, false);
         var player = fixture.player("saved-motion", fixture.origin);
-        var ownerChunk = new ChunkPos(fixture.origin);
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(fixture.level.areEntitiesLoaded(ownerChunk.toLong()),
+        var ownerChunk = ChunkPos.containing(fixture.origin);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(fixture.level.areEntitiesLoaded(ownerChunk.pack()),
                 "Owner entity storage is ready before saved bodies are restored")).thenExecute(() -> {
             boolean force = ModConfig.FORCE_LOAD_CHUNKS.get();
             long time = fixture.level.getGameTime();
             try {
                 ModConfig.FORCE_LOAD_CHUNKS.set(false);
                 MultiblockChunkLoading.maintain(machine);
-                var absent = machine.getMotionChunks().stream().filter(chunk -> !fixture.level.hasChunk(chunk.x, chunk.z)).findFirst().orElseThrow();
+                var absent = machine.getMotionChunks().stream().filter(chunk -> !fixture.level.hasChunk(chunk.x(), chunk.z())).findFirst().orElseThrow();
                 helper.assertTrue(!machine.motion().startForCollection(player) && !machine.motion().hasBodies()
                                 && machine.motion().message().equals("unloaded"),
                         "Missing swept chunks reject activation before any conversion of blocks");
@@ -188,7 +181,7 @@ public final class SingularityMotionRegressionGameTests {
                 var tag = machine.motion().save();
                 tag.putInt("mask", SingularityMotionGeometry.ALL_GROUPS);
                 tag.putInt("mode", SingularityMotionState.RUNNING);
-                tag.putUUID("operator", player.getUUID());
+                tag.store("operator", UUIDUtil.CODEC, player.getUUID());
                 tag.putLong("phase", 180);
                 machine.motion().load(tag);
                 int[] owned = machine.motion().portableCounts();
@@ -198,18 +191,18 @@ public final class SingularityMotionRegressionGameTests {
                         "Restored running motion pauses and manual resume is rejected while chunks are absent");
                 clock(fixture.level, fixture.level.getGameTime() + 50);
                 machine.motion().serverTick();
-                helper.assertTrue(machine.motion().save().getLong("phase") == 180, "Missing chunks cannot accumulate running phase");
+                helper.assertTrue(machine.motion().save().getLongOr("phase", 0L) == 180, "Missing chunks cannot accumulate running phase");
                 tag.putInt("mode", SingularityMotionState.DOCKING);
                 tag.putLong("dockingElapsed", 17);
                 machine.motion().load(tag);
                 machine.motion().serverTick();
                 clock(fixture.level, fixture.level.getGameTime() + 100);
                 machine.motion().serverTick();
-                helper.assertTrue(machine.motion().save().getBoolean("dockingFrozen")
-                                && machine.motion().save().getLong("dockingElapsed") == 17
+                helper.assertTrue(machine.motion().save().getBooleanOr("dockingFrozen", false)
+                                && machine.motion().save().getLongOr("dockingElapsed", 0L) == 17
                                 && Arrays.equals(owned, machine.motion().portableCounts()),
                         "Restored docking freezes its exact restoration clock and retains every owned material");
-                helper.assertTrue(!fixture.level.hasChunk(absent.x, absent.z)
+                helper.assertTrue(!fixture.level.hasChunk(absent.x(), absent.z())
                                 && MultiblockChunkLoading.ownedChunks(fixture.level, fixture.origin).isEmpty(),
                         "Motion checks neither synchronously load missing chunks nor enable tickets");
             } finally {
@@ -220,7 +213,7 @@ public final class SingularityMotionRegressionGameTests {
     }
 
     private static int distance(ChunkPos chunk, Set<ChunkPos> others) {
-        return others.stream().mapToInt(other -> Math.max(Math.abs(chunk.x - other.x), Math.abs(chunk.z - other.z))).min().orElse(0);
+        return others.stream().mapToInt(other -> Math.max(Math.abs(chunk.x() - other.x()), Math.abs(chunk.z() - other.z()))).min().orElse(0);
     }
 
     private static long bodyCount(ServerLevel level, net.minecraft.core.BlockPos controller) {
@@ -238,15 +231,14 @@ public final class SingularityMotionRegressionGameTests {
     private static void clock(ServerLevel level, long time) { ((ServerLevelData) level.getLevelData()).setGameTime(time); }
 
     private static void unload(ServerLevel level, ChunkPos chunk) {
-        level.setChunkForced(chunk.x, chunk.z, false);
+        level.setChunkForced(chunk.x(), chunk.z(), false);
         // Level#getChunk leaves an UNKNOWN ticket; releasing just the forced ticket is not an unload.
-        level.getChunkSource().chunkMap.getDistanceManager().removeTicket(
-                TicketType.UNKNOWN, chunk, ChunkLevel.byStatus(ChunkStatus.FULL), chunk);
+        level.getDataStorage().computeIfAbsent(net.minecraft.world.level.TicketStorage.TYPE).removeTicket(new net.minecraft.server.level.Ticket(TicketType.UNKNOWN, ChunkLevel.byStatus(ChunkStatus.FULL)), chunk);
         level.getChunkSource().save(true);
         try {
             var process = level.getChunkSource().chunkMap.getClass().getDeclaredMethod("processUnloads", BooleanSupplier.class);
             process.setAccessible(true);
-            for (int attempt = 0; attempt < 20 && level.hasChunk(chunk.x, chunk.z); attempt++) {
+            for (int attempt = 0; attempt < 20 && level.hasChunk(chunk.x(), chunk.z()); attempt++) {
                 level.getChunkSource().tick(() -> true, true);
                 process.invoke(level.getChunkSource().chunkMap, (BooleanSupplier) () -> true);
                 level.getChunkSource().tick(() -> true, true);

@@ -130,9 +130,9 @@ class StarOrreryNebulaRendererTest {
         String renderer=java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/com/atir/molecularmanipulator/client/render/StarOrreryNebulaRenderer.java"));
         String enqueue=renderer.substring(renderer.indexOf("public static void enqueue"),renderer.indexOf("static Matrix4f viewToNebula"));
-        assertTrue(enqueue.contains("RenderSystem.getShaderFogStart()"));
-        assertTrue(enqueue.contains("RenderSystem.getShaderFogEnd()"));
-        assertTrue(enqueue.contains("RenderSystem.getShaderFogShape()"));
+        assertTrue(enqueue.contains("EffectProgram.camera().fogData.renderDistanceStart"));
+        assertTrue(enqueue.contains("EffectProgram.camera().fogData.renderDistanceEnd"));
+        assertTrue(enqueue.contains("fogData.renderDistanceEnd, 1"), "Terrain fog is cylindrical");
     }
 
     @Test

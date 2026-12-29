@@ -1,7 +1,7 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import java.io.IOException;
@@ -11,7 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
 import org.lwjgl.system.MemoryStack;
@@ -44,7 +44,8 @@ final class StarOrreryGpuRain {
         if (pack ? iris == null || !iris.supports(buffers)
                 : !StarOrreryResident.accepts(buffers)) return null;
         var state = pack ? SingularityVertexLayout.captureLevel() : null;
-        if (pack && state == null) return null;
+        if (pack && (state == null || OmniRenderLayers.starOrreryRainShader(false).format() != state.layout().format
+                || OmniRenderLayers.starOrreryRainShader(true).format() != state.layout().format)) return null;
         if (generator == null) {
             try { initialize(); }
             catch (IOException | RuntimeException failure) {
@@ -114,11 +115,12 @@ final class StarOrreryGpuRain {
         @Override public void close() { GlStateManager._glDeleteBuffers(buffer); }
     }
 
-    private static final class Layer extends RenderType implements AutoCloseable {
+    private static final class Layer extends ComputeLayer implements AutoCloseable {
         final ArrayDeque<Command> commands = new ArrayDeque<>();
         final boolean glow;
         final SingularityVertexLayout layout;
-        private int compact, output, indirect, array, capacity;
+        private int compact, indirect, array, capacity;
+        private GeneratedBuffer output;
         private boolean closed;
 
         Layer(boolean glow, SingularityVertexLayout layout) {
@@ -126,27 +128,20 @@ final class StarOrreryGpuRain {
         }
 
         private Layer(RenderType base, boolean glow, SingularityVertexLayout layout) {
-            super("omni_star_orrery_gpu_rain_" + (glow ? "glow" : "depth"), DefaultVertexFormat.POSITION_COLOR,
-                    VertexFormat.Mode.QUADS, 256, base.affectsCrumbling(), false,
-                    base::setupRenderState, base::clearRenderState);
+            super("omni_star_orrery_gpu_rain_" + (glow ? "glow" : "depth"), base, DefaultVertexFormat.POSITION_COLOR, 256);
             if (base.sortOnUpload()) throw new IllegalArgumentException("Procedural rain requires its original unsorted layer");
             this.glow = glow; this.layout = layout;
-            if (layout != null) StarOrreryGpuModels.IRIS.copyTransparency(base, this);
         }
 
         private void allocate(int maxQuads) {
-            if (array == 0) {
+            if (compact == 0) {
                 compact = GlStateManager._glGenBuffers();
-                indirect = GlStateManager._glGenBuffers(); array = GlStateManager._glGenVertexArrays();
-                BufferUploader.invalidate();
-                GlStateManager._glBindVertexArray(array);
+                indirect = GlStateManager._glGenBuffers();
                 if (layout == null) {
+                    array = GlStateManager._glGenVertexArrays();
+                    GlStateManager._glBindVertexArray(array);
                     GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, compact);
                     bindCompact();
-                } else {
-                    output = GlStateManager._glGenBuffers();
-                    GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, output);
-                    layout.format.setupBufferState();
                 }
                 GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, indirect);
                 GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, 32L, GL15.GL_DYNAMIC_DRAW);
@@ -156,7 +151,9 @@ final class StarOrreryGpuRain {
                 GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, compact);
                 GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) capacity * 4 * 24, GL15.GL_DYNAMIC_DRAW);
                 if (layout != null) {
-                    GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, output);
+                    if (output != null) output.close();
+                    output = GeneratedBuffer.vertices((long) capacity * 4 * layout.stride);
+                    GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, output.handle);
                     GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) capacity * 4 * layout.stride, GL15.GL_DYNAMIC_DRAW);
                 }
             }
@@ -164,7 +161,7 @@ final class StarOrreryGpuRain {
 
         private void generate(Command command) {
             try (var stack = MemoryStack.stackPush();
-                    var bindings = new StarOrreryComputeBindings(stack, 4, true)) {
+                    var bindings = new StarOrreryComputeBindings(stack, 4, false)) {
                 allocate(command.table.maxQuads(glow));
                 // Compact/output/indirect storage may still be consumed by the preceding draw.
                 GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
@@ -194,46 +191,44 @@ final class StarOrreryGpuRain {
                 GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT | GL43.GL_COMMAND_BARRIER_BIT);
                 GlStateManager._glUseProgram(attributes.id);
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, compact);
-                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, output);
+                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, output.handle);
                 if (attributeLayout != layout) {
                     GL20.glUniform4i(attributeUniforms.layout, layout.stride, layout.position, layout.color, layout.uv);
                     GL20.glUniform4i(attributeUniforms.attributes, layout.overlay, layout.light, layout.normal, layout.entities);
                     GL20.glUniform2i(attributeUniforms.extended, layout.midUv, layout.tangent);
                     attributeLayout = layout;
                 }
-                GlStateManager._glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, indirect);
-                GL43.glDispatchComputeIndirect(20L);
+                // RenderPass has no indirect draw. Pad the unused tail with degenerate quads
+                // on the GPU so Iris can still choose the world/shadow shader without a readback.
+                GL43.glDispatchCompute((command.table.maxQuads(glow) + 63) / 64, 1, 1);
                 GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT
                         | GL43.GL_COMMAND_BARRIER_BIT);
             }
         }
 
         @Override public void draw(MeshData marker) {
-            boolean merged = layout != null && StarOrreryGpuModels.IRIS.merged();
             int previousIndirect = GL11.glGetInteger(GL40.GL_DRAW_INDIRECT_BUFFER_BINDING);
             try (marker) {
                 if (closed) return;
-                if (!merged) setupRenderState();
-                try {
-                    int draws = marker.drawState().vertexCount() / 4;
+                int draws = marker.drawState().vertexCount() / 4;
+                if (layout != null) {
                     for (int draw = 0; draw < draws; draw++) {
                         var command = commands.removeFirst();
                         generate(command);
-                        BufferUploader.invalidate();
-                        GlStateManager._glBindVertexArray(array);
-                        var sequential = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
-                        sequential.bind(command.table.maxQuads(glow) * 6);
-                        GlStateManager._glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirect);
-                        var shader = RenderSystem.getShader();
-                        shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
-                                RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
-                        shader.apply();
-                        try { GL40.glDrawElementsIndirect(GL11.GL_TRIANGLES, sequential.type().asGLType, 0L); }
-                        finally { shader.clear(); }
+                        drawGenerated(output, command.table.maxQuads(glow) * 6);
                     }
-                } finally {
-                    VertexBuffer.unbind();
-                    if (!merged) clearRenderState();
+                    return;
+                }
+                try (var state = new EffectState(base)) {
+                    for (int draw = 0; draw < draws; draw++) {
+                        var command = commands.removeFirst();
+                        generate(command);
+                        GlStateManager._glBindVertexArray(array);
+                        int type = bindIndices(command.table.maxQuads(glow) * 6);
+                        GlStateManager._glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirect);
+                        bindPipeline();
+                        GL40.glDrawElementsIndirect(GL11.GL_TRIANGLES, type, 0L);
+                    }
                 }
             } finally {
                 GlStateManager._glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, previousIndirect);
@@ -242,11 +237,12 @@ final class StarOrreryGpuRain {
 
         @Override public void close() {
             closed = true; commands.clear();
-            if (array != 0) {
-                GlStateManager._glDeleteBuffers(compact); GlStateManager._glDeleteBuffers(output);
-                GlStateManager._glDeleteBuffers(indirect); GlStateManager._glDeleteVertexArrays(array);
-            }
-            array = compact = output = indirect = capacity = 0;
+            if (compact != 0) GlStateManager._glDeleteBuffers(compact);
+            if (indirect != 0) GlStateManager._glDeleteBuffers(indirect);
+            if (array != 0) GL30.glDeleteVertexArrays(array);
+            if (output != null) output.close();
+            output = null;
+            array = compact = indirect = capacity = 0;
         }
     }
 
@@ -339,7 +335,7 @@ final class StarOrreryGpuRain {
     }
 
     static void clear() {
-        if (!RenderSystem.isOnRenderThread()) { RenderSystem.recordRenderCall(StarOrreryGpuRain::clear); return; }
+        if (!RenderSystem.isOnRenderThread()) { net.minecraft.client.Minecraft.getInstance().execute(StarOrreryGpuRain::clear); return; }
         for (int pass = 0; pass < LAYERS.length; pass++) {
             if (LAYERS[pass] != null) LAYERS[pass].close();
             LAYERS[pass] = null;

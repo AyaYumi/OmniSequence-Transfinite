@@ -494,7 +494,7 @@
   "item.molecularmanipulator.star_chart_processor": "Star Chart Processor",
   "item.molecularmanipulator.star_chart_circuit_board": "Star Chart Circuit Board",
   "block.molecularmanipulator.simulation_lantern": "Simulation Lantern",
-  "key.categories.molecularmanipulator.lantern": "OmniSequence: Simulation Lantern",
+  "key.category.molecularmanipulator.lantern": "OmniSequence: Simulation Lantern",
   "key.molecularmanipulator.close_eyes": "Close / open eyes to enter simulation",
   "key.molecularmanipulator.place_lantern": "Place lantern",
   "key.molecularmanipulator.lantern_fire": "Light / extinguish lantern",

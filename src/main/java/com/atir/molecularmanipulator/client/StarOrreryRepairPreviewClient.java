@@ -55,9 +55,8 @@ public final class StarOrreryRepairPreviewClient {
         }
     }
 
-    @SubscribeEvent public static void render(RenderLevelStageEvent event) {
-        if (world != null && world == Minecraft.getInstance().level
-                && event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) CACHE.render(event);
+    @SubscribeEvent public static void render(RenderLevelStageEvent.AfterTranslucentBlocks event) {
+        if (world != null && world == Minecraft.getInstance().level) CACHE.render(event);
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { clear(); }

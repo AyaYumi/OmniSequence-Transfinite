@@ -14,17 +14,17 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
+import com.atir.molecularmanipulator.crafting.MachineRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
 /** Ordinary molecularmanipulator:star_research declaration. Its RecipeHolder ID is the permanent node ID. */
 public record StarResearchNodeRecipe(String title, int requiredLevel, long informationCost,
-                                     List<ResourceLocation> prerequisites)
-        implements Recipe<MatterFabricationRecipeInput> {
+                                     List<Identifier> prerequisites)
+        implements MachineRecipe {
     // Codec.LONG silently truncates fractions/overflow. Information balances must remain exact signed longs.
     private static final Codec<Long> EXACT_LONG = new Codec<>() {
         @Override public <T> DataResult<Pair<Long, T>> decode(DynamicOps<T> ops, T input) {
@@ -50,7 +50,7 @@ public record StarResearchNodeRecipe(String title, int requiredLevel, long infor
             Codec.STRING.fieldOf("title").forGetter(StarResearchNodeRecipe::title),
             LEVEL.fieldOf("required_level").forGetter(StarResearchNodeRecipe::requiredLevel),
             COST.fieldOf("information_cost").forGetter(StarResearchNodeRecipe::informationCost),
-            ResourceLocation.CODEC.listOf().optionalFieldOf("prerequisites", List.of())
+            Identifier.CODEC.listOf().optionalFieldOf("prerequisites", List.of())
                     .forGetter(StarResearchNodeRecipe::prerequisites)
     ).apply(instance, StarResearchNodeRecipe::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, StarResearchNodeRecipe> STREAM_CODEC =
@@ -69,15 +69,12 @@ public record StarResearchNodeRecipe(String title, int requiredLevel, long infor
     }
 
     @Override public boolean matches(MatterFabricationRecipeInput input, Level level) { return false; }
-    @Override public ItemStack assemble(MatterFabricationRecipeInput input, HolderLookup.Provider registries) { return ItemStack.EMPTY; }
-    @Override public boolean canCraftInDimensions(int width, int height) { return false; }
-    @Override public ItemStack getResultItem(HolderLookup.Provider registries) { return ItemStack.EMPTY; }
+    @Override public ItemStack assemble(MatterFabricationRecipeInput input) { return ItemStack.EMPTY; }
     @Override public boolean isSpecial() { return true; }
-    @Override public RecipeSerializer<?> getSerializer() { return ModContent.STAR_RESEARCH_RECIPE_SERIALIZER.get(); }
-    @Override public RecipeType<?> getType() { return ModContent.STAR_RESEARCH_RECIPE_TYPE.get(); }
+    @Override public RecipeSerializer<StarResearchNodeRecipe> getSerializer() { return ModContent.STAR_RESEARCH_RECIPE_SERIALIZER.get(); }
+    @Override public RecipeType<StarResearchNodeRecipe> getType() { return ModContent.STAR_RESEARCH_RECIPE_TYPE.get(); }
 
-    public static final class Serializer implements RecipeSerializer<StarResearchNodeRecipe> {
-        @Override public MapCodec<StarResearchNodeRecipe> codec() { return CODEC; }
-        @Override public StreamCodec<RegistryFriendlyByteBuf, StarResearchNodeRecipe> streamCodec() { return STREAM_CODEC; }
+    public static RecipeSerializer<StarResearchNodeRecipe> serializer() {
+        return new RecipeSerializer<>(CODEC, STREAM_CODEC);
     }
 }

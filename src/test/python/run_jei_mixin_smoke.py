@@ -1,15 +1,12 @@
-"""Real JEI + Sponge Mixin transformation and Java 21 linking; no Gradle or game startup.
+"""Real JEI + Sponge Mixin transformation and Java 25 linking; no Gradle or game startup.
 
 Run from any directory: python -B /path/to/project/src/test/python/run_jei_mixin_smoke.py
-Requires an existing, up-to-date build/classes/java/main and build/moddev runtime classpath.
+Prepare production classes and the dependency classpath with gradlew writeJeiSmokeClasspath.
 Only the Java helpers in src/test/jei are compiled, outside Gradle's test Java source set.
-JAVA_HOME selects a JDK 21; otherwise the JDK containing javac on PATH is used.
-Dependencies are read from GRADLE_USER_HOME (default: ~/.gradle), never downloaded or changed.
-JEI fixtures use RECIPE_LOCK_JEI_OLD_JAR / RECIPE_LOCK_JEI_INSTALLED_JAR /
-RECIPE_LOCK_JEI_PREVIOUS_JAR / RECIPE_LOCK_JEI_LATEST_JAR, or exact-version Gradle cache entries.
-Default: --runtime old.
+JAVA_HOME selects a JDK 25; otherwise the JDK containing javac on PATH is used.
+JEI is selected by gradle.properties, from RECIPE_LOCK_JEI_JAR or the Gradle cache.
 A requested missing/invalid runtime is a failure, not a skip. All generated output is replaced
-under build/jei-mixin-smoke. This tests four production mixins, not the production plugin,
+under build/jei-mixin-smoke. This tests six production mixins, not the production plugin,
 mod discovery, tooltip behavior, or client/world startup.
 """
 from __future__ import annotations
@@ -29,13 +26,8 @@ HELPERS = PROJECT / 'src/test/jei/smoke'
 WORK = PROJECT / 'build/jei-mixin-smoke'
 CACHE = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle')).expanduser().resolve() / 'caches/modules-2/files-2.1'
 MIXIN_NAMES = ['JeiRecipeLockSlotMixin', 'JeiRecipeLockLayoutMixin',
-               'JeiResponsiveSlotMixin', 'JeiResponsiveRenderMixin']
-RUNTIMES = {
-    'old': ('19.27.0.340', 'RECIPE_LOCK_JEI_OLD_JAR'),
-    'new': ('19.56.0.441', 'RECIPE_LOCK_JEI_INSTALLED_JAR'),
-    'previous': ('19.70.0.469', 'RECIPE_LOCK_JEI_PREVIOUS_JAR'),
-    'latest': ('19.76.1.484', 'RECIPE_LOCK_JEI_LATEST_JAR'),
-}
+               'JeiResponsiveSlotMixin', 'JeiResponsiveRenderMixin',
+               'JeiFabricationItemDecorationMixin', 'JeiAeStackAmountMixin']
 
 
 def project_versions() -> dict[str, str]:
@@ -44,7 +36,7 @@ def project_versions() -> dict[str, str]:
         if line.strip() and not line.lstrip().startswith(('#', '!')) and '=' in line:
             key, value = line.split('=', 1)
             properties[key.strip()] = value.strip()
-    for key in ['minecraft_version', 'neo_version', 'ae2_version']:
+    for key in ['minecraft_version', 'jei_version']:
         if not properties.get(key):
             raise RuntimeError(f'Missing {key} in gradle.properties')
     return properties
@@ -61,8 +53,8 @@ def cached(coordinates: str) -> Path:
     return found[0]
 
 
-def runtime_jar(name: str, minecraft_version: str) -> Path:
-    version, env = RUNTIMES[name]
+def runtime_jar(minecraft_version: str, version: str) -> Path:
+    env = 'RECIPE_LOCK_JEI_JAR'
     artifact = f'jei-{minecraft_version}-neoforge'
     configured = os.environ.get(env)
     if configured is not None:
@@ -73,10 +65,10 @@ def runtime_jar(name: str, minecraft_version: str) -> Path:
         try:
             jar = cached(f'mezz.jei:{artifact}:{version}')
         except RuntimeError as error:
-            raise RuntimeError(f'Requested runtime {name} (JEI {version}) is unavailable. '
+            raise RuntimeError(f'Requested runtime (JEI {version}) is unavailable. '
                                f'Set {env} to an existing {artifact}-{version}.jar.\n{error}') from error
     if not jar.is_file():
-        raise RuntimeError(f'Requested runtime {name} (JEI {version}) is missing: {jar}; set {env} '
+        raise RuntimeError(f'Requested runtime (JEI {version}) is missing: {jar}; set {env} '
                            'to an existing JAR (no runtime is downloaded or skipped)')
     try:
         with zipfile.ZipFile(jar) as archive:
@@ -101,19 +93,19 @@ def java_tools() -> tuple[Path, Path]:
     else:
         executable = shutil.which('javac' + suffix)
         if not executable:
-            raise RuntimeError('JDK 21 required: set JAVA_HOME or put its javac on PATH')
+            raise RuntimeError('JDK 25 required: set JAVA_HOME or put its javac on PATH')
         javac = Path(executable).resolve()
     java = javac.with_name('java' + suffix)
     for tool in [javac, java]:
         if not tool.is_file():
-            raise RuntimeError(f'JDK 21 tool missing: {tool}; set JAVA_HOME to a JDK 21')
+            raise RuntimeError(f'JDK 25 tool missing: {tool}; set JAVA_HOME to a JDK 25')
         result = subprocess.run([str(tool), '-version'], capture_output=True, text=True,
                                 encoding='utf-8', errors='replace')
         text = result.stdout + result.stderr
         version = re.search(r'\b(?:javac|(?:openjdk|java)(?: version)?)\s+"?(\d+)', text)
-        if result.returncode or not version or version[1] != '21':
-            raise RuntimeError(f'Java 21 required; {tool} reports {text.strip()!r}. '
-                               'Set JAVA_HOME to a JDK 21 (or put its javac on PATH).')
+        if result.returncode or not version or version[1] != '25':
+            raise RuntimeError(f'Java 25 required; {tool} reports {text.strip()!r}. '
+                               'Set JAVA_HOME to a JDK 25 (or put its javac on PATH).')
     return javac, java
 
 
@@ -121,21 +113,12 @@ def unique(paths):
     return list(dict.fromkeys(paths))
 
 
-def runtime_libraries(versions: dict[str, str]) -> list[Path]:
-    userdev = cached(f'net.neoforged:neoforge:{versions["neo_version"]}:userdev')
-    with zipfile.ZipFile(userdev) as archive:
-        libraries = [cached(c) for c in json.loads(archive.read('config.json'))['libraries']]
-    classpath = PROJECT / 'build/moddev/clientLegacyClasspath.txt'
+def runtime_libraries() -> list[Path]:
+    classpath = PROJECT / 'build/jei-smoke-classpath.txt'
     if not classpath.is_file():
-        raise RuntimeError(f'Missing existing project runtime classpath: {classpath}; '
-                           'prepare project build outputs separately (this runner never invokes Gradle)')
-    for line in classpath.read_text(encoding='utf-8').splitlines():
-        if line.strip():
-            path = Path(line.strip()).expanduser()
-            libraries.append(path if path.is_absolute() else PROJECT / path)
-    libraries += [PROJECT / f'build/moddev/artifacts/neoforge-{versions["neo_version"]}.jar',
-                  cached(f'org.appliedenergistics:appliedenergistics2:{versions["ae2_version"]}')]
-    libraries = unique(libraries)
+        raise RuntimeError(f'Missing project classpath: {classpath}; run gradlew writeJeiSmokeClasspath')
+    libraries = [Path(entry) for entry in classpath.read_text(encoding='utf-8').strip().split(os.pathsep)
+                 if entry and not Path(entry).name.startswith('jei-')]
     missing = [str(p) for p in libraries if not p.is_file()]
     if missing:
         raise RuntimeError('Missing existing runtime inputs (prepare build outputs separately):\n' + '\n'.join(missing))
@@ -166,13 +149,11 @@ def invoke(executable: Path, args: list[str], directory: Path, logfile: str) -> 
     return result.returncode
 
 
-def run(runtime: str) -> int:
+def run() -> int:
     versions = project_versions()
-    selected = list(RUNTIMES) if runtime == 'all' else ['old', 'new'] if runtime == 'both' else [runtime]
-    # Resolve only requested fixtures; no skipped runtimes, fallback to another version, or downloads.
-    jars = {name: runtime_jar(name, versions['minecraft_version']) for name in selected}
+    jar = runtime_jar(versions['minecraft_version'], versions['jei_version'])
     javac, java = java_tools()
-    libraries = runtime_libraries(versions)
+    libraries = runtime_libraries()
     main_output = PROJECT / 'build/classes/java/main'
     required = [main_output / f'com/atir/molecularmanipulator/mixin/{name}.class' for name in MIXIN_NAMES]
     required += [main_output / f'com/atir/molecularmanipulator/client/{name}.class'
@@ -193,7 +174,7 @@ def run(runtime: str) -> int:
     helper_classes = WORK / 'harness-classes'
     helper_classes.mkdir()
     cp = os.pathsep.join(map(str, libraries))
-    rc = invoke(javac, ['-encoding', 'UTF-8', '--release', '21', '-proc:none', '-implicit:none',
+    rc = invoke(javac, ['-encoding', 'UTF-8', '--release', '25', '-proc:none', '-implicit:none',
                         '-sourcepath', '', '-classpath', cp, '-d', str(helper_classes)]
                 + list(map(str, helpers)), WORK, 'compile-harness.log')
     if rc:
@@ -204,44 +185,40 @@ def run(runtime: str) -> int:
     (services / 'org.spongepowered.asm.service.IGlobalPropertyService').write_text('smoke.SmokeProperties\n', encoding='utf-8')
     config = {
         'required': True, 'minVersion': '0.8', 'package': 'com.atir.molecularmanipulator.mixin',
-        'compatibilityLevel': 'JAVA_21', 'mixinextras': {'minVersion': '0.5.0'},
+        'compatibilityLevel': 'JAVA_25', 'mixinextras': {'minVersion': '0.5.0'},
         'client': MIXIN_NAMES, 'injectors': {'defaultRequire': 1},
     }
     (helper_classes / 'jei-recipe-lock-smoke.mixins.json').write_text(json.dumps(config, indent=2), encoding='utf-8')
 
-    exitcode = 0
-    for name, jar in jars.items():
-        directory = WORK / name
-        directory.mkdir()
-        nested = []
-        # Modern JEI bundles mezz_config; link against the real bundled classes too.
-        with zipfile.ZipFile(jar) as archive:
-            for entry in archive.namelist():
-                if entry.startswith('META-INF/jarjar/') and entry.endswith('.jar'):
-                    destination = directory / 'nested' / Path(entry).name
-                    destination.parent.mkdir(exist_ok=True)
-                    destination.write_bytes(archive.read(entry))
-                    nested.append(destination)
-        runtime_cp = unique([helper_classes, jar, main_output] + nested + libraries)
-        cp = os.pathsep.join(map(str, runtime_cp))
-        print(f'\n=== Real Mixin / Java 21 smoke: {name}: {jar.name} ===', flush=True)
-        rc = invoke(java, ['-Xverify:all', '-Dmixin.debug.verbose=true', '-Dmixin.debug.export=true',
-                           '-Dmixin.debug.export.decompile=false', '-classpath', cp,
-                           'smoke.SmokeMain', str(directory), str(jar)], directory, 'transform.log')
-        passed = rc == 0 and (directory / 'success.txt').is_file()
-        print(f'{name}: {"PASS" if passed else "FAIL"}; output: {directory}', flush=True)
-        if not passed:
-            exitcode = rc or 1
-    return exitcode
+    directory = WORK / 'current'
+    directory.mkdir()
+    nested = []
+    # Modern JEI bundles mezz_config; link against the real bundled classes too.
+    with zipfile.ZipFile(jar) as archive:
+        for entry in archive.namelist():
+            if entry.startswith('META-INF/jarjar/') and entry.endswith('.jar'):
+                destination = directory / 'nested' / Path(entry).name
+                destination.parent.mkdir(exist_ok=True)
+                destination.write_bytes(archive.read(entry))
+                nested.append(destination)
+    runtime_cp = unique([helper_classes, jar, main_output] + nested + libraries)
+    cp = os.pathsep.join(map(str, runtime_cp))
+    print(f'\n=== Real Mixin / Java 25 smoke: current: {jar.name} ===', flush=True)
+    rc = invoke(java, ['-Xverify:all', '-Dmixin.debug.verbose=true', '-Dmixin.debug.export=true',
+                       '-Dmixin.debug.export.decompile=false', '-classpath', cp,
+                       'smoke.SmokeMain', str(directory), str(jar)], directory, 'transform.log')
+    passed = rc == 0 and (directory / 'success.txt').is_file()
+    print(f'current: {"PASS" if passed else "FAIL"}; output: {directory}', flush=True)
+    return 0 if passed else (rc or 1)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--runtime', choices=[*RUNTIMES, 'both', 'all'], default='old',
-                        help='JEI runtime(s) to require and test (default: old)')
-    args = parser.parse_args()
+    parser.add_argument('--runtime', choices=['current', 'all'], default='current',
+                        help='Test the JEI version pinned in gradle.properties')
+    parser.parse_args()
     try:
-        return run(args.runtime)
+        return run()
     except (RuntimeError, OSError, zipfile.BadZipFile) as error:
         print(f'JEI/Mixin smoke failed: {error}', file=sys.stderr)
         return 1

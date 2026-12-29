@@ -28,7 +28,7 @@ class StarOrreryPreparedEffectsTest {
         var poses = poses(17);
         var expected = new RecordingColorConsumer();
         StarOrreryEffects.render(poses, expected, 9, 3.5F, true, false);
-        var state = new SingularityVertexLayout.State(SingularityVertexLayout.of(DefaultVertexFormat.NEW_ENTITY), 0, false);
+        var state = new SingularityVertexLayout.State(SingularityVertexLayout.of(DefaultVertexFormat.ENTITY), 0, false);
         try (var prepared = new PreparedEffectVertices()) {
             StarOrreryEffects.render(poses, prepared.begin(state), 9, 3.5F, true, false);
             var actual = new RecordingColorConsumer();
@@ -295,7 +295,7 @@ class StarOrreryPreparedEffectsTest {
     }
 
     private static SingularityVertexLayout.State capturedState() {
-        return new SingularityVertexLayout.State(SingularityVertexLayout.of(DefaultVertexFormat.NEW_ENTITY), 0, false);
+        return new SingularityVertexLayout.State(SingularityVertexLayout.of(DefaultVertexFormat.ENTITY), 0, false);
     }
 
     private record Sample(int angle, int lit, int effects, Vec3 camera, float time, float flowTime, double distance) {
@@ -407,6 +407,9 @@ class StarOrreryPreparedEffectsTest {
             colors.addVertex(x, y, z);
             return this;
         }
+        @Override public VertexConsumer setColor(int color) {
+            return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+        }
         @Override public VertexConsumer setColor(int r, int g, int b, int a) {
             assertSame(renderThread, Thread.currentThread());
             colors.setColor(r, g, b, a);
@@ -415,6 +418,7 @@ class StarOrreryPreparedEffectsTest {
         @Override public VertexConsumer setUv(float u, float v) { throw new AssertionError("Unexpected UV"); }
         @Override public VertexConsumer setUv1(int u, int v) { throw new AssertionError("Unexpected overlay"); }
         @Override public VertexConsumer setUv2(int u, int v) { throw new AssertionError("Unexpected light"); }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         @Override public VertexConsumer setNormal(float x, float y, float z) { throw new AssertionError("Unexpected normal"); }
     }
 

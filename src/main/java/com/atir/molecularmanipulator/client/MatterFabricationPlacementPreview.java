@@ -9,7 +9,6 @@ import com.atir.molecularmanipulator.client.render.OmniRenderLayers;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
@@ -51,7 +50,7 @@ public final class MatterFabricationPlacementPreview {
         var level = machine.getLevel();
         if (player == null || level == null || level != minecraft.level
                 || (!isPlacementItem(player.getMainHandItem()) && !isPlacementItem(player.getOffhandItem()))
-                || minecraft.gameRenderer.getMainCamera().getPosition()
+                || minecraft.gameRenderer.getMainCamera().position()
                         .distanceToSqr(machine.getBlockPos().getCenter()) > MAX_DISTANCE_SQUARED) {
             return;
         }
@@ -67,7 +66,7 @@ public final class MatterFabricationPlacementPreview {
             boolean available = state.canBeReplaced()
                     || state.is(MatterFabricationStructure.partState(part.type()).getBlock());
             var bounds = new AABB(pos.subtract(machine.getBlockPos())).inflate(0.006);
-            LevelRenderer.renderLineBox(poseStack, lines, bounds,
+            StructureGeometry.lineBox(poseStack, lines, bounds,
                     available ? 0.2F : 1.0F, available ? 0.9F : 0.65F, available ? 1.0F : 0.15F, 0.9F);
         }
     }

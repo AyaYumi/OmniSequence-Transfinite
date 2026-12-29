@@ -41,7 +41,7 @@ public final class StarComputationInteraction {
             if (core == null || !core.canInteract(player)) return InteractionResult.PASS;
             core.openMenu(player);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
     }
 
     public static IInWorldGridNodeHost gridHost(Level level, BlockPos part) {

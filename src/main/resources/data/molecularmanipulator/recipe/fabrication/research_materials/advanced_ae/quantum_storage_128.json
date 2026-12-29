@@ -8,21 +8,15 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_storage_component"
-      },
+      "ingredient": "advanced_ae:quantum_storage_component",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:shattered_singularity"
-      },
+      "ingredient": "advanced_ae:shattered_singularity",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_unit"
-      },
+      "ingredient": "advanced_ae:quantum_unit",
       "count": 1
     }
   ],
@@ -33,6 +27,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

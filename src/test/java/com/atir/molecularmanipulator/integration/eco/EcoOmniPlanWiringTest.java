@@ -15,7 +15,7 @@ import org.objectweb.asm.tree.MethodNode;
 class EcoOmniPlanWiringTest {
     private static final String MIXINS = "com/atir/molecularmanipulator/mixin/";
     private static final String CPU = "appeng/crafting/execution/CraftingCpuLogic";
-    private static final String RUNTIME = "cn/dancingsnow/neoecoae/grid/crafting/execution/job/ECOExecutionRuntime";
+    private static final String RUNTIME = "cn/dancingsnow/neoecoae/crafting/execution/ECOExecutionRuntime";
 
     @Test void bothAeExtractionsAndAllAcceptancePathsReachThePlanHooks() throws IOException {
         var base = type(CPU);
@@ -43,6 +43,22 @@ class EcoOmniPlanWiringTest {
         assertTrue(optional.methods.stream().allMatch(value -> calls(value, "executeCrafting").isEmpty()));
     }
 
+    @Test void ecoWorkerRoutesRegularAndExactEjectionsButNotCancellationRefunds() throws IOException {
+        var worker = type("cn/dancingsnow/neoecoae/crafting/execution/worker/ECOCraftingThread");
+        var regular = calls(method(worker, "ejectAllAndCollectRemainder"), "insert");
+        assertEquals(1, regular.size());
+        assertEquals("appeng/api/storage/MEStorage", regular.getFirst().owner);
+        assertEquals("(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;Lappeng/api/networking/security/IActionSource;)J",
+                regular.getFirst().desc);
+        var exact = calls(method(worker, "ejectOutputs"), "drainExact");
+        assertEquals(1, exact.size());
+        assertEquals("cn/dancingsnow/neoecoae/crafting/execution/worker/ECOExactVirtualLedger", exact.getFirst().owner);
+        assertEquals("(ZLjava/util/function/BiFunction;Ljava/lang/Runnable;)Z", exact.getFirst().desc);
+        var mixin = type(MIXINS + "EcoCpuDispatchOutputMixin");
+        assertEquals(2, mixin.methods.stream()
+                .mapToInt(method -> calls(method, "molecularmanipulator$routeEcoOutput").size()).sum());
+    }
+
     @Test void sharedCpuAndHookDescriptorsHaveNoEcoImplementationClassDependency() throws IOException {
         for (var name : List.of(MIXINS + "CraftingCpuLogicMixin",
                 "com/atir/molecularmanipulator/integration/eco/EcoOmniPlanCpuAccess")) {
@@ -56,25 +72,19 @@ class EcoOmniPlanWiringTest {
     }
 
     @Test void sharedCpuClassCanLoadWithAllEcoImplementationClassesUnavailable() throws Exception {
-        var urls = java.util.Arrays.stream(System.getProperty("java.class.path").split(java.io.File.pathSeparator))
-                .filter(value -> !value.contains("neoecoae-"))
-                .map(value -> {
-                    try { return java.nio.file.Path.of(value).toUri().toURL(); }
-                    catch (java.net.MalformedURLException failure) { throw new AssertionError(failure); }
-                }).toArray(java.net.URL[]::new);
-        try (var isolated = new java.net.URLClassLoader(urls, ClassLoader.getPlatformClassLoader()) {
-            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("cn.dancingsnow.neoecoae.")) throw new ClassNotFoundException(name);
-                return super.loadClass(name, resolve);
-            }
-        }) {
-            var shared = Class.forName(MIXINS.replace('/', '.') + "CraftingCpuLogicMixin", false, isolated);
+        com.atir.molecularmanipulator.WithoutEcoProbe.run(WithoutEco.class);
+    }
+
+    public static final class WithoutEco {
+        public static void main(String[] args) throws Exception {
+            var loader = WithoutEco.class.getClassLoader();
+            var shared = Class.forName(MIXINS.replace('/', '.') + "CraftingCpuLogicMixin", false, loader);
             assertTrue(java.util.Arrays.stream(shared.getInterfaces()).anyMatch(type -> type.getSimpleName().equals("EcoOmniPlanCpuAccess")));
-            assertThrows(ClassNotFoundException.class, () -> isolated.loadClass(RUNTIME.replace('/', '.')));
+            assertThrows(ClassNotFoundException.class, () -> loader.loadClass(RUNTIME.replace('/', '.')));
         }
     }
 
-    @Test void optionalWrapsAndRuntimeInvokersMatchTheInstalledBinarySignatures() throws IOException {
+    @Test void optionalWrapsAndRuntimeBindingsMatchTheInstalledBinarySignatures() throws IOException {
         var cpu = type(CPU);
         var optional = type(MIXINS + "EcoOmniCpuPlanMixin");
         int checkedWrappers = 0;
@@ -98,7 +108,8 @@ class EcoOmniPlanWiringTest {
         assertEquals("(L" + RUNTIME + "$DispatchCandidate;Ljava/math/BigInteger;)Ljava/math/BigInteger;",
                 method(runtime, "exactAllowance").desc);
         assertTrue(runtime.methods.stream().anyMatch(value -> value.name.equals("fromNBT")
-                && value.desc.equals("(Lcn/dancingsnow/neoecoae/grid/crafting/planner/result/execution/ECOExecutionPlan;Ljava/util/Map;"
+                && value.desc.equals("(Lcn/dancingsnow/neoecoae/crafting/planner/result/ECOExecutionPlan;Ljava/util/Map;"
+                        + "[Lcn/dancingsnow/neoecoae/crafting/execution/ExecutingCraftingJob$TaskProgress;"
                         + "Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)L" + RUNTIME + ";")));
     }
 

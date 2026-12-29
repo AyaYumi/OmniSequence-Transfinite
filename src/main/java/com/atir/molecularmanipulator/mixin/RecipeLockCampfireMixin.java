@@ -14,6 +14,9 @@ import net.minecraft.world.item.crafting.CampfireCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,63 +25,45 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(CampfireBlockEntity.class)
 public abstract class RecipeLockCampfireMixin {
-    @WrapMethod(method = "getCookableRecipe")
-    private Optional<RecipeHolder<CampfireCookingRecipe>> recipeLock$findAsCampfire(ItemStack stack,
-            Operation<Optional<RecipeHolder<CampfireCookingRecipe>>> original) {
-        CampfireBlockEntity campfire = (CampfireBlockEntity) (Object) this;
+    @WrapOperation(method = "placeFood", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/crafting/RecipeManager;getRecipeFor(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;"))
+    private Optional<RecipeHolder<CampfireCookingRecipe>> recipeLock$checkBeforePlacement(RecipeManager manager,
+            RecipeType<?> type, RecipeInput input, Level level, Operation<Optional<RecipeHolder<CampfireCookingRecipe>>> original,
+            ServerLevel serverLevel, LivingEntity entity, ItemStack food) {
+        var campfire = (CampfireBlockEntity) (Object) this;
         try (var scope = RecipeExecutionContext.open(campfire)) {
-            return original.call(stack);
-        }
-    }
-
-    @WrapMethod(method = "placeFood")
-    private boolean recipeLock$checkBeforePlacement(LivingEntity entity, ItemStack food, int cookTime,
-            Operation<Boolean> original) {
-        CampfireBlockEntity campfire = (CampfireBlockEntity) (Object) this;
-        Level level = campfire.getLevel();
-        if (level == null || level.isClientSide || !RecipeLocks.hasRules(level)) {
-            return original.call(entity, food, cookTime);
-        }
-        try (var scope = RecipeExecutionContext.open(campfire)) {
-            SingleRecipeInput input = new SingleRecipeInput(food);
-            Optional<RecipeHolder<CampfireCookingRecipe>> selected = level.getRecipeManager()
-                    .getRecipeFor(RecipeType.CAMPFIRE_COOKING, input, level)
-                    .filter(recipe -> RecipeLocks.allowed(campfire, recipe))
-                    .filter(recipe -> !(entity instanceof Player player) || RecipeLocks.allowedForPlayer(player, recipe));
-            if (selected.isEmpty()) {
-                // Both the inserter and the campfire must allow it; try other matching candidates.
-                selected = level.getRecipeManager().getAllRecipesFor(RecipeType.CAMPFIRE_COOKING).stream()
-                        .filter(recipe -> recipe.value().matches(input, level))
-                        .filter(recipe -> RecipeLocks.allowed(campfire, recipe))
-                        .filter(recipe -> !(entity instanceof Player player) || RecipeLocks.allowedForPlayer(player, recipe))
-                        .findFirst();
-            }
-            // placeFood consumes the hand stack, so authorization must precede the original call.
-            return selected.isPresent() && original.call(entity, food, selected.get().value().getCookingTime());
+            var selected = original.call(manager, type, input, level);
+            if (!RecipeLocks.hasRules(level) || !(entity instanceof Player player)
+                    || selected.isEmpty() || RecipeLocks.allowedForPlayer(player, selected.get())) return selected;
+            return manager.recipeMap().getRecipesFor(RecipeType.CAMPFIRE_COOKING, (SingleRecipeInput) input, level)
+                    .filter(recipe -> RecipeLocks.allowed(campfire, recipe) && RecipeLocks.allowedForPlayer(player, recipe))
+                    .findFirst();
         }
     }
 
     @WrapMethod(method = "cookTick")
-    private static void recipeLock$cookAsCampfire(Level level, BlockPos pos, BlockState state,
-            CampfireBlockEntity campfire, Operation<Void> original) {
+    private static void recipeLock$cookAsCampfire(ServerLevel level, BlockPos pos, BlockState state,
+            CampfireBlockEntity campfire, RecipeManager.CachedCheck<SingleRecipeInput, CampfireCookingRecipe> cache,
+            Operation<Void> original) {
         try (var scope = RecipeExecutionContext.open(campfire)) {
-            original.call(level, pos, state, campfire);
+            original.call(level, pos, state, campfire, cache);
         }
     }
 
     @WrapOperation(method = "cookTick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/item/ItemStack;isEmpty()Z"))
     private static boolean recipeLock$skipLockedFood(ItemStack stack, Operation<Boolean> original,
-            Level level, BlockPos pos, BlockState state, CampfireBlockEntity campfire) {
+            ServerLevel level, BlockPos pos, BlockState state, CampfireBlockEntity campfire,
+            RecipeManager.CachedCheck<SingleRecipeInput, CampfireCookingRecipe> cache) {
         if (original.call(stack)) {
             return true;
         }
-        if (level.isClientSide || !RecipeLocks.hasRules(level)) {
+        if (level.isClientSide() || !RecipeLocks.hasRules(level)) {
             return false;
         }
         // A plain Optional.empty at completion is unsafe here: vanilla orElse(rawInput) then
         // drops it and clears the slot. Skip the locked slot BEFORE its progress or items change.
-        return level.getRecipeManager().getRecipeFor(RecipeType.CAMPFIRE_COOKING, new SingleRecipeInput(stack), level)
+        return cache.getRecipeFor(new SingleRecipeInput(stack), level)
                 .filter(recipe -> RecipeLocks.allowed(campfire, recipe))
                 .isEmpty();
     }

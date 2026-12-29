@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import org.junit.jupiter.api.BeforeAll;
@@ -127,10 +127,10 @@ class StarResearchNodesTest {
 
     @Test
     void unboundedIterativeGraphValidationHandlesThousandsOfNodesAndDuplicateEdges() {
-        var definitions = new HashMap<ResourceLocation, StarResearchNodeRecipe>();
+        var definitions = new HashMap<Identifier, StarResearchNodeRecipe>();
         for (int index = 0; index < 2048; index++) {
-            var prerequisites = index == 0 ? new ResourceLocation[0]
-                    : new ResourceLocation[] {id("pack:node_" + (index - 1)), id("pack:node_" + (index - 1))};
+            var prerequisites = index == 0 ? new Identifier[0]
+                    : new Identifier[] {id("pack:node_" + (index - 1)), id("pack:node_" + (index - 1))};
             definitions.put(id("pack:node_" + index), node(prerequisites));
         }
         var catalog = assertDoesNotThrow(() -> StarResearchNodes.build(definitions));
@@ -166,8 +166,8 @@ class StarResearchNodesTest {
         var manager = new ReloadableRecipes();
         var custom = id("pack:custom");
         var material = id("molecularmanipulator:material");
-        manager.holders.add(new RecipeHolder<>(custom, node()));
-        manager.holders.add(new RecipeHolder<>(material, new StarResearchNodeRecipe("Override", 2, 1, List.of())));
+        manager.holders.add(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(custom), node()));
+        manager.holders.add(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(material), new StarResearchNodeRecipe("Override", 2, 1, List.of())));
         var initial = StarResearchNodes.catalog(manager, 123);
         assertSame(initial, StarResearchNodes.catalog(manager, 123));
         assertEquals(2, manager.queries, "Each access reads the cheap immutable recipe view before reusing a snapshot");
@@ -184,17 +184,17 @@ class StarResearchNodesTest {
         var other = StarResearchNodes.catalog(new ReloadableRecipes(), 124);
         assertNotSame(other, reloaded);
         assertEquals(4, manager.queries);
-        manager.holders = new ArrayList<>(List.of(new RecipeHolder<>(custom, node())));
+        manager.holders = new ArrayList<>(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(custom), node())));
         var replaced = StarResearchNodes.catalog(manager, 124);
         assertNotSame(reloaded, replaced, "replaceRecipes changes the immutable view even without a reload notification");
         assertTrue(replaced.nodes().containsKey(custom));
     }
 
-    private static StarResearchNodeRecipe node(ResourceLocation... prerequisites) {
+    private static StarResearchNodeRecipe node(Identifier... prerequisites) {
         return new StarResearchNodeRecipe("Node", 1, 0, List.of(prerequisites));
     }
 
-    private static ResourceLocation id(String id) { return ResourceLocation.parse(id); }
+    private static Identifier id(String id) { return Identifier.parse(id); }
 
     private static final class ReloadableRecipes extends RecipeManager {
         List<RecipeHolder<?>> holders = new ArrayList<>();

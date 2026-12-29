@@ -13,7 +13,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import com.atir.molecularmanipulator.client.render.EffectBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -27,7 +27,7 @@ import java.util.TimeZone;
  * Layout-aware fields rendered through the built-in molecular spectral pipeline.
  * The outer field never writes depth, so the transparent sphere cannot mask its core.
  */
-public final class MolecularCenterRenderer implements BlockEntityRenderer<MolecularCenterBlockEntity>,
+public final class MolecularCenterRenderer implements EffectBlockRenderer<MolecularCenterBlockEntity>,
         EarlyFrameGeometry.Source<MolecularCenterBlockEntity, MolecularCenterRenderer.Snapshot> {
     private static final float FIELD_RADIUS = 6.35F;
     private static final float CORE_RADIUS = 1.82F;
@@ -86,7 +86,7 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
         var visualCenter = MolecularCenterStructure.worldPoint(center.getBlockPos(), facing,
                 MolecularCenterStructure.VISUAL_CENTER_X, MolecularCenterStructure.visualCoreY(layout),
                 MolecularCenterStructure.VISUAL_CENTER_Z, center.getControllerAnchorLayout());
-        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().position();
         if (visualCenter.distanceToSqr(camera) > 96D * 96D) effectLevel = 1;
         int visualMode = center.getClientVisualMode();
         float angle = center.sampleClientVisualAngle(partialTick);
@@ -357,7 +357,7 @@ public final class MolecularCenterRenderer implements BlockEntityRenderer<Molecu
     }
 
     @Override
-    public boolean shouldRenderOffScreen(MolecularCenterBlockEntity center) {
+    public boolean shouldRenderOffScreen() {
         return true;
     }
 

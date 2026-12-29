@@ -13,7 +13,7 @@ import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +23,7 @@ public final class LanternSimulationJeiCategory
         implements IRecipeCategory<LanternSimulationJeiCategory.Acquisition> {
     public record Acquisition(ItemStack input, ItemStack output) {}
 
-    public static final RecipeType<Acquisition> TYPE = new RecipeType<>(
+    public static final IRecipeType<Acquisition> TYPE = IRecipeType.create(
             MolecularManipulator.id("lantern_simulation"), Acquisition.class);
     private final IDrawable icon;
 
@@ -37,7 +37,7 @@ public final class LanternSimulationJeiCategory
     }
 
     @Override
-    public RecipeType<Acquisition> getRecipeType() { return TYPE; }
+    public IRecipeType<Acquisition> getRecipeType() { return TYPE; }
 
     @Override
     public Component getTitle() {
@@ -55,29 +55,29 @@ public final class LanternSimulationJeiCategory
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, Acquisition recipe, IFocusGroup focuses) {
-        builder.addInputSlot(6, 24).setStandardSlotBackground().addItemStack(recipe.input())
+        builder.addInputSlot(6, 24).setStandardSlotBackground().add(recipe.input())
                 .addRichTooltipCallback((slot, tooltip) -> tooltip.add(instructions("limits")));
-        builder.addSlot(RecipeIngredientRole.CATALYST, 56, 24).addItemStack(SimulationLanternContent.stack(true))
+        builder.addSlot(RecipeIngredientRole.CRAFTING_STATION, 56, 24).add(SimulationLanternContent.stack(true))
                 .addRichTooltipCallback((slot, tooltip) -> {
                     tooltip.add(Component.translatable("jei.molecularmanipulator.lantern_simulation.activate",
                             Component.keybind("key.molecularmanipulator.close_eyes")));
                     tooltip.add(instructions("cost"));
                 });
-        builder.addOutputSlot(106, 24).setStandardSlotBackground().addItemStack(recipe.output())
+        builder.addOutputSlot(106, 24).setStandardSlotBackground().add(recipe.output())
                 .addRichTooltipCallback((slot, tooltip) -> tooltip.add(instructions("collect")));
     }
 
     @Override
     public void createRecipeExtras(IRecipeExtrasBuilder builder, Acquisition recipe, IFocusGroup focuses) {
-        builder.addRecipeArrow().setPosition(27, 23);
-        builder.addRecipeArrow().setPosition(80, 23);
+        builder.addRecipeArrowWidget().setPosition(27, 23);
+        builder.addRecipeArrowWidget().setPosition(80, 23);
         builder.addText(instructions("condition"), 82, 20).setPosition(24, 0)
                 .setTextAlignment(HorizontalAlignment.CENTER).setTextAlignment(VerticalAlignment.CENTER)
-                .setColor(0x7E7E7E);
+                .setColor(0xFF7E7E7E);
         builder.addText(Component.translatable("jei.molecularmanipulator.lantern_simulation.summary",
                         Component.keybind("key.molecularmanipulator.close_eyes")), 130, 18).setPosition(0, 44)
                 .setTextAlignment(HorizontalAlignment.CENTER).setTextAlignment(VerticalAlignment.CENTER)
-                .setColor(0x7E7E7E);
+                .setColor(0xFF7E7E7E);
     }
 
     @Override

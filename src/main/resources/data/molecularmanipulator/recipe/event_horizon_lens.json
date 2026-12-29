@@ -2,27 +2,19 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:omni_computation_glass"
-      },
+      "ingredient": "molecularmanipulator:omni_computation_glass",
       "count": 800
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:molecular_center_glass"
-      },
+      "ingredient": "molecularmanipulator:molecular_center_glass",
       "count": 800
     },
     {
-      "ingredient": {
-        "item": "ae2:quartz_vibrant_glass"
-      },
+      "ingredient": "ae2:quartz_vibrant_glass",
       "count": 800
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 200
     }
   ],

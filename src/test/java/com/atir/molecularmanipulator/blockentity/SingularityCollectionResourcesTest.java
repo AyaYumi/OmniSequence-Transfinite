@@ -15,7 +15,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -26,11 +26,7 @@ import org.junit.jupiter.api.Test;
 
 class SingularityCollectionResourcesTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final TagKey<Item> FIRST = tag("first");
@@ -40,18 +36,18 @@ class SingularityCollectionResourcesTest {
 
     @BeforeEach void bindFixtureTags() {
         savedTags = new HashMap<>();
-        BuiltInRegistries.ITEM.getTags().forEach(pair -> savedTags.put(pair.getFirst(), pair.getSecond().stream().toList()));
+        BuiltInRegistries.ITEM.getTags().forEach(pair -> savedTags.put(pair.key(), pair.stream().toList()));
         var tags = new HashMap<>(savedTags);
         tags.put(FIRST, holders(Items.IRON_INGOT, Items.GOLD_INGOT));
         tags.put(SECOND, holders(Items.GOLD_INGOT, Items.DIAMOND));
-        BuiltInRegistries.ITEM.bindTags(tags);
+        BuiltInRegistries.ITEM.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(Registries.ITEM, tags)).apply();
         serverTagsUpdated();
     }
 
     @AfterEach void restoreTags() {
         savedTags.putIfAbsent(FIRST, List.of());
         savedTags.putIfAbsent(SECOND, List.of());
-        BuiltInRegistries.ITEM.bindTags(savedTags);
+        BuiltInRegistries.ITEM.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(Registries.ITEM, savedTags)).apply();
         serverTagsUpdated();
     }
 
@@ -91,9 +87,9 @@ class SingularityCollectionResourcesTest {
         var rebound = new HashMap<>(savedTags);
         rebound.put(FIRST, holders(Items.EMERALD));
         rebound.put(SECOND, holders(Items.DIAMOND));
-        BuiltInRegistries.ITEM.bindTags(rebound);
+        BuiltInRegistries.ITEM.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(Registries.ITEM, rebound)).apply();
 
-        SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent(registries, true, true));
+        SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent.ClientPacketReceived(registries, true));
         assertSame(first, cache.get(access, configured, List.of()), "Integrated-client notification is not a server reload");
         assertEquals(lookups, access.lookups);
         serverTagsUpdated();
@@ -121,12 +117,12 @@ class SingularityCollectionResourcesTest {
     }
 
     private void serverTagsUpdated() {
-        SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent(registries, false, false));
+        SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent.ServerDataLoad(null, registries));
     }
 
     private static TagKey<Item> tag(String path) {
         return TagKey.create(Registries.ITEM,
-                ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "collection_cache_test/" + path));
+                Identifier.fromNamespaceAndPath("molecularmanipulator", "collection_cache_test/" + path));
     }
 
     private static List<Holder<Item>> holders(Item... items) {
@@ -137,9 +133,9 @@ class SingularityCollectionResourcesTest {
         private final RegistryAccess delegate;
         int lookups;
         CountingAccess(RegistryAccess delegate) { this.delegate = delegate; }
-        @Override public <E> Optional<Registry<E>> registry(ResourceKey<? extends Registry<? extends E>> key) {
+        @Override public <E> Optional<Registry<E>> lookup(ResourceKey<? extends Registry<? extends E>> key) {
             lookups++;
-            return delegate.registry(key);
+            return delegate.lookup(key);
         }
         @Override public Stream<RegistryEntry<?>> registries() { return delegate.registries(); }
     }

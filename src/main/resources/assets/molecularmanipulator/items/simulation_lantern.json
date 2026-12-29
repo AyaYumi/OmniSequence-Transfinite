@@ -1,0 +1,14 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "molecularmanipulator:lit",
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "molecularmanipulator:block/simulation_lantern_lit"
+    },
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "molecularmanipulator:item/simulation_lantern"
+    }
+  }
+}

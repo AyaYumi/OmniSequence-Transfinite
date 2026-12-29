@@ -1,5 +1,8 @@
 package com.atir.molecularmanipulator.building;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.ListTag;
 import java.io.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -68,62 +71,62 @@ public final class BuildingArchiveStore {
     }
     public CompoundTag readIndex(UUID id) throws IOException {
         var index = localNbt(directory(id).resolve("index.nbt"));
-        if (index.getInt("format") != FORMAT || !index.contains("entries", Tag.TAG_LIST)) throw new IOException("Unsupported or incomplete building archive index");
+        if (index.getIntOr("format", 0) != FORMAT || !(index.get("entries") instanceof ListTag)) throw new IOException("Unsupported or incomplete building archive index");
         var positions = new HashSet<Long>();
-        for (var element : index.getList("entries", Tag.TAG_COMPOUND)) {
+        for (var element : index.getListOrEmpty("entries")) {
             var entry = (CompoundTag) element;
-            if (!entry.contains("offset", Tag.TAG_LONG) || !entry.contains("state", Tag.TAG_COMPOUND)
-                    || !positions.add(entry.getLong("offset"))) throw new IOException("Invalid or duplicate archived block position");
-            if (entry.contains("chunks") && (entry.getLong("bytes") <= 0
-                    || entry.getInt("chunks") != Math.ceilDiv(entry.getLong("bytes"), CHUNK_BYTES))) throw new IOException("Invalid native byte chunk index");
+            if (!(entry.get("offset") instanceof LongTag) || !(entry.get("state") instanceof CompoundTag)
+                    || !positions.add(entry.getLongOr("offset", 0L))) throw new IOException("Invalid or duplicate archived block position");
+            if (entry.contains("chunks") && (entry.getLongOr("bytes", 0L) <= 0
+                    || entry.getIntOr("chunks", 0) != Math.ceilDiv(entry.getLongOr("bytes", 0L), CHUNK_BYTES))) throw new IOException("Invalid native byte chunk index");
         }
         return index;
     }
     public List<Entry> readLayout(UUID id, HolderLookup.Provider registries) throws IOException {
-        var descriptors = readIndex(id).getList("entries", Tag.TAG_COMPOUND);
+        var descriptors = readIndex(id).getListOrEmpty("entries");
         var entries = new ArrayList<Entry>(descriptors.size());
-        for (int i = 0; i < descriptors.size(); i++) entries.add(decode(descriptors.getCompound(i), registries, null));
+        for (int i = 0; i < descriptors.size(); i++) entries.add(decode(descriptors.getCompoundOrEmpty(i), registries, null));
         return List.copyOf(entries);
     }
     public Entry readEntry(UUID id, int index, HolderLookup.Provider registries) throws IOException {
-        var entries = readIndex(id).getList("entries", Tag.TAG_COMPOUND);
+        var entries = readIndex(id).getListOrEmpty("entries");
         if (index < 0 || index >= entries.size()) throw new IndexOutOfBoundsException(index);
-        return readEntry(id, index, entries.getCompound(index), registries);
+        return readEntry(id, index, entries.getCompoundOrEmpty(index), registries);
     }
     public Entry readEntry(UUID id, int index, CompoundTag descriptor, HolderLookup.Provider registries) throws IOException {
         CompoundTag data = null;
-        int count = descriptor.getInt("chunks");
+        int count = descriptor.getIntOr("chunks", 0);
         if (count > 0) {
             var chunks = new ChunkInput(directory(id), index, count);
             try (var input = new DataInputStream(chunks)) {
                 data = NbtIo.read(input, NbtAccounter.unlimitedHeap());
-                if (chunks.read() != -1 || chunks.total != descriptor.getLong("bytes")) throw new IOException("Native block entity byte length differs from its index");
+                if (chunks.read() != -1 || chunks.total != descriptor.getLongOr("bytes", 0L)) throw new IOException("Native block entity byte length differs from its index");
             }
         }
         return decode(descriptor, registries, data);
     }
     private static Entry decode(CompoundTag descriptor, HolderLookup.Provider registries, CompoundTag data) {
-        return new Entry(BlockPos.of(descriptor.getLong("offset")), NbtUtils.readBlockState(
-                registries.lookupOrThrow(Registries.BLOCK), descriptor.getCompound("state")), data);
+        return new Entry(BlockPos.of(descriptor.getLongOr("offset", 0L)), NbtUtils.readBlockState(
+                registries.lookupOrThrow(Registries.BLOCK), descriptor.getCompoundOrEmpty("state")), data);
     }
     /** Detail access is explicit and bounded; callers choose one page instead of loading the whole building. */
     public List<Entry> readPage(UUID id, int page, HolderLookup.Provider registries) throws IOException {
-        var descriptors = readIndex(id).getList("entries", Tag.TAG_COMPOUND);
+        var descriptors = readIndex(id).getListOrEmpty("entries");
         if (page < 0 || page >= Math.ceilDiv(descriptors.size(), PAGE_ENTRIES)) throw new IndexOutOfBoundsException(page);
         var result = new ArrayList<Entry>();
         for (int i = page * PAGE_ENTRIES; i < Math.min(descriptors.size(), (page + 1) * PAGE_ENTRIES); i++)
-            result.add(readEntry(id, i, descriptors.getCompound(i), registries));
+            result.add(readEntry(id, i, descriptors.getCompoundOrEmpty(i), registries));
         return result;
     }
     public List<Entry> readSnapshot(UUID id, HolderLookup.Provider registries) throws IOException {
-        var descriptors = readIndex(id).getList("entries", Tag.TAG_COMPOUND);
+        var descriptors = readIndex(id).getListOrEmpty("entries");
         var result = new ArrayList<Entry>(descriptors.size());
-        for (int i = 0; i < descriptors.size(); i++) result.add(readEntry(id, i, descriptors.getCompound(i), registries));
+        for (int i = 0; i < descriptors.size(); i++) result.add(readEntry(id, i, descriptors.getCompoundOrEmpty(i), registries));
         return result;
     }
     public CompoundTag readManifest(UUID id) throws IOException {
         var manifest = localNbt(directory(id).resolve("manifest.nbt"));
-        if (manifest.getInt("archive_format") != FORMAT) throw new IOException("Unsupported building archive format");
+        if (manifest.getIntOr("archive_format", 0) != FORMAT) throw new IOException("Unsupported building archive format");
         return manifest;
     }
     public void writeManifest(UUID id, CompoundTag manifest) throws IOException {

@@ -8,27 +8,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:wireless_connect"
-      },
+      "ingredient": "extendedae:wireless_connect",
       "count": 1
     },
     {
-      "ingredient": {
-        "tag": "ae2:smart_cable"
-      },
+      "ingredient": "#ae2:smart_cable",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:quantum_link"
-      },
+      "ingredient": "ae2:quantum_link",
       "count": 1
     }
   ],
@@ -39,6 +31,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

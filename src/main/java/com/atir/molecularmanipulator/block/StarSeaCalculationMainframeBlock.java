@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.server.level.ServerLevel;
 import com.atir.molecularmanipulator.blockentity.StarSeaCalculationMainframeBlockEntity;
 import com.atir.molecularmanipulator.building.BuildingTransfer;
 import com.atir.molecularmanipulator.registry.StarSeaCalculationContent;
@@ -40,8 +41,8 @@ public final class StarSeaCalculationMainframeBlock extends Block implements Ent
     public static final IntegerProperty PART = IntegerProperty.create("part", 0,
             StarSeaCalculationGeometry.PART_COUNT - 1);
 
-    public StarSeaCalculationMainframeBlock() {
-        super(Properties.of().strength(4F, 12F).requiresCorrectToolForDrops().sound(SoundType.METAL)
+    public StarSeaCalculationMainframeBlock(Properties properties) {
+        super(properties.strength(4F, 12F).requiresCorrectToolForDrops().sound(SoundType.METAL)
                 .noOcclusion().pushReaction(PushReaction.BLOCK));
         registerDefaultState(defaultBlockState().setValue(PART, CORE_PART)
                 .setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH));
@@ -157,7 +158,7 @@ public final class StarSeaCalculationMainframeBlock extends Block implements Ent
         if (!level.isClientSide() && level.getBlockEntity(corePosition(pos, state)) instanceof StarSeaCalculationMainframeBlockEntity core) {
             core.showStatus(player);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -172,24 +173,23 @@ public final class StarSeaCalculationMainframeBlock extends Block implements Ent
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
-        if (!level.isClientSide() && !level.restoringBlockSnapshots && !state.is(next.getBlock())) {
-            var origin = corePosition(pos, state);
-            var facing = state.getValue(HorizontalDirectionalBlock.FACING);
-            if (state.getValue(PART) == CORE_PART) {
-                for (int part = 0; part < StarSeaCalculationGeometry.PART_COUNT; part++) {
-                    if (part == CORE_PART) continue;
-                    var target = origin.offset(StarSeaCalculationGeometry.offset(part, facing));
-                    // Removal may touch up to four chunks; resolve them now rather than leave orphan members.
-                    var member = level.getBlockState(target);
-                    if (member.is(this) && member.getValue(PART) == part
-                            && member.getValue(HorizontalDirectionalBlock.FACING) == facing) level.removeBlock(target, false);
-                }
-            } else if (ownsCore(level, origin, facing)) {
-                level.destroyBlock(origin, true);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moving) {
+        if (level.restoringBlockSnapshots) return;
+        var origin = corePosition(pos, state);
+        var facing = state.getValue(HorizontalDirectionalBlock.FACING);
+        if (state.getValue(PART) == CORE_PART) {
+            for (int part = 0; part < StarSeaCalculationGeometry.PART_COUNT; part++) {
+                if (part == CORE_PART) continue;
+                var target = origin.offset(StarSeaCalculationGeometry.offset(part, facing));
+                // Removal may touch up to four chunks; resolve them now rather than leave orphan members.
+                var member = level.getBlockState(target);
+                if (member.is(this) && member.getValue(PART) == part
+                        && member.getValue(HorizontalDirectionalBlock.FACING) == facing) level.removeBlock(target, false);
             }
+        } else if (ownsCore(level, origin, facing)) {
+            level.destroyBlock(origin, true);
         }
-        super.onRemove(state, level, pos, next, moving);
+        super.affectNeighborsAfterRemoval(state, level, pos, moving);
     }
 
     private boolean ownsCore(Level level, BlockPos pos, Direction facing) {
@@ -222,10 +222,10 @@ public final class StarSeaCalculationMainframeBlock extends Block implements Ent
     }
 
     @Override
-    public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) { return Shapes.empty(); }
+    public VoxelShape getOcclusionShape(BlockState state) { return Shapes.empty(); }
 
     @Override
-    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) { return 0; }
+    public int getLightDampening(BlockState state) { return 0; }
 
     @Override
     public BlockState rotate(BlockState state, Rotation rotation) {

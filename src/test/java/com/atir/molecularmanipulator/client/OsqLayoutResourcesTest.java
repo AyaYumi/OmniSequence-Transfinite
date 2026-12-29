@@ -335,8 +335,8 @@ class OsqLayoutResourcesTest {
                     .asList().stream().map(e->e.getAsJsonObject()).toList();
             String owner=name.equals("seq_autocrafter")?"tool2":"tool1";
             var button=entries.stream().filter(e->e.has("id")&&owner.equals(e.get("id").getAsString())).findFirst().orElseThrow();
-            assertSame(appeng.client.gui.Icon.INSCRIBER_SEPARATE_SIDES,
-                    appeng.client.gui.Icon.valueOf(button.get("ae_icon").getAsString()));
+            assertSame(appeng.util.Icon.INSCRIBER_SEPARATE_SIDES,
+                    appeng.util.Icon.valueOf(button.get("ae_icon").getAsString()));
             assertFalse(entries.stream().anyMatch(e->e.has("owner")&&owner.equals(e.get("owner").getAsString())),
                     "Never overlay a generated approximation on AE2's native icon");
         }

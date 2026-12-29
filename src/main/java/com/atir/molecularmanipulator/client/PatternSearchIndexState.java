@@ -4,13 +4,10 @@ import com.atir.molecularmanipulator.network.PatternSearchIndexChunk;
 import com.atir.molecularmanipulator.network.PatternSearchIndexEntry;
 import java.util.ArrayList;
 import java.util.List;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 /**
  * Client-side accumulator for ordered pattern-search index chunks.
  */
-@OnlyIn(Dist.CLIENT)
 public final class PatternSearchIndexState {
     private final List<PatternSearchIndexEntry> entries = new ArrayList<>();
     private int containerId = -1;

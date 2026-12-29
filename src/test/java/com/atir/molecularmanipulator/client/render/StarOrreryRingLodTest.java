@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import java.util.HashSet;
+import net.neoforged.neoforge.client.model.quad.BakedNormals;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -36,11 +37,9 @@ class StarOrreryRingLodTest {
             double radius = StarOrreryLayout.radius(ring);
             var edges = new HashSet<java.util.List<Vector3f>>();
             for (var quad : quads) {
-                int[] data = quad.getVertices();
                 var p = new Vector3f[4];
                 for (int i = 0; i < 4; i++) {
-                    p[i] = new Vector3f(Float.intBitsToFloat(data[i*8]), Float.intBitsToFloat(data[i*8+1]),
-                            Float.intBitsToFloat(data[i*8+2]));
+                    p[i] = new Vector3f(quad.position(i));
                     assertEquals(.14, Math.abs(Math.hypot(p[i].x, p[i].z) - radius), 1e-5);
                     assertTrue(Math.abs(p[i].y) <= StarOrreryEffects.BELT_RIM_HALF_HEIGHT);
                 }
@@ -49,7 +48,7 @@ class StarOrreryRingLodTest {
                     if (!edges.remove(java.util.List.of(b, a))) assertTrue(edges.add(java.util.List.of(a, b)));
                 }
                 var normal = new Vector3f(p[1]).sub(p[0]).cross(new Vector3f(p[2]).sub(p[0])).normalize();
-                var encoded = new Vector3f((byte) data[7], (byte) (data[7] >> 8), (byte) (data[7] >> 16)).normalize();
+                var encoded = BakedNormals.unpack(quad.bakedNormals().normal(0), null).normalize();
                 assertTrue(normal.dot(encoded) > .999F);
                 var radial = new Vector3f(p[0].x, 0, p[0].z);
                 assertTrue(Math.abs(normal.y) > .5F ? normal.y * p[0].y > 0 : normal.dot(radial) * (radial.length() - radius) > 0);

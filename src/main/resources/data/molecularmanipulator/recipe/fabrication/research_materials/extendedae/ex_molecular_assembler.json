@@ -8,33 +8,23 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:molecular_assembler"
-      },
+      "ingredient": "ae2:molecular_assembler",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "tag": "c:dusts/fluix"
-      },
+      "ingredient": "#c:dusts/fluix",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:engineering_processor"
-      },
+      "ingredient": "ae2:engineering_processor",
       "count": 3
     },
     {
-      "ingredient": {
-        "item": "ae2:speed_card"
-      },
+      "ingredient": "ae2:speed_card",
       "count": 1
     }
   ],
@@ -45,6 +35,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

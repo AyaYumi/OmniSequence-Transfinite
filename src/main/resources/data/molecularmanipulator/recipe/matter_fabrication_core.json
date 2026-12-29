@@ -7,15 +7,9 @@
     "PFP"
   ],
   "key": {
-    "P": {
-      "item": "ae2:engineering_processor"
-    },
-    "F": {
-      "item": "ae2:fluix_block"
-    },
-    "E": {
-      "item": "ae2:energy_cell"
-    }
+    "P": "ae2:engineering_processor",
+    "F": "ae2:fluix_block",
+    "E": "ae2:energy_cell"
   },
   "result": {
     "id": "molecularmanipulator:matter_fabrication_core",

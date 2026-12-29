@@ -19,8 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AelisApiIntegrationTest {
     static {
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private boolean previousAelisEnabled;

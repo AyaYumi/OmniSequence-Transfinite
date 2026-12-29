@@ -4,17 +4,14 @@ import com.atir.molecularmanipulator.MolecularManipulator;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
 public final class CachedBlockOutlineRenderer {
@@ -24,29 +21,28 @@ public final class CachedBlockOutlineRenderer {
     private CachedBlockOutlineRenderer() {}
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void render(RenderHighlightEvent.Block event) {
-        var level = Minecraft.getInstance().level;
-        if (level == null) return;
-        var pos = event.getTarget().getBlockPos();
-        var state = level.getBlockState(pos);
+    public static void render(ExtractBlockOutlineRenderStateEvent event) {
+        var level = event.getLevel();
+        var pos = event.getBlockPos();
+        var state = event.getBlockState();
         if (!BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals(MolecularManipulator.MOD_ID)
                 || state.isAir() || !level.getWorldBorder().isWithinBounds(pos)) return;
 
-        var camera = event.getCamera();
-        var shape = state.getShape(level, pos, CollisionContext.of(camera.getEntity()));
+        var shape = state.getShape(level, pos, event.getCollisionContext());
         if (shape != cachedShape) {
             cachedEdges = buildEdges(shape);
             cachedShape = shape;
         }
 
-        var cameraPos = camera.getPosition();
-        double offsetX = pos.getX() - cameraPos.x;
-        double offsetY = pos.getY() - cameraPos.y;
-        double offsetZ = pos.getZ() - cameraPos.z;
-        var pose = event.getPoseStack().last();
-        var consumer = event.getMultiBufferSource().getBuffer(RenderType.lines());
-        for (var edge : cachedEdges) edge.render(pose, consumer, offsetX, offsetY, offsetZ);
-        event.setCanceled(true);
+        var edges = cachedEdges;
+        event.addCustomRenderer((outline, buffers, poses, translucent, scene) -> {
+            if (outline.isTranslucent() != translucent) return true;
+            var camera = scene.cameraRenderState.pos;
+            var consumer = buffers.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.lines());
+            for (var edge : edges) edge.render(poses.last(), consumer, pos.getX() - camera.x,
+                    pos.getY() - camera.y, pos.getZ() - camera.z);
+            return true;
+        });
     }
 
     private static Edge[] buildEdges(VoxelShape shape) {
@@ -67,9 +63,9 @@ public final class CachedBlockOutlineRenderer {
         private void render(PoseStack.Pose pose, VertexConsumer consumer,
                 double offsetX, double offsetY, double offsetZ) {
             consumer.addVertex(pose, (float) (startX + offsetX), (float) (startY + offsetY), (float) (startZ + offsetZ))
-                    .setColor(0F, 0F, 0F, .4F).setNormal(pose, normalX, normalY, normalZ);
+                    .setColor(0F, 0F, 0F, .4F).setNormal(pose, normalX, normalY, normalZ).setLineWidth(2F);
             consumer.addVertex(pose, (float) (endX + offsetX), (float) (endY + offsetY), (float) (endZ + offsetZ))
-                    .setColor(0F, 0F, 0F, .4F).setNormal(pose, normalX, normalY, normalZ);
+                    .setColor(0F, 0F, 0F, .4F).setNormal(pose, normalX, normalY, normalZ).setLineWidth(2F);
         }
     }
 }

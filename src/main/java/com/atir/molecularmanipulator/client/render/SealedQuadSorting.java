@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
+import com.mojang.blaze3d.vertex.CompactVectorArray;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -24,7 +25,7 @@ import org.lwjgl.system.MemoryUtil;
 public final class SealedQuadSorting {
     private static final int MAX_CACHED_QUADS = 65536;
     private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
-    private static final ThreadLocal<Vector3f[]> WORKER_CENTROIDS = ThreadLocal.withInitial(() -> new Vector3f[0]);
+    private static final ThreadLocal<CompactVectorArray> WORKER_CENTROIDS = new ThreadLocal<>();
 
     private SealedQuadSorting() {}
 
@@ -45,7 +46,7 @@ public final class SealedQuadSorting {
     private static MeshData.SortState capture(ByteBuffer vertices, MeshData.DrawState draw, int quads, float[] positions,
             boolean publishState) {
         int stride = draw.format().getVertexSize();
-        var centroids = publishState ? new Vector3f[quads] : null;
+        var centroids = publishState ? new CompactVectorArray(quads) : null;
         long start = MemoryUtil.memAddress(vertices);
         for (int quad = 0; quad < quads; quad++) {
             long first = start + (long) quad * stride * 4;
@@ -53,7 +54,7 @@ public final class SealedQuadSorting {
             float x = (MemoryUtil.memGetFloat(first) + MemoryUtil.memGetFloat(opposite)) / 2F;
             float y = (MemoryUtil.memGetFloat(first + 4) + MemoryUtil.memGetFloat(opposite + 4)) / 2F;
             float z = (MemoryUtil.memGetFloat(first + 8) + MemoryUtil.memGetFloat(opposite + 8)) / 2F;
-            if (publishState) centroids[quad] = new Vector3f(x, y, z);
+            if (publishState) centroids.set(quad, x, y, z);
             if (positions != null) {
                 positions[quad * 3] = x;
                 positions[quad * 3 + 1] = y;
@@ -124,7 +125,7 @@ public final class SealedQuadSorting {
 
     /** Conservative charge includes both centroid representations, sorting scratch and native indices. */
     static long reservationBytes(MeshData.SortState state) {
-        return reservationBytes(state.centroids().length, state.indexType());
+        return reservationBytes(state.centroids().size(), state.indexType());
     }
 
     static long reservationBytes(int quads, VertexFormat.IndexType type) {
@@ -134,29 +135,26 @@ public final class SealedQuadSorting {
     private record Snapshot(float[] positions, int count, VertexFormat.IndexType type, VertexSorting sorting) {
         static Snapshot copy(MeshData.SortState state, VertexSorting sorting) {
             var source = state.centroids();
-            float[] positions = new float[Math.multiplyExact(source.length, 3)];
-            for (int index = 0; index < source.length; index++) {
-                var value = source[index];
+            float[] positions = new float[Math.multiplyExact(source.size(), 3)];
+            for (int index = 0; index < source.size(); index++) {
+                var value = source.get(index, new Vector3f());
                 positions[index * 3] = value.x;
                 positions[index * 3 + 1] = value.y;
                 positions[index * 3 + 2] = value.z;
             }
-            return new Snapshot(positions, source.length, state.indexType(), sorting);
+            return new Snapshot(positions, source.size(), state.indexType(), sorting);
         }
 
-        private Vector3f[] workerCentroids() {
+        private CompactVectorArray workerCentroids() {
             boolean reusable = count <= MAX_CACHED_QUADS && GpuEffectSorting.asyncSafe(sorting);
-            var cached = reusable ? WORKER_CENTROIDS.get() : null;
-            var values = cached == null ? new Vector3f[count]
-                    : cached.length == count ? cached : Arrays.copyOf(cached, count);
-            int initialized = cached == null ? 0 : Math.min(count, cached.length);
-            for (int index = 0; index < initialized; index++) {
-                values[index].set(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+            var values = reusable ? WORKER_CENTROIDS.get() : null;
+            if (values == null || values.size() != count) {
+                values = new CompactVectorArray(count);
+                if (reusable) WORKER_CENTROIDS.set(values);
             }
-            for (int index = initialized; index < count; index++) {
-                values[index] = new Vector3f(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+            for (int index = 0; index < count; index++) {
+                values.set(index, positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
             }
-            if (reusable && count > cached.length) WORKER_CENTROIDS.set(values);
             return values;
         }
 

@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.crafting;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -346,7 +347,7 @@ public final class OmniExactCraftingState {
         if (outputProgress != null) result.putString("outputRemaining", outputProgress.remaining().toString());
         var tasks = new ListTag();
         remaining.forEach((definition, amount) -> {
-            var entry = definition.toTagGeneric(registries);
+            var entry = TagIo.writeKey(registries, definition);
             entry.putString(AMOUNT_TAG, amount.toString());
             tasks.add(entry);
         });
@@ -354,29 +355,29 @@ public final class OmniExactCraftingState {
 
         var keys = new ListTag();
         for (var key : infiniteKeys) {
-            keys.add(key.toTagGeneric(registries));
+            keys.add(TagIo.writeKey(registries, key));
         }
         result.put(INFINITE_KEYS_TAG, keys);
 
         var outputCredits = new ListTag();
         uncreditedOutputs.forEach((key, amount) -> {
-            var entry = key.toTagGeneric(registries);
+            var entry = TagIo.writeKey(registries, key);
             entry.putString(AMOUNT_TAG, amount.toString());
             outputCredits.add(entry);
         });
         result.put(OUTPUT_CREDITS_TAG, outputCredits);
         var completed = new ListTag();
         completedOutputs.forEach((key, amount) -> {
-            var entry = key.toTagGeneric(registries);
+            var entry = TagIo.writeKey(registries, key);
             entry.putString(AMOUNT_TAG, amount.toString()); completed.add(entry);
         });
         result.put("completedOutputs", completed);
         var batches = new ListTag();
         lastBatches.forEach((key, batch) -> {
-            var entry = key.toTagGeneric(registries); entry.putString("amount", batch.outputAmount().toString());
+            var entry = TagIo.writeKey(registries, key); entry.putString("amount", batch.outputAmount().toString());
             var inputs = new ListTag();
             batch.inputs().forEach((inputKey, amount) -> {
-                var input = inputKey.toTagGeneric(registries); input.putString("amount", amount.toString()); inputs.add(input);
+                var input = TagIo.writeKey(registries, inputKey); input.putString("amount", amount.toString()); inputs.add(input);
             });
             entry.put("inputs", inputs); batches.add(entry);
         });
@@ -388,67 +389,67 @@ public final class OmniExactCraftingState {
             CompoundTag tag, HolderLookup.Provider registries) {
         Objects.requireNonNull(tag, "tag");
         var remaining = new LinkedHashMap<AEItemKey, BigInteger>();
-        var tasks = tag.getList(TASKS_TAG, Tag.TAG_COMPOUND);
+        var tasks = tag.getListOrEmpty(TASKS_TAG);
         for (int i = 0; i < tasks.size(); i++) {
-            var entry = tasks.getCompound(i);
-            var key = AEKey.fromTagGeneric(registries, entry);
+            var entry = tasks.getCompoundOrEmpty(i);
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
             if (!(key instanceof AEItemKey definition)
-                    || !entry.contains(AMOUNT_TAG, Tag.TAG_STRING)) {
+                    || !entry.getString(AMOUNT_TAG).isPresent()) {
                 throw new IllegalArgumentException("Invalid exact crafting task tag");
             }
-            var amount = new BigInteger(entry.getString(AMOUNT_TAG));
+            var amount = new BigInteger(entry.getStringOr(AMOUNT_TAG, ""));
             if (amount.signum() <= 0 || remaining.putIfAbsent(definition, amount) != null) {
                 throw new IllegalArgumentException("Invalid exact crafting task amount");
             }
         }
         var infiniteKeys = new LinkedHashSet<AEKey>();
-        var keys = tag.getList(INFINITE_KEYS_TAG, Tag.TAG_COMPOUND);
+        var keys = tag.getListOrEmpty(INFINITE_KEYS_TAG);
         for (int i = 0; i < keys.size(); i++) {
-            var key = AEKey.fromTagGeneric(registries, keys.getCompound(i));
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, keys.getCompoundOrEmpty(i)));
             if (key == null) {
                 throw new IllegalArgumentException("Invalid infinite crafting key tag");
             }
             infiniteKeys.add(key);
         }
         var state = new OmniExactCraftingState(remaining, infiniteKeys);
-        var outputCredits = tag.getList(OUTPUT_CREDITS_TAG, Tag.TAG_COMPOUND);
+        var outputCredits = tag.getListOrEmpty(OUTPUT_CREDITS_TAG);
         for (int i = 0; i < outputCredits.size(); i++) {
-            var entry = outputCredits.getCompound(i);
-            var key = AEKey.fromTagGeneric(registries, entry);
-            if (key == null || !entry.contains(AMOUNT_TAG, Tag.TAG_STRING)) {
+            var entry = outputCredits.getCompoundOrEmpty(i);
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
+            if (key == null || !entry.getString(AMOUNT_TAG).isPresent()) {
                 throw new IllegalArgumentException("Invalid exact output credit tag");
             }
-            var amount = new BigInteger(entry.getString(AMOUNT_TAG));
+            var amount = new BigInteger(entry.getStringOr(AMOUNT_TAG, ""));
             if (amount.signum() <= 0
                     || state.uncreditedOutputs.putIfAbsent(key, amount) != null) {
                 throw new IllegalArgumentException("Invalid exact output credit amount");
             }
         }
-        if (tag.contains("outputRemaining", Tag.TAG_STRING)) state.setOutputRemaining(new BigInteger(tag.getString("outputRemaining")));
-        var completed = tag.getList("completedOutputs", Tag.TAG_COMPOUND);
+        if (tag.getString("outputRemaining").isPresent()) state.setOutputRemaining(new BigInteger(tag.getStringOr("outputRemaining", "")));
+        var completed = tag.getListOrEmpty("completedOutputs");
         for (int i = 0; i < completed.size(); i++) {
-            var entry = completed.getCompound(i);
-            var key = AEKey.fromTagGeneric(registries, entry);
-            var amount = new BigInteger(entry.getString(AMOUNT_TAG));
+            var entry = completed.getCompoundOrEmpty(i);
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
+            var amount = new BigInteger(entry.getStringOr(AMOUNT_TAG, ""));
             if (key == null || amount.signum() <= 0 || state.completedOutputs.putIfAbsent(key, amount) != null) {
                 throw new IllegalArgumentException("Invalid completed output tag");
             }
         }
-        var batches = tag.getList("lastBatches", Tag.TAG_COMPOUND);
+        var batches = tag.getListOrEmpty("lastBatches");
         for (int i = 0; i < batches.size(); i++) {
-            var entry = batches.getCompound(i);
-            var key = AEKey.fromTagGeneric(registries, entry);
+            var entry = batches.getCompoundOrEmpty(i);
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
             var inputs = new LinkedHashMap<AEKey, BigInteger>();
-            var inputTags = entry.getList("inputs", Tag.TAG_COMPOUND);
+            var inputTags = entry.getListOrEmpty("inputs");
             for (int j = 0; j < inputTags.size(); j++) {
-                var input = inputTags.getCompound(j);
-                var inputKey = AEKey.fromTagGeneric(registries, input);
-                if (inputKey == null || inputs.putIfAbsent(inputKey, new BigInteger(input.getString("amount"))) != null) {
+                var input = inputTags.getCompoundOrEmpty(j);
+                var inputKey = AEKey.fromTagGeneric(TagIo.input(registries, input));
+                if (inputKey == null || inputs.putIfAbsent(inputKey, new BigInteger(input.getStringOr("amount", ""))) != null) {
                     throw new IllegalArgumentException("Invalid saved batch input");
                 }
             }
             if (key == null || state.lastBatches.putIfAbsent(key, new com.appliedenhancements.api.AelisCraftingBatch(
-                    new BigInteger(entry.getString("amount")), inputs)) != null) throw new IllegalArgumentException("Invalid saved batch");
+                    new BigInteger(entry.getStringOr("amount", "")), inputs)) != null) throw new IllegalArgumentException("Invalid saved batch");
         }
         return state;
     }

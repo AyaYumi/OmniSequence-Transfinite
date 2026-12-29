@@ -2,7 +2,7 @@ package com.atir.molecularmanipulator.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
@@ -48,7 +48,7 @@ class SingularityShaderVerticesTest {
             assertEquals(uvs[i][0], v.u(), 0F);
             assertEquals(uvs[i][1], v.v(), 0F);
             assertEquals(OverlayTexture.NO_OVERLAY, v.overlay());
-            assertEquals(LightTexture.FULL_BRIGHT, v.light());
+            assertEquals(LightCoordsUtil.FULL_BRIGHT, v.light());
             assertNormal(v, 0, 0, 1);
         }
     }
@@ -169,6 +169,9 @@ class SingularityShaderVerticesTest {
             return this;
         }
 
+        @Override public VertexConsumer setColor(int color) {
+            return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+        }
         @Override public VertexConsumer setColor(int r, int g, int b, int a) {
             assertEquals(0, mask & 2, "Color supplied twice");
             color = a << 24 | r << 16 | g << 8 | b; mask |= 2;
@@ -193,6 +196,7 @@ class SingularityShaderVerticesTest {
             return this;
         }
 
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         @Override public VertexConsumer setNormal(float nx, float ny, float nz) {
             assertEquals(31, mask, "A complete vertex must reach the normal last");
             vertices.add(new Vertex(x, y, z, color, u, v, overlay, light, nx, ny, nz));
@@ -214,6 +218,10 @@ class SingularityShaderVerticesTest {
             if (colors != null) colors.addVertex(x, y, z);
             attributes = 1; return this;
         }
+        @Override public VertexConsumer setColor(int color) {
+            return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+        }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         public VertexConsumer setColor(int r, int g, int b, int a) {
             if (colors != null) colors.setColor(r, g, b, a);
             attributes |= 2; return this;

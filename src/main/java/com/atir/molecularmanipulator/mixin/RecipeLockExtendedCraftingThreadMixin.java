@@ -12,26 +12,24 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingInput;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
-import org.spongepowered.asm.mixin.injection.Group;
 
 /** Shared executor for ExtendedAE's extended molecular assembler and matrix craft core. */
 @Mixin(targets = "com.glodblock.github.extendedae.common.me.CraftingThread", remap = false)
 public abstract class RecipeLockExtendedCraftingThreadMixin {
-    @Shadow @Final private AEBaseBlockEntity host;
+    @Shadow @Final protected AEBaseBlockEntity host;
     @Shadow @Final protected AppEngInternalInventory gridInv;
     @Shadow protected IMolecularAssemblerSupportedPattern myPlan;
     @Shadow private ItemStack myPattern;
-    @Shadow private boolean isAwake;
+    @Shadow protected boolean isAwake;
 
     @Unique private static final String recipeLock$ADMITTED_CRAFT = "molecularmanipulator:admitted_craft";
     @Unique private IMolecularAssemblerSupportedPattern recipeLock$admittedPlan;
@@ -41,7 +39,7 @@ public abstract class RecipeLockExtendedCraftingThreadMixin {
     private boolean recipeLock$beforeAccept(IPatternDetails pattern, KeyCounter[] inputs, Direction side,
             Operation<Boolean> original) {
         var level = this.host.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return false;
         }
         if (RecipeLocks.hasRules(level) && !RecipeLocks.allowedPattern(this.host, pattern)) {
@@ -62,7 +60,7 @@ public abstract class RecipeLockExtendedCraftingThreadMixin {
     private TickRateModulation recipeLock$beforeCachedExecution(int cards, int elapsed,
             Operation<TickRateModulation> original) {
         var level = this.host.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return TickRateModulation.SLEEP;
         }
         if (this.recipeLock$admittedPlan != this.myPlan) {
@@ -85,59 +83,38 @@ public abstract class RecipeLockExtendedCraftingThreadMixin {
         }
     }
 
-    // ExtendedAE 2.2.43 dispatches completion through onCraftingDone instead of calling assemblePattern here.
-    // Intercept the virtual call in tick, including matrix completions that use cached output.
-    @Group(name = "recipeLock$completion", min = 1, max = 1)
+    // Matrix threads can use cached output, bypassing assemblePattern inside this virtual call.
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",
-            target = "Lcom/glodblock/github/extendedae/common/me/CraftingThread;assemblePattern(Lnet/minecraft/world/item/crafting/CraftingInput;)Lnet/minecraft/world/item/ItemStack;"),
-            require = 0, expect = 0)
-    private ItemStack recipeLock$consumeAdmission(@Coerce Object thread, CraftingInput input, Operation<ItemStack> original) {
-        try {
-            return original.call(thread, input);
-        } finally {
-            this.recipeLock$clearConsumedAdmission();
-        }
-    }
-
-    @Group(name = "recipeLock$completion", min = 1, max = 1)
-    @WrapOperation(method = "tick", at = @At(value = "INVOKE",
-            target = "Lcom/glodblock/github/extendedae/common/me/CraftingThread;onCraftingDone()Lappeng/api/networking/ticking/TickRateModulation;"),
-            require = 0, expect = 0)
+            target = "Lcom/glodblock/github/extendedae/common/me/CraftingThread;onCraftingDone()Lappeng/api/networking/ticking/TickRateModulation;"))
     private TickRateModulation recipeLock$consumeAdmissionOnCompletion(@Coerce Object thread,
             Operation<TickRateModulation> original) {
         try {
             return original.call(thread);
         } finally {
-            this.recipeLock$clearConsumedAdmission();
+            this.recipeLock$admittedPlan = null;
+            this.recipeLock$restoringAdmission = ItemStack.EMPTY;
+            this.host.saveChanges();
         }
     }
 
-    @Unique
-    private void recipeLock$clearConsumedAdmission() {
-        this.recipeLock$admittedPlan = null;
-        this.recipeLock$restoringAdmission = ItemStack.EMPTY;
-        this.host.saveChanges();
-    }
-
     @WrapMethod(method = "writeNBT")
-    private CompoundTag recipeLock$writeAdmission(HolderLookup.Provider registries, Operation<CompoundTag> original) {
+    private void recipeLock$writeAdmission(ValueOutput data, Operation<Void> original) {
         this.recipeLock$bindRestoredAdmission();
-        var data = original.call(registries);
+        original.call(data);
         var pattern = this.recipeLock$admittedPlan != null && this.recipeLock$admittedPlan == this.myPlan
                 ? this.myPlan.getDefinition().toStack() : this.recipeLock$restoringAdmission;
         if (!pattern.isEmpty() && this.gridInv.getStackInSlot(9).isEmpty()) {
             // Stored inside this thread's native #ctN/myPlan tag; the host saves its input grid alongside it.
-            data.put(recipeLock$ADMITTED_CRAFT, pattern.save(registries));
+            data.store(recipeLock$ADMITTED_CRAFT, ItemStack.CODEC, pattern);
         }
-        return data;
     }
 
     @WrapMethod(method = "readNBT")
-    private void recipeLock$readAdmission(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
+    private void recipeLock$readAdmission(ValueInput data, Operation<Void> original) {
         this.recipeLock$admittedPlan = null;
         this.recipeLock$restoringAdmission = ItemStack.EMPTY;
-        original.call(data, registries);
-        this.recipeLock$restoringAdmission = ItemStack.parseOptional(registries, data.getCompound(recipeLock$ADMITTED_CRAFT));
+        original.call(data);
+        this.recipeLock$restoringAdmission = data.read(recipeLock$ADMITTED_CRAFT, ItemStack.CODEC).orElse(ItemStack.EMPTY);
         this.recipeLock$bindRestoredAdmission();
     }
 

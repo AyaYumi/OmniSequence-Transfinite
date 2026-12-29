@@ -7,18 +7,10 @@
     "ANA"
   ],
   "key": {
-    "N": {
-      "item": "minecraft:iron_nugget"
-    },
-    "S": {
-      "item": "minecraft:stick"
-    },
-    "A": {
-      "item": "molecularmanipulator:star_marrow_alloy_ingot"
-    },
-    "C": {
-      "item": "molecularmanipulator:star_marrow_crystal"
-    }
+    "N": "minecraft:iron_nugget",
+    "S": "minecraft:stick",
+    "A": "molecularmanipulator:star_marrow_alloy_ingot",
+    "C": "molecularmanipulator:star_marrow_crystal"
   },
   "result": {
     "id": "molecularmanipulator:simulation_lantern",

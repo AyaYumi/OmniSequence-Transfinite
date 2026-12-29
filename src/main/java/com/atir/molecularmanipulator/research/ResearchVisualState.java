@@ -4,7 +4,7 @@ import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Small world-render snapshot; never includes research costs, recipes or inventory. */
 public record ResearchVisualState(List<Task> tasks, long completionSerial, int completionStyle) {
@@ -31,7 +31,7 @@ public record ResearchVisualState(List<Task> tasks, long completionSerial, int c
     }
 
     /** Stable across clients, pause/resume and reload; custom stages are rerolled for each depth. */
-    public static long identity(ResourceLocation id, int round, long machineSalt) {
+    public static long identity(Identifier id, int round, long machineSalt) {
         long value = 0xcbf29ce484222325L ^ machineSalt;
         for (char c : id.toString().toCharArray()) value = (value ^ c) * 0x100000001b3L;
         value ^= (long) round * 0x9e3779b97f4a7c15L;
@@ -40,7 +40,7 @@ public record ResearchVisualState(List<Task> tasks, long completionSerial, int c
         return value ^ (value >>> 31);
     }
 
-    public static int style(ResourceLocation id, long identity) {
+    public static int style(Identifier id, long identity) {
         if (id.getNamespace().equals("molecularmanipulator")) {
             switch (id.getPath()) {
                 case "research/ae_foundation": return 0;

@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_speed"
-      },
+      "ingredient": "extendedae:assembler_matrix_speed",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_crafter"
-      },
+      "ingredient": "extendedae:assembler_matrix_crafter",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:molecular_manipulator"
-      },
+      "ingredient": "molecularmanipulator:molecular_manipulator",
       "count": 1
     }
   ],

@@ -16,13 +16,13 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 /** Configurable controls and local eyelids; the server acknowledges every simulation transition. */
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
 public final class LanternClient {
-    private static final String CATEGORY = "key.categories.molecularmanipulator.lantern";
+    private static final KeyMapping.Category CATEGORY = new KeyMapping.Category(MolecularManipulator.id("lantern"));
     public static final KeyMapping CLOSE = key("close_eyes", GLFW.GLFW_KEY_G);
     public static final KeyMapping PLACE = key("place_lantern", GLFW.GLFW_KEY_V);
     public static final KeyMapping FIRE = key("lantern_fire", GLFW.GLFW_KEY_B);
@@ -47,7 +47,7 @@ public final class LanternClient {
         awaitingState = false;
         if (changed && mc.level != null) mc.levelRenderer.allChanged();
     }
-    private static void send(int action) { PacketDistributor.sendToServer(new LanternPayloads.Action(action)); }
+    private static void send(int action) { ClientPacketDistributor.sendToServer(new LanternPayloads.Action(action)); }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (trackedPlayer != mc.player || trackedLevel != mc.level) {
@@ -108,10 +108,11 @@ public final class LanternClient {
         closing = awaitingState = false;
         previousEye = eye = 0;
     }
-    @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
     public static final class Registration {
         private Registration() {}
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event) {
+            event.registerCategory(CATEGORY);
             event.register(CLOSE); event.register(PLACE); event.register(FIRE);
         }
     }

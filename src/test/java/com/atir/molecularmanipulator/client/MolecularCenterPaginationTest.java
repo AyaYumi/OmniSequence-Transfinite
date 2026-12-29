@@ -111,9 +111,11 @@ class MolecularCenterPaginationTest {
     }
 
     private static void setWorld(MolecularCenterMenu menu, Level world) throws Exception {
-        var player = ResponsiveScreenTestFixture.allocate(ServerPlayer.class);
+        var player = world instanceof ClientLevel
+                ? ResponsiveScreenTestFixture.allocate(net.minecraft.client.player.LocalPlayer.class)
+                : ResponsiveScreenTestFixture.allocate(ServerPlayer.class);
         ResponsiveScreenTestFixture.set(player, "level", world);
-        ResponsiveScreenTestFixture.set(menu, "playerInventory", new Inventory(player));
+        ResponsiveScreenTestFixture.set(menu, "playerInventory", new Inventory(player, new net.minecraft.world.entity.EntityEquipment()));
     }
 
     private static void applyPage(MolecularCenterMenu menu, int page) throws Exception {

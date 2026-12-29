@@ -7,15 +7,9 @@
     "ISI"
   ],
   "key": {
-    "I": {
-      "item": "molecularmanipulator:star_marrow_alloy_ingot"
-    },
-    "S": {
-      "item": "ae2:sky_stone_block"
-    },
-    "P": {
-      "item": "molecularmanipulator:star_chart_processor"
-    }
+    "I": "molecularmanipulator:star_marrow_alloy_ingot",
+    "S": "ae2:sky_stone_block",
+    "P": "molecularmanipulator:star_chart_processor"
   },
   "result": {
     "id": "molecularmanipulator:star_computation_engine_casing",

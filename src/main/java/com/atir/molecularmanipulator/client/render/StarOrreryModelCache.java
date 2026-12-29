@@ -16,9 +16,9 @@ import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -26,7 +26,7 @@ import org.lwjgl.system.MemoryUtil;
 /** Reuses baked vertex attributes while submitting through the caller's original render layer. */
 final class StarOrreryModelCache implements AutoCloseable {
     private static final MethodHandle IRIS_MATERIALS = irisMaterials();
-    private final Map<ModelResourceLocation, Mesh> meshes = new HashMap<>();
+    private final Map<Identifier, Mesh> meshes = new HashMap<>();
     private final StarOrreryGpuModels gpu = new StarOrreryGpuModels();
     private boolean shaders;
     private Object materials;
@@ -47,18 +47,18 @@ final class StarOrreryModelCache implements AutoCloseable {
 
     boolean gpuActive() { return gpu.active(); }
 
-    boolean submitGpu(ModelResourceLocation model, List<BakedQuad> quads,
-            net.minecraft.client.renderer.MultiBufferSource buffers, net.minecraft.client.renderer.RenderType layer,
+    boolean submitGpu(Identifier model, List<BakedQuad> quads,
+            net.minecraft.client.renderer.MultiBufferSource buffers, net.minecraft.client.renderer.rendertype.RenderType layer,
             PoseStack.Pose pose, int light, float brightness, float alpha) {
         return shaders && IRIS_MATERIALS != null && gpu.submit(model, quads, buffers, layer, pose, light, brightness, alpha);
     }
 
     /** Render-thread only: finish baking before publishing the read-only mesh to workers. */
-    Mesh mesh(ModelResourceLocation model, List<BakedQuad> quads) {
+    Mesh mesh(Identifier model, List<BakedQuad> quads) {
         return meshes.computeIfAbsent(model, ignored -> Mesh.bake(quads));
     }
 
-    boolean submit(ModelResourceLocation model, List<BakedQuad> quads, VertexConsumer target,
+    boolean submit(Identifier model, List<BakedQuad> quads, VertexConsumer target,
             PoseStack.Pose pose, int light, float brightness, float alpha) {
         // Wrapped consumers retain the ordinary API: only a direct builder can safely finish
         // its pending immediate vertex before a native batch is appended.
@@ -92,8 +92,6 @@ final class StarOrreryModelCache implements AutoCloseable {
     }
 
     static final class Mesh implements AutoCloseable {
-        private static final float[] BRIGHTNESS = {1F, 1F, 1F, 1F};
-        private static final int[] DARK = {0, 0, 0, 0};
         final VertexFormat format;
         final int count;
         private final ByteBuffer vertices;
@@ -134,19 +132,19 @@ final class StarOrreryModelCache implements AutoCloseable {
 
         /** Render-thread only: builders and any Sodium/Iris encoding stay out of worker transforms. */
         static Mesh bake(List<BakedQuad> quads) {
-            try (var storage = new ByteBufferBuilder(Math.max(256, quads.size() * 4 * DefaultVertexFormat.NEW_ENTITY.getVertexSize()))) {
-                var builder = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+            try (var storage = new ByteBufferBuilder(Math.max(256, quads.size() * 4 * DefaultVertexFormat.ENTITY.getVertexSize()))) {
+                var builder = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
                 boolean sodiumNormals = SodiumVertexBatch.of(builder) != null;
                 var normalizeNormals = new boolean[quads.size() * 4];
                 var identity = new PoseStack();
                 int vertex = 0;
+                var instance = EffectModels.instance(-1, 0, OverlayTexture.NO_OVERLAY);
                 for (var quad : quads) {
-                    builder.putBulkData(identity.last(), quad, BRIGHTNESS, 1F, 1F, 1F, 1F,
-                            DARK, OverlayTexture.NO_OVERLAY, false);
+                    builder.putBakedQuad(identity.last(), quad, instance);
                     boolean bakedNormal = false;
-                    var source = quad.getVertices();
                     for (int corner = 0; corner < 4; corner++) {
-                        bakedNormal |= (source[corner * 8 + 7] & 0xFFFFFF) != 0;
+                        // putBakedQuad reuses the last transformed normal for unspecified corners.
+                        bakedNormal |= (quad.bakedNormals().normal(corner) & 0xFFFFFF) != 0;
                         // Sodium's ordinary entity encoder normalizes authored normals
                         // under nonuniform scale, whereas NeoForge's immediate API does not.
                         normalizeNormals[vertex++] = sodiumNormals || !bakedNormal;
@@ -194,7 +192,7 @@ final class StarOrreryModelCache implements AutoCloseable {
                 MemoryUtil.memPutFloat(target + position + 8, transformed.z);
                 if (writeColor) MemoryUtil.memPutInt(target + color, packedColor);
                 if (writeLight) {
-                    // Keep authored emissivity, just as VertexConsumer.applyBakedLighting does.
+                    // Keep authored emissivity when the scene light changes.
                     int bakedLight = MemoryUtil.memGetInt(source + light);
                     MemoryUtil.memPutInt(target + light, Math.max(sceneLight & 65535, bakedLight & 65535)
                             | Math.max(sceneLight >>> 16, bakedLight >>> 16) << 16);
@@ -216,7 +214,7 @@ final class StarOrreryModelCache implements AutoCloseable {
                 } else if (uniformNormals[vertex >>> 2]) {
                     // Generated normals (and flat authored faces) are identical in all
                     // four corners. Transform that normal once per quad, exactly as
-                    // putBulkData derives one face normal for the whole quad.
+                    // putBakedQuad derives one face normal for the whole quad.
                     if ((vertex & 3) == 0) {
                         if (normalizeNormals[vertex]) {
                             pose.transformNormal(unpack(source + normal), unpack(source + normal + 1), unpack(source + normal + 2), transformed);

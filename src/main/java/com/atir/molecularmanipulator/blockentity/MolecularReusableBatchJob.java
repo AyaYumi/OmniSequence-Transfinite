@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -13,7 +15,6 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -172,8 +173,8 @@ final class MolecularReusableBatchJob {
 
     CompoundTag writeToTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
-        tag.putUUID(CRAFTING_ID_TAG, craftingId);
-        tag.put(PATTERN_TAG, patternDefinition.toTag(registries));
+        tag.store(CRAFTING_ID_TAG, UUIDUtil.CODEC, craftingId);
+        tag.put(PATTERN_TAG, MachineData.write(registries, patternDefinition::toTag));
         tag.putLong(TOTAL_CRAFTS_TAG, totalCrafts);
         tag.putLong(COMPLETED_CRAFTS_TAG, completedCrafts);
 
@@ -226,31 +227,30 @@ final class MolecularReusableBatchJob {
     static MolecularReusableBatchJob readFromTag(CompoundTag tag,
             HolderLookup.Provider registries) {
         try {
-            if (tag == null || !tag.hasUUID(CRAFTING_ID_TAG)
-                    || !tag.contains(PATTERN_TAG, Tag.TAG_COMPOUND)) {
+            if (tag == null || tag.read(CRAFTING_ID_TAG, UUIDUtil.CODEC).isEmpty()
+                    || !(tag.get(PATTERN_TAG) instanceof CompoundTag)) {
                 return null;
             }
-            UUID craftingId = tag.getUUID(CRAFTING_ID_TAG);
-            AEItemKey definition = AEItemKey.fromTag(
-                    registries, tag.getCompound(PATTERN_TAG));
-            long totalCrafts = tag.getLong(TOTAL_CRAFTS_TAG);
-            long completedCrafts = tag.getLong(COMPLETED_CRAFTS_TAG);
+            UUID craftingId = tag.read(CRAFTING_ID_TAG, UUIDUtil.CODEC).orElseThrow();
+            AEItemKey definition = AEItemKey.fromTag(TagIo.input(registries, tag.getCompoundOrEmpty(PATTERN_TAG)));
+            long totalCrafts = tag.getLongOr(TOTAL_CRAFTS_TAG, 0L);
+            long completedCrafts = tag.getLongOr(COMPLETED_CRAFTS_TAG, 0L);
             if (definition == null || totalCrafts <= 1
                     || completedCrafts < 0 || completedCrafts >= totalCrafts) {
                 return null;
             }
 
-            var inputList = tag.getList(INPUTS_TAG, Tag.TAG_COMPOUND);
+            var inputList = tag.getListOrEmpty(INPUTS_TAG);
             if (inputList.isEmpty()) {
                 return null;
             }
             var plans = new InputPlan[inputList.size()];
             for (int index = 0; index < inputList.size(); index++) {
-                var inputTag = inputList.getCompound(index);
-                InputMode mode = InputMode.valueOf(inputTag.getString(MODE_TAG));
+                var inputTag = inputList.getCompoundOrEmpty(index);
+                InputMode mode = InputMode.valueOf(inputTag.getStringOr(MODE_TAG, ""));
                 AEKey initialKey = readKey(registries, inputTag, INITIAL_KEY_TAG);
                 AEKey finalKey = readOptionalKey(registries, inputTag, FINAL_KEY_TAG);
-                long amountPerCraft = inputTag.getLong(AMOUNT_PER_CRAFT_TAG);
+                long amountPerCraft = inputTag.getLongOr(AMOUNT_PER_CRAFT_TAG, 0L);
                 if (mode == null || initialKey == null
                         || amountPerCraft <= 0) {
                     return null;
@@ -277,8 +277,7 @@ final class MolecularReusableBatchJob {
 
             new MolecularReusableBatchPlan(totalCrafts, plans);
 
-            var primaryOutputs = readMap(registries, tag.getList(
-                    PRIMARY_OUTPUTS_TAG, Tag.TAG_COMPOUND));
+            var primaryOutputs = readMap(registries, tag.getListOrEmpty(PRIMARY_OUTPUTS_TAG));
             if (primaryOutputs.isEmpty()) {
                 return null;
             }
@@ -309,7 +308,7 @@ final class MolecularReusableBatchJob {
     private static boolean isValidLegacyAmount(CompoundTag inputTag,
             InputMode mode, long amountPerCraft, long totalCrafts,
             long completedCrafts) {
-        long remainingAmount = inputTag.getLong(REMAINING_AMOUNT_TAG);
+        long remainingAmount = inputTag.getLongOr(REMAINING_AMOUNT_TAG, 0L);
         try {
             return switch (mode) {
                 case CONSUMABLE -> remainingAmount == Math.multiplyExact(
@@ -333,8 +332,7 @@ final class MolecularReusableBatchJob {
             return null;
         }
 
-        var groupTags = inputTag.getList(
-                DAMAGE_GROUPS_TAG, Tag.TAG_COMPOUND);
+        var groupTags = inputTag.getListOrEmpty(DAMAGE_GROUPS_TAG);
         if (inputTag.contains(DAMAGE_GROUPS_TAG)) {
             if (groupTags.isEmpty()) {
                 return null;
@@ -350,12 +348,12 @@ final class MolecularReusableBatchJob {
                                 && !(groupFinal instanceof AEItemKey)) {
                     return null;
                 }
-                long uses = groupTag.getLong(USES_PER_TOOL_TAG);
+                long uses = groupTag.getLongOr(USES_PER_TOOL_TAG, 0L);
                 if (!validToolUses(groupInitialItem, uses, groupFinal)) {
                     return null;
                 }
                 groups.add(new DamageGroup(groupInitialItem,
-                        groupTag.getLong(COUNT_TAG), uses,
+                        groupTag.getLongOr(COUNT_TAG, 0L), uses,
                         (AEItemKey) groupFinal));
             }
             var result = InputPlan.deterministicDamage(groups);
@@ -363,11 +361,10 @@ final class MolecularReusableBatchJob {
         }
 
         // Backward-compatible migration of the former single-tool format.
-        AEKey currentKey = inputTag.contains(
-                CURRENT_KEY_TAG, Tag.TAG_COMPOUND)
+        AEKey currentKey = inputTag.contains(CURRENT_KEY_TAG)
                         ? readKey(registries, inputTag, CURRENT_KEY_TAG)
                         : null;
-        long remainingAmount = inputTag.getLong(REMAINING_AMOUNT_TAG);
+        long remainingAmount = inputTag.getLongOr(REMAINING_AMOUNT_TAG, 0L);
         if (!(currentKey instanceof AEItemKey)
                 || !validToolUses(initialItem, totalCrafts, legacyFinalKey)
                 || legacyFinalKey != null
@@ -418,13 +415,13 @@ final class MolecularReusableBatchJob {
 
     private static CompoundTag writeKey(HolderLookup.Provider registries,
             AEKey key) {
-        return GenericStack.writeTag(registries, new GenericStack(key, 1));
+        return TagIo.writeStack(registries, new GenericStack(key, 1));
     }
 
     @Nullable
     private static AEKey readKey(HolderLookup.Provider registries,
             CompoundTag parent, String name) {
-        var stack = GenericStack.readTag(registries, parent.getCompound(name));
+        var stack = GenericStack.readTag(TagIo.input(registries, parent.getCompoundOrEmpty(name)));
         return stack == null || stack.amount() != 1 ? null : stack.what();
     }
 
@@ -446,7 +443,7 @@ final class MolecularReusableBatchJob {
         var list = new ListTag();
         for (var entry : values.object2LongEntrySet()) {
             if (entry.getKey() != null && entry.getLongValue() > 0) {
-                list.add(GenericStack.writeTag(registries,
+                list.add(TagIo.writeStack(registries,
                         new GenericStack(entry.getKey(), entry.getLongValue())));
             }
         }
@@ -457,7 +454,7 @@ final class MolecularReusableBatchJob {
             HolderLookup.Provider registries, ListTag list) {
         var result = new Object2LongOpenHashMap<AEKey>();
         for (var entry : list) {
-            var stack = GenericStack.readTag(registries, (CompoundTag) entry);
+            var stack = GenericStack.readTag(TagIo.input(registries, (CompoundTag) entry));
             if (stack == null || stack.what() == null || stack.amount() <= 0) {
                 throw new IllegalArgumentException("Invalid reusable batch stack");
             }

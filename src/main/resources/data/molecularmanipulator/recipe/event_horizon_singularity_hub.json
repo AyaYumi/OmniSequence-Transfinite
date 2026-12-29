@@ -2,33 +2,23 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:miniature_supernova"
-      },
+      "ingredient": "molecularmanipulator:miniature_supernova",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:omni_computation_controller"
-      },
+      "ingredient": "molecularmanipulator:omni_computation_controller",
       "count": 100
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:molecular_center_core"
-      },
+      "ingredient": "molecularmanipulator:molecular_center_core",
       "count": 100
     },
     {
-      "ingredient": {
-        "item": "ae2:engineering_processor"
-      },
+      "ingredient": "ae2:engineering_processor",
       "count": 1600
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:spacetime_anchor_pillar"
-      },
+      "ingredient": "molecularmanipulator:spacetime_anchor_pillar",
       "count": 800
     }
   ],

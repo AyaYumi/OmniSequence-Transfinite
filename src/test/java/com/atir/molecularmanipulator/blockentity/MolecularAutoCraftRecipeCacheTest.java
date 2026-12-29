@@ -1,7 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
 import com.atir.molecularmanipulator.crafting.PatternRecipeReloads;
-import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
+import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -23,11 +23,9 @@ class MolecularAutoCraftRecipeCacheTest {
         boolean usesSlotCache = false;
         for (var instruction : decode.instructions) {
             if (instruction instanceof MethodInsnNode call) {
-                // RecipeManager.getRecipes() is its cached immutable values view,
-                // not a recipe scan. Its identity also catches replaceRecipes calls
-                // that do not publish a datapack/client synchronization event.
-                if (call.owner.equals("net/minecraft/world/item/crafting/RecipeManager")
-                        && call.name.equals("getRecipes")) recipeViewReads++;
+                // RecipeMap identity changes when the recipe snapshot is replaced.
+                if (call.owner.endsWith("/PatternRecipeReloads")
+                        && call.name.equals("recipes")) recipeViewReads++;
                 assertNotEquals("getGameTime", call.name, "Decoded patterns must survive tick changes");
                 assertFalse(isEnumeration(call), "Cache hits must not scan or copy recipes: " + call.name);
                 usesSlotCache |= call.owner.endsWith("/MolecularAutoCraftPatternCache") && call.name.equals("get");
@@ -55,7 +53,7 @@ class MolecularAutoCraftRecipeCacheTest {
     @Test
     void clientRecipeSynchronizationAdvancesTheSharedGeneration() {
         long before = PatternRecipeReloads.generation();
-        PatternRecipeReloads.Client.onRecipesUpdated(new RecipesUpdatedEvent(null));
+        PatternRecipeReloads.Client.onRecipesUpdated(new RecipesReceivedEvent(java.util.Set.of(), net.minecraft.world.item.crafting.RecipeMap.EMPTY));
         assertEquals(before + 1, PatternRecipeReloads.generation());
     }
 }

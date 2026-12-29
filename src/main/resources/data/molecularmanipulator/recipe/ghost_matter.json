@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "minecraft:ender_pearl"
-      },
+      "ingredient": "minecraft:ender_pearl",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "minecraft:glowstone_dust"
-      },
+      "ingredient": "minecraft:glowstone_dust",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "ae2:certus_quartz_crystal"
-      },
+      "ingredient": "ae2:certus_quartz_crystal",
       "count": 16
     }
   ],

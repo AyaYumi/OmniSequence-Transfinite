@@ -2,27 +2,19 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:reference_star_position_anchor"
-      },
+      "ingredient": "molecularmanipulator:reference_star_position_anchor",
       "count": 9
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_chart_processor"
-      },
+      "ingredient": "molecularmanipulator:star_chart_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_pearl"
-      },
+      "ingredient": "ae2:fluix_pearl",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 1
     }
   ],

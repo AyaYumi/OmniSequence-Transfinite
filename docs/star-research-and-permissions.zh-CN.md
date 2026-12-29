@@ -2,8 +2,10 @@
 
 **星算研究**（`molecularmanipulator:star_research`）与**配方权限锁**（`molecularmanipulator:recipe_lock`）配合使用，供整合包作者通过**星算引擎（九环天体仪）**的永久团队研究来控制指定配方的制作许可。受限配方在 JEI 中依然可见，缺乏许可时由服务端拒绝执行。本体系与单井独立保存的[物质构筑井研究](matter-research-api.zh-CN.md)互不替代。普通游玩无需编写脚本，见[中文 README](../README.zh-CN.md)。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.4`** · **Minecraft `1.21.1` / NeoForge / Java 21**。
+当前对应 **OmniSequence: Transfinite `26.1.0.0`** · **Minecraft `26.1.2` / NeoForge / Java 25**。
 [English](star-research-and-permissions.md) · [API 索引](README.zh-CN.md) · [天体仪升级规则](star-orrery-upgrades.zh-CN.md)
+
+Minecraft 26.1.2 的数据包格式为 `101.1`。下文 KubeJS 示例用于说明 JSON 声明结构，脚本联动尚未在此平台验证。
 
 ---
 
@@ -75,7 +77,7 @@ ServerEvents.recipes(event => {
 })
 ```
 
-数据包写法将相同 JSON 写入 `data/<namespace>/recipe/<path>.json`（1.21.1 使用单数目录 `recipe/`）。执行 `/reload` 后立即重建目录与 `RecipeLockIndex`（不清空团队永久存档），配方树界面通过 `@GuiSync(28) StarResearchMenuNodes` 动态同步全部节点（超 5 项自动滚动，无 5/32 项上限）。
+数据包写法将相同 JSON 写入 `data/<namespace>/recipe/<path>.json`（26.1.2 使用单数目录 `recipe/`）。执行 `/reload` 后立即重建目录与 `RecipeLockIndex`（不清空团队永久存档），配方树界面通过 `@GuiSync(28) StarResearchMenuNodes` 动态同步全部节点（超 5 项自动滚动，无 5/32 项上限）。
 
 ---
 
@@ -102,7 +104,7 @@ ServerEvents.recipes(event => {
 
 - **组合规则：** 同字段多值为 **OR**；多非空正向字段为 **AND**（再应用 `exclude_ids`）；同一配方命中多条锁为 **AND**。
 - **严格闭失败：** `requires` 中只要有任意节点未定义或拓扑无效（即使存档已有记录或规则为 `any`），整条锁即拒绝命中配方的制作。
-- **JEI 配方页提示：** 仅在 JEI 具体配方页追加研究要求（含构筑井物品／流体／通用 AE 输出槽），按真实 `all`/`any` 组合显示。已适配 JEI **`19.27.0.340`**、**`19.56.0.441`** 与 **`19.70.0.469`**。
+- **JEI 配方页提示：** 仅在 JEI 具体配方页追加研究要求（含构筑井物品／流体／通用 AE 输出槽），按真实 `all`/`any` 组合显示。适配目标为 JEI **`29.54.0.123`** 和 AE2 内置的 JEI 联动。
 
 ---
 
@@ -144,9 +146,9 @@ ServerEvents.recipes(event => {
 | --- | --- |
 | **原版（11 Mixin）** | 2×2 / 3×3 合成、配方书自动填料、Shift 批量取出；熔炉／高炉／烟熏炉；篝火（放食物须**玩家与篝火同时有权限**，被拒不丢原料）；红石合成器（绕过静态缓存）；切石机与锻造台（铁砧不在范围内）。 |
 | **本模组** | 物质构筑井（与井内研究叠加）、构序阵列、分子构序重写阵列、装配矩阵构序重写核心、构序自动合成器。 |
-| **AE2（`19.2.18`）** | ME 工作台终端（预览与制作含 Shift/craft-all）、分子装配室、压印器（含稳定虚拟 ID **`ae2:inscriber/name_press`**，默认开放）、样板供应器（带可信配方 ID 的合成样板；处理样板由目标机检查）。 |
-| **ExtendedAE（`1.21-2.2.32`） & Glodium** | 扩展装配室与装配矩阵 `CraftingThread`、扩展压印器 `InscriberThread`、共享 `RecipeExecutor`（电路切片器、水晶装配器、水晶修复器）及 `RecipeSearchContext`。 |
-| **AdvancedAE（严格 `1.6.12-1.21.1`）** | 严格版本门控：仅覆盖反应室与量子合成器。 |
+| **AE2（`26.1.15-beta`）** | ME 工作台终端（预览与制作含 Shift/craft-all）、分子装配室、压印器（含稳定虚拟 ID **`ae2:inscriber/name_press`**，默认开放）、样板供应器（带可信配方 ID 的合成样板；处理样板由目标机检查）。 |
+| **ExtendedAE（`26.1-1.1.3`） & Glodium** | 扩展装配室与装配矩阵 `CraftingThread`、共享 `RecipeExecutor`（电路切片器、水晶装配器、水晶修复器）。该版本已无 `InscriberThread` 类，旧版扩展压印器钩子不启用。 |
+| **AdvancedAE（严格 `26.1.7`）** | 严格版本门控：仅覆盖反应室与量子合成器。 |
 
 构筑井整机导入配方自动保留真实来源 `sourceRecipeId`，执行时同时校验内部 ID 与来源 ID，无法借导入绕过原配方锁。
 
@@ -163,16 +165,16 @@ ServerEvents.recipes(event => {
 `teams` 条目同时保存 `team`（UUID）、`unlock_mask`（旧 bit `0..4` 对应 `foundation`/`material`/`quantum`/`terminal`/`transfinite`）与 `unlocked_nodes`（完整排序 ID 列表，保留暂时移除的自定义节点）。读取时合并两者并迁移旧核心 `entropy_unlocks`；拆除、卸载或打包核心均不删除团队永久进度。
 
 ```java
-Map<ResourceLocation, StarResearchNodeRecipe> nodes = StarResearchNodes.nodes(level);
+Map<Identifier, StarResearchNodeRecipe> nodes = StarResearchNodes.nodes(level);
 String error = StarResearchNodes.validationError(level, nodeId);
 
 var data = StarComputationResearchData.get(serverLevel);
-Set<ResourceLocation> owned = data.getUnlockedNodes(teamUuid);
+Set<Identifier> owned = data.getUnlockedNodes(teamUuid);
 boolean hasNode = data.isUnlocked(teamUuid, nodeId);
 
 // 权威玩家购买入口：仅新解锁返回 true。
 boolean unlockedNow = core.tryUnlockResearch(serverPlayer, nodeId);
-Set<ResourceLocation> boundTeamNodes = core.getUnlockedResearchIds();
+Set<Identifier> boundTeamNodes = core.getUnlockedResearchIds();
 ```
 
 `data.addUnlock(...)` 与 `mergeUnlockMask(...)` 为不扣费的底层写入接口，仅供已完成授权／迁移的服务端代码使用。注册项：`ModContent.STAR_RESEARCH_RECIPE_TYPE` / `STAR_RESEARCH_RECIPE_SERIALIZER`；`StarResearchCommands` 自动注册。源码位置：[starcomputation](../src/main/java/com/atir/molecularmanipulator/starcomputation/)、[recipelock](../src/main/java/com/atir/molecularmanipulator/recipelock/)、[mixin](../src/main/java/com/atir/molecularmanipulator/mixin/)。

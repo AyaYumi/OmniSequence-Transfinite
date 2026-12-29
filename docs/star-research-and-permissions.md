@@ -2,8 +2,10 @@
 
 **Star Research** (`molecularmanipulator:star_research`) and **Recipe Permissions** (`molecularmanipulator:recipe_lock`) work together to let modpack authors gate crafting recipes behind permanent per-team research unlocked in the **Star Computation Engine (Nine-Ring Star Orrery)**. Locked recipes remain visible in JEI while the server denies execution until permission is satisfied. This system is independent from per-well [Matter Fabrication Well research](matter-research-api.md). Regular players do not need scripts; see [README.md](../README.md).
 
-Current for **OmniSequence: Transfinite `21.3.1.4`** · **Minecraft `1.21.1` / NeoForge / Java 21**.
+Current for **OmniSequence: Transfinite `26.1.0.0`** · **Minecraft `26.1.2` / NeoForge / Java 25**.
 [中文版](star-research-and-permissions.zh-CN.md) · [API Index](README.md) · [Orrery Upgrades](star-orrery-upgrades.md)
+
+Minecraft 26.1.2 uses data pack format `101.1`. The KubeJS snippets illustrate the JSON declarations; script integration has not been verified on this platform.
 
 ---
 
@@ -75,7 +77,7 @@ ServerEvents.recipes(event => {
 })
 ```
 
-For datapacks, write the same JSON objects under `data/<namespace>/recipe/<path>.json` (singular `recipe/` in MC 1.21.1). After `/reload`, the catalog and `RecipeLockIndex` rebuild immediately without wiping permanent team research, and the Orrery Recipe Tree dynamically syncs all nodes via `@GuiSync(28) StarResearchMenuNodes` (scrollable beyond 5 entries, no 5- or 32-node cap).
+For datapacks, write the same JSON objects under `data/<namespace>/recipe/<path>.json` (singular `recipe/` in MC 26.1.2). After `/reload`, the catalog and `RecipeLockIndex` rebuild immediately without wiping permanent team research, and the Orrery Recipe Tree dynamically syncs all nodes via `@GuiSync(28) StarResearchMenuNodes` (scrollable beyond 5 entries, no 5- or 32-node cap).
 
 ---
 
@@ -102,7 +104,7 @@ Iterative topological validation marks missing prerequisites, self-references, c
 
 - **Combination:** Values inside one selector field are **OR**; multiple non-empty positive fields are **AND** (then minus `exclude_ids`); multiple lock rules matching one recipe are **AND**.
 - **Fail-closed:** If *any* node in `requires` is undefined or invalid in the current catalog (even if saved in team data or in `"any"` mode), the entire rule fails closed and denies crafting.
-- **JEI tooltips:** Shown on JEI recipe pages only (including well item, fluid, and generic AE output slots), displaying real `all`/`any` combinations. Adapted for JEI **`19.27.0.340`**, **`19.56.0.441`**, and **`19.70.0.469`**.
+- **JEI tooltips:** Shown on JEI recipe pages only (including well item, fluid, and generic AE output slots), displaying real `all`/`any` combinations. Targets JEI **`29.54.0.123`** and the JEI bridge built into AE2.
 
 ---
 
@@ -144,9 +146,9 @@ Regular players can inspect or purchase nodes within **8 blocks** (`distSqr <= 6
 | --- | --- |
 | **Vanilla (11 Mixins)** | 2×2 / 3×3 crafting, recipe-book auto-fill, Shift quick-move; Furnace / Blast Furnace / Smoker; Campfire (placing food requires **both** player and campfire permission; locked slots do not drop raw inputs); Redstone Crafter (bypasses static cache); Stonecutter & Smithing Table (Anvils out of scope). |
 | **OmniSequence** | Matter Fabrication Well (layered with well research), Sequence Array, Molecular Sequence Rewrite Array, Assembler Matrix Sequence Rewrite Core, Sequence Auto Crafter. |
-| **AE2 (`19.2.18`)** | ME Crafting Terminal (preview & craft incl. Shift/craft-all), Molecular Assembler, Inscriber (incl. dynamic Name Press virtual ID **`ae2:inscriber/name_press`**, open by default), Pattern Provider (crafting patterns with trusted recipe IDs; processing patterns checked at target machine). |
-| **ExtendedAE (`1.21-2.2.32`) & Glodium** | Extended Assembler & Matrix `CraftingThread`, Extended Inscriber `InscriberThread`, shared `RecipeExecutor` (`TileCircuitCutter`, `TileCrystalAssembler`, `TileCrystalFixer`) & `RecipeSearchContext`. |
-| **AdvancedAE (strictly `1.6.12-1.21.1`)** | Strictly version-gated: Reaction Chamber & Quantum Crafter only. |
+| **AE2 (`26.1.15-beta`)** | ME Crafting Terminal (preview & craft incl. Shift/craft-all), Molecular Assembler, Inscriber (incl. dynamic Name Press virtual ID **`ae2:inscriber/name_press`**, open by default), Pattern Provider (crafting patterns with trusted recipe IDs; processing patterns checked at target machine). |
+| **ExtendedAE (`26.1-1.1.3`) & Glodium** | Extended Assembler & Matrix `CraftingThread`, shared `RecipeExecutor` (`TileCircuitCutter`, `TileCrystalAssembler`, `TileCrystalFixer`). The legacy `InscriberThread` hook is inactive: this build no longer contains that class. |
+| **AdvancedAE (strictly `26.1.7`)** | Strictly version-gated: Reaction Chamber & Quantum Crafter only. |
 
 Imported Matter Fabrication Well recipes retain their true `sourceRecipeId`; both internal and source recipe IDs are checked so imports cannot bypass locks.
 
@@ -163,16 +165,16 @@ Permanent team unlocks persist across all dimensions in Overworld data storage:
 Each `teams` entry stores `team` (UUID), `unlock_mask` (legacy bits `0..4` for `foundation`/`material`/`quantum`/`terminal`/`transfinite`), and `unlocked_nodes` (full sorted ID list preserving temporarily removed custom IDs). Loading merges both fields and migrates legacy per-core `entropy_unlocks`. Breaking, unloading, or folding a core never erases team progress.
 
 ```java
-Map<ResourceLocation, StarResearchNodeRecipe> nodes = StarResearchNodes.nodes(level);
+Map<Identifier, StarResearchNodeRecipe> nodes = StarResearchNodes.nodes(level);
 String error = StarResearchNodes.validationError(level, nodeId);
 
 var data = StarComputationResearchData.get(serverLevel);
-Set<ResourceLocation> owned = data.getUnlockedNodes(teamUuid);
+Set<Identifier> owned = data.getUnlockedNodes(teamUuid);
 boolean hasNode = data.isUnlocked(teamUuid, nodeId);
 
 // Authoritative purchase entry: returns true only on new unlock.
 boolean unlockedNow = core.tryUnlockResearch(serverPlayer, nodeId);
-Set<ResourceLocation> boundTeamNodes = core.getUnlockedResearchIds();
+Set<Identifier> boundTeamNodes = core.getUnlockedResearchIds();
 ```
 
 `data.addUnlock(...)` and `mergeUnlockMask(...)` are non-charging persistence helpers for already-authorized server code. Registry items: `ModContent.STAR_RESEARCH_RECIPE_TYPE` / `STAR_RESEARCH_RECIPE_SERIALIZER`; `StarResearchCommands` self-registers via `@EventBusSubscriber`. Implementation sources: [starcomputation](../src/main/java/com/atir/molecularmanipulator/starcomputation/), [recipelock](../src/main/java/com/atir/molecularmanipulator/recipelock/), [mixin](../src/main/java/com/atir/molecularmanipulator/mixin/).

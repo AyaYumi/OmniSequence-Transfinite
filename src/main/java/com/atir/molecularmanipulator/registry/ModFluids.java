@@ -39,12 +39,12 @@ public final class ModFluids {
             "singularity_sequence_matter", () -> new BaseFlowingFluid.Source(properties()));
     public static final DeferredHolder<Fluid, FlowingFluid> FLOWING_SEQUENCE_MATTER = FLUIDS.register(
             "flowing_singularity_sequence_matter", () -> new BaseFlowingFluid.Flowing(properties()));
-    public static final DeferredBlock<LiquidBlock> SEQUENCE_MATTER_BLOCK = ModContent.BLOCKS.register(
-            "singularity_sequence_matter", () -> new LiquidBlock(SEQUENCE_MATTER.get(),
-                    BlockBehaviour.Properties.ofFullCopy(Blocks.WATER).lightLevel(state -> 10)));
-    public static final DeferredItem<BucketItem> SEQUENCE_MATTER_BUCKET = ModContent.ITEMS.register(
-            "singularity_sequence_matter_bucket", () -> new BucketItem(SEQUENCE_MATTER.get(),
-                    new Item.Properties().craftRemainder(Items.BUCKET).stacksTo(1)));
+    public static final DeferredBlock<LiquidBlock> SEQUENCE_MATTER_BLOCK = ModContent.BLOCKS.registerBlock(
+            "singularity_sequence_matter", props -> new LiquidBlock(SEQUENCE_MATTER.get(),
+                    props.lightLevel(state -> 10)), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.WATER));
+    public static final DeferredItem<BucketItem> SEQUENCE_MATTER_BUCKET = ModContent.ITEMS.registerItem(
+            "singularity_sequence_matter_bucket", props -> new BucketItem(SEQUENCE_MATTER.get(),
+                    props.craftRemainder(Items.BUCKET).stacksTo(1)));
 
     private static BaseFlowingFluid.Properties properties() {
         return new BaseFlowingFluid.Properties(SEQUENCE_MATTER_TYPE, SEQUENCE_MATTER, FLOWING_SEQUENCE_MATTER)

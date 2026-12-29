@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.menu;
 
+import appeng.menu.guisync.ClientActionKey;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity.QuantumLinkState;
 import com.atir.molecularmanipulator.blockentity.SequenceWirelessHubBlockEntity;
 import com.atir.molecularmanipulator.integration.ae2.SequenceWirelessAccess;
@@ -11,8 +12,10 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Actions resolve through the open menu and revalidate both ends, never trust a client position. */
 final class SequenceWirelessMenu {
-    static final String OPEN = "wireless_open", PAGE = "wireless_page";
-    static final String CONNECT = "wireless_connect", DISCONNECT = "wireless_disconnect";
+    static final ClientActionKey<Boolean> OPEN = new ClientActionKey<>("wireless_open");
+    static final ClientActionKey<Integer> PAGE = new ClientActionKey<>("wireless_page");
+    static final ClientActionKey<String> CONNECT = new ClientActionKey<>("wireless_connect");
+    static final ClientActionKey<Void> DISCONNECT = new ClientActionKey<>("wireless_disconnect");
     private final BuildingMenu menu;
     private boolean open;
     private int page;
@@ -61,7 +64,7 @@ final class SequenceWirelessMenu {
         var entry = menu.wirelessState.entries().stream()
                 .filter(candidate -> candidate.binding().hubId().toString().equals(id)).findFirst().orElse(null);
         var player = (ServerPlayer) menu.getPlayer();
-        var hub = entry == null ? null : entry.binding().resolve(player.getServer());
+        var hub = entry == null ? null : entry.binding().resolve(player.level().getServer());
         if (hub == null) { finish("missing"); return; }
         if (!hub.canManage(player) || !SequenceWirelessAccess.sameTeam(host, hub)) { finish("denied"); return; }
         host.getWirelessLink().bind(hub.binding());
@@ -88,7 +91,7 @@ final class SequenceWirelessMenu {
         var host = host();
         menu.wirelessAvailable = host != null;
         if (!open || !(menu.getPlayer() instanceof ServerPlayer player)) return;
-        long now = player.serverLevel().getGameTime();
+        long now = player.level().getGameTime();
         if (now < nextSync) return;
         nextSync = now + 20;
         if (!permitted(host)) {
@@ -96,7 +99,7 @@ final class SequenceWirelessMenu {
                     QuantumLinkState.EMPTY, List.of(), "denied");
             return;
         }
-        var hubs = SequenceWirelessHubs.loaded(player.getServer()).stream()
+        var hubs = SequenceWirelessHubs.loaded(player.level().getServer()).stream()
                 .filter(hub -> hub.canManage(player) && SequenceWirelessAccess.sameTeam(host, hub))
                 .sorted(Comparator.comparing((SequenceWirelessHubBlockEntity hub) -> hub.getName().getString())
                         .thenComparing(hub -> hub.binding().describe())).toList();
@@ -107,7 +110,7 @@ final class SequenceWirelessMenu {
                 .stream().map(SequenceWirelessMenu::entry).toList();
         var link = host.getWirelessLink();
         var binding = link.binding();
-        var current = binding == null ? null : binding.resolve(player.getServer());
+        var current = binding == null ? null : binding.resolve(player.level().getServer());
         // A machine moved to another team may retain an old binding. Do not leak that team's
         // name or coordinates; the owner can still disconnect it and choose a local-team hub.
         var visibleCurrent = current != null && current.canManage(player)

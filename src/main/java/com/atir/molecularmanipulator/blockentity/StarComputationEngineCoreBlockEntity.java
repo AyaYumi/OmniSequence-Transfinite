@@ -1,5 +1,8 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.util.SettingsFrom;
@@ -32,7 +35,7 @@ import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import java.util.EnumSet;
 import java.util.UUID;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -49,7 +52,6 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
@@ -58,7 +60,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -456,14 +457,14 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     }
 
     /** Import paid legacy core bits first, then expose the complete permanent progress of this bound team only. */
-    public Set<ResourceLocation> getUnlockedResearchIds() {
+    public Set<Identifier> getUnlockedResearchIds() {
         getUnlockMask();
         return level instanceof ServerLevel server
                 ? StarComputationResearchData.get(server).getUnlockedNodes(boundTeam) : Set.of();
     }
 
     /** Returns true only for a new, paid grant. Duplicate/invalid requests never extract information. */
-    public boolean tryUnlockResearch(ServerPlayer player, ResourceLocation id) {
+    public boolean tryUnlockResearch(ServerPlayer player, Identifier id) {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()
                 || player.level() != level || isRemoved() || !player.mayBuild() || player.isSpectator()
                 || !level.hasChunkAt(worldPosition) || level.getBlockEntity(worldPosition) != this
@@ -638,7 +639,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     /** Saved legacy formed flags cannot grant capabilities, research access or overclock before migration. */
     public boolean isFormed() {
         return isStarOrrery() && getBlockState().getValue(StarComputationEngineCoreBlock.FORMED)
-                && (level != null && level.isClientSide || structureValidated);
+                && (level != null && level.isClientSide() || structureValidated);
     }
 
     public void serverTick() {
@@ -662,7 +663,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && !level.isClientSide) {
+        if (level != null && !level.isClientSide()) {
             // Existing worlds may still have the pre-FORMED blockstate defaults
             // (formed=false) while the block entity NBT says the engine is formed.
             // Do not rewrite blockstates while the chunk is still loading; run
@@ -938,7 +939,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
 
     /** Restores loaded visual members without removing or refunding any player blocks. */
     public static void resetShell(Level level, BlockPos corePos) {
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return;
         }
         if (level.getBlockEntity(corePos) instanceof StarComputationEngineCoreBlockEntity core) {
@@ -999,7 +1000,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         }
         if (chunks == null) return;
         for (var chunkPos : chunks) {
-            var chunk = level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
+            var chunk = level.getChunkSource().getChunkNow(chunkPos.x(), chunkPos.z());
             if (chunk == null) continue;
             var sections = chunk.getSections();
             for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
@@ -1034,7 +1035,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
             var block = level.getBlockState(adjacent).getBlock();
             if (!(block instanceof StarPositionAnchorBlock || block instanceof StarComputationEngineCasingBlock
                     || block instanceof StarComputationObservationPortBlock || block instanceof StarComputationEngineCoreBlock)) {
-                level.neighborChanged(adjacent, level.getBlockState(pos).getBlock(), pos);
+                level.neighborChanged(adjacent, level.getBlockState(pos).getBlock(), null);
             }
         }
     }
@@ -1074,9 +1075,9 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     public void importUpgradeItem(net.minecraft.world.item.ItemStack stack) {
         var tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         wirelessLink.load(tag);
-        if (!tag.contains(StarComputationUpgradeProgress.TAG, net.minecraft.nbt.Tag.TAG_COMPOUND)) return;
+        if (!(tag.get(StarComputationUpgradeProgress.TAG) instanceof CompoundTag)) return;
         upgrade.load(tag);
-        if (tag.hasUUID("entropy_team")) boundTeam = tag.getUUID("entropy_team");
+        if (tag.read("entropy_team", UUIDUtil.CODEC).isPresent()) boundTeam = tag.read("entropy_team", UUIDUtil.CODEC).orElseThrow();
         saveChanges();
     }
 
@@ -1087,7 +1088,7 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
             var tag = new CompoundTag();
             tag.put(StarComputationUpgradeProgress.TAG, upgrade.save());
             wirelessLink.save(tag);
-            if (boundTeam != null) tag.putUUID("entropy_team", boundTeam);
+            if (boundTeam != null) tag.store("entropy_team", UUIDUtil.CODEC, boundTeam);
             builder.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         }
     }
@@ -1098,17 +1099,18 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         if (mode == SettingsFrom.DISMANTLE_ITEM && level != null && !level.isClientSide()) {
             var tag = data.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             wirelessLink.load(tag);
-            if (tag.contains(StarComputationUpgradeProgress.TAG, net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            if (tag.get(StarComputationUpgradeProgress.TAG) instanceof CompoundTag) {
                 upgrade.load(tag);
-                if (tag.hasUUID("entropy_team")) boundTeam = tag.getUUID("entropy_team");
+                if (tag.read("entropy_team", UUIDUtil.CODEC).isPresent()) boundTeam = tag.read("entropy_team", UUIDUtil.CODEC).orElseThrow();
                 saveChanges();
             }
         }
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
         wirelessLink.save(tag);
         machineEffects.save(tag);
         tag.putBoolean("formed", formed);
@@ -1120,7 +1122,8 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         tag.putInt("star_orrery_pending_rings", pendingLitRings);
         tag.putInt("star_orrery_layout_version", STAR_ORRERY_LAYOUT_VERSION);
         tag.put(StarComputationUpgradeProgress.TAG, upgrade.save());
-        if (boundTeam != null) tag.putUUID("entropy_team", boundTeam);
+        if (boundTeam != null) tag.store("entropy_team", UUIDUtil.CODEC, boundTeam);
+        output.store(tag);
     }
 
     @Override
@@ -1151,24 +1154,25 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var tag = MachineData.read(input);
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(input);
         machineEffects.load(tag);
-        formed = tag.getBoolean("formed");
+        formed = tag.getBooleanOr("formed", false);
         upgrade.load(tag);
         upgradeStatus = upgrade.running() ? "restoring" : upgrade.targetLevel() != 0 ? "paused" : "idle";
         overclocked = false;
-        overclockRestorePending = tag.getBoolean("entropy_overclocked");
+        overclockRestorePending = tag.getBooleanOr("entropy_overclocked", false);
         paidTick = Long.MIN_VALUE;
-        legacyUnlockMask = tag.getInt("entropy_unlocks") & StarComputationRecipes.ALL_UNLOCKS;
-        pendingInformationRefund = Math.max(0, tag.getLong("entropy_refund"));
+        legacyUnlockMask = tag.getIntOr("entropy_unlocks", 0) & StarComputationRecipes.ALL_UNLOCKS;
+        pendingInformationRefund = Math.max(0, tag.getLongOr("entropy_refund", 0L));
         visualTier = 0;
-        boolean currentLayout = tag.getInt("star_orrery_layout_version") == STAR_ORRERY_LAYOUT_VERSION;
+        boolean currentLayout = tag.getIntOr("star_orrery_layout_version", 0) == STAR_ORRERY_LAYOUT_VERSION;
         int savedLit = currentLayout
-                ? Math.clamp(tag.getInt("star_orrery_lit_rings"), 0, StarOrreryRings.RINGS) : 0;
+                ? Math.clamp(tag.getIntOr("star_orrery_lit_rings", 0), 0, StarOrreryRings.RINGS) : 0;
         int savedPending = currentLayout
-                ? Math.clamp(tag.getInt("star_orrery_pending_rings"), 0, StarOrreryRings.RINGS) : 0;
+                ? Math.clamp(tag.getIntOr("star_orrery_pending_rings", 0), 0, StarOrreryRings.RINGS) : 0;
         // Saved rings are only a ticket-recovery hint. They never become a
         // benefit until this server has scanned them again.
         litRings = 0;
@@ -1180,6 +1184,6 @@ public final class StarComputationEngineCoreBlockEntity extends AENetworkedBlock
         foundationRecovery = false;
         syncedLitRings = 0;
         visualActivity = 0;
-        boundTeam = tag.hasUUID("entropy_team") ? tag.getUUID("entropy_team") : null;
+        boundTeam = tag.read("entropy_team", UUIDUtil.CODEC).orElse(null);
     }
 }

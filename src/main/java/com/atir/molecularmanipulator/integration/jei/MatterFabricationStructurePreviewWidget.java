@@ -8,7 +8,6 @@ import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.client.render.ctm.MatterConnectedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -18,14 +17,14 @@ final class MatterFabricationStructurePreviewWidget extends InteractiveStructure
     private static final List<RenderPart> PARTS = createRenderParts(false);
     private static final List<RenderPart> OVERVIEW_PARTS = createRenderParts(true);
     private int connectedGeneration = -1;
-    private final Map<Integer, Map<BlockPos, ModelData>> connectedLayers = new HashMap<>();
+    private final Map<Integer, Map<BlockPos, Long>> connectedLayers = new HashMap<>();
 
     MatterFabricationStructurePreviewWidget() {
         super(PARTS, OVERVIEW_PARTS, 0, MatterFabricationStructure.STRUCTURE_HEIGHT, StructureJeiLayout.previewHeight());
     }
 
     @Override
-    protected Map<BlockPos, ModelData> connectedData() {
+    protected Map<BlockPos, Long> connectedData() {
         int generation = MatterConnectedModel.generation();
         if (connectedGeneration != generation) {
             connectedLayers.clear();
@@ -38,10 +37,9 @@ final class MatterFabricationStructurePreviewWidget extends InteractiveStructure
                     states.put(new BlockPos(part.x(), part.y(), part.z()), part.state());
                 }
             }
-            var result = new HashMap<BlockPos, ModelData>();
-            states.forEach((pos, state) -> result.put(pos, MatterConnectedModel.modelData(
-                    MatterConnectedModel.connectionMasks(
-                            adjacent -> states.getOrDefault(adjacent, Blocks.AIR.defaultBlockState()), pos, state))));
+            var result = new HashMap<BlockPos, Long>();
+            states.forEach((pos, state) -> result.put(pos, MatterConnectedModel.connectionMasks(
+                            adjacent -> states.getOrDefault(adjacent, Blocks.AIR.defaultBlockState()), pos, state)));
             return result;
         });
     }

@@ -67,13 +67,16 @@ RECIPE = "crafting/MatterFabricationRecipe.java"
 class MachineAdmissionWiringTests(unittest.TestCase):
     def test_bridge_recipe_has_exact_nullable_identity_without_json_or_stream_fields(self):
         recipe = source(RECIPE)
-        self.assertRegex(recipe, r"@Nullable ResourceLocation sourceRecipeId\) implements Recipe")
+        self.assertRegex(recipe, r"@Nullable Identifier sourceRecipeId\) implements MachineRecipe")
         copy = method(RECIPE, "withSourceRecipeId")
-        for field in ("ingredients", "catalysts", "results", "fluidInput", "fluidResult",
-                      "aeInputs", "aeOutputs", "processingTime", "aePerTick", "requiresResearch"):
+        for field in ("ingredients", "catalysts", "processingTime", "aePerTick", "requiresResearch"):
             self.assertIn(field, copy)
+        for field in ("results", "fluidInput", "fluidResult", "aeInputs", "aeOutputs"):
+            self.assertIn(f"{field}()", copy)
+            self.assertIn(f"return stacks.values().get().{field}();", method(RECIPE, field))
+        self.assertNotIn("sourceRecipeId", source("crafting/RecipeStacks.java"))
         self.assertIn("requireNonNull(sourceRecipeId)", copy)
-        self.assertNotIn("sourceRecipeId", recipe.split("class Serializer", 1)[1])
+        self.assertNotIn("sourceRecipeId", recipe.split("MapCodec<MatterFabricationRecipe> CODEC", 1)[1])
         self.assertIn("processingTime, aePerTick, requiresResearch, null)", recipe)
 
     def test_all_import_kinds_carry_the_real_source_holder(self):
@@ -81,12 +84,12 @@ class MachineAdmissionWiringTests(unittest.TestCase):
         self.assertIn("convert(level, holder, output, encoded, type, machine)", bridge)
         self.assertIn("record Branch(RecipeHolder<?> source", bridge)
         self.assertIn("new Branch(source, output", bridge)
-        self.assertIn(".withSourceRecipeId(branch.source().id())", bridge)
+        self.assertIn(".withSourceRecipeId(branch.source().id().identifier())", bridge)
         self.assertEqual(1, bridge.count("new MatterFabricationRecipe("),
                          "All built-in and declarative import paths must attach identity at the common conversion")
         key = re.search(r"var key = machine.key[^;]+;", bridge).group()
-        self.assertIn("holder.id()", key, "Equivalent outputs/materials must not coalesce different source IDs")
-        self.assertIn("thenComparing(entry -> entry.getValue().getFirst().source().id().toString())", bridge)
+        self.assertIn("holder.id().identifier()", key, "Equivalent outputs/materials must not coalesce different source IDs")
+        self.assertIn("thenComparing(entry -> entry.getValue().getFirst().source().id().identifier().toString())", bridge)
 
     def test_well_checks_both_recipe_ids_then_preserves_local_research(self):
         permission = method(API, "hasPermission")
@@ -169,7 +172,7 @@ class MachineAdmissionWiringTests(unittest.TestCase):
         self.assertNotIn("canUseRecipe", find)
         select = method(WELL, "selectPermittedRecipe")
         self.assertIn("if (manualAdmitted && activeRecipeId != null)", select)
-        self.assertIn("selection.holder().id().equals(activeRecipeId)", select)
+        self.assertIn("selection.holder().id().identifier().equals(activeRecipeId)", select)
         self.assertIn("MatterResearchApi.canUseRecipe(this, selection.holder())", select)
         self.assertNotIn("selectionEntropyUnlockMask", source(WELL))
 
@@ -180,7 +183,7 @@ class MachineAdmissionWiringTests(unittest.TestCase):
         self.assertIn("manualAdmitted = false", method(WELL, "completeRecipe"))
         self.assertIn("manualAdmitted = false", method(WELL, "resetProgress"))
         self.assertIn('putBoolean("fabrication_manual_admitted", manualAdmitted)', method(WELL, "saveAdditional"))
-        self.assertIn('tag.getBoolean("fabrication_manual_admitted") : progress > 0', method(WELL, "loadTag"))
+        self.assertIn('tag.getBooleanOr("fabrication_manual_admitted", false) : progress > 0', method(WELL, "loadTag"))
         self.assertIn("manualAdmitted", method(WELL, "canAdmitBatch"))
         self.assertIn("manualAdmitted", method(WELL, "processPatternBuffers"))
 
@@ -192,12 +195,15 @@ import java.util.*;
 import java.util.function.ToIntFunction;
 public class MachineAdmissionHarness {
     @interface Nullable {}
-    record ResourceLocation(String value) {}
-    record RecipeHolder<T>(ResourceLocation id, T value) {}
-    record MatterFabricationRecipe(boolean requiresResearch, ResourceLocation sourceRecipeId) {}
+    record Identifier(String value) {}
+    record ResourceKey(Identifier identifier) {}
+    record RecipeHolder<T>(ResourceKey id, T value) {
+        RecipeHolder(Identifier id, T value) { this(new ResourceKey(id), value); }
+    }
+    record MatterFabricationRecipe(boolean requiresResearch, Identifier sourceRecipeId) {}
     record MatterResearchRecipe() {}
     record RecipeSelection(RecipeHolder<MatterFabricationRecipe> holder) {}
-    record IPatternDetails(ResourceLocation recipeId) {}
+    record IPatternDetails(Identifier recipeId) {}
     static class KeyCounter {}
     static class MolecularReusableBatchPlan {}
     static class MolecularReusableBatchJob {}
@@ -208,6 +214,9 @@ public class MachineAdmissionHarness {
     static class MolecularBatchCancellationData {
         static final Set<UUID> canceled = new HashSet<>();
         static boolean isCanceled(Level level, UUID id) { return canceled.contains(id); }
+    }
+    static class PatternRecipeReloads {
+        static Object recipes(Level level) { return level.getRecipeManager().getRecipes(); }
     }
     static class RecipeManager {
         Object recipes = new Object();
@@ -221,36 +230,36 @@ public class MachineAdmissionHarness {
         long getGameTime() { return 0; }
         RecipeManager getRecipeManager() { return manager; }
     }
-    static class Grid { final Set<ResourceLocation> online = new HashSet<>(); }
+    static class Grid { final Set<Identifier> online = new HashSet<>(); }
     static class Research {
-        final Map<ResourceLocation, Integer> counts = new HashMap<>();
-        int completionCount(ResourceLocation id) { return counts.getOrDefault(id, 0); }
+        final Map<Identifier, Integer> counts = new HashMap<>();
+        int completionCount(Identifier id) { return counts.getOrDefault(id, 0); }
     }
     static class BlockEntity {
         Level level;
         Grid grid;
-        final Set<ResourceLocation> team = new HashSet<>();
+        final Set<Identifier> team = new HashSet<>();
         BlockEntity(Level level) { this.level = level; }
         Level getLevel() { return level; }
         boolean isRemoved() { return false; }
     }
     static class MatterRecipeIndex {
-        final Map<ResourceLocation, List<RecipeHolder<MatterResearchRecipe>>> owners = new HashMap<>();
-        final Set<ResourceLocation> gated = new HashSet<>();
+        final Map<Identifier, List<RecipeHolder<MatterResearchRecipe>>> owners = new HashMap<>();
+        final Set<Identifier> gated = new HashSet<>();
         static MatterRecipeIndex get(Level level) { return level.index; }
-        boolean requiresMachineResearchGate(ResourceLocation id) { return gated.contains(id); }
-        List<RecipeHolder<MatterResearchRecipe>> researchFor(ResourceLocation id) { return owners.getOrDefault(id, List.of()); }
+        boolean requiresMachineResearchGate(Identifier id) { return gated.contains(id); }
+        List<RecipeHolder<MatterResearchRecipe>> researchFor(Identifier id) { return owners.getOrDefault(id, List.of()); }
         List<RecipeHolder<MatterResearchRecipe>> research() { return List.of(); }
     }
-    static final ResourceLocation GATE = new ResourceLocation("well:machine_gate");
+    static final Identifier GATE = new Identifier("well:machine_gate");
     static class MachineResearchGate {
-        static boolean met(List<RecipeHolder<MatterResearchRecipe>> definitions, ToIntFunction<ResourceLocation> completions) {
+        static boolean met(List<RecipeHolder<MatterResearchRecipe>> definitions, ToIntFunction<Identifier> completions) {
             return completions.applyAsInt(GATE) > 0;
         }
     }
     static class RecipeLocks {
-        static final Set<ResourceLocation> rules = new HashSet<>();
-        static boolean allowed(BlockEntity machine, ResourceLocation id) {
+        static final Set<Identifier> rules = new HashSet<>();
+        static boolean allowed(BlockEntity machine, Identifier id) {
             return !rules.contains(id) || machine.team.contains(id)
                     || machine.grid != null && machine.grid.online.contains(id);
         }
@@ -271,10 +280,10 @@ HARNESS_MAIN = r"""
         var level = new Level();
         var first = new MatterFabricationBlockEntity(level);
         var second = new MatterFabricationBlockEntity(level);
-        var internal = new ResourceLocation("well:imported_recipe");
-        var source = new ResourceLocation("addon:exact_source_recipe");
-        var owner = new ResourceLocation("well:research_owner");
-        var ordinary = new RecipeHolder<>(new ResourceLocation("other:unlisted"), new MatterFabricationRecipe(false, null));
+        var internal = new Identifier("well:imported_recipe");
+        var source = new Identifier("addon:exact_source_recipe");
+        var owner = new Identifier("well:research_owner");
+        var ordinary = new RecipeHolder<>(new Identifier("other:unlisted"), new MatterFabricationRecipe(false, null));
         var imported = new RecipeHolder<>(internal, new MatterFabricationRecipe(true, source));
         var selection = new RecipeSelection(imported);
         first.cachedSelections = List.of(new RecipeSelection(ordinary));
@@ -359,7 +368,7 @@ class ExtractedAdmissionBehaviorTests(unittest.TestCase):
         final Research research = new Research();
         List<RecipeSelection> cachedSelections = List.of();
         boolean manualAdmitted;
-        ResourceLocation activeRecipeId;
+        Identifier activeRecipeId;
         MatterFabricationBlockEntity(Level level) { super(level); }
         Research getResearch() { return research; }
 """ + method(WELL, "selectPermittedRecipe") + "\n    }\n"

@@ -7,7 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +19,7 @@ public abstract class JeiRecipeLockLayoutMixin<R> {
     @Shadow public abstract R getRecipe();
 
     @WrapMethod(method = "drawOverlays")
-    private void molecularmanipulator$recipeTooltipContext(GuiGraphics graphics, int mouseX, int mouseY,
+    private void molecularmanipulator$recipeTooltipContext(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
                                                            Operation<Void> original) {
         var recipe = getRecipe();
         try (var ignored = RecipeLockTooltips.recipeContext(getRecipeCategory().getRegistryName(recipe), recipe)) {
@@ -27,8 +27,7 @@ public abstract class JeiRecipeLockLayoutMixin<R> {
         }
     }
 
-    // New JEI extracts background tooltip construction from drawOverlays into getRecipeTooltip.
-    @WrapOperation(method = {"drawOverlays", "getRecipeTooltip"}, allow = 1, at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "drawOverlays", allow = 1, at = @At(value = "INVOKE", target =
             "Lmezz/jei/api/recipe/category/IRecipeCategory;getTooltip(Lmezz/jei/api/gui/builder/ITooltipBuilder;Ljava/lang/Object;Lmezz/jei/api/gui/ingredient/IRecipeSlotsView;DD)V"))
     private void molecularmanipulator$recipeBackgroundTooltip(IRecipeCategory<R> category, ITooltipBuilder tooltip,
             R recipe, IRecipeSlotsView slots, double mouseX, double mouseY, Operation<Void> original) {

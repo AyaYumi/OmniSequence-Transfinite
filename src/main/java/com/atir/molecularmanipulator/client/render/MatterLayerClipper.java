@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /** Clips actual POSITION_COLOR polygons to the printing plane, including partially intersected faces. */
@@ -41,7 +40,7 @@ public final class MatterLayerClipper implements VertexConsumer {
         origin = new Vec3(point.x,point.y,point.z); normal = new Vec3(direction.x,direction.y,direction.z);
     }
 
-    @Override public VertexConsumer addVertex(Matrix4f pose, float x, float y, float z) {
+    @Override public VertexConsumer addVertex(org.joml.Matrix4fc pose, float x, float y, float z) {
         pose.transformPosition(x, y, z, transformed);
         return addVertex(transformed.x, transformed.y, transformed.z);
     }
@@ -51,6 +50,10 @@ public final class MatterLayerClipper implements VertexConsumer {
         p.x = x; p.y = y; p.z = z;
         p.distance = (x - origin.x) * normal.x + (y - origin.y) * normal.y + (z - origin.z) * normal.z;
         return this;
+    }
+
+    @Override public VertexConsumer setColor(int color) {
+        return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
     }
 
     @Override public VertexConsumer setColor(int r, int g, int b, int a) {
@@ -96,5 +99,6 @@ public final class MatterLayerClipper implements VertexConsumer {
     @Override public VertexConsumer setUv(float u,float v){throw new UnsupportedOperationException("POSITION_COLOR only");}
     @Override public VertexConsumer setUv1(int u,int v){throw new UnsupportedOperationException("POSITION_COLOR only");}
     @Override public VertexConsumer setUv2(int u,int v){throw new UnsupportedOperationException("POSITION_COLOR only");}
+    @Override public VertexConsumer setLineWidth(float width) { return this; }
     @Override public VertexConsumer setNormal(float x,float y,float z){throw new UnsupportedOperationException("POSITION_COLOR only");}
 }

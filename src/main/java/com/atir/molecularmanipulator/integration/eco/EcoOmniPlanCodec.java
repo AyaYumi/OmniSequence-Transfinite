@@ -1,14 +1,15 @@
 package com.atir.molecularmanipulator.integration.eco;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOExecutionPlanNbtCodec;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
+import cn.dancingsnow.neoecoae.crafting.execution.ECOExecutionPlanNbtCodec;
+import cn.dancingsnow.neoecoae.crafting.planner.identity.PlanIdentity;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionPlan;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionSchedule;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,7 +20,6 @@ import java.util.function.Function;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 
 /** ECO owns the execution wire format. This envelope preserves what its CPU codec omits. */
@@ -30,7 +30,7 @@ public final class EcoOmniPlanCodec {
         var tag = new CompoundTag();
         tag.put("eco", ECOExecutionPlanNbtCodec.encode(plan, registries));
         var signature = new CompoundTag();
-        signature.put("output", GenericStack.writeTag(registries,
+        signature.put("output", TagIo.writeStack(registries,
                 new GenericStack(plan.signature().finalWhat(), plan.signature().finalAmount())));
         signature.put("used", writeAmounts(big(plan.signature().usedItems()), registries));
         signature.put("emitted", writeAmounts(big(plan.signature().emittedItems()), registries));
@@ -54,7 +54,7 @@ public final class EcoOmniPlanCodec {
             if (task.identity().kind() == PlanIdentity.Kind.OBJECT) {
                 throw new IllegalArgumentException("ECO object-only task identity cannot be persisted");
             }
-            entry.put("definition", task.pattern().getDefinition().toTagGeneric(registries));
+            entry.put("definition", TagIo.writeKey(registries, task.pattern().getDefinition()));
             if (task.identity().kind() == PlanIdentity.Kind.STRUCTURAL) {
                 entry.put("shape", patternShape(task.pattern(), registries));
             }
@@ -84,39 +84,39 @@ public final class EcoOmniPlanCodec {
 
     public static ECOExecutionPlan read(CompoundTag tag, HolderLookup.Provider registries,
             Level level, Map<AEItemKey, IPatternDetails> available) {
-        var signatureTag = tag.getCompound("signature");
-        var output = GenericStack.readTag(registries, signatureTag.getCompound("output"));
+        var signatureTag = tag.getCompoundOrEmpty("signature");
+        var output = GenericStack.readTag(TagIo.input(registries, signatureTag.getCompoundOrEmpty("output")));
         if (output == null || output.amount() <= 0) throw new IllegalArgumentException("Invalid ECO signature output");
-        var decoded = ECOExecutionPlanNbtCodec.decode(tag.getCompound("eco"), registries, output, definition -> {
-            var bound = available.get(definition);
-            return bound == null ? appeng.api.crafting.PatternDetailsHelper.decodePattern(definition, level) : bound;
-        });
-        var identities = tag.getList("identities", Tag.TAG_COMPOUND);
+        ECOExecutionPlan decoded;
+        try (var scope = EcoOmniPlanDecodeScope.open(level, available)) {
+            decoded = ECOExecutionPlanNbtCodec.decode(tag.getCompoundOrEmpty("eco"), registries, null, output);
+        }
+        var identities = tag.getListOrEmpty("identities");
         if (identities.size() != decoded.tasks().size()) throw new IllegalArgumentException("ECO identity vector changed");
         for (var task : decoded.tasks()) {
-            var entry = identities.getCompound(task.id());
-            if (!task.identity().kind().name().equals(entry.getString("kind"))
-                    || !task.pattern().getDefinition().equals(AEKey.fromTagGeneric(registries, entry.getCompound("definition")))) {
+            var entry = identities.getCompoundOrEmpty(task.id());
+            if (!task.identity().kind().name().equals(entry.getStringOr("kind", ""))
+                    || !task.pattern().getDefinition().equals(AEKey.fromTagGeneric(TagIo.input(registries, entry.getCompoundOrEmpty("definition"))))) {
                 throw new IllegalArgumentException("ECO restored task identity changed");
             }
             if (task.identity().kind() == PlanIdentity.Kind.STRUCTURAL
-                    && !entry.getCompound("shape").equals(patternShape(task.pattern(), registries))) {
+                    && !entry.getCompoundOrEmpty("shape").equals(patternShape(task.pattern(), registries))) {
                 throw new IllegalArgumentException("ECO restored structural task identity changed");
             }
         }
         var counts = new LinkedHashMap<PlanIdentity.PatternIdentity, Long>();
-        for (var value : tag.getCompound("signature").getList("counts", Tag.TAG_COMPOUND)) {
+        for (var value : tag.getCompoundOrEmpty("signature").getListOrEmpty("counts")) {
             var entry = (CompoundTag) value;
-            var identity = decoded.task(entry.getInt("task")).identity();
-            long count = entry.getLong("count");
+            var identity = decoded.task(entry.getIntOr("task", 0)).identity();
+            long count = entry.getLongOr("count", 0L);
             if (count <= 0 || counts.putIfAbsent(identity, count) != null) {
                 throw new IllegalArgumentException("Invalid ECO signature task count");
             }
         }
         var signature = new PlanIdentity.Signature(output.what(), output.amount(), counts,
-                longs(readAmounts(signatureTag.getList("used", Tag.TAG_COMPOUND), registries)),
-                longs(readAmounts(signatureTag.getList("emitted", Tag.TAG_COMPOUND), registries)),
-                longs(readAmounts(signatureTag.getList("missing", Tag.TAG_COMPOUND), registries)));
+                longs(readAmounts(signatureTag.getListOrEmpty("used"), registries)),
+                longs(readAmounts(signatureTag.getListOrEmpty("emitted"), registries)),
+                longs(readAmounts(signatureTag.getListOrEmpty("missing"), registries)));
         Function<AEItemKey, IPatternDetails> resolve = definition -> {
             var bound = available.get(definition);
             if (bound != null) return bound;
@@ -125,17 +125,17 @@ public final class EcoOmniPlanCodec {
             return pattern;
         };
         var phases = new ArrayList<ECOExecutionSchedule.ComponentExecutionPhase>();
-        for (var value : tag.getList("schedule", Tag.TAG_COMPOUND)) {
+        for (var value : tag.getListOrEmpty("schedule")) {
             var entry = (CompoundTag) value;
-            phases.add(new ECOExecutionSchedule.ComponentExecutionPhase(entry.getInt("component"),
-                    ECOExecutionSchedule.Type.valueOf(entry.getString("type")),
-                    new LinkedHashSet<>(readPatterns(entry.getList("patterns", Tag.TAG_COMPOUND), registries, resolve)),
-                    readPatterns(entry.getList("witness", Tag.TAG_COMPOUND), registries, resolve)));
+            phases.add(new ECOExecutionSchedule.ComponentExecutionPhase(entry.getIntOr("component", 0),
+                    ECOExecutionSchedule.Type.valueOf(entry.getStringOr("type", "")),
+                    new LinkedHashSet<>(readPatterns(entry.getListOrEmpty("patterns"), registries, resolve)),
+                    readPatterns(entry.getListOrEmpty("witness"), registries, resolve)));
         }
         var dependencies = new ArrayList<ECOExecutionSchedule.PhaseDependency>();
-        for (var value : tag.getList("scheduleDependencies", Tag.TAG_COMPOUND)) {
+        for (var value : tag.getListOrEmpty("scheduleDependencies")) {
             var entry = (CompoundTag) value;
-            dependencies.add(new ECOExecutionSchedule.PhaseDependency(entry.getInt("from"), entry.getInt("to")));
+            dependencies.add(new ECOExecutionSchedule.PhaseDependency(entry.getIntOr("from", 0), entry.getIntOr("to", 0)));
         }
         return new ECOExecutionPlan(signature, decoded.mode(), decoded.tasks(), decoded.phases(),
                 new ECOExecutionSchedule(List.copyOf(phases), List.copyOf(dependencies)));
@@ -145,7 +145,7 @@ public final class EcoOmniPlanCodec {
         var result = new ListTag();
         amounts.forEach((key, amount) -> {
             if (amount.signum() <= 0) throw new IllegalArgumentException("Invalid ECO amount");
-            var entry = key.toTagGeneric(registries);
+            var entry = TagIo.writeKey(registries, key);
             entry.putString("omniAmount", amount.toString());
             result.add(entry);
         });
@@ -156,8 +156,8 @@ public final class EcoOmniPlanCodec {
         var result = new LinkedHashMap<AEKey, BigInteger>();
         for (var value : tags) {
             var entry = (CompoundTag) value;
-            var key = AEKey.fromTagGeneric(registries, entry);
-            var amount = new BigInteger(entry.getString("omniAmount"));
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
+            var amount = new BigInteger(entry.getStringOr("omniAmount", ""));
             if (key == null || amount.signum() <= 0 || result.putIfAbsent(key, amount) != null) {
                 throw new IllegalArgumentException("Invalid saved ECO amount");
             }
@@ -174,9 +174,9 @@ public final class EcoOmniPlanCodec {
             slot.putLong("multiplier", input.getMultiplier());
             var alternatives = new ListTag();
             for (var stack : input.getPossibleInputs()) {
-                var entry = GenericStack.writeTag(registries, stack);
+                var entry = TagIo.writeStack(registries, stack);
                 var remainder = input.getRemainingKey(stack.what());
-                if (remainder != null) entry.put("remainder", remainder.toTagGeneric(registries));
+                if (remainder != null) entry.put("remainder", TagIo.writeKey(registries, remainder));
                 alternatives.add(entry);
             }
             slot.put("alternatives", alternatives);
@@ -184,7 +184,7 @@ public final class EcoOmniPlanCodec {
         }
         shape.put("inputs", inputs);
         var outputs = new ListTag();
-        for (var stack : pattern.getOutputs()) outputs.add(GenericStack.writeTag(registries, stack));
+        for (var stack : pattern.getOutputs()) outputs.add(TagIo.writeStack(registries, stack));
         shape.put("outputs", outputs);
         return shape;
     }
@@ -203,7 +203,7 @@ public final class EcoOmniPlanCodec {
 
     private static ListTag writePatterns(Iterable<IPatternDetails> patterns, HolderLookup.Provider registries) {
         var result = new ListTag();
-        for (var pattern : patterns) result.add(pattern.getDefinition().toTagGeneric(registries));
+        for (var pattern : patterns) result.add(TagIo.writeKey(registries, pattern.getDefinition()));
         return result;
     }
 
@@ -211,7 +211,7 @@ public final class EcoOmniPlanCodec {
             Function<AEItemKey, IPatternDetails> resolve) {
         var result = new ArrayList<IPatternDetails>();
         for (var value : entries) {
-            if (!(AEKey.fromTagGeneric(registries, (CompoundTag) value) instanceof AEItemKey key)) {
+            if (!(AEKey.fromTagGeneric(TagIo.input(registries, (CompoundTag) value)) instanceof AEItemKey key)) {
                 throw new IllegalArgumentException("Invalid ECO schedule definition");
             }
             result.add(resolve.apply(key));

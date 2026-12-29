@@ -22,7 +22,7 @@ class SimulationLanternAssetsTest {
     void displayNameTooltipAndControlsUseTheNewName(String language, String name) throws Exception {
         var translations = json(ASSETS.resolve("lang/" + language + ".json"));
         assertEquals(name, translations.get("block.molecularmanipulator.simulation_lantern").getAsString());
-        assertTrue(translations.get("key.categories.molecularmanipulator.lantern").getAsString().endsWith(name));
+        assertTrue(translations.get("key.category.molecularmanipulator.lantern").getAsString().endsWith(name));
         assertTrue(translations.has("tooltip.molecularmanipulator.simulation_lantern"));
         assertTrue(translations.has("tooltip.molecularmanipulator.simulation_lantern_capture"));
         assertFalse(translations.has("block.molecularmanipulator.green_fire_lantern"));
@@ -34,18 +34,20 @@ class SimulationLanternAssetsTest {
     void bothFlameModelsAndTheTextureUseTheNewResourcePath() throws Exception {
         var item = json(ASSETS.resolve("models/item/simulation_lantern.json"));
         assertEquals("molecularmanipulator:block/simulation_lantern", item.get("parent").getAsString());
-        var override = item.getAsJsonArray("overrides").get(0).getAsJsonObject();
-        assertEquals(1, override.getAsJsonObject("predicate").get("molecularmanipulator:lit").getAsInt());
-        assertEquals("molecularmanipulator:block/simulation_lantern_lit", override.get("model").getAsString());
+        var modelSwitch = json(ASSETS.resolve("items/simulation_lantern.json")).getAsJsonObject("model");
+        assertEquals("minecraft:condition", modelSwitch.get("type").getAsString());
+        assertEquals("molecularmanipulator:lit", modelSwitch.get("property").getAsString());
+        assertEquals("molecularmanipulator:block/simulation_lantern_lit", modelSwitch.getAsJsonObject("on_true").get("model").getAsString());
+        assertEquals("molecularmanipulator:item/simulation_lantern", modelSwitch.getAsJsonObject("on_false").get("model").getAsString());
         var variants = json(ASSETS.resolve("blockstates/simulation_lantern.json")).getAsJsonObject("variants");
         for (boolean lit : new boolean[] {false, true}) {
             String model = "simulation_lantern" + (lit ? "_lit" : "");
             assertEquals("molecularmanipulator:block/" + model,
                     variants.getAsJsonObject("lit=" + lit).get("model").getAsString());
-            assertEquals("molecularmanipulator:item/simulation_lantern",
+            assertEquals("molecularmanipulator:block/simulation_lantern",
                     json(ASSETS.resolve("models/block/" + model + ".json")).getAsJsonObject("textures").get("atlas").getAsString());
         }
-        assertNotNull(ImageIO.read(ASSETS.resolve("textures/item/simulation_lantern.png").toFile()));
+        assertNotNull(ImageIO.read(ASSETS.resolve("textures/block/simulation_lantern.png").toFile()));
         assertFalse(Files.exists(ASSETS.resolve("textures/item/green_fire_lantern.png")));
     }
 
@@ -55,10 +57,10 @@ class SimulationLanternAssetsTest {
         assertEquals("minecraft:crafting_shaped", recipe.get("type").getAsString());
         assertEquals(JsonParser.parseString("[\" NS\",\"ACA\",\"ANA\"]"), recipe.get("pattern"));
         var key = recipe.getAsJsonObject("key");
-        assertEquals("minecraft:iron_nugget", key.getAsJsonObject("N").get("item").getAsString());
-        assertEquals("minecraft:stick", key.getAsJsonObject("S").get("item").getAsString());
-        assertEquals("molecularmanipulator:star_marrow_alloy_ingot", key.getAsJsonObject("A").get("item").getAsString());
-        assertEquals("molecularmanipulator:star_marrow_crystal", key.getAsJsonObject("C").get("item").getAsString());
+        assertEquals("minecraft:iron_nugget", key.get("N").getAsString());
+        assertEquals("minecraft:stick", key.get("S").getAsString());
+        assertEquals("molecularmanipulator:star_marrow_alloy_ingot", key.get("A").getAsString());
+        assertEquals("molecularmanipulator:star_marrow_crystal", key.get("C").getAsString());
         assertEquals(ID, recipe.getAsJsonObject("result").get("id").getAsString());
         assertEquals(1, recipe.getAsJsonObject("result").get("count").getAsInt());
         var pool = json(DATA.resolve("loot_table/blocks/simulation_lantern.json")).getAsJsonArray("pools").get(0).getAsJsonObject();

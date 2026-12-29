@@ -16,9 +16,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
@@ -35,18 +34,14 @@ import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Native server lookups and actual vanilla Crafter execution, not source-text or mocked-manager checks. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class RecipeLockGameTests {
-    static final ResourceLocation NODE_A = id("research_a");
-    static final ResourceLocation NODE_B = id("research_b");
+    static final Identifier NODE_A = id("research_a");
+    static final Identifier NODE_B = id("research_b");
     private static final String DATA_NAME = "molecularmanipulator_star_computation_research";
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_admission")
     public static void crafterDenialPreservesMaterialsAndTeamUnlocksNeverCrossOwners(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var first = fixture.place(fixture.origin, Blocks.CRAFTER.defaultBlockState(), CrafterBlockEntity.class);
@@ -65,12 +60,12 @@ public final class RecipeLockGameTests {
             first.setItem(0, new ItemStack(Items.BARRIER, 3));
             second.setItem(0, new ItemStack(Items.BARRIER, 3));
             var recipe = ordinary(fixture, "admission", Items.BARRIER, Items.AMETHYST_SHARD);
-            var lock = lock(fixture, "admission_lock", recipe.id(), NODE_A);
+            var lock = lock(fixture, "admission_lock", recipe.id().identifier(), NODE_A);
 
             withTemporaryRecipes(fixture, List.of(recipe, node(NODE_A), lock), data -> {
-                var manager = fixture.level.getRecipeManager();
+                var manager = fixture.level.recipeAccess();
                 helper.assertTrue(manager.byKey(recipe.id()).isPresent()
-                                && manager.getAllRecipesFor(RecipeType.CRAFTING).size() == 1,
+                                && manager.recipeMap().byType(RecipeType.CRAFTING).size() == 1,
                         "Denied recipes remain visible in the shared catalogue");
                 helper.assertTrue(CrafterBlock.getPotentialResults(fixture.level, first.asCraftInput()).isPresent(),
                         "Warm vanilla's ingredient-only static recipe cache before any owner is authorized");
@@ -117,7 +112,6 @@ public final class RecipeLockGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_reload")
     public static void cachedLookupAndRecipeObjectReferencesRevalidateAfterSameManagerReload(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var machine = fixture.place(fixture.origin, Blocks.CRAFTER.defaultBlockState(), CrafterBlockEntity.class);
@@ -126,9 +120,9 @@ public final class RecipeLockGameTests {
             helper.assertTrue(RecipeMachineOwnership.bind(machine, player), "Bind a real recipe executor");
             machine.setItem(0, new ItemStack(Items.STRUCTURE_VOID, 4));
             var original = ordinary(fixture, "reload", Items.STRUCTURE_VOID, Items.IRON_NUGGET);
-            var initialLock = lock(fixture, "reload_lock", original.id(), NODE_A);
+            var initialLock = lock(fixture, "reload_lock", original.id().identifier(), NODE_A);
             withTemporaryRecipes(fixture, List.of(original, node(NODE_A), node(NODE_B), initialLock), data -> {
-                var manager = fixture.level.getRecipeManager();
+                var manager = fixture.level.recipeAccess();
                 var check = RecipeManager.<CraftingInput, CraftingRecipe>createCheck(RecipeType.CRAFTING);
                 data.addUnlock(owner, NODE_A);
                 helper.assertTrue(RecipeLocks.allowed(machine, original.value()), "The current recipe object's identity resolves");
@@ -138,9 +132,9 @@ public final class RecipeLockGameTests {
                 }
 
                 var replacement = ordinary(fixture, "reload", Items.STRUCTURE_VOID, Items.GOLD_NUGGET);
-                var replacementLock = lock(fixture, "reload_lock", replacement.id(), NODE_B);
+                var replacementLock = lock(fixture, "reload_lock", replacement.id().identifier(), NODE_B);
                 replaceAndNotify(fixture, List.of(replacement, node(NODE_A), node(NODE_B), replacementLock));
-                helper.assertTrue(manager == fixture.level.getRecipeManager(), "Reload reuses the same RecipeManager instance");
+                helper.assertTrue(manager == fixture.level.recipeAccess(), "Reload reuses the same RecipeManager instance");
                 helper.assertTrue(!RecipeLocks.allowed(machine, original.value()), "A retained pre-reload recipe reference fails closed");
                 helper.assertTrue(!RecipeLocks.allowed(machine, replacement), "The new declaration requires the new research ID, not the old grant");
                 try (var scope = RecipeExecutionContext.open(machine)) {
@@ -154,7 +148,7 @@ public final class RecipeLockGameTests {
                 try (var scope = RecipeExecutionContext.open(machine)) {
                     var selected = check.getRecipeFor(machine.asCraftInput(), fixture.level).orElseThrow();
                     helper.assertTrue(selected.value() == replacement.value()
-                                    && selected.value().assemble(machine.asCraftInput(), fixture.level.registryAccess()).is(Items.GOLD_NUGGET),
+                                    && selected.value().assemble(machine.asCraftInput()).is(Items.GOLD_NUGGET),
                             "The same CachedCheck re-queries the current holder after a live grant; it cannot execute the old output");
                 }
                 helper.assertTrue(!RecipeLocks.allowed(machine, original.value()) && RecipeLocks.allowed(machine, replacement.value()),
@@ -179,7 +173,6 @@ public final class RecipeLockGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_fallback")
     public static void aDeniedCachedFirstMatchDoesNotHideALaterOpenMatchingRecipe(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var machine = fixture.place(fixture.origin, Blocks.CRAFTER.defaultBlockState(), CrafterBlockEntity.class);
@@ -187,8 +180,8 @@ public final class RecipeLockGameTests {
             machine.setItem(0, new ItemStack(Items.JIGSAW, 2));
             var locked = ordinary(fixture, "first_locked", Items.JIGSAW, Items.DIAMOND);
             var open = ordinary(fixture, "later_open", Items.JIGSAW, Items.EMERALD);
-            withTemporaryRecipes(fixture, List.of(locked, open, node(NODE_A), lock(fixture, "fallback_lock", locked.id(), NODE_A)), data -> {
-                var manager = fixture.level.getRecipeManager();
+            withTemporaryRecipes(fixture, List.of(locked, open, node(NODE_A), lock(fixture, "fallback_lock", locked.id().identifier(), NODE_A)), data -> {
+                var manager = fixture.level.recipeAccess();
                 helper.assertTrue(RecipeMachineOwnership.team(machine) == null, "An unbound machine has no anonymous permanent team");
                 var check = RecipeManager.<CraftingInput, CraftingRecipe>createCheck(RecipeType.CRAFTING);
                 helper.assertTrue(check.getRecipeFor(machine.asCraftInput(), fixture.level).orElseThrow().id().equals(locked.id()),
@@ -213,9 +206,7 @@ public final class RecipeLockGameTests {
         var json = new JsonObject();
         json.addProperty("type", "minecraft:crafting_shapeless");
         var ingredients = new JsonArray();
-        var ingredient = new JsonObject();
-        ingredient.addProperty("item", BuiltInRegistries.ITEM.getKey(input).toString());
-        ingredients.add(ingredient);
+        ingredients.add(BuiltInRegistries.ITEM.getKey(input).toString());
         json.add("ingredients", ingredients);
         var result = new JsonObject();
         result.addProperty("id", BuiltInRegistries.ITEM.getKey(output).toString());
@@ -223,11 +214,11 @@ public final class RecipeLockGameTests {
         json.add("result", result);
         var decoded = decode(fixture, json);
         if (!(decoded instanceof CraftingRecipe crafting)) throw new IllegalStateException("Expected an ordinary crafting recipe");
-        return new RecipeHolder<>(id(name), crafting);
+        return new RecipeHolder<>(GameTestRecipes.key(id(name)), crafting);
     }
 
-    static RecipeHolder<RecipeLockRecipe> lock(ServerRegressionFixture fixture, String name, ResourceLocation target,
-                                               ResourceLocation... requires) {
+    static RecipeHolder<RecipeLockRecipe> lock(ServerRegressionFixture fixture, String name, Identifier target,
+                                               Identifier... requires) {
         var json = new JsonObject();
         json.addProperty("type", "molecularmanipulator:recipe_lock");
         var required = new JsonArray();
@@ -240,41 +231,41 @@ public final class RecipeLockGameTests {
         json.add("match", match);
         var decoded = decode(fixture, json);
         if (!(decoded instanceof RecipeLockRecipe declaration)) throw new IllegalStateException("Recipe lock serializer was not registered");
-        return new RecipeHolder<>(id(name), declaration);
+        return new RecipeHolder<>(GameTestRecipes.key(id(name)), declaration);
     }
 
     private static Recipe<?> decode(ServerRegressionFixture fixture, JsonObject json) {
         return Recipe.CODEC.parse(fixture.level.registryAccess().createSerializationContext(JsonOps.INSTANCE), json).getOrThrow();
     }
 
-    static RecipeHolder<StarResearchNodeRecipe> node(ResourceLocation id) {
-        return new RecipeHolder<>(id, new StarResearchNodeRecipe("Recipe lock regression", 1, 0, List.of()));
+    static RecipeHolder<StarResearchNodeRecipe> node(Identifier id) {
+        return new RecipeHolder<>(GameTestRecipes.key(id), new StarResearchNodeRecipe("Recipe lock regression", 1, 0, List.of()));
     }
 
     /** Replace real server recipes only within one synchronous server callback, always restoring even after assertion failure. */
     static void withTemporaryRecipes(ServerRegressionFixture fixture, List<RecipeHolder<?>> recipes,
                                      Consumer<StarComputationResearchData> assertions) {
-        var manager = fixture.level.getRecipeManager();
+        var manager = fixture.level.recipeAccess();
         var originals = List.copyOf(manager.getRecipes());
         var storage = fixture.level.getServer().overworld().getDataStorage();
         var originalData = StarComputationResearchData.get(fixture.level);
         var data = new StarComputationResearchData();
-        storage.set(DATA_NAME, data);
+        storage.set(StarComputationResearchData.FACTORY, data);
         try {
             replaceAndNotify(fixture, recipes);
             assertions.accept(data);
         } finally {
             try {
-                manager.replaceRecipes(originals);
+                GameTestRecipes.replace(manager, originals);
             } finally {
-                storage.set(DATA_NAME, originalData);
+                storage.set(StarComputationResearchData.FACTORY, originalData);
                 notifyReload(fixture);
             }
         }
     }
 
     static void replaceAndNotify(ServerRegressionFixture fixture, List<RecipeHolder<?>> recipes) {
-        fixture.level.getRecipeManager().replaceRecipes(new ArrayList<>(recipes));
+        GameTestRecipes.replace(fixture.level.recipeAccess(), new ArrayList<>(recipes));
         notifyReload(fixture);
     }
 
@@ -286,14 +277,14 @@ public final class RecipeLockGameTests {
 
     static void assertMatch(GameTestHelper helper, ServerRegressionFixture fixture, CrafterBlockEntity machine, boolean expected) {
         try (var scope = RecipeExecutionContext.open(machine)) {
-            helper.assertTrue(fixture.level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, machine.asCraftInput(), fixture.level).isPresent() == expected,
+            helper.assertTrue(fixture.level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, machine.asCraftInput(), fixture.level).isPresent() == expected,
                     "RecipeManager admission for machine " + machine.getBlockPos() + " must be " + expected);
         }
     }
 
     static void craft(ServerRegressionFixture fixture, CrafterBlockEntity machine) {
         // Public BlockState tick dispatch reaches vanilla CrafterBlock.tick -> dispenseFrom and its actual mixins.
-        machine.getBlockState().tick(fixture.level, machine.getBlockPos(), fixture.level.random);
+        machine.getBlockState().tick(fixture.level, machine.getBlockPos(), fixture.level.getRandom());
     }
 
     static int count(Container container, Item item) {
@@ -311,7 +302,7 @@ public final class RecipeLockGameTests {
         return team;
     }
 
-    static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "recipe_lock_regression/" + path);
+    static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("molecularmanipulator", "recipe_lock_regression/" + path);
     }
 }

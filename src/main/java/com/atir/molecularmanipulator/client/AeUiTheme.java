@@ -1,26 +1,26 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.MouseButtonEvent;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.AETextField;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-
 import java.util.List;
 
 /** Shared visual language for screens that live beside AE2's native terminals. */
 public final class AeUiTheme {
-    private static final ResourceLocation AE_BUTTON = ResourceLocation.fromNamespaceAndPath("ae2", "button");
-    private static final ResourceLocation AE_BUTTON_HIGHLIGHTED =
-            ResourceLocation.fromNamespaceAndPath("ae2", "button_highlighted");
+    private static final Identifier AE_BUTTON = Identifier.fromNamespaceAndPath("ae2", "button");
+    private static final Identifier AE_BUTTON_HIGHLIGHTED =
+            Identifier.fromNamespaceAndPath("ae2", "button_highlighted");
     private static final Blitter AE_SLOT = Blitter.texture("guis/terminal.png", 256, 256)
             .src(7, 17, 18, 18);
     public static final int PRIMARY_TEXT = 0xFF413F54;
@@ -69,11 +69,11 @@ public final class AeUiTheme {
         return field;
     }
 
-    public static void panel(GuiGraphics graphics, int left, int top, int right, int bottom) {
+    public static void panel(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
         material(graphics, left, top, right, bottom, "window");
     }
 
-    private static void material(GuiGraphics graphics, int left, int top, int right, int bottom, String kind) {
+    private static void material(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, String kind) {
         var entry = new OsqLayout.Entry();
         entry.sprite = "molecularmanipulator:osq_light/common/glass_" + kind;
         entry.material = kind;
@@ -81,32 +81,32 @@ public final class AeUiTheme {
         OsqLayout.drawSprite(graphics, entry, 0, 0);
     }
 
-    public static void label(GuiGraphics graphics, Font font, Component text, int x, int y, int width, int color) {
+    public static void label(GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width, int color) {
         float scale = Math.min(1, width / (float) Math.max(1, font.width(text)));
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y, 0);
-        graphics.pose().scale(scale, scale, 1);
-        graphics.drawString(font, text, 0, 0, color, false);
-        graphics.pose().popPose();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y);
+        graphics.pose().scale(scale, scale);
+        graphics.text(font, text, 0, 0, color, false);
+        graphics.pose().popMatrix();
     }
 
-    public static void area(GuiGraphics graphics, int left, int top, int right, int bottom) {
+    public static void area(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
         material(graphics, left, top, right, bottom, "card");
     }
 
-    public static void insetPanel(GuiGraphics graphics, int left, int top, int right, int bottom) {
+    public static void insetPanel(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
         material(graphics, left, top, right, bottom, "card");
     }
 
-    public static void insetArea(GuiGraphics graphics, int left, int top, int right, int bottom) {
+    public static void insetArea(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
         material(graphics, left, top, right, bottom, "card");
     }
 
-    public static void slot(GuiGraphics graphics, int left, int top) {
+    public static void slot(GuiGraphicsExtractor graphics, int left, int top) {
         AE_SLOT.copy().dest(left, top).blit(graphics);
     }
 
-    public static void slotGrid(GuiGraphics graphics, int left, int top, int columns, int rows) {
+    public static void slotGrid(GuiGraphicsExtractor graphics, int left, int top, int columns, int rows) {
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
                 slot(graphics, left + column * 18, top + row * 18);
@@ -115,13 +115,13 @@ public final class AeUiTheme {
         slotGridOutline(graphics, left, top, columns, rows);
     }
 
-    public static void slotGridOutline(GuiGraphics graphics, int left, int top,
+    public static void slotGridOutline(GuiGraphicsExtractor graphics, int left, int top,
             int columns, int rows) {
         flatOutline(graphics, left, top,
                 left + columns * 18, top + rows * 18, HIGHLIGHT);
     }
 
-    public static void progress(GuiGraphics graphics, int left, int top, int width, int height,
+    public static void progress(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
             float progress, int color) {
         insetPanel(graphics, left, top, left + width, top + height);
         int innerWidth = Math.max(0, width - 2);
@@ -131,13 +131,13 @@ public final class AeUiTheme {
         }
     }
 
-    public static void buttonFace(GuiGraphics graphics, int left, int top,
+    public static void buttonFace(GuiGraphicsExtractor graphics, int left, int top,
             int right, int bottom, boolean hovered) {
-        graphics.blitSprite(hovered ? AE_BUTTON_HIGHLIGHTED : AE_BUTTON,
+        graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, hovered ? AE_BUTTON_HIGHLIGHTED : AE_BUTTON,
                 left, top, right - left, bottom - top);
     }
 
-    private static void flatOutline(GuiGraphics graphics, int left, int top,
+    private static void flatOutline(GuiGraphicsExtractor graphics, int left, int top,
             int right, int bottom, int color) {
         graphics.fill(left, top, right, top + 1, color);
         graphics.fill(left, bottom - 1, right, bottom, color);
@@ -175,25 +175,26 @@ public final class AeUiTheme {
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            double mouseX = event.x(), mouseY = event.y();
             if (isMouseOver(mouseX, mouseY)) {
                 mouseX = Mth.clamp(mouseX, getX(), getX() + getWidth() - 1);
                 mouseY = Mth.clamp(mouseY, getY(), getY() + getHeight() - 1);
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubleClick);
         }
 
         @Override
-        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
             int sourceY = isFocused() ? 24 : 0;
             drawTextFieldSlice(graphics, sourceY);
             setTextColor(getValue().isEmpty() && !isFocused()
                     ? placeholderTextColor
                     : actualTextColor);
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
+            super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
         }
 
-        private void drawTextFieldSlice(GuiGraphics graphics, int sourceY) {
+        private void drawTextFieldSlice(GuiGraphicsExtractor graphics, int sourceY) {
             int middleHeight = Math.max(1, visualHeight - 4);
             drawSlice(graphics, 0, sourceY, 1, 3,
                     visualLeft, visualTop, 1, 3);
@@ -218,7 +219,7 @@ public final class AeUiTheme {
                     visualLeft + visualWidth - 1, bottom, 1, 1);
         }
 
-        private static void drawSlice(GuiGraphics graphics,
+        private static void drawSlice(GuiGraphicsExtractor graphics,
                 int sourceX, int sourceY, int sourceWidth, int sourceHeight,
                 int destX, int destY, int destWidth, int destHeight) {
             Blitter.texture("guis/text_field.png", 128, 128)

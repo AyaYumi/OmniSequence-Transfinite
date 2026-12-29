@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Normalized visible center; transparent icon margins must not shift a button label. */
 public final class OsqIconInk {
@@ -21,25 +21,25 @@ public final class OsqIconInk {
     private OsqIconInk() { }
 
     public static Center center(String sprite) {
-        var id = ResourceLocation.parse(sprite);
-        return center(sprite, ResourceLocation.fromNamespaceAndPath(id.getNamespace(),
+        var id = Identifier.parse(sprite);
+        return center(sprite, Identifier.fromNamespaceAndPath(id.getNamespace(),
                 "textures/gui/sprites/" + id.getPath() + ".png"), null);
     }
 
     /** Native AE icons retain their atlas pixels, aspect and reload behavior. */
-    public static Center center(appeng.client.gui.Icon icon) {
-        return center("ae-icon:" + icon.name(), appeng.client.gui.Icon.TEXTURE, icon);
+    public static Center center(appeng.util.Icon icon) {
+        return center("ae-icon:" + icon.name(), appeng.util.Icon.TEXTURE, icon);
     }
 
-    private static Center center(String key, ResourceLocation file, appeng.client.gui.Icon icon) {
+    private static Center center(String key, Identifier file, appeng.util.Icon icon) {
         long current = OsqFonts.resourceGeneration();
         if (generation != current) { CENTERS.clear(); generation = current; }
         return CENTERS.computeIfAbsent(key, ignored -> {
             try (var stream = Minecraft.getInstance().getResourceManager().open(file)) {
                 var image = ImageIO.read(stream);
                 if (icon != null) {
-                    float sx = image.getWidth() / (float)appeng.client.gui.Icon.TEXTURE_WIDTH;
-                    float sy = image.getHeight() / (float)appeng.client.gui.Icon.TEXTURE_HEIGHT;
+                    float sx = image.getWidth() / (float)appeng.util.Icon.TEXTURE_WIDTH;
+                    float sy = image.getHeight() / (float)appeng.util.Icon.TEXTURE_HEIGHT;
                     image = image.getSubimage(Math.round(icon.x*sx), Math.round(icon.y*sy),
                             Math.round(icon.width*sx), Math.round(icon.height*sy));
                 }

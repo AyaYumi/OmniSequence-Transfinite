@@ -1,12 +1,14 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.core.UUIDUtil;
 import com.atir.molecularmanipulator.block.CosmicSingularityBlock;
 import com.atir.molecularmanipulator.integration.FtbTeamOwnership;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import com.atir.molecularmanipulator.world.WhiteHoleRegistry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -87,15 +89,18 @@ public final class CosmicSingularityBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        if (boundTeam != null) tag.putUUID(TEAM_TAG, boundTeam);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
+        if (boundTeam != null) tag.store(TEAM_TAG, UUIDUtil.CODEC, boundTeam);
+        output.store(tag);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        boundTeam = tag.hasUUID(TEAM_TAG) ? tag.getUUID(TEAM_TAG) : null;
+    protected void loadAdditional(ValueInput input) {
+        var tag = MachineData.read(input);
+        super.loadAdditional(input);
+        boundTeam = tag.read(TEAM_TAG, UUIDUtil.CODEC).orElse(null);
         whiteHoleReady = false;
     }
 }

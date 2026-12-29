@@ -132,12 +132,14 @@ class PartitionedEffectGeometryTest {
 
     /** Compare positions, colors, UVs, overlay, lighting and normals in exact output order. */
     private static final class Attributes implements VertexConsumer {
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         final List<Vertex> vertices = new ArrayList<>();
         @Override public void addVertex(float x, float y, float z, int color, float u, float v,
                 int overlay, int light, float nx, float ny, float nz) {
             vertices.add(new Vertex(x, y, z, color, u, v, overlay, light, nx, ny, nz));
         }
         public VertexConsumer addVertex(float x, float y, float z) { throw new AssertionError("Expected complete entity vertex"); }
+        @Override public VertexConsumer setColor(int argb) { throw new AssertionError(); }
         public VertexConsumer setColor(int r, int g, int b, int a) { throw new AssertionError(); }
         public VertexConsumer setUv(float u, float v) { throw new AssertionError(); }
         public VertexConsumer setUv1(int u, int v) { throw new AssertionError(); }

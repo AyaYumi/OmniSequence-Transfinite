@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Preserve the ordinary eye-origin and aiming contracts when a player's head points sideways. */
 @Mixin(Projectile.class)
 public abstract class GravityProjectileMixin {
-    @Inject(method = "setOwner", at = @At("TAIL"))
+    @Inject(method = "setOwner(Lnet/minecraft/world/entity/Entity;)V", at = @At("TAIL"))
     private void omnisequence$origin(Entity owner, CallbackInfo ci) {
         var projectile = (Projectile) (Object) this;
         if (owner == null || !GravityController.rotated(owner) || projectile.tickCount != 0) return;

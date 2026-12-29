@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.client.gui.theme;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** AE-style text tabs. The selected glass silhouette is drawn with its parent, before slots/items. */
 public final class OsqTabs {
@@ -13,7 +13,7 @@ public final class OsqTabs {
         return "disabled".equals(state) ? palette.disT : palette.ink;
     }
 
-    public static void draw(GuiGraphics graphics, int x, int y, int width, int height,
+    public static void draw(GuiGraphicsExtractor graphics, int x, int y, int width, int height,
             OsqPalette palette, String state, boolean selected, boolean joined) {
         // Repainting the selected parent here would cover native slots and live items.
         if (selected && joined) return;

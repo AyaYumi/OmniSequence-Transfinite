@@ -6,33 +6,23 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:certus_quartz_crystal"
-      },
+      "ingredient": "ae2:certus_quartz_crystal",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_crystal"
-      },
+      "ingredient": "ae2:fluix_crystal",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "minecraft:amethyst_shard"
-      },
+      "ingredient": "minecraft:amethyst_shard",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "minecraft:copper_ingot"
-      },
+      "ingredient": "minecraft:copper_ingot",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "minecraft:ender_pearl"
-      },
+      "ingredient": "minecraft:ender_pearl",
       "count": 16
     }
   ],
@@ -55,33 +45,23 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 32
         }
       ]
@@ -91,33 +71,23 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 64
         }
       ]
@@ -127,33 +97,23 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 128
         }
       ]
@@ -163,33 +123,23 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 256
         }
       ]
@@ -199,33 +149,23 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 512
         }
       ]
@@ -235,33 +175,23 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 1024
         }
       ]
@@ -271,33 +201,23 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 2048
         }
       ]
@@ -307,33 +227,23 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "ae2:certus_quartz_crystal"
-          },
+          "ingredient": "ae2:certus_quartz_crystal",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "minecraft:amethyst_shard"
-          },
+          "ingredient": "minecraft:amethyst_shard",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "minecraft:copper_ingot"
-          },
+          "ingredient": "minecraft:copper_ingot",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "minecraft:ender_pearl"
-          },
+          "ingredient": "minecraft:ender_pearl",
           "count": 4096
         }
       ]

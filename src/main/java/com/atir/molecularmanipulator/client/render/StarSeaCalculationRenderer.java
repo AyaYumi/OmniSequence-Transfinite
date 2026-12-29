@@ -6,13 +6,12 @@ import com.atir.molecularmanipulator.config.ModConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
 
 /** The placed building and held preview use the exact same M1 geometry and transform. */
-public final class StarSeaCalculationRenderer implements BlockEntityRenderer<StarSeaCalculationMainframeBlockEntity> {
+public final class StarSeaCalculationRenderer implements EffectBlockRenderer<StarSeaCalculationMainframeBlockEntity> {
     public StarSeaCalculationRenderer(BlockEntityRendererProvider.Context context) {}
 
     @Override
@@ -27,7 +26,7 @@ public final class StarSeaCalculationRenderer implements BlockEntityRenderer<Sta
         if (!core.isRunning() || core.getLevel() == null || quality <= 0) return;
         var bounds = StarSeaCalculationMainframeBlock.bounds(core.getBlockPos(),
                 core.getBlockState().getValue(HorizontalDirectionalBlock.FACING));
-        double distance = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
+        double distance = Minecraft.getInstance().gameRenderer.getMainCamera().position()
                 .distanceToSqr(bounds.getCenter());
         // 12000 seconds is a common multiple of the falling and glyph-sequence periods.
         double time = (core.getLevel().getGameTime() % 240_000L + partialTick) / 20D;

@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.AECapabilities;
 import appeng.api.config.Actionable;
 import appeng.api.config.Settings;
@@ -31,12 +32,10 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -50,17 +49,12 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
 public final class PatternProviderQueueGameTests {
     private static final String RECIPE = "molecularmanipulatorBatchRecipe";
     private static final String VERSION = "molecularmanipulatorSmartQueueVersion";
     private static final String REFUND = "molecularmanipulatorLegacyBatchRefund";
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void customProviderHostUsesItsOwnDispatch(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
@@ -84,7 +78,6 @@ public final class PatternProviderQueueGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300)
     public static void finiteCellAdmitsItsFullRoomAndReloadsTheRemainder(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
@@ -161,13 +154,12 @@ public final class PatternProviderQueueGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void mixedCellBatchReservesBytesAndSkipsUnrelatedAssemblers(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
-        var provider = fixture.place(fixture.origin, EAESingletons.EX_PATTERN_PROVIDER.defaultBlockState(),
+        var provider = fixture.place(fixture.origin, EAESingletons.EX_PATTERN_PROVIDER.get().defaultBlockState(),
                 PatternProviderBlockEntity.class);
         fixture.place(fixture.origin.east(), AEBlocks.MOLECULAR_ASSEMBLER.block().defaultBlockState());
-        fixture.place(fixture.origin.south(), EAESingletons.EX_ASSEMBLER.defaultBlockState());
+        fixture.place(fixture.origin.south(), EAESingletons.EX_ASSEMBLER.get().defaultBlockState());
         var chest = fixture.place(fixture.origin.west(), AEBlocks.ME_CHEST.block().defaultBlockState(), MEChestBlockEntity.class);
         chest.setCell(AEItems.ITEM_CELL_16K.stack());
         var cell = fixture.level.getCapability(AECapabilities.ME_STORAGE, chest.getBlockPos(), Direction.EAST);
@@ -187,7 +179,7 @@ public final class PatternProviderQueueGameTests {
             installPattern(logic, mixedPattern());
             var request = request(fixture, logic, BigInteger.ONE.shiftLeft(80));
             try (var beforeCanner = prepare(request)) {
-                fixture.place(fixture.origin.north(), EAESingletons.CANER.defaultBlockState());
+                fixture.place(fixture.origin.north(), EAESingletons.CANER.get().defaultBlockState());
                 var canner = ICraftingMachine.of(fixture.level, fixture.origin.north(), Direction.SOUTH);
                 helper.assertTrue(canner != null && canner.acceptsPlans() && beforeCanner != null
                                 && beforeCanner.submit(expected).signum() == 0,
@@ -230,7 +222,6 @@ public final class PatternProviderQueueGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void capacitySelectsOneSideAndKeepsItsPartialRemainder(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
@@ -303,7 +294,6 @@ public final class PatternProviderQueueGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void jointCapacityPreservesSparseOrderAndAdmittedSide(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
@@ -386,7 +376,6 @@ public final class PatternProviderQueueGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void differentFacesAndChestHalvesRespectOwnedBacklog(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var providerState = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState();
@@ -403,10 +392,10 @@ public final class PatternProviderQueueGameTests {
         var gold = AEItemKey.of(Items.GOLD_INGOT);
 
         poweredProviders(fixture, first, peer, alias).thenExecute(() -> {
-            var westHandler = fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, west.getBlockPos(), Direction.WEST);
-            var eastHandler = fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, east.getBlockPos(), Direction.SOUTH);
-            helper.assertTrue(westHandler != null && eastHandler != null && westHandler.getSlots() == 54
-                            && eastHandler.getSlots() == 54,
+            var westHandler = fixture.level.getCapability(Capabilities.Item.BLOCK, west.getBlockPos(), Direction.WEST);
+            var eastHandler = fixture.level.getCapability(Capabilities.Item.BLOCK, east.getBlockPos(), Direction.SOUTH);
+            helper.assertTrue(westHandler != null && eastHandler != null && westHandler.size() == 54
+                            && eastHandler.size() == 54,
                     "Each half should expose the full double chest through its actual item capability");
             for (var provider : List.of(first, peer, alias)) {
                 installPattern(provider.getLogic(), mixedPattern());
@@ -467,7 +456,6 @@ public final class PatternProviderQueueGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE)
     public static void blockingModeUsesNativePatternPush(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
@@ -497,7 +485,6 @@ public final class PatternProviderQueueGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE)
     public static void dismantledProviderReturnsWholeInputsAcrossPartialDeposits(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var provider = fixture.place(fixture.origin, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(),
@@ -509,12 +496,12 @@ public final class PatternProviderQueueGameTests {
         var water = new GenericStack(AEFluidKey.of(Fluids.WATER), Long.MAX_VALUE);
         var queue = new ListTag();
         var registries = fixture.level.registryAccess();
-        queue.add(GenericStack.writeTag(registries, coal));
-        queue.add(GenericStack.writeTag(registries, water));
+        queue.add(TagIo.writeStack(registries, coal));
+        queue.add(TagIo.writeStack(registries, water));
         var tag = new CompoundTag();
         tag.put(PatternProviderLogic.NBT_SEND_LIST, queue);
-        tag.putByte(PatternProviderLogic.NBT_SEND_DIRECTION, (byte) Direction.WEST.get3DDataValue());
-        provider.getLogic().readFromNBT(tag, registries);
+        tag.putString(PatternProviderLogic.NBT_SEND_DIRECTION, Direction.WEST.getSerializedName());
+        provider.getLogic().readFromNBT(TagIo.input(registries, tag));
         var player = fixture.player("recover-input", fixture.origin);
         var source = IActionSource.ofPlayer(player);
         long full = cell.insert(coal.what(), Long.MAX_VALUE, Actionable.MODULATE, source);
@@ -544,7 +531,6 @@ public final class PatternProviderQueueGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE)
     public static void oldQueuesPreserveOwnedStockAndDropItOnce(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var providerState = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState();
@@ -556,33 +542,33 @@ public final class PatternProviderQueueGameTests {
         var refund = new GenericStack(AEItemKey.of(Items.DIAMOND), 5);
         var tag = new CompoundTag();
         var sent = new ListTag();
-        sent.add(GenericStack.writeTag(registries, iron));
-        sent.add(GenericStack.writeTag(registries, coal));
+        sent.add(TagIo.writeStack(registries, iron));
+        sent.add(TagIo.writeStack(registries, coal));
         tag.put(PatternProviderLogic.NBT_SEND_LIST, sent);
         tag.putByte(PatternProviderLogic.NBT_SEND_DIRECTION, (byte) Direction.SOUTH.get3DDataValue());
         var recipe = new ListTag();
-        recipe.add(GenericStack.writeTag(registries, new GenericStack(coal.what(), 999)));
+        recipe.add(TagIo.writeStack(registries, new GenericStack(coal.what(), 999)));
         tag.put(RECIPE, recipe);
         var refunds = new ListTag();
-        refunds.add(GenericStack.writeTag(registries, refund));
+        refunds.add(TagIo.writeStack(registries, refund));
         tag.put(REFUND, refunds);
         tag.putInt(VERSION, 2);
 
-        smart.readFromNBT(tag.copy(), registries);
+        smart.readFromNBT(TagIo.input(registries, tag.copy()));
         var saved = save(fixture, smart);
-        helper.assertTrue(queue(saved).equals(sent) && saved.getByte(PatternProviderLogic.NBT_SEND_DIRECTION)
-                        == Direction.SOUTH.get3DDataValue() && saved.getList(REFUND, Tag.TAG_COMPOUND).equals(refunds),
+        helper.assertTrue(queue(saved).equals(sent) && Direction.SOUTH.getSerializedName().equals(
+                        saved.getStringOr(PatternProviderLogic.NBT_SEND_DIRECTION, "")) && saved.getListOrEmpty(REFUND).equals(refunds),
                 "Version 2 keeps the exact native backlog, side, order and separate refund");
         helper.assertTrue(!saved.contains(RECIPE) && !saved.contains(VERSION), "Recipe metadata should not be written back");
 
         tag.remove(VERSION);
-        adaptive.readFromNBT(tag, registries);
+        adaptive.readFromNBT(TagIo.input(registries, tag));
         saved = save(fixture, adaptive);
-        var recovered = saved.getList(REFUND, Tag.TAG_COMPOUND);
+        var recovered = saved.getListOrEmpty(REFUND);
         helper.assertTrue(queue(saved).isEmpty() && !saved.contains(PatternProviderLogic.NBT_SEND_DIRECTION)
-                        && recovered.size() == 3 && refund.equals(GenericStack.readTag(registries, recovered.getCompound(0)))
-                        && iron.equals(GenericStack.readTag(registries, recovered.getCompound(1)))
-                        && coal.equals(GenericStack.readTag(registries, recovered.getCompound(2))),
+                        && recovered.size() == 3 && refund.equals(GenericStack.readTag(TagIo.input(registries, recovered.getCompoundOrEmpty(0))))
+                        && iron.equals(GenericStack.readTag(TagIo.input(registries, recovered.getCompoundOrEmpty(1))))
+                        && coal.equals(GenericStack.readTag(TagIo.input(registries, recovered.getCompoundOrEmpty(2)))),
                 "An older adaptive queue should refund the saved material quantities");
 
         var drops = new ArrayList<ItemStack>();
@@ -686,11 +672,11 @@ public final class PatternProviderQueueGameTests {
             GenericStack... expected) {
         var saved = save(fixture, logic);
         var queue = queue(saved);
-        fixture.helper.assertTrue(logic.isBusy() && queue.size() == expected.length && saved.contains(PatternProviderLogic.NBT_SEND_DIRECTION)
-                        && saved.getByte(PatternProviderLogic.NBT_SEND_DIRECTION) == side.get3DDataValue(),
+        fixture.helper.assertTrue(logic.isBusy() && queue.size() == expected.length && side.getSerializedName().equals(
+                        saved.getStringOr(PatternProviderLogic.NBT_SEND_DIRECTION, "")),
                 "The saved native queue should contain the expected number of entries for " + side);
         for (int index = 0; index < expected.length; index++) {
-            var actual = GenericStack.readTag(fixture.level.registryAccess(), queue.getCompound(index));
+            var actual = GenericStack.readTag(TagIo.input(fixture.level.registryAccess(), queue.getCompoundOrEmpty(index)));
             fixture.helper.assertTrue(expected[index].equals(actual),
                     "Saved queue entry " + index + " should be " + expected[index] + ", got " + actual);
         }
@@ -703,12 +689,10 @@ public final class PatternProviderQueueGameTests {
     }
 
     private static CompoundTag save(ServerRegressionFixture fixture, PatternProviderLogic logic) {
-        var tag = new CompoundTag();
-        logic.writeToNBT(tag, fixture.level.registryAccess());
-        return tag;
+        return MachineData.write(fixture.level.registryAccess(), logic::writeToNBT);
     }
 
     private static ListTag queue(CompoundTag tag) {
-        return tag.getList(PatternProviderLogic.NBT_SEND_LIST, Tag.TAG_COMPOUND);
+        return tag.getListOrEmpty(PatternProviderLogic.NBT_SEND_LIST);
     }
 }

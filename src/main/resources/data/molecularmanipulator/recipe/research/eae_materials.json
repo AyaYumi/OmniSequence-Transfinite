@@ -6,27 +6,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:crystal_assembler"
-      },
+      "ingredient": "extendedae:crystal_assembler",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "extendedae:circuit_cutter"
-      },
+      "ingredient": "extendedae:circuit_cutter",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "ae2:engineering_processor"
-      },
+      "ingredient": "ae2:engineering_processor",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_crystal"
-      },
+      "ingredient": "ae2:fluix_crystal",
       "count": 128
     }
   ],
@@ -63,27 +55,19 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 256
         }
       ]
@@ -93,27 +77,19 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 512
         }
       ]
@@ -123,27 +99,19 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 1024
         }
       ]
@@ -153,27 +121,19 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 2048
         }
       ]
@@ -183,27 +143,19 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 4096
         }
       ]
@@ -213,27 +165,19 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 8192
         }
       ]
@@ -243,27 +187,19 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 16384
         }
       ]
@@ -273,27 +209,19 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "extendedae:entro_crystal"
-          },
+          "ingredient": "extendedae:entro_crystal",
           "count": 65536
         },
         {
-          "ingredient": {
-            "item": "extendedae:concurrent_processor"
-          },
+          "ingredient": "extendedae:concurrent_processor",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "ae2:engineering_processor"
-          },
+          "ingredient": "ae2:engineering_processor",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "ae2:fluix_crystal"
-          },
+          "ingredient": "ae2:fluix_crystal",
           "count": 32768
         }
       ]

@@ -20,7 +20,6 @@ import java.util.Objects;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
@@ -32,16 +31,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Captures actual broadcasts: authoritative lists must not depend on a large optional modpack/CSV threshold. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class SingularityCollectionRegressionGameTests {
     private static final TagKey<Item> TEST_TAG = TagKey.create(Registries.ITEM, MolecularManipulator.id("gametest/legacy_collection"));
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void realMenuSendsBoundedAuthoritativeSnapshotsIndependentlyOfScalarState(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var machine = fixture.place(fixture.origin, SingularityContent.COMPACT.get().defaultBlockState(), SingularityBlockEntity.class);
@@ -61,7 +56,7 @@ public final class SingularityCollectionRegressionGameTests {
                         "The base runtime already provides a multi-packet resource list; optional mods are not a prerequisite");
                 var rebound = new HashMap<>(savedTags);
                 rebound.put(TEST_TAG, all.stream().<Holder<Item>>map(Item::builtInRegistryHolder).toList());
-                BuiltInRegistries.ITEM.bindTags(rebound);
+                BuiltInRegistries.ITEM.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(Registries.ITEM, rebound)).apply();
                 serverTags(fixture);
                 ModConfig.SINGULARITY_COLLECTION_ITEM_TAGS.set(List.of("#" + TEST_TAG.location()));
                 ModConfig.SINGULARITY_COLLECTION_ITEM_BLACKLIST.set(List.of());
@@ -127,8 +122,8 @@ public final class SingularityCollectionRegressionGameTests {
                 var beforeReload = machine.collectionResources();
                 rebound.put(TEST_TAG, List.<Holder<Item>>of(Items.IRON_INGOT.builtInRegistryHolder(),
                         Items.GOLD_INGOT.builtInRegistryHolder(), Items.DIAMOND.builtInRegistryHolder()));
-                BuiltInRegistries.ITEM.bindTags(rebound);
-                SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent(fixture.level.registryAccess(), true, true));
+                BuiltInRegistries.ITEM.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(Registries.ITEM, rebound)).apply();
+                SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent.ClientPacketReceived(fixture.level.registryAccess(), true));
                 helper.assertTrue(machine.collectionResources() == beforeReload, "An integrated-client tag notification cannot invalidate server authority");
                 serverTags(fixture);
                 packets.clear();
@@ -160,7 +155,7 @@ public final class SingularityCollectionRegressionGameTests {
                 ModConfig.SINGULARITY_COLLECTION_INTERVAL_TICKS.set(oldInterval);
                 // bindTags does not unbind a newly created tag omitted from the map; explicitly clear it.
                 savedTags.putIfAbsent(TEST_TAG, List.of());
-                BuiltInRegistries.ITEM.bindTags(savedTags);
+                BuiltInRegistries.ITEM.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(Registries.ITEM, savedTags)).apply();
                 serverTags(fixture);
             }
         }).thenSucceed();
@@ -253,11 +248,11 @@ public final class SingularityCollectionRegressionGameTests {
 
     private static Map<TagKey<Item>, List<Holder<Item>>> savedTags() {
         var result = new HashMap<TagKey<Item>, List<Holder<Item>>>();
-        BuiltInRegistries.ITEM.getTags().forEach(pair -> result.put(pair.getFirst(), pair.getSecond().stream().toList()));
+        BuiltInRegistries.ITEM.getTags().forEach(pair -> result.put(pair.key(), pair.stream().toList()));
         return result;
     }
 
     private static void serverTags(ServerRegressionFixture fixture) {
-        SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent(fixture.level.registryAccess(), false, false));
+        SingularityCollectionResources.onTagsUpdated(new TagsUpdatedEvent.ServerDataLoad(null, fixture.level.registryAccess()));
     }
 }

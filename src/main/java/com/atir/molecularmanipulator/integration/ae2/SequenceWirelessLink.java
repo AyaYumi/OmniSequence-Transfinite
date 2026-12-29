@@ -60,7 +60,7 @@ public final class SequenceWirelessLink {
 
     public void load(CompoundTag tag) {
         disconnect();
-        binding = SequenceWirelessBinding.load(tag.getCompound(BINDING_TAG));
+        binding = SequenceWirelessBinding.load(tag.getCompoundOrEmpty(BINDING_TAG));
     }
 
     public QuantumLinkState update(QuantumLinkState connectedState) {

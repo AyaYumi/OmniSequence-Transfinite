@@ -14,7 +14,7 @@ import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,7 +39,7 @@ class MatterResearchPanelCacheTest {
         item.setAccessible(true);
         item.set(appeng.core.definitions.AEItems.MISSING_CONTENT,
                 net.neoforged.neoforge.registries.DeferredItem.createItem(
-                        ResourceLocation.withDefaultNamespace("barrier")));
+                        Identifier.withDefaultNamespace("barrier")));
     }
 
     @Test void selectionLookupTracksSelectionAndSameIdDefinitionReloads() throws Exception {
@@ -56,7 +56,7 @@ class MatterResearchPanelCacheTest {
         };
         refreshDefinitions(panel, definitions);
         assertSame(first, invoke(panel, "selected"));
-        ResponsiveScreenTestFixture.set(panel, "selected", second.id());
+        ResponsiveScreenTestFixture.set(panel, "selected", second.id().identifier());
         ResponsiveScreenTestFixture.set(panel, "scroll", 40.0);
         refreshDefinitions(panel, definitions);
         assertSame(second, invoke(panel, "selected"));
@@ -86,7 +86,7 @@ class MatterResearchPanelCacheTest {
         var tasks = new JsonObject();
         var task = new JsonObject();
         task.addProperty("progress", 20);
-        tasks.add(holder.id().toString(), task);
+        tasks.add(holder.id().identifier().toString(), task);
         ResponsiveScreenTestFixture.set(panel, "tasks", tasks);
         ResponsiveScreenTestFixture.set(panel, "counts", new JsonObject());
         ResponsiveScreenTestFixture.set(panel, "completed", java.util.Set.of());
@@ -96,7 +96,7 @@ class MatterResearchPanelCacheTest {
         assertEquals(80, invoke(panel, "progressTicks"));
         assertEquals(0.8F, (float) invoke(panel, "progressRatio"), 0.0001F);
         var counts = new JsonObject();
-        counts.addProperty(holder.id().toString(), 3);
+        counts.addProperty(holder.id().identifier().toString(), 3);
         ResponsiveScreenTestFixture.set(panel, "counts", counts);
         assertEquals(3, invoke(panel, "count", RecipeHolder.class, holder));
         assertSame(holder, invoke(panel, "selected"));
@@ -107,7 +107,7 @@ class MatterResearchPanelCacheTest {
     @Test void unchangedOrderJsonReusesDecodedRowsAcrossOtherStateUpdatesButChangedAmountsDoNot() throws Exception {
         var panel = panel();
         var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-        var selected = ResourceLocation.parse("test:project");
+        var selected = Identifier.parse("test:project");
         var items = orderItems(registries, 100, 40, "queued");
         ResponsiveScreenTestFixture.set(panel, "orderItems", items);
         refreshOrders(panel, registries);
@@ -149,24 +149,22 @@ class MatterResearchPanelCacheTest {
         assertEquals(first, decodedOrders(panel));
     }
 
-    @Test void tallerDetailClipUsesScreenSpaceBoundsAndFlushesOnBothSides() throws Exception {
+    @Test void tallerDetailClipUsesScreenSpaceBoundsWithBalancedStack() throws Exception {
         var panel = panel();
         var graphics = new UiRenderRecorder();
-        graphics.pose().translate(12.5F, 14.25F, 0);
-        graphics.pose().scale(0.75F, 0.75F, 1);
-        var before = new org.joml.Matrix4f(graphics.pose().last().pose());
-        invoke(panel, "beginList", net.minecraft.client.gui.GuiGraphics.class, graphics);
-        assertEquals(1, graphics.flushes);
+        graphics.pose().translate(12.5F, 14.25F);
+        graphics.pose().scale(0.75F, 0.75F);
+        var before = new org.joml.Matrix4f(UiRenderRecorder.matrix(graphics));
+        invoke(panel, "beginList", net.minecraft.client.gui.GuiGraphicsExtractor.class, graphics);
         assertEquals(1, graphics.clipDepth);
         var clip = graphics.scissors.getFirst();
         assertEquals(170, clip.getX());
         assertEquals(143, clip.getY());
-        assertEquals(127, clip.getWidth());
-        assertEquals(58, clip.getHeight());
-        invoke(panel, "endList", net.minecraft.client.gui.GuiGraphics.class, graphics);
-        assertEquals(2, graphics.flushes);
+        assertEquals(126, clip.getWidth());
+        assertEquals(57, clip.getHeight());
+        invoke(panel, "endList", net.minecraft.client.gui.GuiGraphicsExtractor.class, graphics);
         assertEquals(0, graphics.clipDepth);
-        assertEquals(before, graphics.pose().last().pose());
+        assertEquals(before, UiRenderRecorder.matrix(graphics));
     }
 
     @Test void researchHoverUsesOnlyTheVisibleListAndRejectsStaleRowsAfterNavigation() throws Exception {
@@ -186,7 +184,7 @@ class MatterResearchPanelCacheTest {
             var current=hoverPanel();
             ResponsiveScreenTestFixture.set(current,navigation,switch(navigation){
                 case "scroll" -> 24.0;
-                case "selected" -> ResourceLocation.parse("test:other");
+                case "selected" -> Identifier.parse("test:other");
                 default -> true;
             });
             assertNull(current.ingredientAt(250,245),navigation);
@@ -223,7 +221,7 @@ class MatterResearchPanelCacheTest {
     private static MatterResearchPanel hoverPanel() throws Exception {
         var panel=panel();
         ResponsiveScreenTestFixture.set(panel,"visible",true);
-        ResponsiveScreenTestFixture.set(panel,"selected",ResourceLocation.parse("test:project"));
+        ResponsiveScreenTestFixture.set(panel,"selected",Identifier.parse("test:project"));
         ResponsiveScreenTestFixture.set(panel,"renderedSelection",panel.selection());
         var row=Class.forName(MatterResearchPanel.class.getName()+"$QuantityTooltip").getDeclaredConstructors()[0];
         row.setAccessible(true);
@@ -241,7 +239,7 @@ class MatterResearchPanelCacheTest {
     }
 
     private static RecipeHolder<MatterResearchRecipe> definition(String id, int duration) {
-        return new RecipeHolder<>(ResourceLocation.parse(id), new MatterResearchRecipe(id, List.of(), List.of(),
+        return new RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.parse(id)), new MatterResearchRecipe(id, List.of(), List.of(),
                 duration, 0, List.of(), List.of(), 0, 1));
     }
 

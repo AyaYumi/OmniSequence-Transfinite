@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.level.redstone.Orientation;
 import appeng.block.AEBaseEntityBlock;
 import appeng.block.crafting.PatternProviderBlock;
 import appeng.block.crafting.PushDirection;
@@ -11,7 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -28,8 +28,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class MolecularManipulatorBlock extends AEBaseEntityBlock<MolecularManipulatorBlockEntity> {
-    public MolecularManipulatorBlock() {
-        super(metalProps().noOcclusion());
+    public MolecularManipulatorBlock(Properties properties) {
+        super(metalProps(properties).noOcclusion());
         registerDefaultState(defaultBlockState()
                 .setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
                 .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.ALL));
@@ -62,7 +62,7 @@ public final class MolecularManipulatorBlock extends AEBaseEntityBlock<Molecular
     }
 
     @Override
-    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos,
+    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, Orientation fromPos,
             boolean isMoving) {
         var blockEntity = getBlockEntity(level, pos);
         if (blockEntity != null) {
@@ -71,11 +71,11 @@ public final class MolecularManipulatorBlock extends AEBaseEntityBlock<Molecular
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hit) {
         if (InteractionUtil.canWrenchRotate(heldItem)) {
             setSide(level, pos, hit.getDirection());
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         return super.useItemOn(heldItem, state, level, pos, player, hand, hit);
     }
@@ -90,7 +90,7 @@ public final class MolecularManipulatorBlock extends AEBaseEntityBlock<Molecular
         if (!level.isClientSide()) {
             blockEntity.openMenu(player, MenuLocators.forBlockEntity(blockEntity));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override

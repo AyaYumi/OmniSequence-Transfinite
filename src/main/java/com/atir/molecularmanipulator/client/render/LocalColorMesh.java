@@ -100,6 +100,7 @@ public final class LocalColorMesh {
         @Override public VertexConsumer setUv(float first, float second) { throw new UnsupportedOperationException(); }
         @Override public VertexConsumer setUv1(int first, int second) { throw new UnsupportedOperationException(); }
         @Override public VertexConsumer setUv2(int first, int second) { throw new UnsupportedOperationException(); }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         @Override public VertexConsumer setNormal(float normalX, float normalY, float normalZ) { throw new UnsupportedOperationException(); }
     }
 }

@@ -36,11 +36,11 @@ import java.util.stream.Collectors;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeAccess;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -49,14 +49,14 @@ import org.jetbrains.annotations.Nullable;
 /** Live server-side upgrade requirements. No permission unions, virtual networks or saved recipe fallbacks. */
 public final class StarComputationUpgrades {
     private static final String PREFIX = "gui.molecularmanipulator.star_computation.upgrade.";
-    private static final Map<RecipeManager, CachedRules> CACHE = new WeakHashMap<>();
+    private static final Map<RecipeAccess, CachedRules> CACHE = new WeakHashMap<>();
 
     private record CachedRules(long generation, Collection<RecipeHolder<?>> source, int size,
                                Map<Integer, List<Rule>> rules) {}
 
     private StarComputationUpgrades() {}
 
-    public record Rule(ResourceLocation id, StarComputationUpgradeRecipe recipe) {
+    public record Rule(Identifier id, StarComputationUpgradeRecipe recipe) {
         public Rule {
             Objects.requireNonNull(id);
             Objects.requireNonNull(recipe);
@@ -67,23 +67,23 @@ public final class StarComputationUpgrades {
         public Evaluation { rows = List.copyOf(rows); }
     }
 
-    /** Reloads, removals and conflicts take effect even when the RecipeManager itself is reused. */
+    /** Reloads, removals and conflicts take effect even when the RecipeAccess itself is reused. */
     @Nullable
     public static Rule rule(Level level, int targetLevel) {
-        return rule(level.getRecipeManager(), targetLevel);
+        return rule(level.recipeAccess(), targetLevel);
     }
 
     @Nullable
-    static Rule rule(RecipeManager manager, int targetLevel) {
+    static Rule rule(RecipeAccess manager, int targetLevel) {
         if (targetLevel < 1 || targetLevel > 9) return null;
         var candidates = rules(manager).getOrDefault(targetLevel, List.of());
         return candidates.size() == 1 && candidates.getFirst().recipe().error() == null ? candidates.getFirst() : null;
     }
 
-    private static synchronized Map<Integer, List<Rule>> rules(@Nullable RecipeManager manager) {
+    private static synchronized Map<Integer, List<Rule>> rules(@Nullable RecipeAccess manager) {
         if (manager == null) return Map.of();
         long generation = PatternRecipeReloads.generation();
-        var source = manager.getRecipes();
+        var source = PatternRecipeReloads.definitions(manager);
         var cached = CACHE.get(manager);
         if (cached != null && cached.generation() == generation && cached.source() == source
                 && cached.size() == source.size()) return cached.rules();
@@ -91,7 +91,7 @@ public final class StarComputationUpgrades {
         var result = new LinkedHashMap<Integer, List<Rule>>();
         for (var holder : source) {
             if (holder.value() instanceof StarComputationUpgradeRecipe recipe) {
-                result.computeIfAbsent(recipe.level(), ignored -> new ArrayList<>()).add(new Rule(holder.id(), recipe));
+                result.computeIfAbsent(recipe.level(), ignored -> new ArrayList<>()).add(new Rule(holder.id().identifier(), recipe));
             }
         }
         result.replaceAll((level, candidates) -> List.copyOf(candidates));
@@ -130,20 +130,20 @@ public final class StarComputationUpgrades {
         return catalog(core, player, preview, () -> researchTitles(core.getLevel()));
     }
 
-    private static Map<ResourceLocation, String> researchTitles(Level level) {
-        var titles = new LinkedHashMap<ResourceLocation, String>();
-        for (var holder : MatterResearchApi.definitions(level)) titles.put(holder.id(), holder.value().title());
+    private static Map<Identifier, String> researchTitles(Level level) {
+        var titles = new LinkedHashMap<Identifier, String>();
+        for (var holder : MatterResearchApi.definitions(level)) titles.put(holder.id().identifier(), holder.value().title());
         return titles;
     }
 
     static StarComputationUpgradeCatalog catalog(StarComputationEngineCoreBlockEntity core,
             @Nullable ServerPlayer player, IntFunction<StarOrreryAutoAssembly.Plan> preview,
-            Supplier<Map<ResourceLocation, String>> titles) {
+            Supplier<Map<Identifier, String>> titles) {
         var level = core.getLevel();
         if (level == null || level.isClientSide()) return StarComputationUpgradeCatalog.EMPTY;
         var context = new SharedContext(core, titles);
         var resolvers = new LinkedHashMap<Integer, LiveResolver>();
-        var definitions = catalog(level.getRecipeManager(), rule -> {
+        var definitions = catalog(level.recipeAccess(), rule -> {
             var resolver = new LiveResolver(context, rule.recipe().level(), rule.recipe().autoBuild(), player, preview);
             resolvers.put(rule.recipe().level(), resolver);
             return evaluate(rule.recipe().conditions(), resolver);
@@ -189,7 +189,7 @@ public final class StarComputationUpgrades {
         return switch (tier) { case 0 -> "reference"; case 1 -> "quantum"; default -> "terminal"; };
     }
 
-    static StarComputationUpgradeCatalog catalog(@Nullable RecipeManager manager, Function<Rule, Evaluation> evaluator) {
+    static StarComputationUpgradeCatalog catalog(@Nullable RecipeAccess manager, Function<Rule, Evaluation> evaluator) {
         var definitions = rules(manager);
         var entries = new ArrayList<Entry>(9);
         for (int level = 1; level <= 9; level++) {
@@ -375,13 +375,13 @@ public final class StarComputationUpgrades {
 
     /** Identity is the actual controller BE, not a node, proxy part, coordinate-only key or logical/shared ME storage. */
     record MachineSnapshot(Object identity, Object grid, boolean loaded, boolean active, boolean primary,
-                           boolean formed, ResourceLocation block, Set<ResourceLocation> tags) {
+                           boolean formed, Identifier block, Set<Identifier> tags) {
         MachineSnapshot { tags = Set.copyOf(tags); }
     }
 
     static int machineCount(Object grid, List<MachineSnapshot> machines, String target, boolean requireFormed) {
         boolean tag = target.startsWith("#");
-        var id = ResourceLocation.tryParse(tag ? target.substring(1) : target);
+        var id = Identifier.tryParse(tag ? target.substring(1) : target);
         if (grid == null || id == null) return 0;
         var seen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
         int count = 0;
@@ -462,10 +462,10 @@ public final class StarComputationUpgrades {
         @Nullable private final IGrid grid;
         private List<MachineSnapshot> machines;
         private List<MachineSnapshot> formedMachines;
-        private final Supplier<Map<ResourceLocation, String>> titles;
-        private Map<ResourceLocation, String> researchTitles;
+        private final Supplier<Map<Identifier, String>> titles;
+        private Map<Identifier, String> researchTitles;
 
-        private SharedContext(StarComputationEngineCoreBlockEntity core, Supplier<Map<ResourceLocation, String>> titles) {
+        private SharedContext(StarComputationEngineCoreBlockEntity core, Supplier<Map<Identifier, String>> titles) {
             this.core = core;
             this.level = core.getLevel();
             this.grid = core.getMainNode().getGrid();
@@ -482,13 +482,13 @@ public final class StarComputationUpgrades {
         }
 
         private TargetProgress machine(Target target, boolean formed) {
-            var blocks = level.registryAccess().registryOrThrow(Registries.BLOCK);
+            var blocks = level.registryAccess().lookupOrThrow(Registries.BLOCK);
             boolean tag = target.id().startsWith("#");
-            var id = ResourceLocation.parse(tag ? target.id().substring(1) : target.id());
+            var id = Identifier.parse(tag ? target.id().substring(1) : target.id());
             Component name;
             var nameDetails = new ArrayList<Component>();
             if (tag) {
-                var members = blocks.getTag(TagKey.create(Registries.BLOCK, id));
+                var members = blocks.get(TagKey.create(Registries.BLOCK, id));
                 if (members.isEmpty() || members.get().size() == 0) return unavailable(text("row.unknown_target"), "detail.unknown_target");
                 // Tags do not have an intrinsic display name. Send their real member block names, not guessed item IDs.
                 name = text("row.machine_options");
@@ -496,7 +496,7 @@ public final class StarComputationUpgrades {
                         holder -> holder.value().getName())));
             } else {
                 if (!blocks.containsKey(id)) return unavailable(text("row.unknown_target"), "detail.unknown_target");
-                name = blocks.get(id).getName();
+                name = blocks.getValue(id).getName();
             }
             if (grid == null) return new TargetProgress(false, 0, name, text("no_grid"), nameDetails);
             return new TargetProgress(true, machineCount(grid, machines(formed), target.id(), formed), name,
@@ -507,7 +507,7 @@ public final class StarComputationUpgrades {
             if (researchTitles == null) researchTitles = titles.get();
             var definitions = new ArrayList<TargetProgress>();
             for (var target : condition.targets()) {
-                var title = researchTitles.get(ResourceLocation.parse(target.id()));
+                var title = researchTitles.get(Identifier.parse(target.id()));
                 definitions.add(title == null ? unavailable(text("row.unavailable"), "research_unavailable")
                         : new TargetProgress(true, 0, Component.translatable(title), text("incomplete")));
             }
@@ -517,7 +517,7 @@ public final class StarComputationUpgrades {
                 if (machine.identity() instanceof MatterFabricationBlockEntity well && machine.formed()
                         && !well.isDismantling()) {
                     counts.add(condition.targets().stream()
-                            .map(target -> well.getResearch().completionCount(ResourceLocation.parse(target.id()))).toList());
+                            .map(target -> well.getResearch().completionCount(Identifier.parse(target.id()))).toList());
                 }
             }
             return StarComputationUpgrades.research(condition, definitions, counts);
@@ -546,8 +546,8 @@ public final class StarComputationUpgrades {
                         || world.getBlockEntity(be.getBlockPos()) != be || !seen.add(be)) continue;
                 var state = be.getBlockState();
                 result.add(new MachineSnapshot(be, grid, true, true, true, true,
-                        world.registryAccess().registryOrThrow(Registries.BLOCK).getKey(state.getBlock()),
-                        state.getTags().map(TagKey::location).collect(Collectors.toSet())));
+                        world.registryAccess().lookupOrThrow(Registries.BLOCK).getKey(state.getBlock()),
+                        state.typeHolder().tags().map(TagKey::location).collect(Collectors.toSet())));
             }
             return result;
         }

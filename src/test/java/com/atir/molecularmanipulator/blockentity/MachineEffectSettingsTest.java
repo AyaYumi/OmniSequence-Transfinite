@@ -63,7 +63,7 @@ class MachineEffectSettingsTest {
             restored.setOverride(2);
             restored.load(tag);
             assertEquals(level, restored.getOverride());
-            assertEquals("preserved", tag.getString("existing_quantum_data"));
+            assertEquals("preserved", tag.getStringOr("existing_quantum_data", ""));
         }
     }
 
@@ -77,7 +77,7 @@ class MachineEffectSettingsTest {
         assertTrue(settings.setOverride(MachineEffectSettings.INHERIT));
         settings.save(tag);
         assertFalse(tag.contains(MachineEffectSettings.NBT_KEY));
-        assertEquals(42, tag.getInt("other_setting"));
+        assertEquals(42, tag.getIntOr("other_setting", 0));
         assertEquals(1, MachineEffectSettings.resolve(settings.getOverride(), 1));
         assertEquals(2, MachineEffectSettings.resolve(settings.getOverride(), 2));
     }

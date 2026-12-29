@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -36,12 +36,12 @@ class StarResearchCommandsTest {
         var unlock = root.getChild("unlock");
         assertEquals(1, unlock.getChildren().size());
         var id = assertInstanceOf(ArgumentCommandNode.class, unlock.getChild("id"));
-        assertInstanceOf(ResourceLocationArgument.class, id.getType());
+        assertInstanceOf(IdentifierArgument.class, id.getType());
         assertNotNull(id.getCommand());
         assertNotNull(id.getCustomSuggestions());
         assertTrue(id.getChildren().isEmpty(), "No positional, team or free-grant arguments");
         var console = new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null,
-                4, "Console", Component.literal("Console"), null, null);
+                net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS, "Console", Component.literal("Console"), null, null);
         assertFalse(root.canUse(console), "Even an operator console must not perform player purchases");
     }
 }

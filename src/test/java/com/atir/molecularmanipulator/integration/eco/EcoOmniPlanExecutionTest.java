@@ -13,14 +13,16 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AEProcessingPattern;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOExecutionRuntime;
-import cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule.Type;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.PlannedInputAllocation;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import cn.dancingsnow.neoecoae.crafting.ECOProcessingComponentMatching;
+import cn.dancingsnow.neoecoae.crafting.planner.identity.PlanIdentity;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionPlan;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionSchedule;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionSchedule.Type;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionMode;
+import cn.dancingsnow.neoecoae.crafting.planner.result.PlannedInputAllocation;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
@@ -34,20 +36,15 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
-/** Executes ECO 21.3.0 itself. Reflection is confined to this test's substitute for mixin invokers. */
+/** Exercises ECO's actual scheduler, including multiple tasks with the same pattern. */
 class EcoOmniPlanExecutionTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
         try { appeng.api.stacks.AEKeyTypesInternal.getRegistry(); }
         catch (IllegalStateException uninitialized) {
             var keyTypes = new net.minecraft.core.MappedRegistry<appeng.api.stacks.AEKeyType>(
@@ -63,7 +60,7 @@ class EcoOmniPlanExecutionTest {
         var item = appeng.core.definitions.ItemDefinition.class.getDeclaredField("item");
         item.setAccessible(true);
         item.set(marker, net.neoforged.neoforge.registries.DeferredItem.createItem(
-                ResourceLocation.withDefaultNamespace("barrier")));
+                Identifier.withDefaultNamespace("barrier")));
     }
     private static final AEItemKey IRON = AEItemKey.of(Items.IRON_INGOT);
     private static final AEItemKey GOLD = AEItemKey.of(Items.GOLD_INGOT);
@@ -233,7 +230,7 @@ class EcoOmniPlanExecutionTest {
                 .isDeterministicDamageVariant(input, initial, AEItemKey.of(changed), level));
         changed = ((AEItemKey) terminal).toStack();
         changed.set(net.minecraft.core.component.DataComponents.UNBREAKABLE,
-                new net.minecraft.world.item.component.Unbreakable(true));
+                net.minecraft.util.Unit.INSTANCE);
         assertFalse(com.atir.molecularmanipulator.crafting.MolecularReusableInputAdapters
                 .isDeterministicDamageVariant(input, initial, AEItemKey.of(changed), level));
         changed = ((AEItemKey) terminal).toStack();
@@ -269,17 +266,18 @@ class EcoOmniPlanExecutionTest {
         var fixture = fixture(plan, Map.of(0, BigInteger.valueOf(6), 1, BigInteger.valueOf(6)), Map.of(IRON, BigInteger.TEN.pow(28)), Map.of());
         fixture.execution.begin(a).accepted(BigInteger.TWO, unit(IRON, 1));
         var tag = fixture.execution.write(REGISTRIES);
-        assertEquals("10000000000000000000000000000", tag.getList("stock", Tag.TAG_COMPOUND).getCompound(0).getString("omniAmount"));
-        assertEquals("test:fuzzy", tag.getList("fuzzy", Tag.TAG_STRING).getString(0));
-        assertEquals(fixture.execution.planningId(), tag.getUUID("planningId"));
-        var envelope = tag.getCompound("plan");
-        assertFalse(envelope.getCompound("signature").getList("used", Tag.TAG_COMPOUND).isEmpty());
-        assertEquals("DEFINITION", envelope.getList("identities", Tag.TAG_COMPOUND).getCompound(0).getString("kind"));
+        assertEquals("10000000000000000000000000000", tag.getListOrEmpty("stock").getCompoundOrEmpty(0).getString("omniAmount").orElseThrow());
+        assertEquals("test:fuzzy", tag.getListOrEmpty("fuzzy").getString(0).orElseThrow());
+        assertEquals(fixture.execution.planningId(), tag.read("planningId", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+        var envelope = tag.getCompoundOrEmpty("plan");
+        assertFalse(envelope.getCompoundOrEmpty("signature").getListOrEmpty("used").isEmpty());
+        assertEquals("DEFINITION", envelope.getListOrEmpty("identities").getCompoundOrEmpty(0).getString("kind").orElseThrow());
         var bindings = Map.of(0, a, 1, b);
         var remaining = fixture.execution.remainingByTask();
-        var restoredRuntime = ECOExecutionRuntime.restoreExternalCpu(plan, bindings,
-                id -> EcoOmniPlanExecution.boundedRemaining(remaining, id), tag.getCompound("runtime"), REGISTRIES);
-        var candidates = restoredRuntime.candidates(Map.of());
+        var restoredRuntime = new EcoOmniPlanRuntime(plan, bindings,
+                Map.of(0, BigInteger.valueOf(6), 1, BigInteger.valueOf(6)), remaining,
+                tag.getCompoundOrEmpty("runtime"), REGISTRIES);
+        var candidates = restoredRuntime.scheduler.candidates();
         assertEquals(b, candidates.getFirst().pattern());
         assertEquals(1, candidates.getFirst().orderedStepIndex());
         assertEquals(6, candidates.getFirst().maxDispatchCount(), "ECO preserves its repeat-group batch allowance");
@@ -383,8 +381,8 @@ class EcoOmniPlanExecutionTest {
         assertEquals(BigInteger.TWO, fixture.execution.remainingByTask().get(0));
         cpu.ecoOmni$accepted(pattern, BigInteger.ONE);
         assertEquals(BigInteger.ONE, fixture.execution.remainingByTask().get(0));
-        var seeds = fixture.execution.write(REGISTRIES).getCompound("runtime").getList("startupSeeds", Tag.TAG_COMPOUND);
-        assertEquals(1, GenericStack.readTag(REGISTRIES, seeds.getCompound(0)).amount());
+        var seeds = fixture.execution.write(REGISTRIES).getCompoundOrEmpty("runtime").getListOrEmpty("startupSeeds");
+        assertEquals(1, GenericStack.readTag(TagIo.input(REGISTRIES, seeds.getCompoundOrEmpty(0))).amount());
         assertEquals(BigInteger.ZERO, cpu.ecoOmni$limit(pattern, BigInteger.TEN), "Accepted token cannot be reused");
         assertThrows(IllegalStateException.class, () -> cpu.ecoOmni$accepted(pattern, BigInteger.ONE));
     }
@@ -511,18 +509,18 @@ class EcoOmniPlanExecutionTest {
         com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> broken = args -> {
             throw new IllegalArgumentException("Unavailable saved pattern");
         };
-        cpuHandler("molecularmanipulator$restoreEcoJob", CompoundTag.class, HolderLookup.Provider.class,
-                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, original, REGISTRIES, broken);
+        cpuHandler("molecularmanipulator$restoreEcoJob", ValueInput.class,
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, TagIo.input(REGISTRIES, original), broken);
         assertTrue(cpu.ecoOmni$paused());
         assertTrue(cpu.ecoOmni$managed());
         original.putString("unknownFutureData", "changed by caller");
-        var saved = new CompoundTag();
+        var saved = TagIo.output(REGISTRIES);
         com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> mustNotSavePartialState = args -> {
             fail("A failed restoration must not serialize partial state"); return null;
         };
-        cpuHandler("molecularmanipulator$saveEcoJob", CompoundTag.class, HolderLookup.Provider.class,
-                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, saved, REGISTRIES, mustNotSavePartialState);
-        assertEquals(expected, saved);
+        cpuHandler("molecularmanipulator$saveEcoJob", ValueOutput.class,
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, saved, mustNotSavePartialState);
+        assertEquals(expected, saved.buildResult());
         com.llamalad7.mixinextras.injector.wrapoperation.Operation<appeng.api.networking.crafting.ICraftingSubmitResult> submit = args -> {
             fail("A retained failed job must not admit new extraction"); return null;
         };
@@ -540,18 +538,18 @@ class EcoOmniPlanExecutionTest {
         com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> broken = args -> {
             throw new IllegalArgumentException("Missing physical item");
         };
-        cpuHandler("molecularmanipulator$restoreEcoJob", CompoundTag.class, HolderLookup.Provider.class,
-                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, tag, REGISTRIES, broken);
+        cpuHandler("molecularmanipulator$restoreEcoJob", ValueInput.class,
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, TagIo.input(REGISTRIES, tag), broken);
         com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> cancel = args -> {
             fail("Undecodable material must remain recoverable instead of being discarded"); return null;
         };
         cpuHandler("molecularmanipulator$cancelEcoJob", com.llamalad7.mixinextras.injector.wrapoperation.Operation.class)
                 .invoke(cpu, cancel);
         assertTrue(cpu.ecoOmni$paused());
-        var saved = new CompoundTag();
-        cpuHandler("molecularmanipulator$saveEcoJob", CompoundTag.class, HolderLookup.Provider.class,
-                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, saved, REGISTRIES, cancel);
-        assertEquals(tag, saved);
+        var saved = TagIo.output(REGISTRIES);
+        cpuHandler("molecularmanipulator$saveEcoJob", ValueOutput.class,
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class).invoke(cpu, saved, cancel);
+        assertEquals(tag, saved.buildResult());
     }
 
     @Test void externalTaskProgressIsScopedToItsRuntime() {
@@ -559,10 +557,11 @@ class EcoOmniPlanExecutionTest {
         var plan = plan(List.of(task(0, pattern, 2, 0)),
                 List.of(phase(0, Type.DAG, List.of(0), List.of(), List.of(), Map.of(), Map.of())),
                 ExecutionMode.PHASED_DAG);
-        var active = ECOExecutionRuntime.forExternalCpu(plan, Map.of(0, pattern), id -> 2);
-        var finished = ECOExecutionRuntime.forExternalCpu(plan, Map.of(0, pattern), id -> 0);
-        assertEquals(2, active.candidates(Map.of()).getFirst().maxDispatchCount());
-        assertTrue(finished.candidates(Map.of()).isEmpty());
+        var totals = Map.of(0, BigInteger.TWO);
+        var active = new EcoOmniPlanRuntime(plan, Map.of(0, pattern), totals, totals, null, null);
+        var finished = new EcoOmniPlanRuntime(plan, Map.of(0, pattern), totals, Map.of(0, BigInteger.ZERO), null, null);
+        assertEquals(2, active.scheduler.candidates().getFirst().maxDispatchCount());
+        assertTrue(finished.scheduler.candidates().isEmpty());
     }
 
     private static Method cpuHandler(String name, Class<?>... types) throws ReflectiveOperationException {
@@ -603,15 +602,14 @@ class EcoOmniPlanExecutionTest {
     private record Fixture(EcoOmniPlanExecution execution) {}
     private static Fixture fixture(ECOExecutionPlan plan, Map<Integer, BigInteger> totals,
             Map<AEKey, BigInteger> stock, Map<AEKey, BigInteger> emitted) {
-        return fixture(plan, totals, stock, emitted, Set.of(ResourceLocation.parse("test:fuzzy")));
+        return fixture(plan, totals, stock, emitted, Set.of(Identifier.parse("test:fuzzy")));
     }
     private static Fixture fixture(ECOExecutionPlan plan, Map<Integer, BigInteger> totals,
-            Map<AEKey, BigInteger> stock, Map<AEKey, BigInteger> emitted, Set<ResourceLocation> fuzzy) {
+            Map<AEKey, BigInteger> stock, Map<AEKey, BigInteger> emitted, Set<Identifier> fuzzy) {
         var bindings = new LinkedHashMap<Integer, IPatternDetails>();
         plan.tasks().forEach(task -> bindings.put(task.id(), task.pattern()));
         var remaining = new LinkedHashMap<>(totals);
-        var runtime = ECOExecutionRuntime.forExternalCpu(plan, bindings,
-                id -> EcoOmniPlanExecution.boundedRemaining(remaining, id));
+        var runtime = new EcoOmniPlanRuntime(plan, bindings, totals, remaining, null, null);
         var execution = new EcoOmniPlanExecution(plan, bindings, totals, remaining, stock, emitted,
                 fuzzy, BigInteger.TEN.pow(25), UUID.randomUUID(), runtime);
         return new Fixture(execution);

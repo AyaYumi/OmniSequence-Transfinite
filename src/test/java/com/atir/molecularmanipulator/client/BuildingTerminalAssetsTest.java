@@ -29,7 +29,7 @@ class BuildingTerminalAssetsTest {
         assertEquals("minecraft:crafting_shaped", recipe.get("type").getAsString());
         assertEquals("molecularmanipulator:building_access_terminal", recipe.getAsJsonObject("result").get("id").getAsString());
         for (var ingredient : recipe.getAsJsonObject("key").entrySet()) {
-            String id = ingredient.getValue().getAsJsonObject().get("item").getAsString();
+            String id = ingredient.getValue().getAsString();
             assertTrue(id.startsWith("minecraft:") || id.startsWith("ae2:"), "Terminal recipe must not require an optional addon: " + id);
         }
     }
@@ -160,7 +160,7 @@ class BuildingTerminalAssetsTest {
                 "Deletion, data updates and resize keep the offset within the current list");
         assertTrue(source.contains("scrollbar.active = maxScroll() > 0"));
         assertTrue(source.contains("class DirectoryScrollbar extends AbstractWidget"));
-        assertTrue(source.contains("onDrag(double mouseX, double mouseY"));
+        assertTrue(source.contains("onDrag(MouseButtonEvent event, double dragX, double dragY"));
         assertTrue(source.contains("isDragging() && getFocused() == scrollbar"),
                 "Vanilla container drag handling must explicitly forward captured scrollbar drags");
     }

@@ -1,9 +1,12 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.GenericStack;
-import appeng.client.gui.Icon;
+import appeng.util.Icon;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.AECheckbox;
 import appeng.core.network.serverbound.InventoryActionPacket;
@@ -14,7 +17,7 @@ import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity;
 import com.atir.molecularmanipulator.menu.MolecularCenterMenu;
 import com.atir.molecularmanipulator.client.gui.theme.OsqFonts;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -22,13 +25,12 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-
 import java.util.List;
 import java.util.Locale;
 
@@ -74,7 +76,7 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     }
 
     @Override
-    protected void slotClicked(@Nullable Slot slot, int slotId, int mouseButton, ClickType clickType) {
+    protected void slotClicked(@Nullable Slot slot, int slotId, int mouseButton, ContainerInput clickType) {
         cancelDismantleConfirmation();
         int autoCraftPatternSlot = menu.getAutoCraftPatternSlots().indexOf(slot);
         if (detailTab == TAB_AUTO_CRAFT && autoCraftPatternSlot >= 0 && mouseButton == 1) {
@@ -85,15 +87,17 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
             var action = mouseButton == 1
                     ? InventoryAction.SPLIT_OR_PLACE_SINGLE
                     : InventoryAction.PICKUP_OR_SET_DOWN;
-            PacketDistributor.sendToServer(new InventoryActionPacket(action, slotId, 0));
+            ClientPacketDistributor.sendToServer(new InventoryActionPacket(action, slotId, 0));
             return;
         }
         super.slotClicked(slot, slotId, mouseButton, clickType);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (wirelessPanelOpen()) return super.mouseClicked(mouseX, mouseY, button);
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (wirelessPanelOpen()) return super.mouseClicked(event, doubleClick);
         double logicalX = logicalMouseX(mouseX);
         double logicalY = logicalMouseY(mouseY);
         boolean clickedDismantle = button == 0 && dismantleControl != null
@@ -102,7 +106,7 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         if (!clickedDismantle) {
             cancelDismantleConfirmation();
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
@@ -188,8 +192,8 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
                 addScreenWidget(ui.button("c" + target + "RGB".charAt(channel), leftPos, topPos,
                         () -> Component.literal("RGB".substring(c, c + 1) + " " + ((visualColor(t) >> (16 - c * 8)) & 255)),
                         () -> menu.requestAdjustVisualColor(t, c,
-                                (net.minecraft.client.gui.screens.Screen.hasShiftDown() ? -1 : 1)
-                                        * (net.minecraft.client.gui.screens.Screen.hasControlDown() ? 1 : 17))));
+                                (net.minecraft.client.Minecraft.getInstance().hasShiftDown() ? -1 : 1)
+                                        * (net.minecraft.client.Minecraft.getInstance().hasControlDown() ? 1 : 17))));
             }
             addScreenWidget(ui.button("reset", leftPos, topPos,
                     () -> OsqUi.tr("gui.molecularmanipulator.visual_color_reset"), menu::requestResetVisualColors));
@@ -445,11 +449,12 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (wirelessPanelOpen()) return super.keyPressed(keyCode, scanCode, modifiers);
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+        if (wirelessPanelOpen()) return super.keyPressed(event);
         if (patternSearch != null && patternSearch.canConsumeInput()
                 && keyCode != GLFW.GLFW_KEY_ESCAPE && keyCode != GLFW.GLFW_KEY_TAB) {
-            patternSearch.keyPressed(keyCode, scanCode, modifiers);
+            patternSearch.keyPressed(event);
             return true;
         }
         if (detailTab == TAB_AUTO_CRAFT
@@ -469,17 +474,17 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
                 }
             }
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY,
+    public void drawBG(GuiGraphicsExtractor graphics, int x, int y, int mouseX, int mouseY,
             float partialTick) {
         if(ui!=null)ui.background(graphics,font,x,y);
     }
 
     @Override
-    public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
+    public void drawFG(GuiGraphicsExtractor graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
         if(ui==null)return;ui.foreground(graphics,font);
         if(detailTab==TAB_AUTO_CRAFT){
             var details=hasSelectedAutoCraftDetails()?selectedAutoCraftPattern():null;if(details!=null){AEStackIcon.draw(graphics,details.getPrimaryOutput(),201,131);
@@ -652,7 +657,7 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         }
 
         @Override
-        public void onPress() {
+        public void onPress(InputWithModifiers input) {
             action.run();
         }
 
@@ -661,7 +666,7 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
         }
 
         @Override
-        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY,
+        public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
                 float partialTick) {
             Icon background = isHovered()
                     ? Icon.TOOLBAR_BUTTON_BACKGROUND_HOVER
@@ -669,15 +674,13 @@ public final class MolecularCenterScreen extends ResponsiveContainerScreen<Molec
                             ? Icon.TOOLBAR_BUTTON_BACKGROUND_FOCUS
                             : Icon.TOOLBAR_BUTTON_BACKGROUND;
             float opacity = active ? 1.0F : 0.5F;
-            background.getBlitter()
+            appeng.client.gui.style.Blitter.icon(background)
                     .dest(getX(), getY(), BUTTON_SIZE, BUTTON_SIZE)
                     .opacity(opacity)
-                    .zOffset(2)
                     .blit(graphics);
-            Icon.COG.getBlitter()
+            appeng.client.gui.style.Blitter.icon(Icon.COG)
                     .dest(getX() + 1, getY() + 1, ICON_SIZE, ICON_SIZE)
                     .opacity(opacity)
-                    .zOffset(3)
                     .blit(graphics);
         }
 

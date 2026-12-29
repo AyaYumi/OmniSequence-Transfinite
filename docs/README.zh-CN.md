@@ -1,6 +1,6 @@
 # 作者参考与配置说明
 
-**万象构序：超限（OmniSequence: Transfinite）`21.3.1.4`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · 模组 ID：`molecularmanipulator`。
+**万象构序：超限（OmniSequence: Transfinite）`26.1.0.0`** · Minecraft **`26.1.2` / NeoForge** · Java **25** · 模组 ID：`molecularmanipulator`。
 
 [English](README.md) · [中文 README](../README.zh-CN.md) · [本地编译依赖](../libs/README.md)
 
@@ -29,7 +29,7 @@
 
 ## 版本要求、Java 契约与可选联动矩阵
 
-- **必需运行环境：** NeoForge `21.1.220+`、Minecraft `1.21.1`、Java `21`、AE2 `19.2.17+`（钩子基准 `19.2.18`）、ExtendedAE `1.21-2.2.32-neoforge+`（含 Glodium）、LDLib2 `2.2.18+`，以及包含 `AelisPlannerControlApi.registerGridProvider`、`AelisBatchExecutionContext`、`AelisExactCraftingPlanApi`、`AelisCpuExecutionOwner`、`AelisCpuExecutionApi`、`AelisCycleRuntimeAccess`、`AelisCalculationAdmission` 与 `AelisSmartDoublingApi` 的 **AppliedEnhancements `1.2.0+`**。另见 [AppliedEnhancements API 集成指南](https://github.com/AyaYumi/AppliedEnhancements/blob/1.21.1-neoforge/docs/API_INTEGRATION.md)。
+- **必需运行环境：** NeoForge `26.1.2.130+`、Minecraft `26.1.2`、Java `25`、AE2 `[26.1.15-beta,26.2)`、ExtendedAE `26.1-1.1.3-neoforge+`（Glodium `26.1-1.2-neoforge`），以及包含 `AelisPlannerControlApi.registerGridProvider`、`AelisBatchExecutionContext`、`AelisExactCraftingPlanApi`、`AelisCpuExecutionOwner`、`AelisCpuExecutionApi`、`AelisCycleRuntimeAccess`、`AelisCalculationAdmission` 与 `AelisSmartDoublingApi` 的 **AppliedEnhancements `1.2.3-mc26.1.2+`**。另见 [AppliedEnhancements API 集成指南](https://github.com/AyaYumi/AppliedEnhancements/blob/26.1.2/docs/API_INTEGRATION.md)。
 - **已知互斥：** ExpandedAE `2.1.1`（存在冲突的 AE2 样板供应器 Mixin）。
 - **开发规范：** 以 `compileOnly` 引用本模组与可选模组 JAR，切勿打包第三方类；在确认目标模组加载后再加载可选兼容类；始终针对 AE2 原始 `ICraftingProvider` 注册适配器，不要在 `CraftingService.getProviders()` 中用代理对象替换它。
 - **线程安全：** 所有研究变更（`MatterResearchApi`）与实时控制器／研究查询均须在属主服务端线程执行；跨线程仅读取不可变快照。内部 `blockentity`、`mixin` 与渲染包不承诺二进制兼容。
@@ -37,23 +37,25 @@
 
 ### 可选模组适配矩阵
 
-| 模组（`modId`） | 版本门控 / 验证基准 | 源码内联动行为 |
+下表描述代码中的联动入口。标注为「旧版钩子」或「未验证」的条目尚未在 Minecraft 26.1.2 上验证，不代表已支持对应组合。仅安装 ECO 时需要 LDLib2。
+
+| 模组（`modId`） | 版本门控 / 适配状态 | 源码内联动行为 |
 | --- | --- | --- |
-| **Neo ECO AE Extension**（`neoecoae`） | 可选 `[21.3.1,)`；两端均需 **LDLib2 `2.2.40+`** | 注册 `ECOFastPathDispatchProvider`、记账后产物排空与 `ECOExternalCrafting`、大单父任务桥接、终端库存快照，以及综合工作站构筑井导入。 |
-| **Thunderbolt Core**（`thunderbolt`） | `ThunderboltOmniCpuDispatchMixin` 严格要求 **`>= 2.0.3-beta`** | L7+ `IBatchCraftingProvider` 派发桥接；构筑井样板总成亦实现 `IBatchCraftingProvider`。 |
-| **AE2 Lightning Tech**（`ae2lt`） | 任意版本（运行时反射） | L7+ 过载／扩展过载样板供应器自适应倍增；5 种机器构筑井导入与 `ae2lt:lightning` 键支持。 |
-| **ExtendedAE Plus**（`extendedae_plus`） | 构序阵列上传不限版本；构筑井上传**严格 `1.6.4.1`** | 路由编码终端的矩阵上传至构序阵列；`1.6.4.1` 启用构筑井自动选择供应器与上传（支持重命名总成）。 |
-| **AdvancedAE**（`advanced_ae`） | 可选 `[1.6.11,)`；配方锁 Mixin **严格 `1.6.12-1.21.1`** | 启用万物演算／超限物品与研究线；`1.6.12-1.21.1` 为反应室与量子合成器施加 `recipe_lock`；导入反应室配方至构筑井。 |
-| **MMCR**（`mmcr`） | `MmcrPatternReservationMixin` **严格 `0.2.3`** | 清理 `MachineControllerBlockEntity` 恢复后失效的 `cachedPatternRecipe` 缓存；ME 样板接口走有界单份回退。 |
-| **MEGA Cells**（`megacells`） | `MegaCellsDecompression` **严格 `4.11.0`** | 为 `DecompressionService` / `DecompressionPattern` 提供直接精确批量准入。 |
-| **Data Energistics**（`data_energistics`） | 任意版本（已验证 `3.4.0`） | 为每个实体／虚拟万物演算工位提供独立持久身份，并支持虚拟订单结算。 |
-| **UselessMod**（`useless_mod`） | 任意版本（运行时桥接） | 注册大数适配器（`omnisequence:useless_multiblock_alloy_furnace_api`）与记账后直接回货（`omnisequence:useless_native_direct_return`），受 `omni_direct_native_output_return` 控制。 |
-| **Mekanism / Applied Mekanistics / Mekanism Extras** | 任意版本（反射 `MethodHandle`） | L7+ 普通 AE2 样板供应器多键合批验证，覆盖冶金灌注机、化学压射室、锇压缩机、提纯仓、加压反应室（PRC）及物品＋化学品工厂。 |
-| **FTB Teams**（`ftbteams`） | 可选 `[2101.1.0,)` | 为构筑井、星算天体仪、构序无线枢纽、黑白洞与 `RecipeMachineOwnership` 提供队伍 UUID 归属。 |
-| **FTB Quests**（`ftbquests`） | 反射桥接验证版本 **`v2101.1.38`** | 为天体仪升级 `ftb_quests` 叶子提供只读 Quest/Task 完成状态查询。 |
-| **JEI & AE2 JEI Integration**（`jei`、`ae2jeiintegration`） | `jei` `[19,)`（已测 `19.27.0.340`、`19.56.0.441`、`19.70.0.469`） | 配方与结构分类、星讯流原料类型、构筑井一键上传按钮、配方锁提示。 |
-| **Antarchy**（`antarchy`） | 任意版本（反射） | 当 Antarchy 正在强制／反转／过渡玩家重力时，引力水晶自动让出控制权。 |
-| **AE2 Labeled Patterns / AE2 Utility / AE2CS / Lithium** | 任意版本（按模组加载启用） | 解包分段样板容器（`ae2labeledpatterns`）；NBT 撕裂样板与 JEI 数量修复（`ae2utility`）；3 种机器构筑井导入（`ae2cs`）；运动天枢碰撞箱注入（`lithium`）。 |
+| **Neo ECO AE Extension**（`neoecoae`） | 可选 `[26.3.3,)`；两端均需 **LDLib2 `26.1.2.53+`** | 注册 `ECOFastPathDispatchProvider`、记账后产物排空与 `ECOExternalCrafting`、大单父任务桥接、终端库存快照，以及综合工作站构筑井导入。 |
+| **Thunderbolt Core**（`thunderbolt`） | `ThunderboltOmniCpuDispatchMixin` 严格要求 **`>= 2.1.0-alpha+26.1.2`** | L7+ `IBatchCraftingProvider` 派发桥接；构筑井样板总成亦实现 `IBatchCraftingProvider`。 |
+| **AE2 Lightning Tech**（`ae2lt`） | 未验证（运行时反射） | L7+ 过载／扩展过载样板供应器自适应倍增；5 种机器构筑井导入与 `ae2lt:lightning` 键支持。 |
+| **ExtendedAE Plus**（`extendedae_plus`） | 未验证；构筑井上传为仅匹配 **`1.6.4.1`** 的旧版钩子 | 路由编码终端的矩阵上传至构序阵列；`1.6.4.1` 启用构筑井自动选择供应器与上传（支持重命名总成）。 |
+| **AdvancedAE**（`advanced_ae`） | 可选 `[26.1.7,26.2)`；配方锁 Mixin **严格 `26.1.7`** | 启用万物演算／超限物品与研究线；`26.1.7` 为反应室与量子合成器施加 `recipe_lock`；导入反应室配方至构筑井。 |
+| **MMCR**（`mmcr`） | 旧版钩子 `MmcrPatternReservationMixin`，仅 **`0.2.3`** | 清理 `MachineControllerBlockEntity` 恢复后失效的 `cachedPatternRecipe` 缓存；ME 样板接口走有界单份回退。 |
+| **MEGA Cells**（`megacells`） | 未验证，`MegaCellsDecompression` 仅匹配 **`4.11.0`** | 为 `DecompressionService` / `DecompressionPattern` 提供直接精确批量准入。 |
+| **Data Energistics**（`data_energistics`） | 未验证，`3.4.0` 为旧平台验证版本 | 为每个实体／虚拟万物演算工位提供独立持久身份，并支持虚拟订单结算。 |
+| **UselessMod**（`useless_mod`） | 未验证（运行时桥接） | 注册大数适配器（`omnisequence:useless_multiblock_alloy_furnace_api`）与记账后直接回货（`omnisequence:useless_native_direct_return`），受 `omni_direct_native_output_return` 控制。 |
+| **Mekanism / Applied Mekanistics / Mekanism Extras** | 未验证（反射 `MethodHandle`） | L7+ 普通 AE2 样板供应器多键合批验证，覆盖冶金灌注机、化学压射室、锇压缩机、提纯仓、加压反应室（PRC）及物品＋化学品工厂。 |
+| **FTB Teams**（`ftbteams`） | 可选 `[26.1.2.1,)`，API 基准 `26.1.2.5` | 为构筑井、星算天体仪、构序无线枢纽、黑白洞与 `RecipeMachineOwnership` 提供队伍 UUID 归属。 |
+| **FTB Quests**（`ftbquests`） | 已核对 `26.1.2.1`、`26.1.2.10` 的 API | 为天体仪升级 `ftb_quests` 叶子提供只读 Quest/Task 完成状态查询。 |
+| **JEI**（`jei`），AE2 已内置联动 | 客户端 `[29.54.0.123,30)` | 配方与结构分类、星讯流原料类型、构筑井一键上传按钮、配方锁提示。 |
+| **Antarchy**（`antarchy`） | 未验证（反射） | 当 Antarchy 正在强制／反转／过渡玩家重力时，引力水晶自动让出控制权。 |
+| **AE2 Labeled Patterns / AE2 Utility / AE2CS / Lithium** | 未验证（按模组加载启用） | 解包分段样板容器（`ae2labeledpatterns`）；NBT 撕裂样板与 JEI 数量修复（`ae2utility`）；3 种机器构筑井导入（`ae2cs`）；运动天枢碰撞箱注入（`lithium`）。 |
 
 ---
 

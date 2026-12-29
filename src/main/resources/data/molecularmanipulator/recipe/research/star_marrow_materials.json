@@ -6,27 +6,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_marrow_crystal"
-      },
+      "ingredient": "molecularmanipulator:star_marrow_crystal",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_crystal"
-      },
+      "ingredient": "ae2:fluix_crystal",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "ae2:silicon"
-      },
+      "ingredient": "ae2:silicon",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "ae2:calculation_processor"
-      },
+      "ingredient": "ae2:calculation_processor",
       "count": 32
     }
   ],
@@ -54,27 +46,19 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 32
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 64
         }
       ]
@@ -84,27 +68,19 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 128
         }
       ]
@@ -114,27 +90,19 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 256
         }
       ]
@@ -144,27 +112,19 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 512
         }
       ]
@@ -174,27 +134,19 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 1024
         }
       ]
@@ -204,27 +156,19 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 2048
         }
       ]
@@ -234,27 +178,19 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 4096
         }
       ]
@@ -264,27 +200,19 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_crystal_dust"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_crystal_dust",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_chart_processor"
-          },
+          "ingredient": "molecularmanipulator:star_chart_processor",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:star_marrow_alloy_ingot"
-          },
+          "ingredient": "molecularmanipulator:star_marrow_alloy_ingot",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "ae2:calculation_processor"
-          },
+          "ingredient": "ae2:calculation_processor",
           "count": 8192
         }
       ]

@@ -9,8 +9,6 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.progress.ChunkProgressListener;
-import net.minecraft.world.RandomSequences;
 import net.minecraft.world.level.CustomSpawner;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -26,12 +24,12 @@ public abstract class DetachedSignalServerMixin {
     @WrapOperation(method = "createLevels", at = @At(value = "NEW", target = "net/minecraft/server/level/ServerLevel"))
     private ServerLevel omnisequence$independentRealmClock(MinecraftServer server, Executor dispatcher,
             LevelStorageSource.LevelStorageAccess storage, ServerLevelData data, ResourceKey<Level> dimension,
-            LevelStem stem, ChunkProgressListener listener, boolean debug, long seed,
-            List<CustomSpawner> spawners, boolean tickTime, RandomSequences sequences, Operation<ServerLevel> original) {
+            LevelStem stem, boolean debug, long seed,
+            List<CustomSpawner> spawners, boolean tickTime, Operation<ServerLevel> original) {
         boolean realm = DetachedSignalRealm.DIMENSION.equals(dimension);
         if (realm) data = new DetachedSignalRealm.LevelData(server.getWorldData(), data);
-        var level = original.call(server, dispatcher, storage, data, dimension, stem, listener, debug,
-                seed, spawners, realm ? false : tickTime, sequences);
+        var level = original.call(server, dispatcher, storage, data, dimension, stem, debug,
+                seed, spawners, !realm && tickTime);
         if (realm) DetachedSignalRealm.initialize(level);
         return level;
     }

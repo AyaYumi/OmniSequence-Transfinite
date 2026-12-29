@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.core.UUIDUtil;
 import appeng.api.networking.GridHelper;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.core.definitions.AEBlocks;
@@ -17,11 +18,9 @@ import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -29,18 +28,14 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** One isolated recipe-manager owner, exercising native ticks, AE power, menus and loot. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class StarComputationUpgradeGameTests {
     private static final String UPGRADE_TAG = "star_orrery_upgrade";
     private static final double PRICE = 4096;
     private static final double RATE = 32;
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 600, batch = "orrery_upgrade")
     public static void fourthRingUpgradePreservesCreditAndCertification(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var level = fixture.level;
@@ -55,9 +50,9 @@ public final class StarComputationUpgradeGameTests {
         var player = fixture.player("orrery-upgrade", fixture.origin);
         var menu = new StarComputationEngineMenu[1];
         double[] credit = {0};
-        var manager = level.getRecipeManager();
+        var manager = level.recipeAccess();
         var originalRecipes = List.copyOf(manager.getRecipes());
-        fixture.onCleanup(() -> manager.replaceRecipes(originalRecipes));
+        fixture.onCleanup(() -> GameTestRecipes.replace(manager, originalRecipes));
         replaceLevelFourRule(helper, core, originalRecipes, 1, PRICE, RATE);
 
         helper.startSequence().thenWaitUntil(() -> {
@@ -85,7 +80,7 @@ public final class StarComputationUpgradeGameTests {
                     core.openMenu(player);
                     menu[0] = (StarComputationEngineMenu) player.containerMenu;
                     helper.assertTrue(menu[0].containerId != initialId, "The core opens normally after close");
-                    menu[0].receiveClientAction("orrery_upgrade_view", "true");
+                    menu[0].receiveClientAction("orrery_upgrade_view", new byte[] {1});
                     assertReadOnly(helper, core, menu[0]);
                     helper.assertTrue(menu[0].isValidMenu() && menu[0].stillValid(player) && menu[0].canConfigure
                                     && core.getBoundTeam() != null,
@@ -96,11 +91,11 @@ public final class StarComputationUpgradeGameTests {
                     assertState(helper, core, 4, 3, 0, 0, false);
                     assertReadOnly(helper, core, menu[0]);
                 }).thenExecute(() -> {
-                    menu[0].receiveClientAction("orrery_upgrade_start", "5");
+                    menu[0].receiveClientAction("orrery_upgrade_start", new byte[] {5});
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.REJECTED,
                             "The server rejects a client request that skips certification to L5");
                     assertState(helper, core, 4, 3, 0, 0, false);
-                    menu[0].receiveClientAction("orrery_upgrade_start", "4");
+                    menu[0].receiveClientAction("orrery_upgrade_start", new byte[] {4});
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.UPGRADE_STARTED,
                             "The real menu action explicitly starts permitted L4 calibration");
                     assertState(helper, core, 4, 3, 4, 0, true);
@@ -122,11 +117,11 @@ public final class StarComputationUpgradeGameTests {
                     assertState(helper, core, 4, 3, 4, credit[0], true);
                     fixture.place(StarOrreryLayout.slot(fixture.origin, Direction.NORTH, 3, 2), Blocks.AIR.defaultBlockState());
                     player.getInventory().setItem(0, new ItemStack(ModContent.QUANTUM_STAR_POSITION_ANCHOR.get()));
-                    menu[0].receiveClientAction("orrery_repair", "4");
+                    menu[0].receiveClientAction("orrery_repair", new byte[] {4});
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.REPAIRED
                             && player.getInventory().getItem(0).isEmpty(), "The paid auto-build target can be repaired without recertifying");
                     assertState(helper, core, 4, 3, 4, credit[0], true);
-                    menu[0].receiveClientAction("orrery_upgrade_pause", "");
+                    menu[0].receiveClientAction("orrery_upgrade_pause", new byte[0]);
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.UPGRADE_PAUSED,
                             "The real menu action manually pauses an unfinished paid upgrade");
                     core.serverTick();
@@ -144,10 +139,10 @@ public final class StarComputationUpgradeGameTests {
                             "Background ticks cannot implicitly resume a manual pause");
                     assertReadOnly(helper, core, menu[0]);
                 }).thenExecute(() -> {
-                    menu[0].receiveClientAction("orrery_upgrade_start", "5");
+                    menu[0].receiveClientAction("orrery_upgrade_start", new byte[] {5});
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.REJECTED,
                             "A paused L4 payment cannot be redirected to L5");
-                    menu[0].receiveClientAction("orrery_upgrade_start", "4");
+                    menu[0].receiveClientAction("orrery_upgrade_start", new byte[] {4});
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.UPGRADE_STARTED,
                             "The real menu action resumes the retained L4 payment explicitly");
                     assertState(helper, core, 4, 3, 4, credit[0], true);
@@ -157,7 +152,7 @@ public final class StarComputationUpgradeGameTests {
                 .thenExecute(() -> {
                     credit[0] = core.getUpgradeEnergy();
                     replaceLevelFourRule(helper, core, originalRecipes, 2, PRICE, RATE);
-                    menu[0].receiveClientAction("entropy_refresh", "");
+                    menu[0].receiveClientAction("entropy_refresh", new byte[0]);
                     var rule = StarComputationUpgrades.rule(level, 4);
                     helper.assertTrue(rule != null && !StarComputationUpgrades.evaluate(core, rule).passed(),
                             "Two required cores cannot be satisfied by this one physical owner");
@@ -178,7 +173,7 @@ public final class StarComputationUpgradeGameTests {
                     double lowerPrice = credit[0] + 17;
                     helper.assertTrue(lowerPrice < PRICE, "Reload a genuinely lower price");
                     replaceLevelFourRule(helper, core, originalRecipes, 1, lowerPrice, 7);
-                    menu[0].receiveClientAction("entropy_refresh", "");
+                    menu[0].receiveClientAction("entropy_refresh", new byte[0]);
                     assertState(helper, core, 4, 3, 4, credit[0], true);
                     assertReadOnly(helper, core, menu[0]);
                     var displayed = menu[0].upgrades.entry(4);
@@ -222,18 +217,18 @@ public final class StarComputationUpgradeGameTests {
     private static void replaceLevelFourRule(GameTestHelper helper, StarComputationEngineCoreBlockEntity core,
             List<RecipeHolder<?>> original, int requiredCores, double price, double rate) {
         var recipes = new ArrayList<RecipeHolder<?>>();
-        var id = ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "gametest/orrery_upgrade_l4");
+        var id = Identifier.fromNamespaceAndPath("molecularmanipulator", "gametest/orrery_upgrade_l4");
         for (var holder : original) {
-            if (holder.value() instanceof StarComputationUpgradeRecipe recipe && recipe.level() == 4) id = holder.id();
+            if (holder.value() instanceof StarComputationUpgradeRecipe recipe && recipe.level() == 4) id = holder.id().identifier();
             else recipes.add(holder);
         }
         var target = new Target(BuiltInRegistries.BLOCK.getKey(core.getBlockState().getBlock()).toString(), requiredCores, "");
         var condition = new Condition("machines", List.of(), List.of(target), "all", 1, true, true, "");
         var replacement = new StarComputationUpgradeRecipe(4, price, rate, condition, true);
         helper.assertTrue(replacement.error() == null, "Use a valid formed-machines upgrade rule");
-        recipes.add(new RecipeHolder<>(id, replacement));
-        var manager = core.getLevel().getRecipeManager();
-        manager.replaceRecipes(recipes);
+        recipes.add(new RecipeHolder<>(GameTestRecipes.key(id), replacement));
+        var manager = ((net.minecraft.server.level.ServerLevel) core.getLevel()).recipeAccess();
+        GameTestRecipes.replace(manager, recipes);
         helper.assertTrue(manager.getRecipes().size() == recipes.size() && manager.getRecipes().containsAll(recipes),
                 "Replace only L4 upgrade recipes, preserving every other recipe holder");
         var live = StarComputationUpgrades.rule(core.getLevel(), 4);
@@ -254,7 +249,7 @@ public final class StarComputationUpgradeGameTests {
 
     private static void assertReadOnly(GameTestHelper helper, StarComputationEngineCoreBlockEntity core,
             StarComputationEngineMenu menu) {
-        var before = core.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompound(UPGRADE_TAG).copy();
+        var before = core.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompoundOrEmpty(UPGRADE_TAG).copy();
         double rate = core.getUpgradeRate();
         String status = core.getUpgradeStatus();
         // Repeated broadcasts within a tick must not change payment or upgrade intent.
@@ -266,7 +261,7 @@ public final class StarComputationUpgradeGameTests {
                             && menu.upgradeRate == core.getUpgradeRate() && menu.upgradeStatus.equals(core.getUpgradeStatus()),
                     "The real menu broadcasts the core's current public telemetry");
         }
-        helper.assertTrue(before.equals(core.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompound(UPGRADE_TAG))
+        helper.assertTrue(before.equals(core.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompoundOrEmpty(UPGRADE_TAG))
                         && rate == core.getUpgradeRate() && status.equals(core.getUpgradeStatus()),
                 "Menu broadcasts and repeated runtime getters neither pay nor mutate upgrade progress/rate/status");
     }
@@ -283,10 +278,10 @@ public final class StarComputationUpgradeGameTests {
         expected.putBoolean("migration_pending", false);
         var level = helper.getLevel();
         var saved = core.saveWithFullMetadata(level.registryAccess());
-        helper.assertTrue(saved.contains(UPGRADE_TAG, Tag.TAG_COMPOUND) && saved.getCompound(UPGRADE_TAG).equals(expected),
-                "saveWithFullMetadata stores all upgrade fields in the root star_orrery_upgrade compound: " + saved.getCompound(UPGRADE_TAG));
-        helper.assertTrue(core.getBoundTeam() != null && saved.hasUUID("entropy_team")
-                        && core.getBoundTeam().equals(saved.getUUID("entropy_team")),
+        helper.assertTrue(saved.get(UPGRADE_TAG) instanceof CompoundTag && saved.getCompoundOrEmpty(UPGRADE_TAG).equals(expected),
+                "saveWithFullMetadata stores all upgrade fields in the root star_orrery_upgrade compound: " + saved.getCompoundOrEmpty(UPGRADE_TAG));
+        helper.assertTrue(core.getBoundTeam() != null && saved.read("entropy_team", UUIDUtil.CODEC).isPresent()
+                        && core.getBoundTeam().equals(saved.read("entropy_team", UUIDUtil.CODEC).orElseThrow()),
                 "The initiating owner's bound team persists alongside per-core progress");
 
         // Ordinary block loot, not AE exportSettings or a manufactured custom-data item.
@@ -295,18 +290,18 @@ public final class StarComputationUpgradeGameTests {
                         && drops.getFirst().is(ModContent.STAR_COMPUTATION_ENGINE_CORE.get().asItem()),
                 "The normal core loot table returns one ordinary controller item");
         var itemData = drops.getFirst().getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        helper.assertTrue(itemData.contains(UPGRADE_TAG, Tag.TAG_COMPOUND) && itemData.getCompound(UPGRADE_TAG).equals(expected)
-                        && itemData.hasUUID("entropy_team") && core.getBoundTeam().equals(itemData.getUUID("entropy_team")),
+        helper.assertTrue(itemData.get(UPGRADE_TAG) instanceof CompoundTag && itemData.getCompoundOrEmpty(UPGRADE_TAG).equals(expected)
+                        && itemData.read("entropy_team", UUIDUtil.CODEC).isPresent() && core.getBoundTeam().equals(itemData.read("entropy_team", UUIDUtil.CODEC).orElseThrow()),
                 "Ordinary drops retain the nested upgrade tag and bound team in custom_data");
 
         var original = saved.copy();
         var destination = core.getBlockPos().east(128).above(3);
         var relocated = BuildingTransfer.relocated(saved, destination, destination, 2400);
-        helper.assertTrue(relocated.getInt("x") == destination.getX() && relocated.getInt("y") == destination.getY()
-                        && relocated.getInt("z") == destination.getZ() && saved.equals(original),
+        helper.assertTrue(relocated.getIntOr("x", 0) == destination.getX() && relocated.getIntOr("y", 0) == destination.getY()
+                        && relocated.getIntOr("z", 0) == destination.getZ() && saved.equals(original),
                 "Relocation moves infrastructure coordinates without mutating the saved source");
-        helper.assertTrue(relocated.contains(UPGRADE_TAG, Tag.TAG_COMPOUND) && relocated.getCompound(UPGRADE_TAG).equals(expected)
-                        && relocated.hasUUID("entropy_team") && core.getBoundTeam().equals(relocated.getUUID("entropy_team")),
+        helper.assertTrue(relocated.get(UPGRADE_TAG) instanceof CompoundTag && relocated.getCompoundOrEmpty(UPGRADE_TAG).equals(expected)
+                        && relocated.read("entropy_team", UUIDUtil.CODEC).isPresent() && core.getBoundTeam().equals(relocated.read("entropy_team", UUIDUtil.CODEC).orElseThrow()),
                 "BuildingTransfer.relocated preserves certification, partial credit, run intent and bound team verbatim");
     }
 }

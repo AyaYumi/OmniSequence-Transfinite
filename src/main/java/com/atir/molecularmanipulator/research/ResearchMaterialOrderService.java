@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.research;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.CalculationStrategy;
@@ -27,7 +28,7 @@ import java.util.concurrent.Future;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Queues missing research materials through the connected AE2 crafting service. */
 public final class ResearchMaterialOrderService implements ICraftingRequester {
@@ -55,7 +56,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
 
     public void request(Map<AEItemKey, Long> missing) { request(null, missing); }
 
-    public void request(ResourceLocation owner, Map<AEItemKey, Long> missing) {
+    public void request(Identifier owner, Map<AEItemKey, Long> missing) {
         if (missing == null) return;
         missing.forEach((key, amount) -> {
             if (key != null && amount != null && amount > 0) {
@@ -68,7 +69,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
     }
 
     /** Replace outstanding needs using current stock; submitted outputs are counted only once. */
-    public void reconcile(ResourceLocation owner, Map<AEItemKey, Long> deficits) {
+    public void reconcile(Identifier owner, Map<AEItemKey, Long> deficits) {
         var next = new LinkedHashMap<Target, Long>();
         deficits.forEach((key, amount) -> {
             long remaining = Math.max(0L, amount - Math.min(amount, activeAmount(owner, key)));
@@ -97,7 +98,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
         return total;
     }
 
-    private long activeAmount(ResourceLocation owner, AEItemKey key) {
+    private long activeAmount(Identifier owner, AEItemKey key) {
         long total = 0;
         for (var request : inFlight.values()) if (java.util.Objects.equals(owner, request.owner()) && key.equals(request.key()))
             total = saturatedAdd(total, request.amount());
@@ -105,7 +106,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
     }
 
     /** Cancel only this research's CPU requests, leaving other research orders intact. */
-    public void cancel(ResourceLocation owner) {
+    public void cancel(Identifier owner) {
         requested.keySet().removeIf(target -> java.util.Objects.equals(owner, target.owner()));
         diagnostics.keySet().removeIf(target -> java.util.Objects.equals(owner, target.owner()));
         if (calculating != null && java.util.Objects.equals(owner, calculating.owner())) {
@@ -119,7 +120,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
         machine.saveChanges();
     }
 
-    public void adoptLegacyOwner(ResourceLocation owner) {
+    public void adoptLegacyOwner(Identifier owner) {
         var old=new LinkedHashMap<>(requested);requested.clear();
         old.forEach((target,amount)->requested.merge(target.owner()==null?new Target(owner,target.key()):target,amount,ResearchMaterialOrderService::saturatedAdd));
         inFlight.replaceAll((link,request)->request.owner()==null?new Request(owner,request.key(),request.amount()):request);
@@ -130,7 +131,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
     public int activeJobs() { return links.size() + (calculation == null ? 0 : 1); }
 
     public void reportUncraftable(AEItemKey key, long amount) { reportUncraftable(null, key, amount); }
-    public void reportUncraftable(ResourceLocation owner, AEItemKey key, long amount) {
+    public void reportUncraftable(Identifier owner, AEItemKey key, long amount) {
         if (key != null && amount > 0) { diagnostics.put(new Target(owner, key), new Diagnostic("not_craftable", amount, List.of())); status = "not_craftable"; }
     }
 
@@ -369,7 +370,7 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
             if (request.amount() <= 0) return;
             var value = encode(request, registries);
             if (reconnect) {
-                var savedLink = new CompoundTag(); link.writeToNBT(savedLink); value.put("link", savedLink);
+                var savedLink = TagIo.output(registries); link.writeToNBT(savedLink); value.put("link", savedLink.buildResult());
             }
             submitted.add(value);
         });
@@ -379,14 +380,14 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         requested.clear(); diagnostics.clear(); links.clear(); inFlight.clear();
         calculation = null; calculating = null; calculatingAmount = 0; status = "queued"; retryAt = 0;
-        for (var field : List.of("requested","submitted")) for (var value : tag.getList(field,10)) {
+        for (var field : List.of("requested","submitted")) for (var value : tag.getListOrEmpty(field)) {
             try {
-                var raw = (CompoundTag)value; var stack = GenericStack.readTag(registries,raw);
-                ResourceLocation owner = raw.contains("owner") ? ResourceLocation.tryParse(raw.getString("owner")) : null;
+                var raw = (CompoundTag)value; var stack = GenericStack.readTag(TagIo.input(registries, raw));
+                Identifier owner = raw.contains("owner") ? Identifier.tryParse(raw.getStringOr("owner", "")) : null;
                 if (stack != null && stack.what() instanceof AEItemKey key && stack.amount() > 0) {
                     var request = new Request(owner, key, stack.amount());
                     if (field.equals("submitted") && raw.contains("link")) {
-                        var link = new appeng.crafting.CraftingLink(raw.getCompound("link"), this);
+                        var link = new appeng.crafting.CraftingLink(TagIo.input(registries, raw.getCompoundOrEmpty("link")), this);
                         if (!link.isDone() && !link.isCanceled()) { links.add(link); inFlight.put(link, request); }
                         else if (link.isCanceled()) requested.merge(request.target(), request.amount(), ResearchMaterialOrderService::saturatedAdd);
                     } else requested.merge(request.target(), request.amount(), ResearchMaterialOrderService::saturatedAdd);
@@ -399,12 +400,12 @@ public final class ResearchMaterialOrderService implements ICraftingRequester {
     }
 
     private static CompoundTag encode(Request request, HolderLookup.Provider registries) {
-        var tag = GenericStack.writeTag(registries,new GenericStack(request.key(),request.amount()));
+        var tag = TagIo.writeStack(registries,new GenericStack(request.key(),request.amount()));
         if(request.owner()!=null)tag.putString("owner",request.owner().toString());
         return tag;
     }
-    private record Target(ResourceLocation owner, AEItemKey key) { }
-    private record Request(ResourceLocation owner, AEItemKey key, long amount) {
+    private record Target(Identifier owner, AEItemKey key) { }
+    private record Request(Identifier owner, AEItemKey key, long amount) {
         Target target() { return new Target(owner,key); }
     }
     private record Diagnostic(String status, long amount, List<GenericStack> missing) { }

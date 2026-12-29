@@ -1,12 +1,14 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import appeng.api.orientation.RelativeSide;
 import appeng.api.stacks.AEFluidKey;
 import appeng.menu.SlotSemantics;
 import appeng.client.gui.style.ScreenStyle;
 import com.atir.molecularmanipulator.menu.MatterFabricationPortMenu;
 import com.atir.molecularmanipulator.blockentity.MatterFabricationPortBlockEntity;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.core.Direction;
@@ -97,9 +99,11 @@ public final class MatterFabricationPortScreen extends ResponsiveContainerScreen
     }
     @Override public void containerTick(){super.containerTick();refresh();}
     boolean directionsOpen(){return directionsOpen;}
-    @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(key==256&&directionsOpen){directionsOpen=false;refresh();return true;}return super.keyPressed(key,scan,mods);}
-    @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
-    @Override public void drawFG(GuiGraphics g,int ox,int oy,int mx,int my){
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if(wirelessPanelOpen())return super.keyPressed(event);if(key==256&&directionsOpen){directionsOpen=false;refresh();return true;}return super.keyPressed(event);}
+    @Override public void drawBG(GuiGraphicsExtractor g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
+    @Override public void drawFG(GuiGraphicsExtractor g,int ox,int oy,int mx,int my){
         if(ui==null)return;ui.foreground(g,font);
         if(directionsOpen)return;
         if(menu.getPort().getPortType().isFluid())for(int i=0;i<4;i++){
@@ -117,16 +121,18 @@ public final class MatterFabricationPortScreen extends ResponsiveContainerScreen
             }else ui.centeredText(g,Component.literal("0"),x+3,y+17,28,ui.palette.ink3);
         }
     }
-    @Override public boolean mouseClicked(double x,double y,int button){
-        if(wirelessPanelOpen())return super.mouseClicked(x,y,button);
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
+        int button = event.button();
+        if(wirelessPanelOpen())return super.mouseClicked(event, doubleClick);
         if(!directionsOpen&&menu.getPort().getPortType().isFluid()&&(button==0||button==1)){
             int tank=tankAt(logicalMouseX(x)-leftPos,logicalMouseY(y)-topPos);
             if(tank>=0){if(button==1)menu.interactFluid(tank);else menu.requestFluidTransfer(tank);return true;}
-        }return super.mouseClicked(x,y,button);
+        }return super.mouseClicked(event, doubleClick);
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float pt){super.render(g,mx,my,pt);
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx,int my,float pt){super.extractRenderState(g,mx,my,pt);
         if(wirelessPanelOpen()||directionsOpen||!menu.getPort().getPortType().isFluid())return;int i=tankAt(logicalMouseX(mx)-leftPos,logicalMouseY(my)-topPos);if(i<0)return;
-        var s=menu.getTankStack(i);g.renderComponentTooltip(font,List.of(s==null?text("empty_tank"):s.what().getDisplayName(),
+        var s=menu.getTankStack(i);g.setComponentTooltipForNextFrame(font,List.of(s==null?text("empty_tank"):s.what().getDisplayName(),
                 Component.literal(DisplayNumbers.exact(s==null?0:s.amount())+" / "+DisplayNumbers.exact(MatterFabricationPortBlockEntity.FLUID_CAPACITY)+" mB"),text("fluid_click")),mx,my);
     }
     private static int tankX(int i){return 14+i%2*38;} private static int tankY(int i){return 46+i/2*38;}

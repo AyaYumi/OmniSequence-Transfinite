@@ -2,27 +2,19 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_crafter"
-      },
+      "ingredient": "extendedae:assembler_matrix_crafter",
       "count": 2
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_pattern"
-      },
+      "ingredient": "extendedae:assembler_matrix_pattern",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_speed"
-      },
+      "ingredient": "extendedae:assembler_matrix_speed",
       "count": 2
     },
     {
-      "ingredient": {
-        "item": "extendedae:wireless_hub"
-      },
+      "ingredient": "extendedae:wireless_hub",
       "count": 1
     }
   ],

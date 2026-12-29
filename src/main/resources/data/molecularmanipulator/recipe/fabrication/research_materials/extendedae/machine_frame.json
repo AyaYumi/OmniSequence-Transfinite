@@ -8,27 +8,19 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "tag": "c:ingots/copper"
-      },
+      "ingredient": "#c:ingots/copper",
       "count": 2
     },
     {
-      "ingredient": {
-        "tag": "c:ingots/infused_entro"
-      },
+      "ingredient": "#c:ingots/infused_entro",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:quartz_glass"
-      },
+      "ingredient": "ae2:quartz_glass",
       "count": 1
     },
     {
-      "ingredient": {
-        "tag": "c:ingots/iron"
-      },
+      "ingredient": "#c:ingots/iron",
       "count": 2
     }
   ],
@@ -39,6 +31,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

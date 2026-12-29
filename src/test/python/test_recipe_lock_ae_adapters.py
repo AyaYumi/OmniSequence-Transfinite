@@ -3,7 +3,7 @@
 Run: python src/test/python/test_recipe_lock_ae_adapters.py -v
 No Gradle build, third-party source checkout, or game startup is used; the core API is read, not changed.
 Optional AdvancedAE bytecode checks use RECIPE_LOCK_ADVANCED_AE_JAR, or the inspection-only JAR at
-%TEMP%/star-recipe-lock-ae-adapters/AdvancedAE-1.6.12-1.21.1.jar. Missing artifacts are explicit skips.
+build/advancedae.jar (AdvancedAE 26.1.7). Missing artifacts are explicit skips.
 These checks do NOT replace Mixin transformation or real-server authorization GameTests.
 """
 
@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 import re
 import struct
-import tempfile
 import unittest
 from zipfile import ZipFile
 
@@ -20,8 +19,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[3]
 MIXINS = ROOT / "src/main/java/com/atir/molecularmanipulator/mixin"
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
-ADVANCED = Path(os.environ.get("RECIPE_LOCK_ADVANCED_AE_JAR", str(
-    Path(tempfile.gettempdir()) / "star-recipe-lock-ae-adapters/AdvancedAE-1.6.12-1.21.1.jar")))
+ADVANCED = Path(os.environ.get("RECIPE_LOCK_ADVANCED_AE_JAR", ROOT / "build/advancedae.jar"))
 AE = "appeng/"
 EAE = "com/glodblock/github/extendedae/"
 GLODIUM = "com/glodblock/github/glodium/"
@@ -35,9 +33,9 @@ TARGETS = {
     "RecipeLockAECraftingTermSlotMixin": ("ae2", [AE + "menu/slot/CraftingTermSlot"]),
     "RecipeLockAEPatternProviderMixin": ("ae2", [AE + "helpers/patternprovider/PatternProviderLogic"]),
     "RecipeLockExtendedCraftingThreadMixin": ("extendedae", [EAE + "common/me/CraftingThread"]),
-    "RecipeLockExtendedInscriberThreadMixin": ("extendedae", [EAE + "common/me/InscriberThread"]),
+    "RecipeLockExtendedInscriberThreadMixin": ("extendedae", []),
     "RecipeLockExtendedMachinePollingMixin": ("extendedae", [EAE + "common/tileentities/" + name for name in (
-        "TileExInscriber", "TileCircuitCutter", "TileCrystalAssembler", "TileCrystalFixer")]),
+        "TilePulverizer", "TileCircuitCutter", "TileCrystalAssembler", "TileCrystalFixer")]),
     "RecipeLockExtendedRecipeExecutorMixin": ("extendedae", [EAE + "util/RecipeExecutor"]),
     "RecipeLockExtendedRecipeSearchMixin": ("glodium", [GLODIUM + "recipe/RecipeSearchContext"]),
     "RecipeLockAdvancedReactionChamberMixin": ("advancedae", [AAE + "common/entities/ReactionChamberEntity"]),
@@ -56,9 +54,9 @@ def cached_jar(group, artifact, version):
 
 
 JARS = {
-    "ae2": cached_jar("org.appliedenergistics", "appliedenergistics2", "19.2.18"),
-    "extendedae": cached_jar("curse.maven", "ex-pattern-provider-892005", "8025439"),
-    "glodium": cached_jar("io.github.glodblock", "Glodium", "1.21-2.2-neoforge"),
+    "ae2": cached_jar("org.appliedenergistics", "appliedenergistics2", "26.1.15-beta"),
+    "extendedae": cached_jar("curse.maven", "ex-pattern-provider-892005", "10325403"),
+    "glodium": cached_jar("curse.maven", "glodium-957920", "8196173"),
     "advancedae": ADVANCED if ADVANCED.is_file() else None,
 }
 
@@ -93,6 +91,15 @@ class ClassContract:
         self.interfaces = [self.utf(self.cp[self.u2()][1]) for _ in range(self.u2())]
         self.fields = self.members()
         self.methods = self.members()
+        self.bootstraps = []
+        for _ in range(self.u2()):
+            attribute, length = self.utf(self.u2()), self.u4()
+            if attribute == "BootstrapMethods":
+                for _ in range(self.u2()):
+                    self.u2()  # bootstrap method handle
+                    self.bootstraps.append([self.u2() for _ in range(self.u2())])
+            else:
+                self.pos += length
 
     def u1(self):
         value = self.data[self.pos]
@@ -170,6 +177,17 @@ class ClassContract:
             pos += length
         if pos != len(code):
             raise AssertionError((name, "invalid instruction boundary", pos, len(code)))
+
+    def lambda_targets(self, name):
+        code = self.method(name)[1][1]
+        for pos, op, _ in self.instructions(name):
+            if op == 186:  # invokedynamic: resolve method references in declaration order.
+                index = struct.unpack_from(">H", code, pos + 1)[0]
+                bootstrap, _ = self.cp[index][1]
+                for arg in self.bootstraps[bootstrap]:
+                    tag, data = self.cp[arg]
+                    if tag == 15:  # CONSTANT_MethodHandle
+                        yield self.ref(struct.unpack_from(">H", data, 1)[0])
 
     def references(self, name):
         return [ref for _, _, ref in self.instructions(name) if ref is not None]
@@ -270,8 +288,8 @@ class AdapterWiringTests(unittest.TestCase):
             self.assertIn('"molecularmanipulator:admitted_craft"', text)
             self.assertIn("@Unique private IMolecularAssemblerSupportedPattern recipeLock$admittedPlan;", text)
             self.assertIn("@Unique private ItemStack recipeLock$restoringAdmission = ItemStack.EMPTY;", text)
-            self.assertIn("data.put(recipeLock$ADMITTED_CRAFT, pattern.save(registries))", text)
-            self.assertIn("ItemStack.parseOptional(registries, data.getCompound(recipeLock$ADMITTED_CRAFT))", text)
+            self.assertIn("data.store(recipeLock$ADMITTED_CRAFT, ItemStack.CODEC, pattern)", text)
+            self.assertIn("data.read(recipeLock$ADMITTED_CRAFT, ItemStack.CODEC).orElse(ItemStack.EMPTY)", text)
             self.assertIn("ItemStack.matches(this.recipeLock$restoringAdmission, this.myPlan.getDefinition().toStack())", text)
             self.assertNotIn("PatternRecipeReloads.generation()", text, "Reloads must not renew a one-craft token")
             self.assertNotIn('data.put("myPlan"', text, "Keep native plans, installed patterns and inputs authoritative")
@@ -316,7 +334,7 @@ class AdapterWiringTests(unittest.TestCase):
         text = source("RecipeLockAECraftingTermSlotMixin")
         self.assertIn('@WrapMethod(method = "craftItem")', text)
         self.assertIn("RecipeExecutionContext.open(player)", text)
-        self.assertIn("if (player.level().isClientSide)", text)
+        self.assertIn("if (player.level().isClientSide())", text)
         self.assertIn('@WrapMethod(method = "findRecipe")', text)
         self.assertIn("RecipeLocks.allowedInContext(level, recipe)", text)
         self.assertIn("candidate.value().matches(input, level)", text)
@@ -360,7 +378,7 @@ class AdapterWiringTests(unittest.TestCase):
         text = source("RecipeLockExtendedRecipeExecutorMixin")
         check = text[text.index("try (var scope = RecipeExecutionContext.open("):]
         self.assertLess(check.index("!RecipeLocks.allowed(blockEntity, context.currentRecipe)"),
-                        check.index("original.call(speed, usePower)"))
+                        check.index("original.call(speed)"))
         self.assertIn("context.currentRecipe = null;", check)
         self.assertIn("context.lastRecipe = null;", check)
         self.assertIn("this.machine.setProgress(0)", check)
@@ -387,7 +405,7 @@ class AdapterWiringTests(unittest.TestCase):
             self.assertIn("@Pseudo", text)
             self.assertIn('@Mixin(targets = "net.pedroksl.advanced_ae.', text)
             self.assertNotRegex(text, r"import net\.pedroksl\.")
-            self.assertIn("1.6.12-1.21.1", text)
+            self.assertIn("26.1.7", text)
 
     def test_reaction_null_task_cannot_fall_through_working_flag_to_energy_dereference(self):
         text = source("RecipeLockAdvancedReactionChamberMixin")
@@ -509,23 +527,27 @@ class DependencyBytecodeTests(unittest.TestCase):
                                 if "@Coerce Object" not in declared:
                                     self.assertEqual(expected, descriptor(declared, imports))
 
-    def test_exact_jar_toml_mod_ids_versions_and_advancedae_hash(self):
+    def assert_jar_version(self, dependency, mod_id, version):
+        if JARS[dependency] is None:
+            self.skipTest(dependency + " exact inspection artifact not available")
+        with ZipFile(JARS[dependency]) as jar:
+            text = jar.read("META-INF/neoforge.mods.toml").decode()
+            block = re.search(r"\[\[mods\]\](.*?)(?=\[\[|\Z)", text, re.S).group(1)
+            self.assertRegex(block, r'modId\s*=\s*"' + re.escape(mod_id) + '"')
+            self.assertRegex(block, r'version\s*=\s*"' + re.escape(version) + '"')
+
+    def test_exact_jar_toml_mod_ids_and_versions(self):
         for dependency, mod_id, version in (
-                ("ae2", "ae2", "19.2.18"),
-                ("extendedae", "extendedae", "1.21-2.2.32-neoforge"),
-                ("glodium", "glodium", "1.21-2.2-neoforge"),
-                ("advancedae", "advanced_ae", "1.6.12-1.21.1")):
+                ("ae2", "ae2", "26.1.15-beta"),
+                ("extendedae", "extendedae", "26.1-1.1.3-neoforge"),
+                ("glodium", "glodium", "26.1-1.2-neoforge")):
             with self.subTest(dependency=dependency):
-                if JARS[dependency] is None:
-                    self.skipTest(dependency + " exact inspection artifact not available")
-                with ZipFile(JARS[dependency]) as jar:
-                    text = jar.read("META-INF/neoforge.mods.toml").decode()
-                    block = re.search(r"\[\[mods\]\](.*?)(?=\[\[|\Z)", text, re.S).group(1)
-                    self.assertRegex(block, r'modId\s*=\s*"' + re.escape(mod_id) + '"')
-                    self.assertRegex(block, r'version\s*=\s*"' + re.escape(version) + '"')
-        if JARS["advancedae"]:
-            self.assertEqual("9358ccfa5477c7ab1c5ffab6c831e105fe46ecc3",
-                             hashlib.sha1(JARS["advancedae"].read_bytes()).hexdigest())
+                self.assert_jar_version(dependency, mod_id, version)
+
+    def test_advancedae_version_and_hash(self):
+        self.assert_jar_version("advancedae", "advanced_ae", "26.1.7")
+        self.assertEqual("5a2eeeadcdfa33fb277bf1c2f21487fae1366771",
+                         hashlib.sha1(JARS["advancedae"].read_bytes()).hexdigest())
 
     def test_ae_terminal_checks_findrecipe_before_network_extraction_and_makeitem(self):
         contract = self.load("ae2", AE + "menu/slot/CraftingTermSlot")
@@ -536,22 +558,29 @@ class DependencyBytecodeTests(unittest.TestCase):
         self.assertIn("getCurrentRecipe", [ref[1] for ref in contract.references("findRecipe")])
         self.assertIn("getCurrentRecipe", [ref[1] for ref in contract.references("getRemainingItems")])
 
-    def test_inscribers_both_execute_from_gettask_and_have_real_cached_fields(self):
-        for dependency, target, tick in (
-                ("ae2", AE + "blockentity/misc/InscriberBlockEntity", "tickingRequest"),
-                ("extendedae", EAE + "common/me/InscriberThread", "tick")):
-            contract = self.load(dependency, target)
-            calls = [ref[1] for ref in contract.references(tick)]
-            self.assertGreaterEqual(calls.count("getTask"), 2)
-            self.assertLess(calls.index("getTask"), calls.index("extractItem"))
-            self.assertIn(("cachedTask", "Lappeng/recipes/handlers/InscriberRecipe;"), contract.fields)
-            work = [ref[1] for ref in contract.references("hasCraftWork")]
-            self.assertLess(work.index("getTask"), work.index("insertItem"))
+    def test_missing_extended_inscriber_is_guarded_by_target_presence(self):
+        if JARS["extendedae"] is None:
+            self.skipTest("ExtendedAE exact inspection artifact not available")
+        with ZipFile(JARS["extendedae"]) as jar:
+            self.assertNotIn(EAE + "common/me/InscriberThread.class", jar.namelist())
+        plugin = source("MolecularManipulatorMixinPlugin")
+        self.assertIn('mixinClassName.endsWith(".RecipeLockExtendedInscriberThreadMixin")', plugin)
+        self.assertIn("getResource(targetClassName.replace('.', '/') + \".class\") != null", plugin)
+        self.assertIn("@Pseudo", source("RecipeLockExtendedInscriberThreadMixin"))
+
+    def test_inscriber_executes_from_gettask_and_has_real_cached_fields(self):
+        contract = self.load("ae2", AE + "blockentity/misc/InscriberBlockEntity")
+        calls = [ref[1] for ref in contract.references("tickingRequest")]
+        self.assertGreaterEqual(calls.count("getTask"), 2)
+        self.assertLess(calls.index("getTask"), calls.index("extractItem"))
+        self.assertIn(("cachedTask", "Lappeng/recipes/handlers/InscriberRecipe;"), contract.fields)
+        work = [ref[1] for ref in contract.references("hasCraftWork")]
+        self.assertLess(work.index("getTask"), work.index("insertItem"))
 
     def test_assembler_actual_assembly_is_single_call_after_power_before_output_and_not_has_mats(self):
         for dependency, target, admission, tick, assembly in (
                 ("ae2", AE + "blockentity/crafting/MolecularAssemblerBlockEntity", "pushPattern", "tickingRequest", "assemble"),
-                ("extendedae", EAE + "common/me/CraftingThread", "acceptJob", "tick", "assemblePattern")):
+                ("extendedae", EAE + "common/me/CraftingThread", "acceptJob", "tick", "onCraftingDone")):
             with self.subTest(dependency=dependency):
                 contract = self.load(dependency, target)
                 instructions = list(contract.instructions(tick))
@@ -561,13 +590,19 @@ class DependencyBytecodeTests(unittest.TestCase):
                 power_at = [i for i, name in calls if name == "userPower"]
                 self.assertTrue(all(i < assemble_at[0] for i in power_at))
                 outputs = [i for i, name in calls if name == "pushOut"]
-                self.assertEqual(2, len(outputs), "One early ejection branch and one successful-assembly output")
+                self.assertEqual(1 if dependency == "extendedae" else 2, len(outputs))
                 self.assertLess(outputs[0], power_at[0])
                 self.assertTrue(any(op == 176 for _, op, _ in instructions[outputs[0]:power_at[0]]),
                                 "Ejection must return before power or another craft")
-                remainder_at = next(i for i, name in calls if name == "getRemainingItems")
-                self.assertLess(assemble_at[0], remainder_at)
-                self.assertLess(remainder_at, outputs[1])
+                if dependency == "extendedae":
+                    completion = [ref[1] for ref in contract.references("onCraftingDone")]
+                    self.assertEqual(1, completion.count("assemblePattern"))
+                    self.assertLess(completion.index("assemblePattern"), completion.index("getRemainingItems"))
+                    self.assertLess(completion.index("getRemainingItems"), completion.index("pushOut"))
+                else:
+                    remainder_at = next(i for i, name in calls if name == "getRemainingItems")
+                    self.assertLess(assemble_at[0], remainder_at)
+                    self.assertLess(remainder_at, outputs[1])
                 self.assertIn("assemble", [ref[1] for ref in contract.references("hasMats")],
                               "Trial assembly is outside the wrapped actual tick instruction")
                 accepted = list(contract.instructions(admission))
@@ -583,29 +618,34 @@ class DependencyBytecodeTests(unittest.TestCase):
         self.assertIn("recalculatePlan", [ref[1] for ref in ae.references("loadTag")])
         inv = self.load("ae2", AE + "blockentity/AEBaseInvBlockEntity")
         self.assertIn("getInternalInventory", [ref[1] for ref in inv.references("saveAdditional")])
-        self.assertIn("saveOptional", [ref[1] for ref in inv.references("saveAdditional")])
-        self.assertIn("parseOptional", [ref[1] for ref in inv.references("loadTag")])
+        self.assertIn("store", [ref[1] for ref in inv.references("saveAdditional")])
+        self.assertIn("read", [ref[1] for ref in inv.references("loadTag")])
         self.assertIn("setItemDirect", [ref[1] for ref in inv.references("loadTag")])
         for host in ("TileExMolecularAssembler", "matrix/TileAssemblerMatrixCrafter"):
             contract = self.load("extendedae", EAE + "common/tileentities/" + host)
             self.assertIn("writeNBT", [ref[1] for ref in contract.references("saveAdditional")])
-            reads = [ref[1] for ref in contract.references("loadTag")]
-            self.assertIn("readNBT", reads)
+            reads = list(contract.lambda_targets("loadTag"))
+            self.assertEqual((EAE + "common/me/CraftingThread", "readNBT",
+                              "(Lnet/minecraft/world/level/storage/ValueInput;)V"), reads[0])
             if host.startswith("matrix/"):
-                self.assertLess(reads.index("readNBT"), reads.index("setItemDirect"),
-                                "A restored matrix thread must not require its inputs before the host loads them")
+                self.assertEqual(contract.name, reads[1][0])
+                self.assertIn("setItemDirect", [ref[1] for ref in contract.references(reads[1][1])],
+                              "The matrix restores its input grid after reading thread admissions")
         thread = self.load("extendedae", EAE + "common/me/CraftingThread")
         self.assertIn("getDefinition", [ref[1] for ref in thread.references("writeNBT")])
         self.assertIn("recalculatePlan", [ref[1] for ref in thread.references("readNBT")])
 
     def test_extended_matrix_cached_output_still_uses_guarded_base_tick(self):
         matrix = self.load("extendedae", EAE + "common/me/CraftingMatrixThread")
-        self.assertIn((EAE + "common/me/CraftingThread", "tick", "(II)Lappeng/api/networking/ticking/TickRateModulation;"),
-                      matrix.references("tick"))
-        self.assertIn("getCraftRecipeResult", [ref[1] for ref in matrix.references("assemblePattern")])
+        self.assertEqual(EAE + "common/me/CraftingThread", matrix.super_name)
+        self.assertNotIn(("tick", "(II)Lappeng/api/networking/ticking/TickRateModulation;"), matrix.methods)
+        completion = [ref[1] for ref in matrix.references("onCraftingDone")]
+        self.assertLess(completion.index("LRU"), completion.index("pusher"))
+        self.assertIn("onCraftingDone", completion)
+        self.assertIn("getOutput", [ref[1] for ref in matrix.references("assemblePattern")])
         base = self.load("extendedae", EAE + "common/me/CraftingThread")
         calls = [ref[1] for ref in base.references("tick")]
-        self.assertLess(calls.index("userPower"), calls.index("assemblePattern"))
+        self.assertLess(calls.index("userPower"), calls.index("onCraftingDone"))
         for target in ("TileExMolecularAssembler", "matrix/TileAssemblerMatrixCrafter"):
             host = self.load("extendedae", EAE + "common/tileentities/" + target)
             self.assertIn("tick", [ref[1] for ref in host.references("tickingRequest")])
@@ -630,7 +670,6 @@ class DependencyBytecodeTests(unittest.TestCase):
     def test_gettask_raw_caches_only_query_when_null_and_new_reaction_hook_hits_that_guard(self):
         for dependency, target, desc in (
                 ("ae2", AE + "blockentity/misc/InscriberBlockEntity", "Lappeng/recipes/handlers/InscriberRecipe;"),
-                ("extendedae", EAE + "common/me/InscriberThread", "Lappeng/recipes/handlers/InscriberRecipe;"),
                 ("advancedae", AAE + "common/entities/ReactionChamberEntity",
                  "Lnet/pedroksl/advanced_ae/recipes/ReactionChamberRecipe;")):
             contract = self.load(dependency, target)
@@ -666,7 +705,8 @@ class DependencyBytecodeTests(unittest.TestCase):
         self.assertEqual(("getTask", "()Lnet/pedroksl/advanced_ae/recipes/ReactionChamberRecipe;"),
                          target.method("getTask")[0])
         recipe = self.load("advancedae", AAE + "recipes/ReactionChamberRecipe")
-        self.assertIn("net/minecraft/world/item/crafting/Recipe", recipe.interfaces)
+        self.assertEqual(AE + "recipes/MechanicsRecipe", recipe.super_name)
+        self.assertIn("net/minecraft/world/item/crafting/Recipe", self.load("ae2", recipe.super_name).interfaces)
 
     def test_real_terminal_menu_exposes_action_source_and_wireless_inherits_guarded_menu(self):
         base = self.load("ae2", AE + "menu/AEBaseMenu")
@@ -679,6 +719,24 @@ class DependencyBytecodeTests(unittest.TestCase):
         self.assertIn("terminal.getActionSource().machine().orElse(null)", player_grid)
         self.assertIn("activeGrid(host.getActionableNode())", player_grid)
         self.assertNotIn("getBlockPos", player_grid, "A real open terminal, not a nearby cable, supplies the grid")
+
+    def test_advanced_cpu_uses_the_shared_execution_and_cancellation_contract(self):
+        logic = self.load("advancedae", AAE + "common/logic/AdvCraftingCPULogic")
+        self.assertIn(("tickCraftingLogic", "(Lappeng/api/networking/energy/IEnergyService;"
+                       "Lappeng/me/service/CraftingService;)V"), logic.methods)
+        self.assertIn(("cancel", "()V"), logic.methods)
+        self.assertIn(("finishJob", "(Z)V"), logic.methods)
+        self.assertIn(("getLastLink", "()Lappeng/api/networking/crafting/ICraftingLink;"), logic.methods)
+        self.assertIn(("getWaitingFor", "(Lappeng/api/stacks/AEKey;)J"), logic.methods)
+        self.assertIn(("inventory", "Lappeng/crafting/inv/ListCraftingInventory;"), logic.fields)
+        self.assertIn(("cpu", "L" + AAE + "common/cluster/AdvCraftingCPU;"), logic.fields)
+        cpu = self.load("advancedae", AAE + "common/cluster/AdvCraftingCPU")
+        self.assertIn(("getLevel", "()Lnet/minecraft/world/level/Level;"), cpu.methods)
+        self.assertIn(("appeng/api/networking/crafting/ICraftingProvider", "pushPattern",
+                       "(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
+                      logic.references("executeCrafting"))
+        progress = self.load("advancedae", AAE + "common/logic/ExecutingCraftingJob$TaskProgress")
+        self.assertIn(("value", "J"), progress.fields)
 
     def test_quantum_first_pattern_reads_are_null_guards_before_any_powered_extraction(self):
         quantum = self.load("advancedae", AAE + "common/entities/QuantumCrafterEntity")

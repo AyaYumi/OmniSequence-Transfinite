@@ -13,12 +13,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Scaled machine screens supply JEI ingredients themselves; vanilla slot bounds overlap the overlay.
- *  The factory argument changed package between JEI 19.27 and 19.56, so it is captured by type
- *  through MixinExtras instead of being part of the injected method descriptor. */
+/** Scaled machine screens supply JEI ingredients themselves; vanilla slot bounds overlap the overlay. */
 @Mixin(targets = "mezz.jei.library.gui.helpers.ScreenHelper", remap = false)
 public abstract class JeiResponsiveSlotMixin {
-    @Inject(method = "getSlotIngredientUnderMouse", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getHoveredSlotIngredient", at = @At("HEAD"), cancellable = true)
     private void molecularmanipulator$skipVanillaSlot(
             CallbackInfoReturnable<Optional<?>> callback,
             @Local(argsOnly = true) Screen screen) {

@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.inventories.InternalInventory;
 import appeng.core.definitions.AEItems;
@@ -28,24 +32,23 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
 public final class MolecularCenterMenu extends BuildingMenu implements PatternSearchIndexReceiver {
-    private static final String ACTION_SET_PAGE = "set_page";
-    private static final String ACTION_DISMANTLE = "dismantle";
-    private static final String ACTION_ADJUST_VISUAL_COLOR = "adjust_visual_color";
-    private static final String ACTION_RESET_VISUAL_COLORS = "reset_visual_colors";
-    private static final String ACTION_REQUEST_PATTERN_SEARCH_INDEX = "request_pattern_search_index";
-    private static final String ACTION_SET_PATTERN_SEARCH_PAGE = "set_pattern_search_page";
-    private static final String ACTION_SELECT_AUTO_CRAFT_SLOT = "select_auto_craft_slot";
-    private static final String ACTION_TOGGLE_AUTO_CRAFT = "toggle_auto_craft";
-    private static final String ACTION_SET_AUTO_CRAFT_RESERVE = "set_auto_craft_reserve";
-    private static final String ACTION_SET_AUTO_CRAFT_OUTPUT_LIMIT = "set_auto_craft_output_limit";
-    private static final String ACTION_SET_PATTERN_UPLOAD = "set_pattern_upload";
-    private static final String ACTION_MIGRATE_PATTERNS = "migrate_patterns";
+    private static final ClientActionKey<Integer> ACTION_SET_PAGE = new ClientActionKey<>("set_page");
+    private static final ClientActionKey<Void> ACTION_DISMANTLE = new ClientActionKey<>("dismantle");
+    private static final ClientActionKey<Integer> ACTION_ADJUST_VISUAL_COLOR = new ClientActionKey<>("adjust_visual_color");
+    private static final ClientActionKey<Void> ACTION_RESET_VISUAL_COLORS = new ClientActionKey<>("reset_visual_colors");
+    private static final ClientActionKey<Void> ACTION_REQUEST_PATTERN_SEARCH_INDEX = new ClientActionKey<>("request_pattern_search_index");
+    private static final ClientActionKey<PatternSearchPageRequest> ACTION_SET_PATTERN_SEARCH_PAGE = new ClientActionKey<>("set_pattern_search_page");
+    private static final ClientActionKey<Integer> ACTION_SELECT_AUTO_CRAFT_SLOT = new ClientActionKey<>("select_auto_craft_slot");
+    private static final ClientActionKey<Integer> ACTION_TOGGLE_AUTO_CRAFT = new ClientActionKey<>("toggle_auto_craft");
+    private static final ClientActionKey<AutoCraftValueRequest> ACTION_SET_AUTO_CRAFT_RESERVE = new ClientActionKey<>("set_auto_craft_reserve");
+    private static final ClientActionKey<AutoCraftValueRequest> ACTION_SET_AUTO_CRAFT_OUTPUT_LIMIT = new ClientActionKey<>("set_auto_craft_output_limit");
+    private static final ClientActionKey<Boolean> ACTION_SET_PATTERN_UPLOAD = new ClientActionKey<>("set_pattern_upload");
+    private static final ClientActionKey<Void> ACTION_MIGRATE_PATTERNS = new ClientActionKey<>("migrate_patterns");
     public static final int PATTERN_X = 17;
     public static final int PATTERN_Y = 52;
     public static final int PLAYER_X = 17;
@@ -165,23 +168,19 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
             added.y = PATTERN_Y + slot / 9 * 18;
             patternSlots.add(added);
         }
-        registerClientAction(ACTION_SET_PAGE, Integer.class, this::applyPage);
+        registerClientAction(ACTION_SET_PAGE, ByteBufCodecs.VAR_INT, this::applyPage);
         registerClientAction(ACTION_DISMANTLE, this::dismantle);
-        registerClientAction(ACTION_ADJUST_VISUAL_COLOR, Integer.class, this::adjustVisualColor);
+        registerClientAction(ACTION_ADJUST_VISUAL_COLOR, ByteBufCodecs.VAR_INT, this::adjustVisualColor);
         registerClientAction(ACTION_RESET_VISUAL_COLORS, this::resetVisualColors);
         registerClientAction(ACTION_REQUEST_PATTERN_SEARCH_INDEX, this::sendPatternSearchIndex);
-        registerClientAction(ACTION_SET_PATTERN_SEARCH_PAGE, PatternSearchPageRequest.class,
-                this::applyPatternSearchPage);
-        registerClientAction(ACTION_SELECT_AUTO_CRAFT_SLOT, Integer.class, this::selectAutoCraftSlot);
-        registerClientAction(ACTION_TOGGLE_AUTO_CRAFT, Integer.class, this::toggleAutoCraft);
-        registerClientAction(ACTION_SET_AUTO_CRAFT_RESERVE, AutoCraftValueRequest.class,
-                this::setAutoCraftReserve);
-        registerClientAction(ACTION_SET_AUTO_CRAFT_OUTPUT_LIMIT, AutoCraftValueRequest.class,
-                this::setAutoCraftOutputLimit);
-        registerClientAction(ACTION_SET_PATTERN_UPLOAD, Boolean.class, this::setPatternUpload);
+        registerClientAction(ACTION_SET_PATTERN_SEARCH_PAGE, PatternSearchPageRequest.CODEC, this::applyPatternSearchPage);
+        registerClientAction(ACTION_SELECT_AUTO_CRAFT_SLOT, ByteBufCodecs.VAR_INT, this::selectAutoCraftSlot);
+        registerClientAction(ACTION_TOGGLE_AUTO_CRAFT, ByteBufCodecs.VAR_INT, this::toggleAutoCraft);
+        registerClientAction(ACTION_SET_AUTO_CRAFT_RESERVE, AutoCraftValueRequest.CODEC, this::setAutoCraftReserve);
+        registerClientAction(ACTION_SET_AUTO_CRAFT_OUTPUT_LIMIT, AutoCraftValueRequest.CODEC, this::setAutoCraftOutputLimit);
+        registerClientAction(ACTION_SET_PATTERN_UPLOAD, ByteBufCodecs.BOOL, this::setPatternUpload);
         registerClientAction(ACTION_MIGRATE_PATTERNS, this::migratePatterns);
-        registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class,
-                value -> MachineEffectMenuAccess.apply(this, center, value));
+        registerClientAction(MachineEffectMenuAccess.ACTION, ByteBufCodecs.VAR_INT, value -> MachineEffectMenuAccess.apply(this, center, value));
         dynamicEffectOverride = center.getMachineEffects().getOverride();
         automaticPatternUpload = center.isAutomaticPatternUploadEnabled();
         if (isServerSide()) patternCapacity = getActivePatternSlots();
@@ -759,7 +758,7 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
         }
     }
 
-    private static final class PagedInventory implements InternalInventory {
+    private static final class PagedInventory extends appeng.api.inventories.BaseInternalInventory {
         private final InternalInventory source;
         private final boolean clientView;
         private int page;
@@ -856,12 +855,27 @@ public final class MolecularCenterMenu extends BuildingMenu implements PatternSe
     }
 
     public record PatternSearchPageRequest(int page, int resultCount, int[] sourceSlots) {
+        private static final StreamCodec<FriendlyByteBuf, PatternSearchPageRequest> CODEC = StreamCodec.of(
+                (buf, request) -> {
+                    buf.writeVarInt(request.page());
+                    buf.writeVarInt(request.resultCount());
+                    buf.writeVarIntArray(request.sourceSlots());
+                },
+                buf -> new PatternSearchPageRequest(buf.readVarInt(), buf.readVarInt(),
+                        buf.readVarIntArray(MolecularCenterBlockEntity.PATTERNS_PER_PAGE)));
+
         public PatternSearchPageRequest {
             sourceSlots = sourceSlots == null ? new int[0] : Arrays.copyOf(sourceSlots, sourceSlots.length);
         }
     }
 
     public record AutoCraftValueRequest(int slot, int inputIndex, long value) {
+        private static final StreamCodec<FriendlyByteBuf, AutoCraftValueRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, AutoCraftValueRequest::slot,
+                ByteBufCodecs.VAR_INT, AutoCraftValueRequest::inputIndex,
+                ByteBufCodecs.VAR_LONG, AutoCraftValueRequest::value,
+                AutoCraftValueRequest::new);
+
         public AutoCraftValueRequest {
             value = Math.max(0, value);
         }

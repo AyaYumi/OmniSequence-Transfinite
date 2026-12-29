@@ -2,8 +2,10 @@
 
 Use `molecularmanipulator:star_orrery_upgrade` recipes to customize **L4–L9** certification requirements, energy calibration costs, and auto-build behavior for the **Star Computation Engine (Nine-Ring Star Orrery)**. For structure setup and gameplay, see [README.md](../README.md) or press **G** in game.
 
-Current for **OmniSequence: Transfinite `21.3.1.4`** · **Minecraft `1.21.1` / NeoForge / Java 21** · Mod ID `molecularmanipulator`.
+Current for **OmniSequence: Transfinite `26.1.0.0`** · **Minecraft `26.1.2` / NeoForge / Java 25** · Mod ID `molecularmanipulator`.
 [中文版](star-orrery-upgrades.zh-CN.md) · [API Index](README.md) · [Well & Research API](matter-research-api.md)
+
+Minecraft 26.1.2 uses data pack format `101.1`. The KubeJS snippets illustrate the JSON declarations; script integration has not been verified on this platform.
 
 ---
 
@@ -64,7 +66,7 @@ Upgrade declarations are server recipes that neither craft nor output items.
    - `same_machine: true`: one single well must satisfy the entire leaf's `targets` and `match`.
    - `same_machine: false`: takes the **maximum** completion count per target across all eligible wells (never sums across wells).
 4. **`nodes`:** Legacy 5-bit compatibility check accepting only short IDs `foundation`, `material`, `quantum`, `terminal`, `transfinite`. Reads `core.getUnlockMask()` (owning core's bound team permanent record only — never same-grid borrowed unlocks or GUI viewer's team).
-5. **`ftb_quests`:** Read-only reflection bridge verified against **FTB Quests `v2101.1.38`**. Target `id` is a 1–16 hex digit string with optional `0x`/`0X` prefix representing a positive signed 64-bit long (`1..7FFFFFFFFFFFFFFF`; never pass JS numbers). Queries `core.getBoundTeam()` via `ServerQuestFile.INSTANCE`, `getBase(long)`, `getNullableTeamData(UUID)`, `TeamData.isCompleted(QuestObject)` for Quests, and `getProgress(Task) >= getMaxProgress()` (`max > 0`) for Tasks (parent Quest completion does not imply Task completion). Never triggers completion, consumes items, or creates team data. Fails closed if FTB Quests, team data, or the target ID is unavailable.
+5. **`ftb_quests`:** Read-only reflection bridge checked against the **FTB Quests `26.1.2.1` and `26.1.2.10`** APIs. Target `id` is a 1–16 hex digit string with optional `0x`/`0X` prefix representing a positive signed 64-bit long (`1..7FFFFFFFFFFFFFFF`; never pass JS numbers). Queries `core.getBoundTeam()` via `ServerQuestFile.exists()`, `ServerQuestFile.getInstance()`, `getBase(long)`, `getNullableTeamData(UUID)`, `TeamData.isCompleted(QuestObject)` for Quests, and `getProgress(Task) >= getMaxProgress()` (`max > 0`) for Tasks (parent Quest completion does not imply Task completion). Never triggers completion, consumes items, or creates team data. Fails closed if FTB Quests, team data, or the target ID is unavailable.
 
 ---
 
@@ -72,7 +74,7 @@ Upgrade declarations are server recipes that neither craft nor output items.
 
 ### Datapack Override
 
-Override a built-in tier using the **exact same recipe ID** (`data/molecularmanipulator/recipe/star_orrery_upgrade/l4.json` with `pack_format: 48` for MC 1.21.1). Adding a second declaration with a different ID for the same level causes a **conflict** rather than merging rules.
+Override a built-in tier using the **exact same recipe ID** (`data/molecularmanipulator/recipe/star_orrery_upgrade/l4.json` with data pack format `101.1` for MC 26.1.2: set `pack.min_format` and `pack.max_format` to `[101, 1]` in `pack.mcmeta`). Adding a second declaration with a different ID for the same level causes a **conflict** rather than merging rules.
 
 ### KubeJS Example: Replacing L7 with Nested Conditions
 

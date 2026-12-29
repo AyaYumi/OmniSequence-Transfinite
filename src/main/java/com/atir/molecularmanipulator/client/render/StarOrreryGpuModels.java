@@ -1,8 +1,7 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.vertex.*;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
@@ -13,15 +12,13 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.opengl.*;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 
 /** GPU transforms local meshes, then the original Iris render phase draws ordinary world-space vertices. */
 final class StarOrreryGpuModels implements AutoCloseable {
@@ -29,19 +26,19 @@ final class StarOrreryGpuModels implements AutoCloseable {
     private static final int MAX_INSTANCES = 8;
     private static final int EXTRA_OUTPUT_BUDGET = 24 << 20;
     private int extraOutputBytes;
-    private final Map<ModelResourceLocation, Model> models = new HashMap<>();
+    private final Map<Identifier, Model> models = new HashMap<>();
     private int program;
     private Uniforms uniforms;
     private SingularityVertexLayout configuredLayout;
     private int configuredQuads = -1;
     private boolean unavailable, used;
 
-    boolean submit(ModelResourceLocation id, List<BakedQuad> quads, MultiBufferSource buffers, RenderType base,
+    boolean submit(Identifier id, List<BakedQuad> quads, MultiBufferSource buffers, RenderType base,
             PoseStack.Pose pose, int light, float brightness, float alpha) {
         if (unavailable || IRIS == null
                 || !GL.getCapabilities().OpenGL43 || !IRIS.supports(buffers)) return false;
         var state = SingularityVertexLayout.captureLevel();
-        if (state == null) return false;
+        if (state == null || base.format() != state.layout().format) return false;
         if (program == 0) {
             try { initialize(); }
             catch (IOException | RuntimeException failure) {
@@ -71,16 +68,15 @@ final class StarOrreryGpuModels implements AutoCloseable {
 
     private final class Model implements AutoCloseable {
         final SingularityVertexLayout layout;
-        final VertexBuffer output;
-        final int source, outputId, count;
+        final int source, count;
+        ComputeLayer.GeneratedBuffer output;
         int capacity = 1;
         final ArrayDeque<Command> commands = new ArrayDeque<>();
         boolean firstReady;
         final GpuType type;
 
         Model(List<BakedQuad> quads, RenderType base) {
-            try (var mesh = StarOrreryModelCache.Mesh.bake(quads);
-                    var storage = new ByteBufferBuilder(mesh.bytes())) {
+            try (var mesh = StarOrreryModelCache.Mesh.bake(quads)) {
                 layout = SingularityVertexLayout.of(mesh.format);
                 if (layout == null || layout.tangent < 0) throw new IllegalStateException("Expected Iris entity vertices");
                 count = mesh.count;
@@ -91,14 +87,11 @@ final class StarOrreryGpuModels implements AutoCloseable {
                     GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, mesh.transformed(), GL15.GL_STATIC_DRAW);
                 } finally { GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, binding); }
                 // Seed immutable attributes once. Compute updates only animated bytes in this VBO.
-                MemoryUtil.memCopy(mesh.transformedAddress(), storage.reserve(mesh.bytes()), mesh.bytes());
-                output = new VertexBuffer(VertexBuffer.Usage.STATIC);
+                output = ComputeLayer.GeneratedBuffer.vertices(mesh.bytes());
                 try {
-                    output.bind();
-                    output.upload(new MeshData(storage.build(), new MeshData.DrawState(mesh.format, count,
-                            count / 4 * 6, VertexFormat.Mode.QUADS, VertexFormat.IndexType.least(count))));
-                    outputId = IRIS.bufferId(output);
-                } finally { VertexBuffer.unbind(); }
+                    GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, output.handle);
+                    GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, mesh.transformed(), GL15.GL_DYNAMIC_DRAW);
+                } finally { GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, binding); }
             }
             type = new GpuType(base, this);
         }
@@ -109,7 +102,9 @@ final class StarOrreryGpuModels implements AutoCloseable {
             int instances = Math.min(Math.min(MAX_INSTANCES, requested),
                     capacity + (EXTRA_OUTPUT_BUDGET - extraOutputBytes) / bytes);
             if (instances <= capacity) return;
-            seedInstances(source, outputId, bytes, instances);
+            output.close();
+            output = ComputeLayer.GeneratedBuffer.vertices((long) bytes * instances);
+            seedInstances(source, output.handle, bytes, instances);
             extraOutputBytes += (instances - capacity) * bytes;
             capacity = instances;
         }
@@ -154,7 +149,7 @@ final class StarOrreryGpuModels implements AutoCloseable {
                     flags.put((IRIS.trusted(command.pose) ? 0 : 1) | (command.pose.pose().determinant3x3() < 0F ? 2 : 0));
                 }
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, source);
-                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, outputId);
+                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, output.handle);
                 GL20.glUniformMatrix4fv(uniforms.pose, false, poses);
                 GL20.glUniformMatrix3fv(uniforms.normalPose, false, normals);
                 GL30.glUniform4uiv(uniforms.appearance, appearances.flip());
@@ -194,42 +189,21 @@ final class StarOrreryGpuModels implements AutoCloseable {
         } finally { GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, previous); }
     }
 
-    private final class GpuType extends RenderType {
+    private final class GpuType extends ComputeLayer {
         private final Model model;
         GpuType(RenderType base, Model model) {
-            super("star_orrery_resident_" + models.size(), base.format(), base.mode(), 256,
-                    base.affectsCrumbling(), false, base::setupRenderState, base::clearRenderState);
+            super("star_orrery_resident_" + models.size(), base, base.format(), 256);
             this.model = model;
-            IRIS.copyTransparency(base, this);
         }
         @Override public void draw(MeshData marker) {
-            boolean merged = IRIS.merged();
             try (marker) {
-                if (!merged) setupRenderState();
-                try {
-                    int draws = marker.drawState().vertexCount() / 4;
-                    if (draws == 0) return;
-                    var shader = RenderSystem.getShader();
-                    shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
-                            RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
-                    shader.apply();
-                    try {
-                        model.output.bind();
-                        // This marker covers one opaque model in one Iris segment only. Keep its
-                        // original instance order, including partial batches and shadow passes.
-                        while (draws > 0) {
-                            int instances = model.transform(draws);
-                            int indices = model.count / 4 * 6 * instances;
-                            var sequential = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
-                            sequential.bind(indices);
-                            GlStateManager._drawElements(GL11.GL_TRIANGLES, indices, sequential.type().asGLType, 0L);
-                            draws -= instances;
-                        }
-                    } finally {
-                        try { VertexBuffer.unbind(); }
-                        finally { shader.clear(); }
-                    }
-                } finally { if (!merged) clearRenderState(); }
+                int draws = marker.drawState().vertexCount() / 4;
+                while (draws > 0) {
+                    int instances = model.transform(draws);
+                    int indices = model.count / 4 * 6 * instances;
+                    drawGenerated(model.output, indices);
+                    draws -= instances;
+                }
             }
         }
     }
@@ -297,28 +271,16 @@ final class StarOrreryGpuModels implements AutoCloseable {
         used = false;
     }
 
-    record IrisApi(Class<?> full, Class<?> unflushable, Class<?> wrapper,
-            MethodHandle original, MethodHandle getTransparency, MethodHandle setTransparency,
-            MethodHandle merge, MethodHandle vertexBufferId, MethodHandle trustedNormals) {
+    record IrisApi(Class<?> wrapper, MethodHandle original, MethodHandle trustedNormals) {
         static IrisApi load() {
             try {
                 var lookup = MethodHandles.lookup();
-                var full = Class.forName("net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSource");
-                var unflushable = Class.forName(full.getName() + "$UnflushableWrapper");
                 var wrapper = Class.forName("net.irisshaders.iris.layer.BufferSourceWrapper");
-                var blend = Class.forName("net.irisshaders.batchedentityrendering.impl.BlendingStateHolder");
-                var transparency = Class.forName("net.irisshaders.batchedentityrendering.impl.TransparencyType");
-                var immediate = Class.forName("net.irisshaders.iris.vertices.ImmediateState");
-                var bufferId = VertexBuffer.class.getDeclaredField("vertexBufferId"); bufferId.setAccessible(true);
-                var trusted = PoseStack.Pose.class.getDeclaredField("trustedNormals"); trusted.setAccessible(true);
-                return new IrisApi(full, unflushable, wrapper, lookup.unreflect(wrapper.getMethod("getOriginal"))
+                var trusted = PoseStack.Pose.class.getDeclaredField("trustedNormals");
+                trusted.setAccessible(true);
+                return new IrisApi(wrapper, lookup.unreflect(wrapper.getMethod("getOriginal"))
                         .asType(MethodType.methodType(MultiBufferSource.class, Object.class)),
-                        lookup.unreflect(blend.getMethod("getTransparencyType"))
-                                .asType(MethodType.methodType(Object.class, Object.class)),
-                        lookup.unreflect(blend.getMethod("setTransparencyType", transparency))
-                                .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                        lookup.unreflectGetter(immediate.getField("mergeRendering")),
-                        lookup.unreflectGetter(bufferId), lookup.unreflectGetter(trusted));
+                        lookup.unreflectGetter(trusted));
             } catch (ClassNotFoundException absent) { return null; }
             catch (ReflectiveOperationException incompatible) {
                 RateLimitedLog.warn("Iris resident model hooks unavailable, retaining CPU submission: {}", incompatible.toString());
@@ -328,22 +290,8 @@ final class StarOrreryGpuModels implements AutoCloseable {
         boolean supports(MultiBufferSource buffers) {
             try {
                 while (wrapper.isInstance(buffers)) buffers = (MultiBufferSource) original.invokeExact((Object) buffers);
-                return full.isInstance(buffers) || unflushable.isInstance(buffers);
+                return buffers instanceof MultiBufferSource.BufferSource;
             } catch (Throwable failure) { throw new IllegalStateException("Cannot inspect Iris buffer source", failure); }
-        }
-        void copyTransparency(RenderType source, RenderType target) {
-            try {
-                var value = (Object) getTransparency.invokeExact((Object) source);
-                setTransparency.invokeExact((Object) target, value);
-            } catch (Throwable failure) { throw new IllegalStateException("Cannot preserve Iris render phase", failure); }
-        }
-        boolean merged() {
-            try { return (boolean) merge.invokeExact(); }
-            catch (Throwable failure) { throw new IllegalStateException("Cannot inspect Iris batching phase", failure); }
-        }
-        int bufferId(VertexBuffer buffer) {
-            try { return (int) vertexBufferId.invokeExact(buffer); }
-            catch (Throwable failure) { throw new IllegalStateException("Cannot access resident vertex buffer", failure); }
         }
         boolean trusted(PoseStack.Pose pose) {
             try { return (boolean) trustedNormals.invokeExact(pose); }

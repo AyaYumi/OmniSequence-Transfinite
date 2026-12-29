@@ -184,7 +184,7 @@ public final class StarOrreryAutoAssembly {
         InventorySource(Inventory inventory, List<AEItemKey> needed) {
             this.inventory = inventory;
             if (needed.isEmpty()) return;
-            for (var stack : inventory.items) {
+            for (var stack : inventory.getNonEquipmentItems()) {
                 if (stack.isEmpty()) continue;
                 for (var key : needed) {
                     if (!key.matches(stack)) continue;
@@ -197,7 +197,7 @@ public final class StarOrreryAutoAssembly {
         @Override public long extract(AEItemKey key, long amount, Actionable mode) {
             if (mode == Actionable.SIMULATE) return Math.min(amount, counts.getOrDefault(key, 0));
             long taken = 0;
-            for (int index = 0; index < inventory.items.size() && taken < amount; index++) {
+            for (int index = 0; index < inventory.getNonEquipmentItems().size() && taken < amount; index++) {
                 var stack = inventory.getItem(index);
                 if (!key.matches(stack)) continue;
                 int count = (int) Math.min(amount - taken, stack.getCount());
@@ -211,17 +211,17 @@ public final class StarOrreryAutoAssembly {
             long remaining = amount;
             // Inventory.add discards a full-inventory remainder for creative players. These are paid
             // construction materials even in creative, so refund explicitly and never use that shortcut.
-            for (var stack : inventory.items) {
+            for (var stack : inventory.getNonEquipmentItems()) {
                 if (!key.matches(stack)) continue;
                 int count = (int) Math.min(remaining, Math.max(0, stack.getMaxStackSize() - stack.getCount()));
                 stack.grow(count);
                 remaining -= count;
                 if (remaining == 0) break;
             }
-            for (int index = 0; index < inventory.items.size() && remaining > 0; index++) {
-                if (!inventory.items.get(index).isEmpty()) continue;
+            for (int index = 0; index < inventory.getNonEquipmentItems().size() && remaining > 0; index++) {
+                if (!inventory.getNonEquipmentItems().get(index).isEmpty()) continue;
                 int count = (int) Math.min(remaining, key.toStack().getMaxStackSize());
-                inventory.items.set(index, key.toStack(count));
+                inventory.getNonEquipmentItems().set(index, key.toStack(count));
                 remaining -= count;
             }
             inventory.setChanged();

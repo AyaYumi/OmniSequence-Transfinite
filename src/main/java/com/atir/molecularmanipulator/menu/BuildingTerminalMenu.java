@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.guisync.GuiSync;
@@ -16,7 +18,7 @@ import java.util.List;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
@@ -27,11 +29,11 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
             .create(BuildingTerminalMenu::new, BuildingTerminalItem.Host.class)
             .withMenuTitle(host -> Component.translatable("gui.molecularmanipulator.building_terminal.title"))
             .buildUnregistered(MolecularManipulator.id("building_access_terminal"));
-    private static final String OPEN = "building_terminal_open";
-    private static final String REMOVE = "building_terminal_remove";
+    private static final ClientActionKey<Integer> OPEN = new ClientActionKey<>("building_terminal_open");
+    private static final ClientActionKey<Integer> REMOVE = new ClientActionKey<>("building_terminal_remove");
 
     public enum Status { READY, UNLOADED, WRONG_DIMENSION, MISSING, DENIED, INCOMPLETE }
-    public record Entry(GlobalPos target, ResourceLocation block, Status status) {}
+    public record Entry(GlobalPos target, Identifier block, Status status) {}
     public record Directory(List<Entry> entries) implements PacketWritable {
         public static final Directory EMPTY = new Directory(List.of());
         public Directory { entries = List.copyOf(entries); }
@@ -41,7 +43,7 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
             if (count < 0 || count > BuildingTerminal.MAX_BINDINGS) throw new IllegalArgumentException("Invalid terminal directory size");
             var entries = new ArrayList<Entry>(count);
             for (int i = 0; i < count; i++) {
-                entries.add(new Entry(buffer.readGlobalPos(), buffer.readResourceLocation(), buffer.readEnum(Status.class)));
+                entries.add(new Entry(buffer.readGlobalPos(), buffer.readIdentifier(), buffer.readEnum(Status.class)));
             }
             return entries;
         }
@@ -49,7 +51,7 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
             buffer.writeVarInt(entries.size());
             for (var entry : entries) {
                 buffer.writeGlobalPos(entry.target());
-                buffer.writeResourceLocation(entry.block());
+                buffer.writeIdentifier(entry.block());
                 buffer.writeEnum(entry.status());
             }
         }
@@ -61,8 +63,8 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
     private BuildingTerminalMenu(int id, Inventory inventory, BuildingTerminalItem.Host host) {
         super(TYPE, id, inventory, host);
         this.host = host;
-        registerClientAction(OPEN, Integer.class, this::open);
-        registerClientAction(REMOVE, Integer.class, this::remove);
+        registerClientAction(OPEN, ByteBufCodecs.VAR_INT, this::open);
+        registerClientAction(REMOVE, ByteBufCodecs.VAR_INT, this::remove);
         if (isServerSide()) refreshDirectory();
     }
 
@@ -94,7 +96,7 @@ public final class BuildingTerminalMenu extends AEBaseMenu {
         if (binding == null || !(getPlayer() instanceof ServerPlayer player)) return;
         var status = status(binding);
         if (status != Status.READY && status != Status.INCOMPLETE) {
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.building_terminal.unavailable"), true);
+            player.sendSystemMessage(Component.translatable("message.molecularmanipulator.building_terminal.unavailable"), true);
             refreshDirectory();
             broadcastChanges();
             return;

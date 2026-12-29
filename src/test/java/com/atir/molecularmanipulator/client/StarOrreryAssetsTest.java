@@ -20,7 +20,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 class StarOrreryAssetsTest {
@@ -100,7 +99,11 @@ class StarOrreryAssetsTest {
                     models.add(normalize(mtl));
                     for (var material : Files.readAllLines(mtl)) if (material.startsWith("map_Kd ")) {
                         materialLines++;
-                        var texture = ASSETS.resolve("textures/" + material.substring(7).split(":", 2)[1] + ".png");
+                        var slot = material.substring(7);
+                        var binding = model.getAsJsonObject("textures").get(slot);
+                        assertNotNull(binding, json + " must bind OBJ texture slot " + slot);
+                        assertEquals(slot, binding.getAsString(), json.toString());
+                        var texture = ASSETS.resolve("textures/" + binding.getAsString().split(":", 2)[1] + ".png");
                         assertTrue(Files.isRegularFile(texture), material);
                         assertEquals(form, texture.getParent().getFileName().toString(),
                                 "Tier materials must stay inside their own form: " + material);
@@ -219,21 +222,21 @@ class StarOrreryAssetsTest {
             var path = RESOURCES.resolve("data/molecularmanipulator/structure/star_orrery_l"+lit+".nbt");
             try (var stream = Files.newInputStream(path)) {
                 var nbt = NbtIo.readCompressed(stream,NbtAccounter.create(16*1024*1024));
-                assertEquals(3955,nbt.getInt("DataVersion"));
-                var size = nbt.getList("size",Tag.TAG_INT);
-                assertEquals(75,size.getInt(0));assertEquals(76,size.getInt(1));assertEquals(75,size.getInt(2));
-                assertTrue(nbt.getList("entities",Tag.TAG_COMPOUND).isEmpty());
-                var palette = nbt.getList("palette",Tag.TAG_COMPOUND);
-                var blocks = nbt.getList("blocks",Tag.TAG_COMPOUND);
+                assertEquals(3955,nbt.getInt("DataVersion").orElseThrow());
+                var size = nbt.getListOrEmpty("size");
+                assertEquals(75,size.getInt(0).orElseThrow());assertEquals(76,size.getInt(1).orElseThrow());assertEquals(75,size.getInt(2).orElseThrow());
+                assertTrue(nbt.getListOrEmpty("entities").isEmpty());
+                var palette = nbt.getListOrEmpty("palette");
+                var blocks = nbt.getListOrEmpty("blocks");
                 assertEquals(531 + StarOrreryFoundation.restorationOffsets().size(),blocks.size());
                 var names = new HashMap<BlockPos,String>();
                 int anchors=0, cores=0, casings=0, ports=0, plinths=0, trims=0;
                 for (int i = 0; i < blocks.size(); i++) {
-                    var block = blocks.getCompound(i);
-                    var xyz = block.getList("pos",Tag.TAG_INT);
-                    var pos = new BlockPos(xyz.getInt(0),xyz.getInt(1),xyz.getInt(2));
-                    var state = palette.getCompound(block.getInt("state"));
-                    var name = state.getString("Name");
+                    var block = blocks.getCompoundOrEmpty(i);
+                    var xyz = block.getListOrEmpty("pos");
+                    var pos = new BlockPos(xyz.getInt(0).orElseThrow(),xyz.getInt(1).orElseThrow(),xyz.getInt(2).orElseThrow());
+                    var state = palette.getCompoundOrEmpty(block.getInt("state").orElseThrow());
+                    var name = state.getStringOr("Name", "");
                     assertNull(names.put(pos,name));
                     if (name.endsWith("star_position_anchor")) anchors++;
                     if (name.equals(coreName)) cores++;
@@ -242,17 +245,17 @@ class StarOrreryAssetsTest {
                     if (name.endsWith(":star_orrery_engraved_plinth")) plinths++;
                     if (name.endsWith(":star_orrery_gilded_plinth")) trims++;
                     if (name.contains(":star_orrery_")) {
-                        assertEquals("false",state.getCompound("Properties").getString("formed"),"Templates start with physical building blocks");
+                        assertEquals("false",state.getCompoundOrEmpty("Properties").getStringOr("formed", ""),"Templates start with physical building blocks");
                     }
                     if (name.equals(coreName) || name.equals(casingName) || name.equals(portName)) {
-                        var props = state.getCompound("Properties");
-                        assertEquals("north",props.getString("facing"));
-                        assertEquals("false",props.getString("formed"));
+                        var props = state.getCompoundOrEmpty("Properties");
+                        assertEquals("north",props.getStringOr("facing", ""));
+                        assertEquals("false",props.getStringOr("formed", ""));
                         if (name.equals(coreName)) {
                             assertEquals(corePos,pos);
-                            assertEquals("true",props.getString("star_orrery"));
+                            assertEquals("true",props.getStringOr("star_orrery", ""));
                         } else {
-                            assertEquals("false",props.getString("invisible"),"Loose shell blocks stay visible");
+                            assertEquals("false",props.getStringOr("invisible", ""),"Loose shell blocks stay visible");
                         }
                     }
                 }

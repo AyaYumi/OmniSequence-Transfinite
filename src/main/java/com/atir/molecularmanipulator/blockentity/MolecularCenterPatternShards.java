@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.util.inv.AppEngInternalInventory;
 import java.util.ArrayList;
@@ -7,7 +8,6 @@ import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 
 /** Splits the Sequence Array pattern library across the 14 quantum crystals. */
@@ -50,8 +50,8 @@ public final class MolecularCenterPatternShards {
         for (int shard = 0; shard < CRYSTAL_COUNT; shard++) shards.add(new ListTag());
         int size = shardSize();
         for (int index = 0; index < patterns.size(); index++) {
-            var item = patterns.getCompound(index).copy();
-            int slot = item.getInt("Slot");
+            var item = patterns.getCompoundOrEmpty(index).copy();
+            int slot = item.getIntOr("Slot", 0);
             if (slot < 0 || slot >= MolecularCenterBlockEntity.MAX_PATTERN_SLOTS) continue;
             int shard = Math.min(slot / size, CRYSTAL_COUNT - 1);
             item.putInt("Slot", slot - shard * size);
@@ -66,8 +66,8 @@ public final class MolecularCenterPatternShards {
         for (int shard = 0; shard < shards.size() && shard < CRYSTAL_COUNT; shard++) {
             var items = shards.get(shard);
             for (int index = 0; index < items.size(); index++) {
-                var item = items.getCompound(index).copy();
-                int slot = item.getInt("Slot");
+                var item = items.getCompoundOrEmpty(index).copy();
+                int slot = item.getIntOr("Slot", 0);
                 if (slot < 0 || slot >= size) continue;
                 item.putInt("Slot", slot + shard * size);
                 merged.add(item);
@@ -85,7 +85,7 @@ public final class MolecularCenterPatternShards {
         for (var source : List.of(controller, recovered)) {
             for (var entry : source) {
                 var item = ((CompoundTag) entry).copy();
-                int slot = item.getInt("Slot");
+                int slot = item.getIntOr("Slot", 0);
                 if (slot < 0 || slot >= MolecularCenterBlockEntity.MAX_PATTERN_SLOTS || occupied.get(slot)) {
                     conflicts.add(item);
                 } else {
@@ -106,16 +106,15 @@ public final class MolecularCenterPatternShards {
     }
 
     public static ListTag inventoryList(AppEngInternalInventory inventory, HolderLookup.Provider registries) {
-        var tag = new CompoundTag();
-        inventory.writeToNBT(tag, PATTERNS_TAG, registries);
-        return tag.contains(PATTERNS_TAG, Tag.TAG_LIST) ? tag.getList(PATTERNS_TAG, Tag.TAG_COMPOUND) : new ListTag();
+        return MachineData.write(registries, output -> inventory.writeToNBT(output, PATTERNS_TAG))
+                .getListOrEmpty(PATTERNS_TAG);
     }
 
     public static void applyList(AppEngInternalInventory inventory, ListTag patterns, HolderLookup.Provider registries) {
         var tag = new CompoundTag();
         if (!patterns.isEmpty()) tag.put(PATTERNS_TAG, patterns);
         for (int slot = 0; slot < inventory.size(); slot++) inventory.setItemDirect(slot, ItemStack.EMPTY);
-        inventory.readFromNBT(tag, PATTERNS_TAG, registries);
+        inventory.readFromNBT(TagIo.input(registries, tag), PATTERNS_TAG);
     }
 
     public static void takeFromController(CompoundTag tag) {

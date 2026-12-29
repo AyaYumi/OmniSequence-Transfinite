@@ -7,24 +7,18 @@ import com.atir.molecularmanipulator.blockentity.EndWarpPadBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
 
 /** The approved geometry stays static; symbols, pearl and timed energy effects render over it. */
-public final class EndWarpPadRenderer implements BlockEntityRenderer<EndWarpPadBlockEntity> {
-    private static final ResourceLocation ATLAS = MolecularManipulator.id("textures/block/warp_pad.png");
-    private final ItemStack pearl = new ItemStack(Items.ENDER_PEARL);
+public final class EndWarpPadRenderer implements EffectBlockRenderer<EndWarpPadBlockEntity> {
+    private static final Identifier ATLAS = MolecularManipulator.id("textures/block/warp_pad.png");
 
     public EndWarpPadRenderer(BlockEntityRendererProvider.Context context) {}
 
@@ -36,7 +30,7 @@ public final class EndWarpPadRenderer implements BlockEntityRenderer<EndWarpPadB
         poses.translate(.5, 0, .5);
         poses.mulPose(Axis.YP.rotationDegrees(-90 * WarpPadGeometry.quarterTurns(facing)));
         poses.translate(-.5, 0, -.5);
-        var out = buffers.getBuffer(RenderType.entityCutoutNoCull(ATLAS));
+        var out = buffers.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(ATLAS));
         int phase = pad.animationPhase();
         float age = pad.animationAge(partialTick);
         for (int i = 0; i < WarpPadGeometry.KEYS.length; i++) {
@@ -51,8 +45,7 @@ public final class EndWarpPadRenderer implements BlockEntityRenderer<EndWarpPadB
             // The vanilla flat pearl faces the same inward/up plane as the socket.
             poses.mulPose(Axis.XP.rotationDegrees(-45));
             poses.scale(.44F, .44F, .44F);
-            Minecraft.getInstance().getItemRenderer().renderStatic(pearl, ItemDisplayContext.FIXED,
-                    light, OverlayTexture.NO_OVERLAY, poses, buffers, pad.getLevel(), 0);
+            EffectModels.submitItem(Items.ENDER_PEARL.getDefaultInstance(), poses, light, OverlayTexture.NO_OVERLAY);
             poses.popPose();
         }
         if (WarpAnimation.active(phase, age)) {
@@ -73,7 +66,7 @@ public final class EndWarpPadRenderer implements BlockEntityRenderer<EndWarpPadB
             out.addVertex(pose, (float)vertex.x, (float)vertex.y, (float)vertex.z)
                     .setColor(Math.round(255 * brightness), Math.round(255 * brightness), Math.round(255 * brightness), 255)
                     .setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(LightTexture.FULL_BRIGHT)
+                    .setLight(LightCoordsUtil.FULL_BRIGHT)
                     .setNormal(pose, (float)normal.x, (float)normal.y, (float)normal.z);
         }
     }

@@ -251,8 +251,8 @@ public final class MolecularCenterStructure {
 
     public static boolean isWithinBuildHeight(Level level, BlockPos controller, StructureLayout layout) {
         return LAYOUT_BOUNDS.containsKey(layout)
-                && controller.getY() >= minimumControllerY(level.getMinBuildHeight(), layout)
-                && controller.getY() <= maximumControllerY(level.getMaxBuildHeight(), layout);
+                && controller.getY() >= minimumControllerY(level.getMinY(), layout)
+                && controller.getY() <= maximumControllerY(level.getMaxY() + 1, layout);
     }
 
     public static int minimumControllerY(int minimumBuildHeight) {
@@ -381,7 +381,7 @@ public final class MolecularCenterStructure {
 
     public static boolean isUploadCore(BlockState state) {
         return net.minecraft.core.registries.BuiltInRegistries.BLOCK
-                .getOptional(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                .getOptional(net.minecraft.resources.Identifier.fromNamespaceAndPath(
                         "extendedae_plus", "assembler_matrix_upload_core"))
                 .map(state::is)
                 .orElse(false);

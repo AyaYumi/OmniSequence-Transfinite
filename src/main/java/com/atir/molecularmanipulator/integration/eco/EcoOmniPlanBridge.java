@@ -6,12 +6,12 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import com.y271727uy.computatio.api.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan;
+import cn.dancingsnow.neoecoae.crafting.planner.identity.PlanIdentity;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionPlan;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionSchedule;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionMode;
 import com.appliedenhancements.api.AelisExactCraftingPlanApi;
 import com.atir.molecularmanipulator.crafting.OmniExactCraftingState;
 import java.math.BigInteger;
@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Captures the original ECO object before an external planner can rewrite it. */
 public final class EcoOmniPlanBridge {
@@ -34,7 +34,7 @@ public final class EcoOmniPlanBridge {
                 || ECOPlanningResultRegistry.activeSubmissionMetadata(plan) != null;
     }
 
-    private static cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult ownedResult(ICraftingPlan plan) {
+    private static cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult ownedResult(ICraftingPlan plan) {
         var registered = ECOPlanningResultRegistry.findExact(plan);
         if (registered != null) return registered;
         if (plan instanceof ECOCraftingPlanDiagnostics diagnostics) {
@@ -56,7 +56,7 @@ public final class EcoOmniPlanBridge {
         Map<IPatternDetails, BigInteger> exactTasks = new LinkedHashMap<>();
         Map<AEKey, BigInteger> stock = Map.of();
         Map<AEKey, BigInteger> emitted = Map.of();
-        Set<ResourceLocation> fuzzy = Set.of();
+        Set<Identifier> fuzzy = Set.of();
         BigInteger bytes = BigInteger.valueOf(source.bytes());
         if (source instanceof ECOExactCraftingPlan exact) {
             execution = exact.execution();
@@ -186,7 +186,7 @@ public final class EcoOmniPlanBridge {
 
     public record Prepared(ICraftingPlan original, ECOExecutionPlan execution, Map<Integer, BigInteger> taskTotals,
             Map<AEKey, BigInteger> deferredStock, Map<AEKey, BigInteger> deferredEmitted,
-            Set<ResourceLocation> fuzzyPlanningItemIds, BigInteger theoreticalBytes, UUID planningId) {
+            Set<Identifier> fuzzyPlanningItemIds, BigInteger theoreticalBytes, UUID planningId) {
         public Map<IPatternDetails, BigInteger> exactTasks() {
             var tasks = new LinkedHashMap<IPatternDetails, BigInteger>();
             execution.tasks().forEach(task -> tasks.merge(task.pattern(), taskTotals.get(task.id()), BigInteger::add));

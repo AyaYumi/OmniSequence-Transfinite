@@ -2,6 +2,7 @@ package com.atir.molecularmanipulator.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.CompactVectorArray;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
@@ -22,7 +23,7 @@ public final class GpuEffectSorting {
 
     private GpuEffectSorting() {}
 
-    /** Only the Iris segment seal discards the return value of sortQuads. */
+    /** The buffer source discards the return value of sortQuads. */
     public interface Segment {
         boolean omni$trySortIndices(VertexSorting sorting);
     }
@@ -149,8 +150,8 @@ public final class GpuEffectSorting {
         static final Set<Class<?>> CLASSES = load();
 
         private static Set<Class<?>> load() {
-            /* Audited Sodium 0.8.12 VertexSorters:
-             * AbstractSorter.sort(Vector3f[]) allocates keys/order locally and invokes
+            /* Audited Sodium 0.9.4 VertexSorters:
+             * AbstractSorter.sort(CompactVectorArray) allocates keys/order locally and invokes
              * RadixSort.sortIndirect(..., true), whose histogram/temp are also invocation-local.
              * Origin and OrthographicZ have no instance fields; Point has three final floats.
              * SortByFallback is deliberately NOT allowed: applyMetric uses its mutable
@@ -167,7 +168,7 @@ public final class GpuEffectSorting {
                 var base = origin.getSuperclass();
                 if (base != point.getSuperclass() || base != ortho.getSuperclass()
                         || !base.getName().equals(prefix + "AbstractSorter")
-                        || !Modifier.isFinal(base.getDeclaredMethod("sort", org.joml.Vector3f[].class).getModifiers()))
+                        || !Modifier.isFinal(base.getDeclaredMethod("sort", CompactVectorArray.class).getModifiers()))
                     return Set.of();
                 for (var type : new Class<?>[]{origin, point, ortho, base}) {
                     for (var field : type.getDeclaredFields()) {

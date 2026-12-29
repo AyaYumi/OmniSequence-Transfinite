@@ -4,6 +4,7 @@
 	"ambientocclusion": false,
 	"render_type": "translucent",
 	"textures": {
+		"particle": "#1",
 		"1": "molecularmanipulator:block/computation_crystal_pylon"
 	},
 	"elements": [

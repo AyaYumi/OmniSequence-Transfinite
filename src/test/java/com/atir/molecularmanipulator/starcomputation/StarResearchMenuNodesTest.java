@@ -19,13 +19,13 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class StarResearchMenuNodesTest {
-    private static final List<ResourceLocation> IDS = StarComputationResearchData.LEGACY_NODE_IDS;
-    private static final ResourceLocation MATERIAL = IDS.get(1);
+    private static final List<Identifier> IDS = StarComputationResearchData.LEGACY_NODE_IDS;
+    private static final Identifier MATERIAL = IDS.get(1);
 
     @BeforeAll
     static void bootstrap() { StarResearchNodeRecipeTest.bootstrap(); }
@@ -68,7 +68,7 @@ class StarResearchMenuNodesTest {
         var team = UUID.randomUUID();
         int hiddenMask = 31 & ~2;
         data.mergeUnlockMask(team, hiddenMask);
-        data.addUnlock(team, ResourceLocation.parse("removed:paid_node"));
+        data.addUnlock(team, Identifier.parse("removed:paid_node"));
         var directory = StarResearchNodes.build(Map.of());
         var snapshot = StarResearchMenuNodes.from(directory, data.getUnlockedNodes(team));
         assertEquals(hiddenMask, data.getUnlockMask(team));
@@ -88,8 +88,8 @@ class StarResearchMenuNodesTest {
 
     @Test
     void explicitlyDefinedLegacyAndCustomNodesAllAppearWithCurrentTitleLevelPriceAndPrerequisites() {
-        var custom = ResourceLocation.parse("pack:first_contact");
-        var overrides = new HashMap<ResourceLocation, StarResearchNodeRecipe>();
+        var custom = Identifier.parse("pack:first_contact");
+        var overrides = new HashMap<Identifier, StarResearchNodeRecipe>();
         overrides.put(custom, recipe("首次接触", 1, 0));
         for (int index = 0; index < IDS.size(); index++) {
             overrides.put(IDS.get(index), recipe("Changed " + index, 2 + index, index == 4 ? Long.MAX_VALUE : index, custom));
@@ -135,8 +135,8 @@ class StarResearchMenuNodesTest {
 
     @Test
     void customPrerequisitesReadOnlyOwningTeamPermanentProgressNotLegacyBitsOrAnotherTeamsGrant() {
-        var parent = ResourceLocation.parse("pack:own_only");
-        var child = ResourceLocation.parse("pack:child");
+        var parent = Identifier.parse("pack:own_only");
+        var child = Identifier.parse("pack:child");
         var directory = StarResearchNodes.build(Map.of(parent, recipe("Own", 1, 0), child, recipe("Child", 1, 0, parent)));
         var data = new StarComputationResearchData();
         var owningTeam = UUID.randomUUID();
@@ -158,9 +158,9 @@ class StarResearchMenuNodesTest {
 
     @Test
     void missingCyclicAndMalformedOverridesAndTheirExplicitDependentsStayVisibleButFailClosed() {
-        var missing = ResourceLocation.parse("removed:node");
-        var loop = ResourceLocation.parse("pack:loop");
-        var downstream = ResourceLocation.parse("pack:downstream");
+        var missing = Identifier.parse("removed:node");
+        var loop = Identifier.parse("pack:loop");
+        var downstream = Identifier.parse("pack:downstream");
         for (var invalid : List.of(recipe("Missing", 1, 0, missing), recipe("Cycle", 1, 0, loop), recipe("Bad level", 10, -1))) {
             var directory = StarResearchNodes.build(Map.of(MATERIAL, invalid, loop, recipe("Loop", 1, 0, MATERIAL),
                     downstream, recipe("Downstream", 1, 0, MATERIAL)));
@@ -175,11 +175,11 @@ class StarResearchMenuNodesTest {
 
     @Test
     void snapshotAndPreflightMatchUnifiedDirectoryAcrossLevelsPricesAndFullIdProgressSets() {
-        var parent = ResourceLocation.parse("pack:prerequisite");
+        var parent = Identifier.parse("pack:prerequisite");
         var directory = StarResearchNodes.build(Map.of(parent, recipe("Parent", 1, 0),
                 IDS.get(0), recipe("New foundation", 4, 99, parent), MATERIAL, recipe("New material", 1, 0),
                 IDS.get(3), recipe("New terminal", 2, Long.MAX_VALUE, MATERIAL, parent)));
-        for (var permanent : List.of(Set.<ResourceLocation>of(), Set.of(parent), Set.of(parent, MATERIAL), Set.copyOf(IDS))) {
+        for (var permanent : List.of(Set.<Identifier>of(), Set.of(parent), Set.of(parent, MATERIAL), Set.copyOf(IDS))) {
             var snapshot = StarResearchMenuNodes.from(directory, permanent);
             int mask = 0;
             for (int index = 0; index < IDS.size(); index++) if (permanent.contains(IDS.get(index))) mask |= 1 << index;
@@ -199,7 +199,7 @@ class StarResearchMenuNodesTest {
             @Override public java.util.Collection<net.minecraft.world.item.crafting.RecipeHolder<?>> getRecipes() { return holders; }
             final List<net.minecraft.world.item.crafting.RecipeHolder<?>> holders = new ArrayList<>();
         };
-        manager.holders.add(new net.minecraft.world.item.crafting.RecipeHolder<>(MATERIAL, recipe("Paid override", 1, 7)));
+        manager.holders.add(new net.minecraft.world.item.crafting.RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(MATERIAL), recipe("Paid override", 1, 7)));
         var before = StarResearchMenuNodes.from(StarResearchNodes.catalog(manager, 900), Set.of());
         assertEquals(7, before.node(0).informationCost());
         manager.holders.clear();
@@ -215,10 +215,10 @@ class StarResearchMenuNodesTest {
 
     @Test
     void realAe2GuiSyncField28RoundTripsMoreThan32NodesAndCustomUnlockedFlagsAndOnlySendsVisibleChanges() {
-        var custom = ResourceLocation.parse("pack:zz_custom");
-        var definitions = new HashMap<ResourceLocation, StarResearchNodeRecipe>();
+        var custom = Identifier.parse("pack:zz_custom");
+        var definitions = new HashMap<Identifier, StarResearchNodeRecipe>();
         for (int index = 0; index < 64; index++) {
-            definitions.put(ResourceLocation.parse("pack:node_" + index), recipe("Node " + index, 1, 0));
+            definitions.put(Identifier.parse("pack:node_" + index), recipe("Node " + index, 1, 0));
         }
         definitions.put(custom, recipe("自定义研究", 1, 0));
         definitions.put(MATERIAL, recipe("Override", 2, Long.MAX_VALUE, custom));
@@ -267,7 +267,7 @@ class StarResearchMenuNodesTest {
         for (int count : new int[] {0, 1, 4, 6, 97}) {
             var nodes = new ArrayList<StarResearchMenuNodes.Node>();
             for (int index = 0; index < count; index++) nodes.add(new StarResearchMenuNodes.Node(index,
-                    ResourceLocation.parse("pack:node_" + index), "Node", 1, 0, List.of(), "", index > 32));
+                    Identifier.parse("pack:node_" + index), "Node", 1, 0, List.of(), "", index > 32));
             var snapshot = new StarResearchMenuNodes(nodes);
             assertEquals(snapshot, roundTrip(snapshot));
         }
@@ -282,7 +282,7 @@ class StarResearchMenuNodesTest {
             var buffer = buffer();
             try {
                 buffer.writeVarInt(1);
-                buffer.writeResourceLocation(MATERIAL);
+                buffer.writeIdentifier(MATERIAL);
                 buffer.writeUtf("Node"); buffer.writeVarInt(1); buffer.writeLong(0); buffer.writeUtf("");
                 buffer.writeBoolean(false);
                 buffer.writeVarInt(count); // No actual prerequisites follow.
@@ -293,10 +293,10 @@ class StarResearchMenuNodesTest {
 
     @Test
     void moreThan32PrerequisitesAndAllTheirDefinitionsRoundTripWithoutAliasingLegacyBits() {
-        var definitions = new HashMap<ResourceLocation, StarResearchNodeRecipe>();
-        var parents = new ArrayList<ResourceLocation>();
+        var definitions = new HashMap<Identifier, StarResearchNodeRecipe>();
+        var parents = new ArrayList<Identifier>();
         for (int index = 0; index < 96; index++) {
-            var id = ResourceLocation.parse("pack:parent_" + index);
+            var id = Identifier.parse("pack:parent_" + index);
             parents.add(id);
             definitions.put(id, recipe("Parent " + index, 1, 0));
         }
@@ -317,14 +317,14 @@ class StarResearchMenuNodesTest {
     @Test
     void serverHandlerRereadsAuthoritativeInputsAndPaysThroughStableIdRatherThanSyncedListPosition() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/atir/molecularmanipulator/menu/StarComputationEngineMenu.java"));
-        assertTrue(source.contains("registerClientAction(ACTION_UNLOCK, String.class, this::unlockRecipe)"));
-        assertNotNull(StarComputationEngineMenu.class.getMethod("requestUnlock", ResourceLocation.class));
+        assertTrue(source.contains("registerClientAction(ACTION_UNLOCK, ByteBufCodecs.STRING_UTF8, this::unlockRecipe)"));
+        assertNotNull(StarComputationEngineMenu.class.getMethod("requestUnlock", Identifier.class));
         assertNotNull(StarComputationEngineMenu.class.getMethod("requestUnlock", int.class));
         String requests = source.substring(source.indexOf("public void requestUnlock(int index)"), source.indexOf("public void requestReclaim()"));
         assertTrue(requests.contains("requestUnlock(node(index).id())"));
         assertTrue(requests.contains("sendClientAction(ACTION_UNLOCK, id.toString())"));
         String handler = source.substring(source.indexOf("private void unlockRecipe(String name)"), source.indexOf("private void finish("));
-        assertTrue(handler.contains("ResourceLocation.tryParse(name)"));
+        assertTrue(handler.contains("Identifier.tryParse(name)"));
         assertTrue(handler.contains("StarResearchNodes.catalog(core.getLevel())"));
         assertTrue(handler.contains("core.getUnlockedResearchIds()"));
         assertTrue(handler.contains("current.indexOf(id)"));
@@ -348,7 +348,7 @@ class StarResearchMenuNodesTest {
         return StarComputationEngineMenu.unlockStatus(node, true, true, true, level, information, mask);
     }
 
-    private static StarResearchNodeRecipe recipe(String title, int level, long cost, ResourceLocation... parents) {
+    private static StarResearchNodeRecipe recipe(String title, int level, long cost, Identifier... parents) {
         return new StarResearchNodeRecipe(title, level, cost, List.of(parents));
     }
 

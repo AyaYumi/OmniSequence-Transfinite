@@ -2,19 +2,21 @@ package com.atir.molecularmanipulator.client;
 
 import com.atir.molecularmanipulator.client.render.OmniShaders;
 import com.atir.molecularmanipulator.client.render.SingularityEffectLayers;
-import com.atir.molecularmanipulator.client.render.ctm.MatterConnectedModel;
 import com.atir.molecularmanipulator.config.ModConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.textures.FilterMode;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,7 +28,6 @@ import org.joml.Matrix4f;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,10 +127,10 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             return;
         }
 
-        sortCamera = event.getCamera().getPosition();
+        sortCamera = event.getLevelRenderState().cameraRenderState.pos;
         visibleSections.clear();
         for (var section : sections.values()) {
-            if (event.getFrustum().isVisible(section.bounds())) {
+            if (event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(section.bounds())) {
                 visibleSections.add(section);
             }
         }
@@ -138,15 +139,15 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         }
         visibleSections.sort(farToNear);
 
-        renderMeshes(event, RenderType.translucent(), false);
-        renderMeshes(event, RenderType.lines(), true);
+        renderMeshes(event, false);
+        renderMeshes(event, true);
     }
 
     private void buildPendingSections(RenderLevelStageEvent event) {
         var iterator = pendingSections.entrySet().iterator();
         while (iterator.hasNext() && frameBuilds < MAX_SECTION_BUILDS_PER_FRAME && frameBuildNanos < BUILD_BUDGET_NANOS) {
             var pending = iterator.next();
-            if (!event.getFrustum().isVisible(pending.getValue().bounds())) continue;
+            if (!event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(pending.getValue().bounds())) continue;
             long start = System.nanoTime();
             var replacement = buildSection(pending.getKey(), pending.getValue().blocks());
             var existing = sections.put(pending.getKey(), replacement);
@@ -159,54 +160,40 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         }
     }
 
-    private void renderMeshes(RenderLevelStageEvent event, RenderType renderType, boolean conflicts) {
-        boolean hasMesh = false;
+    private void renderMeshes(RenderLevelStageEvent event, boolean conflicts) {
+        var mc = Minecraft.getInstance();
+        var target = mc.getMainRenderTarget();
+        var atlas = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        var camera = event.getLevelRenderState().cameraRenderState.pos;
+        boolean hologram = !conflicts && !SingularityEffectLayers.shadersActive()
+                && ModConfig.DYNAMIC_EFFECT_LEVEL.get() > 0;
+        var pipeline = conflicts ? RenderPipelines.LINES
+                : hologram ? OmniShaders.hologramBlueprint() : RenderPipelines.TRANSLUCENT_BLOCK;
+        var sequential = RenderSystem.getSequentialBuffer(pipeline.getVertexFormatMode());
         for (var section : visibleSections) {
-            if (section.buffer(conflicts) != null) {
-                hasMesh = true;
-                break;
-            }
-        }
-        if (!hasMesh) {
-            return;
-        }
-
-        renderType.setupRenderState();
-        try {
-            var hologram = !conflicts && !SingularityEffectLayers.shadersActive()
-                    && ModConfig.DYNAMIC_EFFECT_LEVEL.get() > 0
-                    ? OmniShaders.hologramBlueprint() : null;
-            var shader = hologram != null ? hologram : RenderSystem.getShader();
-            if (shader == null) {
-                return;
-            }
-            if (shader.CHUNK_OFFSET != null) {
-                shader.CHUNK_OFFSET.set(0.0F, 0.0F, 0.0F);
-            }
-            var sectionOriginUniform = hologram != null ? hologram.getUniform("SectionOrigin") : null;
-            var camera = event.getCamera().getPosition();
-            for (var section : visibleSections) {
-                var buffer = section.buffer(conflicts);
-                if (buffer == null) {
-                    continue;
+            var buffer = section.buffer(conflicts);
+            if (buffer == null) continue;
+            Matrix4f modelView = new Matrix4f(event.getModelViewMatrix()).translate(
+                    (float) (section.originX() - camera.x), (float) (section.originY() - camera.y),
+                    (float) (section.originZ() - camera.z));
+            var origin = hologram ? new Vector3f(section.originX(), section.originY(), section.originZ()) : new Vector3f();
+            var transform = RenderSystem.getDynamicUniforms().writeTransform(modelView, new Vector4f(1), origin, new Matrix4f());
+            var indices = sequential.getBuffer(buffer.indexCount);
+            try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    () -> "OSQ placement preview", target.getColorTextureView(), OptionalInt.empty(),
+                    target.getDepthTextureView(), OptionalDouble.empty())) {
+                pass.setPipeline(pipeline);
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setUniform("DynamicTransforms", transform);
+                if (!conflicts) {
+                    pass.bindTexture("Sampler0", atlas.getTextureView(), atlas.getSampler());
+                    if (!hologram) pass.bindTexture("Sampler2", mc.gameRenderer.lightmap(),
+                            RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
                 }
-                if (sectionOriginUniform != null) {
-                    sectionOriginUniform.set(
-                            (float) section.originX(),
-                            (float) section.originY(),
-                            (float) section.originZ());
-                }
-                Matrix4f modelView = new Matrix4f(event.getModelViewMatrix())
-                        .translate(
-                                (float) (section.originX() - camera.x),
-                                (float) (section.originY() - camera.y),
-                                (float) (section.originZ() - camera.z));
-                buffer.bind();
-                buffer.drawWithShader(modelView, event.getProjectionMatrix(), shader);
+                pass.setVertexBuffer(0, buffer.vertices);
+                pass.setIndexBuffer(indices, sequential.type());
+                pass.drawIndexed(0, 0, buffer.indexCount, 1);
             }
-        } finally {
-            VertexBuffer.unbind();
-            renderType.clearRenderState();
         }
     }
 
@@ -254,10 +241,9 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
 
     private VertexBuffer buildBlockBuffer(
             List<GhostBlock> blocks, int originX, int originY, int originZ) {
-        var renderType = RenderType.translucent();
-        var builder = Tesselator.getInstance().begin(renderType.mode(), renderType.format());
-        var dispatcher = Minecraft.getInstance().getBlockRenderer();
-        var models = new IdentityHashMap<BlockState, BakedModel>();
+        var pipeline = RenderPipelines.TRANSLUCENT_BLOCK;
+        var builder = Tesselator.getInstance().begin(pipeline.getVertexFormatMode(), pipeline.getVertexFormat());
+        var instance = StructureGeometry.lighting(LightCoordsUtil.FULL_BRIGHT);
         var poseStack = new PoseStack();
         for (var block : blocks) {
             if (repair && block.conflict()) continue;
@@ -269,11 +255,9 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
                     pos.getZ() - originZ + 0.5);
             poseStack.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
             poseStack.translate(-0.5, -0.5, -0.5);
-            var model = models.computeIfAbsent(block.expectedState(), dispatcher::getBlockModel);
-            dispatcher.getModelRenderer().renderModel(
-                    poseStack.last(), builder, block.expectedState(), model,
-                    1.0F, 1.0F, 1.0F, LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY, MatterConnectedModel.modelData(block.connectedMasks()), null);
+            for (var quad : StructureGeometry.quads(block.expectedState(), block.connectedMasks())) {
+                builder.putBakedQuad(poseStack.last(), quad, instance);
+            }
             poseStack.popPose();
         }
         var mesh = builder.build();
@@ -313,8 +297,8 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             return null;
         }
 
-        var renderType = RenderType.lines();
-        var builder = Tesselator.getInstance().begin(renderType.mode(), renderType.format());
+        var renderType = RenderPipelines.LINES;
+        var builder = Tesselator.getInstance().begin(renderType.getVertexFormatMode(), renderType.getVertexFormat());
         var poseStack = new PoseStack();
         for (var block : blocks) {
             if (!block.conflict()) {
@@ -324,7 +308,7 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
             double x = pos.getX() - originX;
             double y = pos.getY() - originY;
             double z = pos.getZ() - originZ;
-            LevelRenderer.renderLineBox(
+            StructureGeometry.lineBox(
                     poseStack, builder,
                     new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0)
                             .inflate(BOUNDS_INFLATION),
@@ -333,38 +317,23 @@ final class SectionedGhostPreviewRenderer implements AutoCloseable {
         return upload(builder.build());
     }
 
+    private record VertexBuffer(GpuBuffer vertices, int indexCount) implements AutoCloseable {
+        @Override public void close() { vertices.close(); }
+    }
+
     private static VertexBuffer upload(com.mojang.blaze3d.vertex.MeshData meshData) {
-        if (meshData == null) {
-            return null;
-        }
-        VertexBuffer buffer;
-        try {
-            buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        } catch (RuntimeException | Error exception) {
-            meshData.close();
-            throw exception;
-        }
-        try {
-            try {
-                buffer.bind();
-            } catch (RuntimeException | Error exception) {
-                meshData.close();
-                throw exception;
-            }
-            buffer.upload(meshData);
-            return buffer;
-        } catch (RuntimeException | Error exception) {
-            buffer.close();
-            throw exception;
-        } finally {
-            VertexBuffer.unbind();
+        if (meshData == null) return null;
+        try (meshData) {
+            var buffer = RenderSystem.getDevice().createBuffer(() -> "OSQ ghost section",
+                    GpuBuffer.USAGE_VERTEX, meshData.vertexBuffer());
+            return new VertexBuffer(buffer, meshData.drawState().indexCount());
         }
     }
 
     @Override
     public void close() {
         if (!RenderSystem.isOnRenderThread()) {
-            RenderSystem.recordRenderCall(this::close);
+            Minecraft.getInstance().execute(this::close);
             return;
         }
         for (var section : sections.values()) {

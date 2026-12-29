@@ -1,5 +1,10 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.IntTag;
+import com.atir.molecularmanipulator.crafting.PatternRecipeReloads;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.config.FuzzyMode;
 import appeng.api.crafting.IPatternDetails;
@@ -28,11 +33,9 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -570,7 +573,7 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
                 : batcher.prepare(machine, details, inputs, 1);
     }
 
-    long adjacentOutputStock(AEItemKey key, long limit, long gameTime, Supplier<List<IItemHandler>> targets) {
+    long adjacentOutputStock(AEItemKey key, long limit, long gameTime, Supplier<List<ResourceHandler<ItemResource>>> targets) {
         if (adjacentStock != null && adjacentStock.tracks(key)) return adjacentStock.count(key, limit);
         var stock = new AdjacentOutputStock(targets.get());
         stock.track(key);
@@ -724,7 +727,7 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
         // datapack reload and replaceRecipes/client sync replace that map.
         // Keep decoded patterns across ticks until that view or the slot changes.
         return decodedPatterns.get(slot, AEItemKey.of(stack), level,
-                level.getRecipeManager().getRecipes(), () -> {
+                PatternRecipeReloads.recipes(level), () -> {
                     try {
                         return PatternDetailsHelper.decodePattern(stack, level);
                     } catch (RuntimeException exception) {
@@ -760,13 +763,13 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
     void save(CompoundTag parent, HolderLookup.Provider registries) {
         var root = new CompoundTag();
         root.putInt(VERSION_TAG, SCHEMA_VERSION);
-        patternInventory.writeToNBT(root, PATTERN_INVENTORY_TAG, registries);
+        root.merge(MachineData.write(registries, dataOut -> patternInventory.writeToNBT(dataOut, PATTERN_INVENTORY_TAG)));
         var list = new ListTag();
         for (var entry : configs.int2ObjectEntrySet()) {
             var config = entry.getValue();
             var tag = new CompoundTag();
             tag.putInt(SLOT_TAG, entry.getIntKey());
-            tag.put(DEFINITION_TAG, config.definition.toTag(registries));
+            tag.put(DEFINITION_TAG, MachineData.write(registries, config.definition::toTag));
             tag.putBoolean(ENABLED_TAG, config.enabled);
             tag.putLong(OUTPUT_LIMIT_TAG, config.outputLimit);
             tag.putString(OUTPUT_LIMIT_MODE_TAG, config.outputLimitMode.name());
@@ -781,12 +784,12 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
     void load(CompoundTag parent, HolderLookup.Provider registries) {
         clear();
         scheduleDirty = true;
-        if (!parent.contains(ROOT_TAG, Tag.TAG_COMPOUND)) {
+        if (!(parent.get(ROOT_TAG) instanceof CompoundTag)) {
             return;
         }
-        var root = parent.getCompound(ROOT_TAG);
-        int version = root.contains(VERSION_TAG, Tag.TAG_INT)
-                ? root.getInt(VERSION_TAG) : 0;
+        var root = parent.getCompoundOrEmpty(ROOT_TAG);
+        int version = root.get(VERSION_TAG) instanceof IntTag
+                ? root.getIntOr(VERSION_TAG, 0) : 0;
         if (!shouldLoadConfig(version)) {
             com.atir.molecularmanipulator.diagnostics.RateLimitedLog.warn(
                     "Discarding incompatible auto-crafter schema version {} at {}; "
@@ -795,15 +798,14 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
             return;
         }
         withSuppressedInventoryEvents(() -> {
-            patternInventory.readFromNBT(root, PATTERN_INVENTORY_TAG, registries);
+            patternInventory.readFromNBT(TagIo.input(registries, root), PATTERN_INVENTORY_TAG);
             sanitizePatternInventory();
         });
-        for (var element : root.getList(CONFIGS_TAG, Tag.TAG_COMPOUND)) {
+        for (var element : root.getListOrEmpty(CONFIGS_TAG)) {
             try {
                 var tag = (CompoundTag) element;
-                int slot = tag.getInt(SLOT_TAG);
-                AEItemKey definition = AEItemKey.fromTag(registries,
-                        tag.getCompound(DEFINITION_TAG));
+                int slot = tag.getIntOr(SLOT_TAG, 0);
+                AEItemKey definition = AEItemKey.fromTag(TagIo.input(registries, tag.getCompoundOrEmpty(DEFINITION_TAG)));
                 if (!isIndependentSlot(slot) || definition == null) {
                     continue;
                 }
@@ -813,15 +815,15 @@ public final class MolecularAutoCrafter implements InternalInventoryHost {
                     continue;
                 }
                 var config = new PatternConfig(definition);
-                config.enabled = tag.getBoolean(ENABLED_TAG);
-                config.outputLimit = Math.max(0, tag.getLong(OUTPUT_LIMIT_TAG));
+                config.enabled = tag.getBooleanOr(ENABLED_TAG, false);
+                config.outputLimit = Math.max(0, tag.getLongOr(OUTPUT_LIMIT_TAG, 0L));
                 config.outputLimitMode = parseOutputLimitMode(
-                        tag.getString(OUTPUT_LIMIT_MODE_TAG));
-                long[] storedProtections = tag.getLongArray(PROTECTIONS_TAG);
+                        tag.getStringOr(OUTPUT_LIMIT_MODE_TAG, ""));
+                long[] storedProtections = tag.getLongArray(PROTECTIONS_TAG).orElseGet(() -> new long[0]);
                 for (int index = 0; index < Math.min(MAX_INPUTS, storedProtections.length); index++) {
                     config.protections[index] = Math.max(0, storedProtections[index]);
                 }
-                config.totalCrafts = Math.max(0, tag.getLong(TOTAL_CRAFTS_TAG));
+                config.totalCrafts = Math.max(0, tag.getLongOr(TOTAL_CRAFTS_TAG, 0L));
                 config.state = config.enabled ? AutoCraftState.READY : AutoCraftState.DISABLED;
                 configs.put(slot, config);
             } catch (RuntimeException exception) {

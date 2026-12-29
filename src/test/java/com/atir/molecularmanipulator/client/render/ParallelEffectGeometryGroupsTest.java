@@ -110,6 +110,10 @@ class ParallelEffectGeometryGroupsTest {
             if (++attempts == 5) throw failure;
             return this;
         }
+        @Override public VertexConsumer setColor(int color) {
+            return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+        }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
         public VertexConsumer setUv(float u, float v) { throw new AssertionError(); }
         public VertexConsumer setUv1(int u, int v) { throw new AssertionError(); }

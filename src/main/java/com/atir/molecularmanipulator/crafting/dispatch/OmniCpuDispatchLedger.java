@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.crafting.dispatch;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
@@ -437,16 +438,16 @@ public final class OmniCpuDispatchLedger {
         active = null; failedSnapshot = null; paused = "";
         ordinaryCredits.clear(); finalStock.clear(); deliveryIntent.clear();
         energy.credit = BigDecimal.ZERO;
-        exactOrder = tag.getBoolean("exactOrder");
+        exactOrder = tag.getBooleanOr("exactOrder", false);
         if (tag.isEmpty()) return;
         try {
-            if (tag.getInt("version") != 1) throw new IllegalArgumentException("Unsupported dispatch host version");
-            readAmounts(tag.getList("credits", Tag.TAG_COMPOUND), registries, ordinaryCredits);
-            readAmounts(tag.getList("finalStock", Tag.TAG_COMPOUND), registries, finalStock);
-            readAmounts(tag.getList("deliveryIntent", Tag.TAG_COMPOUND), registries, deliveryIntent);
-            if (tag.contains("dispatchEnergy")) energy.addCredit(new BigDecimal(tag.getString("dispatchEnergy")));
-            paused = tag.getString("paused");
-            if (tag.getBoolean("interruptedStage")) pause("Interrupted dispatch staged submission");
+            if (tag.getIntOr("version", 0) != 1) throw new IllegalArgumentException("Unsupported dispatch host version");
+            readAmounts(tag.getListOrEmpty("credits"), registries, ordinaryCredits);
+            readAmounts(tag.getListOrEmpty("finalStock"), registries, finalStock);
+            readAmounts(tag.getListOrEmpty("deliveryIntent"), registries, deliveryIntent);
+            if (tag.contains("dispatchEnergy")) energy.addCredit(new BigDecimal(tag.getStringOr("dispatchEnergy", "")));
+            paused = tag.getStringOr("paused", "");
+            if (tag.getBooleanOr("interruptedStage", false)) pause("Interrupted dispatch staged submission");
         } catch (RuntimeException failure) {
             failedSnapshot = tag.copy(); pause("Invalid CPU dispatch accounting: " + failure);
         }
@@ -454,15 +455,15 @@ public final class OmniCpuDispatchLedger {
     private static ListTag writeAmounts(Map<AEKey, BigInteger> amounts, HolderLookup.Provider registries) {
         var tags = new ListTag();
         amounts.forEach((key, amount) -> {
-            var tag = key.toTagGeneric(registries); tag.putString("amount", amount.toString()); tags.add(tag);
+            var tag = TagIo.writeKey(registries, key); tag.putString("amount", amount.toString()); tags.add(tag);
         });
         return tags;
     }
     private static void readAmounts(ListTag tags, HolderLookup.Provider registries, Map<AEKey, BigInteger> amounts) {
         for (var value : tags) {
             var tag = (CompoundTag) value;
-            var key = AEKey.fromTagGeneric(registries, tag);
-            var amount = new BigInteger(tag.getString("amount"));
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, tag));
+            var amount = new BigInteger(tag.getStringOr("amount", ""));
             if (key == null || amount.signum() <= 0 || amounts.putIfAbsent(key, amount) != null)
                 throw new IllegalArgumentException("Invalid CPU output stock");
         }

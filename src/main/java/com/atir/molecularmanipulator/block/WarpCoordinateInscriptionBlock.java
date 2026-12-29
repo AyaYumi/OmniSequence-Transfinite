@@ -40,8 +40,8 @@ public final class WarpCoordinateInscriptionBlock extends HorizontalDirectionalB
     }
 
     @Override
-    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
-        var stack = super.getCloneItemStack(level, pos, state);
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
+        var stack = super.getCloneItemStack(level, pos, state, includeData);
         stack.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(GLYPH, state));
         return stack;
     }

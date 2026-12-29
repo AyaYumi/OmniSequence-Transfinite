@@ -43,7 +43,6 @@ import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.nbt.CompoundTag;
@@ -52,7 +51,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -65,16 +64,12 @@ import net.minecraft.world.item.crafting.SmithingRecipe;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Selected legacy migration/native-encode regressions, with real finite cells, shards and AE2 mixins. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
-public final class MolecularCenterRegressionGameTests {
-    private static final ResourceLocation STONE_SLAB = ResourceLocation.withDefaultNamespace("stone_slab_from_stone_stonecutting");
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE)
+public final class MolecularCenterRegressionGameTests {
+    private static final Identifier STONE_SLAB = Identifier.withDefaultNamespace("stone_slab_from_stone_stonecutting");
+
     public static void rapidRightClicksKeepMachineAndTerminalMenusOpen(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         var packets = new ArrayList<Packet<?>>();
@@ -95,7 +90,7 @@ public final class MolecularCenterRegressionGameTests {
             var opened = player.containerMenu;
             int id = opened.containerId;
             if (opened instanceof MatterFabricationPatternAssemblyMenu assembly) {
-                assembly.receiveClientAction("buffer_view", "3");
+                assembly.receiveClientAction("buffer_view", new byte[] {3});
             }
             packets.clear();
             for (int click = 0; click < 20; click++) use.run();
@@ -121,7 +116,6 @@ public final class MolecularCenterRegressionGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void arrayMenuInitialSyncAndDuplicateOpenAreStable(GameTestHelper helper) {
         var fixture = new ArrayNetwork(helper, true);
         fixture.ready().thenExecute(() -> {
@@ -150,10 +144,10 @@ public final class MolecularCenterRegressionGameTests {
                                     && receiver.automaticPatternUpload && receiver.operational && receiver.formed,
                             "Even the first GUI update carries the complete nonempty library state");
                     scalars = true;
-                } else if (packet instanceof ClientboundContainerSetContentPacket slots && slots.getContainerId() == id) {
+                } else if (packet instanceof ClientboundContainerSetContentPacket slots && slots.containerId() == id) {
                     for (int i = 0; i < MolecularCenterBlockEntity.PATTERNS_PER_PAGE; i++) {
                         int index = opened.getPatternSlots().get(i).index;
-                        helper.assertTrue(ItemStack.matches(inventory.getStackInSlot(i), slots.getItems().get(index)),
+                        helper.assertTrue(ItemStack.matches(inventory.getStackInSlot(i), slots.items().get(index)),
                                 "Initial content must match every first-page pattern slot");
                     }
                     contents = true;
@@ -181,7 +175,7 @@ public final class MolecularCenterRegressionGameTests {
             BuildingTerminal.saveBindings(terminal, List.of(BuildingTerminal.binding(center)));
             player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
             terminal.use(fixture.level, player, InteractionHand.MAIN_HAND);
-            ((BuildingTerminalMenu) player.containerMenu).receiveClientAction("building_terminal_open", "0");
+            ((BuildingTerminalMenu) player.containerMenu).receiveClientAction("building_terminal_open", new byte[] {0});
             var remote = (MolecularCenterMenu) player.containerMenu;
             helper.assertTrue(remote.getCenter() == center && remote.getLocator() instanceof BuildingTerminalLocator,
                     "Opening through the real terminal preserves the binding");
@@ -196,7 +190,6 @@ public final class MolecularCenterRegressionGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void menuMigratesPhysicalProvidersSegmentsAndFiniteCellExactlyOnce(GameTestHelper helper) {
         var fixture = new ArrayNetwork(helper, true);
         var supported = patterns(helper, true);
@@ -238,11 +231,11 @@ public final class MolecularCenterRegressionGameTests {
             try {
                 fixture.player.setPos(center.getBlockPos().getCenter());
                 var menu = arrayMenu(fixture.player, center);
-                menu.receiveClientAction("migrate_patterns", "");
+                menu.receiveClientAction("migrate_patterns", new byte[0]);
                 helper.assertTrue(center.getLogic().getFullPatternInventory().isEmpty(), "A stale menu cannot migrate");
                 fixture.player.containerMenu = menu;
                 helper.assertTrue(menu.isValidMenu() && menu.stillValid(fixture.player), "Use the current nearby real server menu");
-                menu.receiveClientAction("migrate_patterns", "");
+                menu.receiveClientAction("migrate_patterns", new byte[0]);
                 var library = center.getLogic().getFullPatternInventory();
                 var counts = new KeyCounter();
                 for (var stack : library) if (!stack.isEmpty()) counts.add(AEItemKey.of(stack), stack.getCount());
@@ -271,7 +264,7 @@ public final class MolecularCenterRegressionGameTests {
                     for (var details : host.getLogic().getAvailablePatterns())
                         for (var stack : supported) helper.assertTrue(!details.getDefinition().equals(AEItemKey.of(stack)),
                                 "Normal extraction notifications revoke the source's recipes");
-                menu.receiveClientAction("migrate_patterns", "");
+                menu.receiveClientAction("migrate_patterns", new byte[0]);
                 helper.assertTrue(amount(library) == 9 && crystalCount(fixture) == 9,
                         "Repeated menu requests cannot copy segments, the target library or the finite disk");
             } finally {
@@ -280,7 +273,6 @@ public final class MolecularCenterRegressionGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void partialMigrationAndSameTickCrystalLossDoNotSpendRemainingSource(GameTestHelper helper) {
         var fixture = new ArrayNetwork(helper, true);
         fixture.ready().thenExecute(() -> {
@@ -312,7 +304,6 @@ public final class MolecularCenterRegressionGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void nativeEncodingActionUploadsCraftingStonecuttingAndSmithing(GameTestHelper helper) {
         var fixture = new ArrayNetwork(helper, true);
         fixture.ready().thenExecute(() -> {
@@ -344,7 +335,6 @@ public final class MolecularCenterRegressionGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void nativeUploadToggleDuplicatesCapacityAndCrystalOwnershipConserveItems(GameTestHelper helper) {
         var fixture = new ArrayNetwork(helper, true);
         fixture.ready().thenExecute(() -> {
@@ -447,7 +437,6 @@ public final class MolecularCenterRegressionGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 800)
     public static void nativeUploadCannotUseOrRecycleAgainstAnotherPoweredGrid(GameTestHelper helper) {
         var fixture = new ArrayNetwork(helper, false);
         fixture.ready().thenExecute(() -> {
@@ -556,11 +545,11 @@ public final class MolecularCenterRegressionGameTests {
             var menu = arrayMenu(player, fixture.center);
             player.containerMenu = menu;
             fixture.helper.assertTrue(menu.isValidMenu() && menu.stillValid(player), "Current nearby Array menu");
-            menu.receiveClientAction("set_pattern_upload", Boolean.toString(enabled));
+            menu.receiveClientAction("set_pattern_upload", new byte[] {(byte) (enabled ? 1 : 0)});
             fixture.helper.assertTrue(fixture.center.isAutomaticPatternUploadEnabled() == enabled && menu.automaticPatternUpload == enabled,
                     "Actual registered server button action changes and synchronizes upload state");
             player.containerMenu = previousMenu;
-            menu.receiveClientAction("set_pattern_upload", Boolean.toString(!enabled));
+            menu.receiveClientAction("set_pattern_upload", new byte[] {(byte) (!enabled ? 1 : 0)});
             fixture.helper.assertTrue(fixture.center.isAutomaticPatternUploadEnabled() == enabled, "Stale menu cannot toggle upload");
         } finally {
             player.containerMenu = previousMenu;
@@ -579,7 +568,7 @@ public final class MolecularCenterRegressionGameTests {
             case CRAFTING -> inputs.setStack(0, new GenericStack(AEItemKey.of(Items.OAK_LOG), 1));
             case STONECUTTING -> {
                 inputs.setStack(0, new GenericStack(AEItemKey.of(Items.STONE), 1));
-                logic.setStonecuttingRecipeId(STONE_SLAB);
+                logic.setStonecuttingRecipeId(GameTestRecipes.key(STONE_SLAB));
             }
             case SMITHING_TABLE -> {
                 inputs.setStack(0, new GenericStack(AEItemKey.of(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE), 1));
@@ -596,15 +585,15 @@ public final class MolecularCenterRegressionGameTests {
 
     @SuppressWarnings("unchecked")
     private static List<ItemStack> patterns(GameTestHelper helper, boolean named) {
-        var recipes = helper.getLevel().getRecipeManager();
-        var planks = (RecipeHolder<CraftingRecipe>) (RecipeHolder<?>) recipes.byKey(ResourceLocation.withDefaultNamespace("oak_planks")).orElseThrow();
+        var recipes = helper.getLevel().recipeAccess();
+        var planks = (RecipeHolder<CraftingRecipe>) (RecipeHolder<?>) recipes.byKey(GameTestRecipes.key(Identifier.withDefaultNamespace("oak_planks"))).orElseThrow();
         var inputs = new ItemStack[9];
         Arrays.fill(inputs, ItemStack.EMPTY);
         inputs[0] = new ItemStack(Items.OAK_LOG);
         var craft = PatternDetailsHelper.encodeCraftingPattern(planks, inputs, new ItemStack(Items.OAK_PLANKS, 4), false, false);
-        var slab = (RecipeHolder<StonecutterRecipe>) (RecipeHolder<?>) recipes.byKey(STONE_SLAB).orElseThrow();
+        var slab = (RecipeHolder<StonecutterRecipe>) (RecipeHolder<?>) recipes.byKey(GameTestRecipes.key(STONE_SLAB)).orElseThrow();
         var cut = PatternDetailsHelper.encodeStonecuttingPattern(slab, AEItemKey.of(Items.STONE), AEItemKey.of(Items.STONE_SLAB), false);
-        var sword = (RecipeHolder<SmithingRecipe>) (RecipeHolder<?>) recipes.byKey(ResourceLocation.withDefaultNamespace("netherite_sword_smithing")).orElseThrow();
+        var sword = (RecipeHolder<SmithingRecipe>) (RecipeHolder<?>) recipes.byKey(GameTestRecipes.key(Identifier.withDefaultNamespace("netherite_sword_smithing"))).orElseThrow();
         var smith = PatternDetailsHelper.encodeSmithingTablePattern(sword, AEItemKey.of(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE),
                 AEItemKey.of(Items.DIAMOND_SWORD), AEItemKey.of(Items.NETHERITE_INGOT), AEItemKey.of(Items.NETHERITE_SWORD), false);
         var result = List.of(craft, cut, smith);

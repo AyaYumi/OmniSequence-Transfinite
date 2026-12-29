@@ -1,7 +1,7 @@
 package com.atir.molecularmanipulator.integration.jei;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import org.joml.Matrix4f;
+import org.joml.Matrix3x2f;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,11 +19,11 @@ class StructurePreviewInteractionTest {
 
     @Test
     void scissorFollowsTheJeiPageOffsetAndGuiTransform() {
-        var pose = new Matrix4f().translation(137, 63, 0).scale(1.5F, 1.5F, 1);
+        var pose = new Matrix3x2f().translation(137, 63).scale(1.5F);
         var screen = StructurePreviewCamera.screenBounds(pose, new ScreenRectangle(5, 26, 238, 125));
         assertEquals(new ScreenRectangle(144, 102, 358, 188), screen);
         var view = widget().view;
-        assertEquals(view, StructurePreviewCamera.screenBounds(new Matrix4f(), view));
+        assertEquals(view, StructurePreviewCamera.screenBounds(new Matrix3x2f(), view));
     }
 
     @Test

@@ -96,8 +96,7 @@ class OmniExactCraftingStateTest {
         assertEquals(batch, state.rebind(java.util.List.of(pattern), null).lastBatches().get(FINITE));
     }
     static {
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final AEItemKey PATTERN = AEItemKey.of(Items.STONE);

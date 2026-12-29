@@ -8,21 +8,15 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "minecraft:copper_ingot"
-      },
+      "ingredient": "minecraft:copper_ingot",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:shattered_singularity"
-      },
+      "ingredient": "advanced_ae:shattered_singularity",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 4
     }
   ],
@@ -33,7 +27,7 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 1000.0,
+  "ae_per_tick": 1000,
   "requires_research": true,
   "fluid_input": {
     "id": "advanced_ae:quantum_infusion_source",

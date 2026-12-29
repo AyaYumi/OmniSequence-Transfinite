@@ -7,7 +7,6 @@ import java.util.List;
 import com.atir.molecularmanipulator.client.render.ctm.MatterConnectedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -17,7 +16,7 @@ final class SingularityStructurePreviewWidget extends InteractiveStructurePrevie
     private static final List<RenderPart> PARTS = createRenderParts(false);
     private static final List<RenderPart> OVERVIEW_PARTS = createRenderParts(true);
     private int connectedGeneration = -1;
-    private final Map<Integer, Map<BlockPos, ModelData>> connectedLayers = new HashMap<>();
+    private final Map<Integer, Map<BlockPos, Long>> connectedLayers = new HashMap<>();
 
     SingularityStructurePreviewWidget() {
         super(PARTS, OVERVIEW_PARTS, 0, SingularityStructure.HEIGHT, StructureJeiLayout.previewHeight());
@@ -27,7 +26,7 @@ final class SingularityStructurePreviewWidget extends InteractiveStructurePrevie
     protected float previewScale() { return layer < 0 ? 1.45F : 1.0F; }
 
     @Override
-    protected Map<BlockPos, ModelData> connectedData() {
+    protected Map<BlockPos, Long> connectedData() {
         int generation = MatterConnectedModel.generation();
         if (connectedGeneration != generation) {
             connectedLayers.clear();
@@ -40,10 +39,9 @@ final class SingularityStructurePreviewWidget extends InteractiveStructurePrevie
                     states.put(new BlockPos(part.x(), part.y(), part.z()), part.state());
                 }
             }
-            var result = new HashMap<BlockPos, ModelData>();
-            states.forEach((pos, state) -> result.put(pos, MatterConnectedModel.modelData(
-                    MatterConnectedModel.connectionMasks(
-                            adjacent -> states.getOrDefault(adjacent, Blocks.AIR.defaultBlockState()), pos, state))));
+            var result = new HashMap<BlockPos, Long>();
+            states.forEach((pos, state) -> result.put(pos, MatterConnectedModel.connectionMasks(
+                            adjacent -> states.getOrDefault(adjacent, Blocks.AIR.defaultBlockState()), pos, state)));
             return result;
         });
     }

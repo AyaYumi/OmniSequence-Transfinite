@@ -6,9 +6,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.io.Reader;
 import java.util.ArrayList;
@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  * 读取 assets/molecularmanipulator/osq_light/layout/&lt;screen&gt;.json 并按 z 顺序画“静态层”：窗口 / 卡片 / 槽位 / 控件底图 / 图标 / 全息线稿 / 固定文案。
  * 动态内容（数字、状态文字、物品、按钮实际状态）由界面代码按 id 画；布局里的演示值只用于对位。
  * 外部模组按键（external=true）不画。用法：
- *   static final OsqLayout L = OsqLayout.load(ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "osq_light/layout/sing_overview.json"));
+ *   static final OsqLayout L = OsqLayout.load(Identifier.fromNamespaceAndPath("molecularmanipulator", "osq_light/layout/sing_overview.json"));
  *   L.render(g, font, leftPos, topPos, e -> !e.dynamic);
  */
 public final class OsqLayout {
@@ -35,14 +35,14 @@ public final class OsqLayout {
         public JsonArray langArgs;
         public int[] pad = {0, 0, 0, 0};
         private String spriteSource, colorSource, componentText, componentLang;
-        private ResourceLocation spriteId;
+        private Identifier spriteId;
         private int parsedColor;
         private JsonArray componentArgs;
         private Component component;
 
-        private ResourceLocation spriteId() {
+        private Identifier spriteId() {
             if (!java.util.Objects.equals(spriteSource, sprite)) {
-                spriteId = ResourceLocation.parse(sprite); spriteSource = sprite;
+                spriteId = Identifier.parse(sprite); spriteSource = sprite;
             }
             return spriteId;
         }
@@ -128,7 +128,7 @@ public final class OsqLayout {
         return entry;
     }
 
-    public static OsqLayout load(ResourceLocation file) {
+    public static OsqLayout load(Identifier file) {
         try (Reader r = Minecraft.getInstance().getResourceManager().openAsReader(file)) {
             return new OsqLayout(JsonParser.parseReader(r).getAsJsonObject());
         } catch (Exception ex) {
@@ -138,23 +138,21 @@ public final class OsqLayout {
 
     /** Stable layout IDs also allow ordinary resource-pack overrides. */
     public static OsqLayout forTheme(String screen, boolean dark) {
-        return load(ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "osq_light/layout/" + screen + ".json"));
+        return load(Identifier.fromNamespaceAndPath("molecularmanipulator", "osq_light/layout/" + screen + ".json"));
     }
 
     public static int argb(String hex) { return (int) Long.parseLong(hex.substring(1), 16); }
 
     /** 画静态层；filter 决定画哪些项（例如 e -> !e.dynamic && !"ctl".equals(e.kind) 只画底板）。 */
-    public void render(GuiGraphics g, Font font, int left, int top, Predicate<Entry> filter) {
+    public void render(GuiGraphicsExtractor g, Font font, int left, int top, Predicate<Entry> filter) {
         render(g, font, left, top, filter, Map.of());
     }
 
     /** Replace connected parent surfaces at their original source-order position. */
-    public void render(GuiGraphics g, Font font, int left, int top, Predicate<Entry> filter,
+    public void render(GuiGraphicsExtractor g, Font font, int left, int top, Predicate<Entry> filter,
             Map<Entry, Entry> surfaces) {
-        try (var batch = OsqSpriteRenderer.batch()) {
         for (Entry e : draw) {
             if (e.external || !filter.test(e)) continue;
-            if (!"sprite".equals(e.type) && !"holo".equals(e.type)) batch.flush();
             switch (e.type) {
                 case "sprite", "holo" -> { if (e.sprite != null) drawSprite(g, surfaces.getOrDefault(e, e), left, top); }
                 case "reflection" -> {
@@ -167,7 +165,7 @@ public final class OsqLayout {
                 case "fill" -> g.fill(Math.round(left + e.x), Math.round(top + e.y), Math.round(left + e.x + e.w), Math.round(top + e.y + e.h), e.color());
                 case "text" -> {
                     Component c = e.staticText();
-                    ResourceLocation fid = OsqFonts.id(e.fontId);
+                    Identifier fid = OsqFonts.id(e.fontId);
                     int col = OsqPalette.withAlpha(e.color(), e.opacity);
                     // Only reserved paragraphs may wrap. A longer translation must
                     // not turn a single-row title/caption into neighboring rows.
@@ -180,26 +178,23 @@ public final class OsqLayout {
                 default -> { }
             }
         }
-        }
     }
 
     /** Use the loaded layout's padding, including padding overridden by a resource pack. */
-    public static void drawSprite(GuiGraphics g, Entry e, int left, int top) {
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-        g.pose().pushPose();
+    public static void drawSprite(GuiGraphicsExtractor g, Entry e, int left, int top) {
+        g.pose().pushMatrix();
         float x = left + (e.drawX == null ? e.x : e.drawX) - e.pad[0];
         float y = top + (e.drawY == null ? e.y : e.drawY) - e.pad[1];
-        g.pose().translate(x, y, 0);
+        g.pose().translate(x, y);
         int width = Math.round(e.w) + e.pad[0] + e.pad[2];
         int height = Math.round(e.h) + e.pad[1] + e.pad[3];
         if (width > 0 && height > 0) {
             g.pose().scale((e.w + e.pad[0] + e.pad[2]) / width,
-                    (e.h + e.pad[1] + e.pad[3]) / height, 1);
+                    (e.h + e.pad[1] + e.pad[3]) / height);
             if (e.material == null) OsqSpriteRenderer.draw(g, e.spriteId(), 0, 0, width, height);
             else OsqMaterialSurface.draw(g, e, e.spriteId(), width, height);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     /** 按 data-id 找控件矩形（按钮 / 槽位 / 卡片），给界面代码做点击区域与动态绘制。 */
@@ -264,8 +259,8 @@ public final class OsqLayout {
         return draw.stream().filter(e -> "text".equals(e.type) && e.dynamic).toList();
     }
 
-    public void renderText(GuiGraphics g, Font font, Entry e, Component value, int left, int top) {
-        ResourceLocation fid = OsqFonts.id(e.fontId);
+    public void renderText(GuiGraphicsExtractor g, Font font, Entry e, Component value, int left, int top) {
+        Identifier fid = OsqFonts.id(e.fontId);
         int col = OsqPalette.withAlpha(e.color(), e.opacity);
         if (e.wrap && e.w > 0) {
             var lines = OsqFonts.wrap(font, value.getString(), fid, e.size, e.w + 0.5f);
@@ -281,13 +276,13 @@ public final class OsqLayout {
         }
     }
 
-    public void renderSingleLine(GuiGraphics g, Font font, Entry e, Component value, int left, int top) {
+    public void renderSingleLine(GuiGraphicsExtractor g, Font font, Entry e, Component value, int left, int top) {
         if (e.wrap) { renderText(g, font, e, value, left, top); return; }
         drawFittedText(g, font, value, OsqFonts.id(e.fontId), e, left, top,
                 OsqPalette.withAlpha(e.color(), e.opacity));
     }
 
-    private static void drawFittedText(GuiGraphics g, Font font, Component text, ResourceLocation fontId,
+    private static void drawFittedText(GuiGraphicsExtractor g, Font font, Component text, Identifier fontId,
             Entry entry, int left, int top, int color) {
         String plain = text.getString();
         float width = textWidth(font, plain, fontId, entry.size, entry.letterSpacing);
@@ -314,18 +309,18 @@ public final class OsqLayout {
         float baseline = entry.centerY == null ? entry.baseline
                 : entry.centerY + OsqFonts.centeredBaselineOffset(text, fontId, entry.size) * scale;
         if (scale < 1.0f) {
-            g.pose().pushPose();
-            g.pose().translate(left + x, top + baseline, 0);
-            g.pose().scale(scale, scale, 1);
+            g.pose().pushMatrix();
+            g.pose().translate(left + x, top + baseline);
+            g.pose().scale(scale, scale);
             OsqFonts.draw(g, font, text, fontId, entry.size, 0, 0, color, entry.letterSpacing);
-            g.pose().popPose();
+            g.pose().popMatrix();
         } else {
             OsqFonts.draw(g, font, text, fontId, entry.size,
                     left + x, top + baseline, color, entry.letterSpacing);
         }
     }
 
-    private static float textWidth(Font font, String text, ResourceLocation face, float size, float tracking) {
+    private static float textWidth(Font font, String text, Identifier face, float size, float tracking) {
         return Math.max(0, OsqFonts.widthF(font, text, face, size)
                 + Math.max(0, text.codePointCount(0, text.length()) - 1) * tracking);
     }

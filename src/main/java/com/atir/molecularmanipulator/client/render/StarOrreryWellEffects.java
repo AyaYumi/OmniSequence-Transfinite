@@ -17,7 +17,7 @@ public final class StarOrreryWellEffects {
 
     public static void render(PoseStack poses, MultiBufferSource buffers, int lit, int quality,
             double distanceSqr) {
-        if (!visible(lit, quality, distanceSqr) || OmniShaders.starOrreryWellInk() == null) return;
+        if (!visible(lit, quality, distanceSqr)) return;
         surface(poses, buffers.getBuffer(OmniRenderLayers.starOrreryWellInk()), lit, quality, distanceSqr);
     }
 

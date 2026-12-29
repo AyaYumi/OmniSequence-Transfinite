@@ -16,9 +16,7 @@
   },
   "catalysts": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:flawless_star_marrow_parent_rock"
-      },
+      "ingredient": "molecularmanipulator:flawless_star_marrow_parent_rock",
       "count": 1
     }
   ],

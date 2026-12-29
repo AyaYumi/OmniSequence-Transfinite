@@ -25,6 +25,10 @@ public final class RecordingColorConsumer implements VertexConsumer {
         return this;
     }
 
+    @Override public VertexConsumer setColor(int color) {
+        return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+    }
+    @Override public VertexConsumer setLineWidth(float width) { throw new AssertionError("Line width is not in POSITION_COLOR"); }
     @Override
     public VertexConsumer setColor(int red, int green, int blue, int alpha) {
         if (!pending) throw new AssertionError("Color without a position");

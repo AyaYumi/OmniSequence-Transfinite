@@ -12,18 +12,14 @@ import java.util.Map;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class StarResearchNodeRecipeTest {
     @BeforeAll
     static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
@@ -36,21 +32,21 @@ class StarResearchNodeRecipeTest {
         assertEquals("星海拓扑", recipe.title());
         assertEquals(9, recipe.requiredLevel());
         assertEquals(Long.MAX_VALUE, recipe.informationCost());
-        assertEquals(List.of(ResourceLocation.parse("molecularmanipulator:foundation"),
-                ResourceLocation.parse("kubejs:deep_space")), recipe.prerequisites());
+        assertEquals(List.of(Identifier.parse("molecularmanipulator:foundation"),
+                Identifier.parse("kubejs:deep_space")), recipe.prerequisites());
         assertNull(recipe.error());
         assertEquals(recipe, parse(StarResearchNodeRecipe.CODEC.codec().encodeStart(JsonOps.INSTANCE, recipe).getOrThrow()));
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
         try {
-            var serializer = new StarResearchNodeRecipe.Serializer();
+            var serializer = StarResearchNodeRecipe.serializer();
             assertSame(StarResearchNodeRecipe.CODEC, serializer.codec());
             serializer.streamCodec().encode(buffer, recipe);
             assertEquals(recipe, serializer.streamCodec().decode(buffer));
             assertEquals(0, buffer.readableBytes());
         } finally { buffer.release(); }
         assertFalse(recipe.matches(null, null));
-        assertFalse(recipe.canCraftInDimensions(100, 100));
+        assertSame(net.minecraft.world.item.crafting.PlacementInfo.NOT_PLACEABLE, recipe.placementInfo());
         assertTrue(recipe.isSpecial());
     }
 
@@ -81,8 +77,8 @@ class StarResearchNodeRecipeTest {
 
     @Test
     void prerequisiteListsAreImmutableAndAreNotLimitedTo32Ids() {
-        var ids = new ArrayList<ResourceLocation>();
-        for (int index = 0; index < 96; index++) ids.add(ResourceLocation.parse("pack:prerequisite_" + index));
+        var ids = new ArrayList<Identifier>();
+        for (int index = 0; index < 96; index++) ids.add(Identifier.parse("pack:prerequisite_" + index));
         var recipe = new StarResearchNodeRecipe("Many prerequisites", 1, 0, ids);
         ids.clear();
         assertEquals(96, recipe.prerequisites().size());

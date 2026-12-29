@@ -14,7 +14,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
@@ -30,7 +30,7 @@ public final class BuildingTerminal {
 
     private BuildingTerminal() {}
 
-    public record Binding(GlobalPos target, ResourceLocation block) {
+    public record Binding(GlobalPos target, Identifier block) {
         public Binding {
             target = GlobalPos.of(target.dimension(), target.pos().immutable());
         }
@@ -39,15 +39,15 @@ public final class BuildingTerminal {
     public static List<Binding> bindings(ItemStack stack) {
         if (!(stack.getItem() instanceof BuildingTerminalItem)) return List.of();
         var tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        var list = tag.getList(BINDINGS, Tag.TAG_COMPOUND);
+        var list = tag.getListOrEmpty(BINDINGS);
         var result = new ArrayList<Binding>();
         for (int i = 0; i < list.size() && result.size() < MAX_BINDINGS; i++) {
-            var entry = list.getCompound(i);
-            var dimension = ResourceLocation.tryParse(entry.getString("dimension"));
-            var block = ResourceLocation.tryParse(entry.getString("block"));
-            if (dimension == null || block == null || !entry.contains("pos", Tag.TAG_LONG)) continue;
+            var entry = list.getCompoundOrEmpty(i);
+            var dimension = Identifier.tryParse(entry.getStringOr("dimension", ""));
+            var block = Identifier.tryParse(entry.getStringOr("block", ""));
+            if (dimension == null || block == null || !entry.getLong("pos").isPresent()) continue;
             var target = GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dimension),
-                    BlockPos.of(entry.getLong("pos")));
+                    BlockPos.of(entry.getLongOr("pos", 0L)));
             if (result.stream().noneMatch(binding -> binding.target().equals(target))) {
                 result.add(new Binding(target, block));
             }
@@ -63,7 +63,7 @@ public final class BuildingTerminal {
             var list = new ListTag();
             for (var binding : bindings) {
                 var entry = new CompoundTag();
-                entry.putString("dimension", binding.target().dimension().location().toString());
+                entry.putString("dimension", binding.target().dimension().identifier().toString());
                 entry.putLong("pos", binding.target().pos().asLong());
                 entry.putString("block", binding.block().toString());
                 list.add(entry);

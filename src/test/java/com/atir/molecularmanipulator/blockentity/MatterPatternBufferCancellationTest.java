@@ -8,51 +8,26 @@ import java.util.*;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.BeforeAll;
 import sun.misc.Unsafe;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class MatterPatternBufferCancellationTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(
-                    List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
-        try { AEKeyTypesInternal.getRegistry(); }
-        catch (IllegalStateException uninitialized) {
-            var keyTypes = new net.minecraft.core.MappedRegistry<AEKeyType>(
-                    AEKeyType.REGISTRY_KEY, com.mojang.serialization.Lifecycle.stable(), false);
-            AEKeyTypesInternal.setRegistry(keyTypes);
-            AEKeyTypesInternal.register(AEKeyType.items());
-            AEKeyTypesInternal.register(AEKeyType.fluids());
-            keyTypes.freeze();
-        }
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
     private static final AEItemKey PATTERN = AEItemKey.of(Items.PAPER);
     private static final AEKey IRON = AEItemKey.of(Items.IRON_INGOT);
     private static final AEKey COPPER = AEItemKey.of(Items.COPPER_INGOT);
     private static final AEKey WATER = AEFluidKey.of(Fluids.WATER);
     private static final AEKey OUTPUT = AEItemKey.of(Items.DIAMOND);
-    private static final ResourceLocation RECIPE = ResourceLocation.parse("test:recipe");
+    private static final Identifier RECIPE = Identifier.parse("test:recipe");
     private static final UUID FIRST = UUID.randomUUID(), SECOND = UUID.randomUUID();
     private static final RegistryAccess REGISTRIES = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-
-    @BeforeAll static void bindMissingContentMarkerForVanillaSerialization() throws Exception {
-        // JUnit does not run AE2's deferred item registration. Bind only its codec sentinel to an
-        // existing vanilla item; the real GenericStack/item/fluid codecs still perform the round trip.
-        var marker = appeng.core.definitions.AEItems.MISSING_CONTENT;
-        Field item = appeng.core.definitions.ItemDefinition.class.getDeclaredField("item");
-        item.setAccessible(true);
-        item.set(marker, net.neoforged.neoforge.registries.DeferredItem.createItem(
-                ResourceLocation.withDefaultNamespace("barrier")));
-    }
 
     private static MatterPatternBuffer buffer() throws Exception {
         var field = Unsafe.class.getDeclaredField("theUnsafe");
@@ -224,7 +199,7 @@ class MatterPatternBufferCancellationTest {
         queue(buffer, null, Map.of(IRON, 100L));
         var saved = new CompoundTag();
         buffer.save(saved, REGISTRIES);
-        saved.getCompound("fabrication_pattern_buffer").putInt("version", 1);
+        saved.getCompoundOrEmpty("fabrication_pattern_buffer").putInt("version", 1);
         var loaded = buffer();
         loaded.load(saved, REGISTRIES);
         assertFalse(loaded.isUnavailable());

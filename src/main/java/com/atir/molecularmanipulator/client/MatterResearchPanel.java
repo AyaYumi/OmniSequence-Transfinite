@@ -7,7 +7,6 @@ import com.atir.molecularmanipulator.menu.MatterFabricationMenu;
 import com.atir.molecularmanipulator.research.MatterResearchApi;
 import com.atir.molecularmanipulator.research.MatterResearchRecipe;
 import com.atir.molecularmanipulator.research.ResearchBatch;
-import net.minecraft.client.gui.screens.Screen;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -25,16 +24,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import com.atir.molecularmanipulator.crafting.MatterRecipeIndex;
 import com.atir.molecularmanipulator.client.gui.theme.OsqScrollList;
-import org.joml.Vector3f;
 
 /** Independently scrolling research navigation and material/unlock/order details. */
 final class MatterResearchPanel {
@@ -50,7 +48,7 @@ final class MatterResearchPanel {
     private final List<Button> rows = new ArrayList<>();
     private final Button action, order, bookmark, orderDetails, stop, unlocks;
     private List<RecipeHolder<MatterResearchRecipe>> definitions = List.of();
-    private final Map<ResourceLocation, RecipeHolder<MatterResearchRecipe>> definitionsById = new HashMap<>();
+    private final Map<Identifier, RecipeHolder<MatterResearchRecipe>> definitionsById = new HashMap<>();
     private RecipeHolder<MatterResearchRecipe> selectedDefinition;
     private Set<String> completed = Set.of();
     private JsonObject tasks = new JsonObject(), preparations = new JsonObject();
@@ -64,15 +62,15 @@ final class MatterResearchPanel {
     private boolean showOrderDetails;
     private boolean showUnlocks;
     private MatterRecipeIndex unlockIndex;
-    private ResourceLocation unlockSelection;
+    private Identifier unlockSelection;
     private List<MatterResearchUnlocks.Entry> unlockEntries = List.of();
     private String lastState = "";
-    private final Map<ResourceLocation, MatterResearchRecipe> taskTerms = new HashMap<>();
-    private final Map<ResourceLocation, String> termSources = new HashMap<>();
+    private final Map<Identifier, MatterResearchRecipe> taskTerms = new HashMap<>();
+    private final Map<Identifier, String> termSources = new HashMap<>();
     private MatterResearchRecipe costDefinition;
     private int costFirst, costLast;
     private List<MatterResearchRecipe.Cost> cachedCosts = List.of();
-    private ResourceLocation selected;
+    private Identifier selected;
     private int projectScroll;
     private double scroll;
     private int contentRows;
@@ -96,12 +94,12 @@ final class MatterResearchPanel {
                 || e.x>=204 && e.y>=156 && e.y<220
                         && !"text".equals(e.type) && !"card".equals(e.kind));
         for(int i=0;i<ROWS;i++){final int row=i;
-            var button=ui.button("proj"+i,left,top,null,()->{int position=firstProject()+row;if(position<definitions.size()){selected=definitions.get(position).id();scroll=0;update(true);}});
+            var button=ui.button("proj"+i,left,top,null,()->{int position=firstProject()+row;if(position<definitions.size()){selected=definitions.get(position).id().identifier();scroll=0;update(true);}});
             rows.add(button);add.accept(button);
-            ui.state(button,()->firstProject()+row<definitions.size()&&definitions.get(firstProject()+row).id().equals(selected)?"active":"normal");
+            ui.state(button,()->firstProject()+row<definitions.size()&&definitions.get(firstProject()+row).id().identifier().equals(selected)?"active":"normal");
         }
         action=ui.button("pause",left,top,null,()->{if(selected!=null)menu.toggleResearch(selected.toString());});
-        order=ui.button("order",left,top,null,()->{if(selected!=null){if(preparations.has(selected.toString()))menu.stopResearchPreparation(selected.toString());else menu.requestResearchOrder(selected.toString(),Screen.hasShiftDown());showOrderDetails=false;showUnlocks=false;scroll=0;update(visible);}});
+        order=ui.button("order",left,top,null,()->{if(selected!=null){if(preparations.has(selected.toString()))menu.stopResearchPreparation(selected.toString());else menu.requestResearchOrder(selected.toString(),Minecraft.getInstance().hasShiftDown());showOrderDetails=false;showUnlocks=false;scroll=0;update(visible);}});
         orderDetails=ui.button("detail",left,top,null,()->{showOrderDetails=!showOrderDetails;showUnlocks=false;scroll=0;update(visible);});
         orderDetails.setTooltip(Tooltip.create(text("order_details_hint")));
         bookmark=ui.button("jei",left,top,()->text("bookmark_hint"),this::bookmarkSelected);
@@ -166,9 +164,9 @@ final class MatterResearchPanel {
             var allTerms = new JsonObject();
             tasks.entrySet().forEach(entry -> allTerms.add(entry.getKey(), entry.getValue()));
             preparations.entrySet().forEach(entry -> allTerms.add(entry.getKey(), entry.getValue()));
-            var retained = new HashSet<ResourceLocation>();
+            var retained = new HashSet<Identifier>();
             if (level != null) allTerms.entrySet().forEach(entry -> {
-                var id = ResourceLocation.parse(entry.getKey());
+                var id = Identifier.parse(entry.getKey());
                 retained.add(id);
                 String source = entry.getValue().getAsJsonObject().get("terms").toString();
                 if (!source.equals(termSources.get(id))) MatterResearchRecipe.CODEC.codec()
@@ -232,17 +230,17 @@ final class MatterResearchPanel {
                     && prerequisitesMet(holder.value())
                     && (task != null && !paused || menu.formed && !menu.dismantling
                         && liveForSelected() && live.get("online").getAsBoolean() && live.has("affordable") && live.get("affordable").getAsBoolean());
-            order.setMessage(text(preparing ? "stop_current" : task!=null ? "research_locked" : Screen.hasShiftDown() ? "order_max" : "order"));
-            order.setTooltip(Tooltip.create(text(preparing?"stop_current_hint":task!=null?"research_locked_hint":Screen.hasShiftDown()?"order_max_hint":"order_hint")));
+            order.setMessage(text(preparing ? "stop_current" : task!=null ? "research_locked" : Minecraft.getInstance().hasShiftDown() ? "order_max" : "order"));
+            order.setTooltip(Tooltip.create(text(preparing?"stop_current_hint":task!=null?"research_locked_hint":Minecraft.getInstance().hasShiftDown()?"order_max_hint":"order_hint")));
             order.active = task==null && (preparing || !maxed && prerequisitesMet(holder.value()) && liveForSelected());
         }
     }
 
-    void drawBackground(GuiGraphics graphics, int x, int y) {
+    void drawBackground(GuiGraphicsExtractor graphics, int x, int y) {
         if(visible)ui.background(graphics,font,x,y);
     }
 
-    void drawForeground(GuiGraphics graphics) {
+    void drawForeground(GuiGraphicsExtractor graphics) {
         if(!visible)return;quantityTooltips.clear();ui.foreground(graphics,font);
         drawProjectScrollbar(graphics);
         var holder=selected();if(holder==null)return;
@@ -252,7 +250,7 @@ final class MatterResearchPanel {
         int count=count(holder),max=definition.depths().size();
         int first=task!=null&&task.has("first_round")?task.get("first_round").getAsInt():prep!=null?prep.get("first_round").getAsInt():Math.min(count+1,max);
         int round=task!=null?task.get("round").getAsInt():prep!=null?prep.get("round").getAsInt():Math.min(count+1,max);
-        boolean batch=prep!=null||task!=null&&task.has("ordered")&&task.get("ordered").getAsBoolean()||task==null&&Screen.hasShiftDown();
+        boolean batch=prep!=null||task!=null&&task.has("ordered")&&task.get("ordered").getAsBoolean()||task==null&&Minecraft.getInstance().hasShiftDown();
         if(batch&&task==null&&prep==null)round=max;
         List<MatterResearchRecipe.Cost> costs;boolean costOverflow=false;
         try{costs=count>=max&&task==null?List.of():batch?batchCosts(definition,first,round):definition.costsFor(round);}
@@ -279,8 +277,11 @@ final class MatterResearchPanel {
             }
             // The visual prefix must never shift indices into server-synced material quantities.
             int costIndex=i-prerequisites.size();
-            var cost=costs.get(costIndex);var items=cost.ingredient().getItems();if(items.length==0)continue;
-            var stack=items[0];ui.slotBackground(graphics,212,y);graphics.renderItem(stack,213,y+1);ui.centeredText(graphics,stack.getHoverName(),235,y+9,143,ui.palette.ink);
+            var cost = costs.get(costIndex);
+            var stack = cost.ingredient().items().findFirst()
+                    .map(item -> item.value().getDefaultInstance()).orElse(ItemStack.EMPTY);
+            if (stack.isEmpty()) continue;
+            ui.slotBackground(graphics,212,y);graphics.item(stack,213,y+1);ui.centeredText(graphics,stack.getHoverName(),235,y+9,143,ui.palette.ink);
             long paid=task!=null&&task.has("paid")&&costIndex<task.getAsJsonArray("paid").size()?task.getAsJsonArray("paid").get(costIndex).getAsLong():0;
             String availableField=batch&&live.has("batch_available")?"batch_available":"available";
             long available=liveForSelected()&&live.has(availableField)&&costIndex<live.getAsJsonArray(availableField).size()?live.getAsJsonArray(availableField).get(costIndex).getAsLong():0;
@@ -293,7 +294,7 @@ final class MatterResearchPanel {
         drawScrollbar(graphics);
     }
 
-    private void drawOrderDetails(GuiGraphics graphics) {
+    private void drawOrderDetails(GuiGraphicsExtractor graphics) {
         int missingCount=orders.missingCount();
         ui.smallText(graphics,Component.translatable("gui.molecularmanipulator.research.order_missing_count",missingCount),213,151,98,
                 missingCount>0?ui.palette.warn:ui.palette.ink3);
@@ -313,7 +314,7 @@ final class MatterResearchPanel {
         if(orders.entries().isEmpty())ui.centeredText(graphics,text("order_empty"),213,210,170,ui.palette.ink3);
     }
 
-    private void drawUnlocks(GuiGraphics graphics) {
+    private void drawUnlocks(GuiGraphicsExtractor graphics) {
         contentRows=unlockEntries.size();
         scroll=OsqScrollList.clamp(scroll,contentRows,SCROLL_HEIGHT,ROW_HEIGHT);
         int first=(int)scroll/ROW_HEIGHT;
@@ -323,7 +324,7 @@ final class MatterResearchPanel {
                 var entry=unlockEntries.get(i);int y=173+(i-first)*ROW_HEIGHT;
                 if(!entry.outputs().isEmpty()) {
                     ui.slotBackground(graphics,212,y);
-                    appeng.api.client.AEKeyRendering.drawInGui(Minecraft.getInstance(),graphics,213,y+1,entry.outputs().getFirst().what());
+                    appeng.client.api.AEKeyRendering.drawInGui(Minecraft.getInstance(),graphics,213,y+1,entry.outputs().getFirst().what());
                 }
                 ui.centeredText(graphics,entry.title(),235,y+9,143,ui.palette.ink);
                 ui.centeredText(graphics,entry.summary(),235,y+21,143,ui.palette.ink);
@@ -337,7 +338,7 @@ final class MatterResearchPanel {
 
     private int firstProject() {return projectScroll/PROJECT_ROW_HEIGHT;}
 
-    private void drawProjectScrollbar(GuiGraphics graphics) {
+    private void drawProjectScrollbar(GuiGraphicsExtractor graphics) {
         int height=PROJECT_BOTTOM-PROJECT_TOP;
         int max=OsqScrollList.maxScroll(definitions.size(),height,PROJECT_ROW_HEIGHT);
         if(max<=0)return;
@@ -347,30 +348,25 @@ final class MatterResearchPanel {
         graphics.fill(187,y,189,y+thumb,ui.palette.acc);
     }
 
-    private void drawOrderRow(GuiGraphics graphics, GenericStack stack, Component amount, int visibleRow, boolean missing) {
+    private void drawOrderRow(GuiGraphicsExtractor graphics, GenericStack stack, Component amount, int visibleRow, boolean missing) {
         int x=missing?221:213,y=173+visibleRow*ROW_HEIGHT;
         ui.slotBackground(graphics,x-1,y);
-        appeng.api.client.AEKeyRendering.drawInGui(Minecraft.getInstance(),graphics,x,y+1,stack.what());
+        appeng.client.api.AEKeyRendering.drawInGui(Minecraft.getInstance(),graphics,x,y+1,stack.what());
         ui.centeredText(graphics,stack.what().getDisplayName(),x+22,y+9,378-x-22,ui.palette.ink);
         ui.centeredText(graphics,amount,x+22,y+21,378-x-22,ui.palette.ink);
         quantityTooltips.add(new QuantityTooltip(x-1,y,379-x,ROW_HEIGHT,stack,
                 List.of(stack.what().getDisplayName(),quantity(missing?"remaining":"required",stack.amount()),amount)));
     }
 
-    private void beginList(GuiGraphics graphics) {
+    private void beginList(GuiGraphicsExtractor graphics) {
         // Capture the actual rendered position after this view clamps a shortened list.
         renderedSelection=selection();
-        // GuiGraphics scissors are screen-space; flush before/after so batched text keeps this clip.
-        graphics.flush();
-        var matrix=graphics.pose().last().pose();
-        var a=matrix.transformPosition(new Vector3f(211,SCROLL_TOP,0));
-        var b=matrix.transformPosition(new Vector3f(379,SCROLL_BOTTOM,0));
-        graphics.enableScissor((int)Math.floor(a.x),(int)Math.floor(a.y),(int)Math.ceil(b.x),(int)Math.ceil(b.y));
+        graphics.enableScissor(211, SCROLL_TOP, 379, SCROLL_BOTTOM);
     }
 
-    private static void endList(GuiGraphics graphics) { graphics.flush();graphics.disableScissor(); }
+    private static void endList(GuiGraphicsExtractor graphics) { graphics.disableScissor(); }
 
-    private void drawScrollbar(GuiGraphics graphics) {
+    private void drawScrollbar(GuiGraphicsExtractor graphics) {
         int max=OsqScrollList.maxScroll(contentRows,SCROLL_HEIGHT,ROW_HEIGHT);
         if(max<=0)return;
         int height=Math.max(8,SCROLL_HEIGHT*OsqScrollList.visibleRows(SCROLL_HEIGHT,ROW_HEIGHT)/contentRows);
@@ -398,7 +394,7 @@ final class MatterResearchPanel {
         int completedCount = count(holder);
         if (!next && completedCount == 0) return text("no_benefit").getString();
         var depths = holder.value().depths();
-        int target = next && Screen.hasShiftDown() ? depths.size() - 1 : next ? completedCount : completedCount - 1;
+        int target = next && Minecraft.getInstance().hasShiftDown() ? depths.size() - 1 : next ? completedCount : completedCount - 1;
         var depth = depths.get(Math.clamp(target, 0, depths.size() - 1));
         return (depth.processingTicks() > 0 ? quantity("ticks", depth.processingTicks())
                 : quantity("speed", depth.speedMultiplier())).getString();
@@ -408,12 +404,12 @@ final class MatterResearchPanel {
         if (definitions != source) {
             definitions = source;
             definitionsById.clear();
-            for (var holder : definitions) definitionsById.putIfAbsent(holder.id(), holder);
+            for (var holder : definitions) definitionsById.putIfAbsent(holder.id().identifier(), holder);
         }
         selectedDefinition = definitionsById.get(selected);
         if (selectedDefinition == null) {
             selectedDefinition = definitions.isEmpty() ? null : definitions.getFirst();
-            selected = selectedDefinition == null ? null : selectedDefinition.id();
+            selected = selectedDefinition == null ? null : selectedDefinition.id().identifier();
             scroll = 0;
         }
     }
@@ -439,7 +435,7 @@ final class MatterResearchPanel {
                 }
                 parsed.add(new MatterResearchOrders.Entry(target.get(), entry.get("queued").getAsLong(),
                         entry.get("active").getAsLong(), entry.get("status").getAsString(), missing,
-                        entry.has("owner") ? ResourceLocation.tryParse(entry.get("owner").getAsString()) : null));
+                        entry.has("owner") ? Identifier.tryParse(entry.get("owner").getAsString()) : null));
             }
         }
         allOrderEntries = List.copyOf(parsed);
@@ -454,20 +450,19 @@ final class MatterResearchPanel {
         int round = Math.min(completedCount + 1, holder.value().depths().size());
         List<ItemStack> stacks = new ArrayList<>();
         for (var cost : holder.value().costsFor(round)) {
-            var examples = cost.ingredient().getItems();
-            if (examples.length > 0) stacks.add(examples[0]);
+            cost.ingredient().items().findFirst().map(item -> item.value().getDefaultInstance()).ifPresent(stacks::add);
         }
         ResearchJeiBookmarks.addItems(stacks);
     }
-    private JsonObject preparation(RecipeHolder<MatterResearchRecipe> holder) {return preparations.getAsJsonObject(holder.id().toString());}
-    private JsonObject task(RecipeHolder<MatterResearchRecipe> holder) { return tasks.getAsJsonObject(holder.id().toString()); }
+    private JsonObject preparation(RecipeHolder<MatterResearchRecipe> holder) {return preparations.getAsJsonObject(holder.id().identifier().toString());}
+    private JsonObject task(RecipeHolder<MatterResearchRecipe> holder) { return tasks.getAsJsonObject(holder.id().identifier().toString()); }
     private MatterResearchRecipe terms(RecipeHolder<MatterResearchRecipe> holder, JsonObject task) {
         if (task == null) return holder.value();
-        return taskTerms.getOrDefault(holder.id(), holder.value());
+        return taskTerms.getOrDefault(holder.id().identifier(), holder.value());
     }
 
-    record Selection(ResourceLocation id, int projectScroll, double scroll, boolean unlocks, boolean orders) {
-        Selection(ResourceLocation id,int projectScroll,double scroll) {this(id,projectScroll,scroll,false,false);}
+    record Selection(Identifier id, int projectScroll, double scroll, boolean unlocks, boolean orders) {
+        Selection(Identifier id,int projectScroll,double scroll) {this(id,projectScroll,scroll,false,false);}
     }
     Selection selection() { return new Selection(selected, projectScroll, scroll, showUnlocks, showOrderDetails); }
     void restoreSelection(Selection selection) {
@@ -481,15 +476,15 @@ final class MatterResearchPanel {
         if(preparation(holder)!=null)return text("preparing");
         if (count(holder) >= holder.value().depths().size()) return text("maxed");
         if (!prerequisitesMet(holder.value())) return text("prerequisite");
-        if (holder.id().equals(selected) && liveForSelected()) {
+        if (holder.id().identifier().equals(selected) && liveForSelected()) {
             if (live.has("error")) return text(live.get("error").getAsString());
             if (!live.get("online").getAsBoolean()) return text("network");
             if (live.has("affordable") && !live.get("affordable").getAsBoolean()) return text("insufficient");
         }
         return text(count(holder) > 0 ? "ready_depth" : "not_started");
     }
-    private int count(RecipeHolder<MatterResearchRecipe> holder) { return count(holder.id()); }
-    private int count(ResourceLocation id) {
+    private int count(RecipeHolder<MatterResearchRecipe> holder) { return count(holder.id().identifier()); }
+    private int count(Identifier id) {
         return counts.has(id.toString()) ? counts.get(id.toString()).getAsInt()
                 : completed.contains(id.toString()) ? 1 : 0;
     }
@@ -503,7 +498,7 @@ final class MatterResearchPanel {
         }
         return result;
     }
-    record Prerequisite(ResourceLocation id,String title,int completed,int required,boolean available) {
+    record Prerequisite(Identifier id,String title,int completed,int required,boolean available) {
         boolean met() { return available && completed>=required; }
         Component name() { return available?Component.translatable(title):Component.literal(id.toString()); }
         Component progress() {

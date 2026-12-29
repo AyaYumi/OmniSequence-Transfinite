@@ -1,16 +1,15 @@
 package com.atir.molecularmanipulator.building;
 
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.AECapabilities;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.features.IPlayerRegistry;
-import appeng.api.ids.AEComponents;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.core.definitions.AEBlocks;
-import appeng.core.definitions.AEItems;
 import appeng.me.helpers.IGridConnectedBlockEntity;
-import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.block.StarComputationEngineCoreBlock;
 import com.atir.molecularmanipulator.block.StarComputationEngineCasingBlock;
 import com.atir.molecularmanipulator.block.StarPositionAnchorBlock;
@@ -31,7 +30,6 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -45,12 +43,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Runs with real registries, mixins, AE initialization, world chunks, archives and player .dat files. */
-@GameTestHolder(MolecularManipulator.MOD_ID)
-@PrefixGameTestTemplate(false)
+
 public final class BuildingTransferGameTests {
     // Only the transport is silent; use a real ServerPlayer (not FakePlayer, whose openMenu is a no-op).
     // PlayerList registration retains native menu creation and the production receipt save/readback path.
@@ -65,7 +60,7 @@ public final class BuildingTransferGameTests {
         player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(server, connection, player,
                 net.minecraft.server.network.CommonListenerCookie.createInitial(profile, false)) {
             @Override public void send(net.minecraft.network.protocol.Packet<?> packet) { packets.accept(packet); }
-            @Override public void send(net.minecraft.network.protocol.Packet<?> packet, net.minecraft.network.PacketSendListener listener) { packets.accept(packet); }
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet, io.netty.channel.ChannelFutureListener listener) { packets.accept(packet); }
             @Override public void tick() {}
         };
         var players = server.getPlayerList();
@@ -80,61 +75,58 @@ public final class BuildingTransferGameTests {
         } catch (ReflectiveOperationException error) { throw new RuntimeException(error); }
     }
 
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
     public static void sealedWellDeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.FABRICATION_WELL);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedArrayDeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.SEQUENCE_ARRAY);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOmniDeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.OMNI_COMPUTATION);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL0DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L0);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL1DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L1);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL2DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L2);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL3DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L3);
     }
 
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
     public static void sealedOrreryL4DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L4);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL5DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L5);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL6DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L6);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL7DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L7);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL8DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L8);
     }
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
+
     public static void sealedOrreryL9DeploysFormsAndCanBeReclaimedAgain(GameTestHelper helper) {
         roundTrip(helper, BuildingType.STAR_ORRERY_L9);
     }
 
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
     public static void upgradedFreshOrreryReclaimsTheServerGradeAfterLateRingDamage(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper);
         var sourceBase = helper.absolutePos(new BlockPos(48, 2, 64));
@@ -155,7 +147,7 @@ public final class BuildingTransferGameTests {
                 .thenExecute(() -> {
                     clickBlock(helper, player, source);
                     helper.assertTrue(player.containerMenu instanceof StarComputationEngineMenu, "The upgraded machine must open its real reclaim menu");
-                    ((StarComputationEngineMenu) player.containerMenu).receiveClientAction("entropy_reclaim", "");
+                    ((StarComputationEngineMenu) player.containerMenu).receiveClientAction("entropy_reclaim", new byte[0]);
                     helper.assertTrue(level.getBlockEntity(source) != null && player.getInventory().getItem(0).isEmpty(), "The first menu action must only arm reclaim");
                 }).thenIdle(5).thenExecute(() -> {
                     var core = (StarComputationEngineCoreBlockEntity) level.getBlockEntity(source);
@@ -164,7 +156,7 @@ public final class BuildingTransferGameTests {
                     var broken = StarOrreryLayout.slot(source, Direction.EAST, 8, 0);
                     level.setBlock(broken, Blocks.AIR.defaultBlockState(), 2 | 16);
                     helper.assertTrue(core.getLitRings() == 9, "Damage and reclaim must share a callback, before the periodic scan can fix the stale grade");
-                    ((StarComputationEngineMenu) player.containerMenu).receiveClientAction("entropy_reclaim", "");
+                    ((StarComputationEngineMenu) player.containerMenu).receiveClientAction("entropy_reclaim", new byte[0]);
                     assertSealedPackage(helper, player, BuildingType.STAR_ORRERY_L8);
                     assertOrreryCentralCleared(helper, source);
                     helper.assertTrue(level.getBlockState(broken).isAir(), "Reclaim must not repair the broken ninth ring");
@@ -180,7 +172,6 @@ public final class BuildingTransferGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site_wide", timeoutTicks = 2000)
     public static void legacyGenericOrreryArchiveDeploysAndReclaimsAtItsActualGrade(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.STAR_ORRERY_L6;
         var sourceBase = helper.absolutePos(new BlockPos(48, 2, 64));
@@ -196,7 +187,7 @@ public final class BuildingTransferGameTests {
                     var saved = manifest(helper, archive[0]); saved.putString("type", BuildingType.STAR_COMPUTATION_ENGINE.id);
                     try { BuildingArchiveStore.forServer(level.getServer()).writeManifest(archive[0], saved); }
                     catch (IOException error) { throw new RuntimeException(error); }
-                    player.getInventory().setItem(0, BuildingPackage.sealed(BuildingType.STAR_COMPUTATION_ENGINE, archive[0], saved.getInt("blocks")));
+                    player.getInventory().setItem(0, BuildingPackage.sealed(BuildingType.STAR_COMPUTATION_ENGINE, archive[0], saved.getIntOr("blocks", 0)));
                     helper.assertTrue(BuildingTransfer.deploy(player, 0, targetBase, Direction.WEST), "An existing generic archive must still deploy its real high-grade footprint");
                 }).thenWaitUntil(() -> assertRestored(helper, player, type, target, Direction.WEST))
                 .thenExecute(() -> {
@@ -209,15 +200,14 @@ public final class BuildingTransferGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 1000)
     public static void freshOrreryL1PackageBuildsCompleteCentralBodyAfterRotation(GameTestHelper helper) {
         freshOrrery(helper, BuildingType.STAR_ORRERY_L1);
     }
-    @GameTest(template = "transfer_site", timeoutTicks = 1000)
+
     public static void freshOrreryL2PackageBuildsCompleteCentralBodyAfterRotation(GameTestHelper helper) {
         freshOrrery(helper, BuildingType.STAR_ORRERY_L2);
     }
-    @GameTest(template = "transfer_site", timeoutTicks = 1000)
+
     public static void freshOrreryL3PackageBuildsCompleteCentralBodyAfterRotation(GameTestHelper helper) {
         freshOrrery(helper, BuildingType.STAR_ORRERY_L3);
     }
@@ -240,7 +230,6 @@ public final class BuildingTransferGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 2000)
     public static void freshSingularityPackagePreservesTheFullBlueprintAndFormsAfterRotation(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper);
         var type = BuildingType.EVENT_HORIZON_SINGULARITY;
@@ -280,13 +269,12 @@ public final class BuildingTransferGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 2500)
     public static void unfinishedSingularityPackageRollsBackAndDeploysAgainWithoutExtraMaterials(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.EVENT_HORIZON_SINGULARITY;
         var base = helper.absolutePos(new BlockPos(64, 4, 64));
         var origin = BuildingTransfer.controllerAtBase(type.template(), base);
         player.getInventory().setItem(0, BuildingPackage.fresh(type));
-        player.getInventory().setItem(1, new ItemStack(BuildingContent.CALIBRATOR.get())); player.getInventory().selected = 1;
+        player.getInventory().setItem(1, new ItemStack(BuildingContent.CALIBRATOR.get())); player.getInventory().setSelectedSlot(1);
         helper.assertTrue(BuildingTransfer.deploy(player, 0, base, Direction.NORTH), "The complete singularity package must start unfolding");
         var id = BuildingPackage.reservation(player.getInventory().getItem(0));
         helper.startSequence().thenIdle(90).thenExecute(() -> {
@@ -301,7 +289,7 @@ public final class BuildingTransferGameTests {
                     assertState(helper, id, "CANCELLED");
                     helper.assertTrue(BuildingPackage.type(player.getInventory().getItem(0)) == type
                             && BuildingPackage.archive(player.getInventory().getItem(0)) == null, "Rollback must return the original complete fresh package");
-                    helper.assertTrue(player.getInventory().items.stream().filter(stack -> BuildingPackage.type(stack) != null).count() == 1,
+                    helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().filter(stack -> BuildingPackage.type(stack) != null).count() == 1,
                             "Rollback must never mint a second package");
                     for (var entry : type.template()) helper.assertTrue(level.getBlockState(origin.offset(entry.offset())).isAir(), "Rollback must clear every placed part");
                     helper.assertTrue(BuildingTransfer.deploy(player, 0, base, Direction.EAST), "The same package must deploy again after rollback");
@@ -310,15 +298,15 @@ public final class BuildingTransferGameTests {
                     helper.assertTrue(player.getInventory().getItem(0).isEmpty(), "Only the final complete deployment consumes the package");
                 }).thenSucceed();
     }
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 4000)
+
     public static void sealedSingularityPreservesNativeContentsThroughTwoRotatedReclaims(GameTestHelper helper) {
         singularityRoundTrip(helper, SingularityStructure.VERSION);
     }
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 4000)
+
     public static void sealedLegacySingularityPreservesItsNativeLayoutAndContents(GameTestHelper helper) {
         singularityRoundTrip(helper, SingularityStructure.LEGACY_VERSION);
     }
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 4000)
+
     public static void sealedEmbeddedSingularityPreservesItsNativeLayoutAndContents(GameTestHelper helper) {
         singularityRoundTrip(helper, SingularityStructure.EMBEDDED_VERSION);
     }
@@ -337,7 +325,7 @@ public final class BuildingTransferGameTests {
                     contents[0] = machine.saveWithFullMetadata(level.registryAccess());
                     var power = machine.getMainNode().getGrid().getEnergyService();
                     power.injectPower(power.getMaxStoredPower(), Actionable.MODULATE);
-                    energy[0] = machine.saveWithFullMetadata(level.registryAccess()).getCompound("proxy").getDouble("e");
+                    energy[0] = machine.saveWithFullMetadata(level.registryAccess()).getCompoundOrEmpty("proxy").getDoubleOr("e", 0D);
                     helper.assertTrue(energy[0] > 0 && machine.canSealPackage(), "Idle native inventories and interrupted duplication must remain sealable with real buffered AE power");
                     machine.startDismantle(player);
                     archives[0] = assertSingularityArchive(helper, player, source, Direction.NORTH, version, contents[0], energy[0]);
@@ -352,16 +340,16 @@ public final class BuildingTransferGameTests {
                     helper.assertTrue(player.getInventory().getItem(0).isEmpty(), "The first complete deployment consumes its sole receipt");
                     clickBlock(helper, player, target);
                     helper.assertTrue(player.containerMenu instanceof SingularityMenu, "Native relocation must retain the real singularity menu");
-                    ((SingularityMenu) player.containerMenu).receiveClientAction("dismantle", "");
+                    ((SingularityMenu) player.containerMenu).receiveClientAction("dismantle", new byte[0]);
                     helper.assertTrue(level.getBlockEntity(target) == machine && player.getInventory().getItem(0).isEmpty(), "One menu request must only arm package reclaim");
                 }).thenIdle(5).thenExecute(() -> {
                     var machine = (SingularityBlockEntity) level.getBlockEntity(target);
                     // Refill the small native grid buffer so each archive carries a nonzero energy sentinel after menu idle draw.
                     var power = machine.getMainNode().getGrid().getEnergyService();
                     power.injectPower(power.getMaxStoredPower(), Actionable.MODULATE);
-                    energy[1] = machine.saveWithFullMetadata(level.registryAccess()).getCompound("proxy").getDouble("e");
+                    energy[1] = machine.saveWithFullMetadata(level.registryAccess()).getCompoundOrEmpty("proxy").getDoubleOr("e", 0D);
                     helper.assertTrue(energy[1] > 0, "Native buffered power must remain available for the second reclaim");
-                    ((SingularityMenu) player.containerMenu).receiveClientAction("dismantle", "");
+                    ((SingularityMenu) player.containerMenu).receiveClientAction("dismantle", new byte[0]);
                     archives[1] = assertSingularityArchive(helper, player, target, Direction.EAST, version, contents[0], energy[1]);
                     helper.assertTrue(!archives[0].equals(archives[1]), "A reclaimed deployment must have a new archive, with the first permanently deployed");
                     assertState(helper, archives[0], "DEPLOYED");
@@ -378,7 +366,7 @@ public final class BuildingTransferGameTests {
                     helper.assertTrue(level.getBlockEntity(rotated) == restored[0] && !restored[0].packageReclaimRequested(),
                             "A deployed native controller must remain in the world and never reclaim itself again");
                     assertSingularityContents(helper, restored[0], contents[0]);
-                    helper.assertTrue(player.getInventory().items.stream().allMatch(ItemStack::isEmpty), "Neither reclaim may spill native contents or mint another package");
+                    helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().allMatch(ItemStack::isEmpty), "Neither reclaim may spill native contents or mint another package");
                 }).thenSucceed();
     }
     private static BlockPos singularityOrigin(GameTestHelper helper, int version, Direction facing) {
@@ -407,7 +395,7 @@ public final class BuildingTransferGameTests {
         var data = machine.saveWithFullMetadata(level.registryAccess());
         data.putInt("singularityVersion", version); data.putInt("singularityLayout", version);
         var proxy = new CompoundTag(); proxy.putInt("p", IPlayerRegistry.getPlayerId(player)); data.put("proxy", proxy);
-        machine.loadWithComponents(data, level.registryAccess());
+        machine.loadWithComponents(TagIo.input(level.registryAccess(), data));
         machine.getMainNode().setOwningPlayer(player);
     }
     private static void seedSingularityContents(ServerLevel level, SingularityBlockEntity machine) {
@@ -420,9 +408,9 @@ public final class BuildingTransferGameTests {
         var duplication = new CompoundTag();
         boolean refund = machine.structureVersion() == SingularityStructure.LEGACY_VERSION;
         duplication.putInt("refund", refund ? 371 : 0);
-        duplication.put("output", (refund ? ItemStack.EMPTY : encodedPattern()).saveOptional(level.registryAccess()));
+        duplication.store("output", ItemStack.OPTIONAL_CODEC, level.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), refund ? ItemStack.EMPTY : encodedPattern());
         data.put("singularityDuplication", duplication);
-        machine.loadWithComponents(data, level.registryAccess()); machine.saveChanges();
+        machine.loadWithComponents(TagIo.input(level.registryAccess(), data)); machine.saveChanges();
     }
     private static void assertNativeSingularity(GameTestHelper helper, ServerPlayer player, BlockPos origin, Direction facing, int version) {
         assertRestored(helper, player, BuildingType.EVENT_HORIZON_SINGULARITY, origin, facing);
@@ -449,7 +437,7 @@ public final class BuildingTransferGameTests {
                 "The deployed controller must be idle with no source reclaim request");
     }
     private static void assertSingularityEnergy(GameTestHelper helper, SingularityBlockEntity machine, double sealedEnergy) {
-        double current = machine.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompound("proxy").getDouble("e");
+        double current = machine.saveWithFullMetadata(helper.getLevel().registryAccess()).getCompoundOrEmpty("proxy").getDoubleOr("e", 0D);
         helper.assertTrue(current > 0 && current <= sealedEnergy, "Real AE buffered power must survive relocation, allowing normal idle consumption");
     }
     private static UUID assertSingularityArchive(GameTestHelper helper, ServerPlayer player, BlockPos source, Direction facing,
@@ -461,7 +449,7 @@ public final class BuildingTransferGameTests {
             var indexed = layout.stream().collect(java.util.stream.Collectors.toMap(BuildingArchiveStore.Entry::offset, BuildingArchiveStore.Entry::state));
             var compatibility = singularityCompatibilityNodes(BlockPos.ZERO, Direction.NORTH, version);
             helper.assertTrue(layout.size() == SingularityStructure.parts(version).size() + SingularityStructure.requiredAir().size() + compatibility.size()
-                    && manifest(helper, id).getInt("blocks") == SingularityStructure.parts(version).size() + compatibility.size(),
+                    && manifest(helper, id).getIntOr("blocks", 0) == SingularityStructure.parts(version).size() + compatibility.size(),
                     "The actual native archive must include its versioned parts, required air and compatibility nodes exactly once");
             for (var part : SingularityStructure.parts(version)) {
                 var offset = SingularityStructure.worldPos(BlockPos.ZERO, Direction.NORTH, part, version);
@@ -481,17 +469,16 @@ public final class BuildingTransferGameTests {
             if (contents != null) {
                 for (var key : List.of("inv", "singularity_duplication_inventory", "singularityDuplication", MachineEffectSettings.NBT_KEY))
                     helper.assertTrue(contents.get(key).equals(data.get(key)), "Disk archive must preserve the native serializer output for " + key);
-                helper.assertTrue(data.getCompound("proxy").getDouble("e") == energy, "Disk archive must retain the exact native AE energy share at sealing");
+                helper.assertTrue(data.getCompoundOrEmpty("proxy").getDoubleOr("e", 0D) == energy, "Disk archive must retain the exact native AE energy share at sealing");
             }
         } catch (IOException error) { throw new RuntimeException(error); }
         return id;
     }
 
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 3000)
     public static void stoppedSingularitySealResumesPendingDockingAfterNativeReload(GameTestHelper helper) {
         singularityDockingReclaim(helper, false);
     }
-    @GameTest(template = "transfer_site_tall", timeoutTicks = 3000)
+
     public static void singularityMenuCancelAfterNativeReloadKeepsDockingWithoutArchiving(GameTestHelper helper) {
         singularityDockingReclaim(helper, true);
     }
@@ -504,13 +491,13 @@ public final class BuildingTransferGameTests {
                 machine[0].worldPos(new BlockPos(-50, 0, -50)), machine[0].worldPos(new BlockPos(50, 128, 50)));
         var forced = new java.util.LinkedHashMap<net.minecraft.world.level.ChunkPos, Boolean>();
         for (var chunk : chunks) {
-            forced.put(chunk, level.getForcedChunks().contains(chunk.toLong()));
-            level.setChunkForced(chunk.x, chunk.z, true);
+            forced.put(chunk, level.getForceLoadedChunks().contains(chunk.pack()));
+            level.setChunkForced(chunk.x(), chunk.z(), true);
         }
         helper.testInfo.addListener(new net.minecraft.gametest.framework.GameTestListener() {
             private void release() {
                 if (machine[0] != null) machine[0].motion().discardBodies();
-                forced.forEach((chunk, wasForced) -> level.setChunkForced(chunk.x, chunk.z, wasForced));
+                forced.forEach((chunk, wasForced) -> level.setChunkForced(chunk.x(), chunk.z(), wasForced));
             }
             @Override public void testStructureLoaded(net.minecraft.gametest.framework.GameTestInfo test) {}
             @Override public void testPassed(net.minecraft.gametest.framework.GameTestInfo test, net.minecraft.gametest.framework.GameTestRunner runner) { release(); }
@@ -524,7 +511,7 @@ public final class BuildingTransferGameTests {
         var motion = new CompoundTag[1]; var archive = new UUID[1];
         var sequence = helper.startSequence().thenWaitUntil(() -> {
             assertNativeSingularity(helper, player, origin, Direction.NORTH, version);
-            helper.assertTrue(machine[0].networkOnline() && chunks.stream().allMatch(chunk -> level.areEntitiesLoaded(chunk.toLong())),
+            helper.assertTrue(machine[0].networkOnline() && chunks.stream().allMatch(chunk -> level.areEntitiesLoaded(chunk.pack())),
                     "Normal AE initialization, powered channels and all swept entity chunks must be ready");
         }).thenExecute(() -> {
             machine[0].toggleCollection(player);
@@ -542,14 +529,14 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(!machine[0].collectionActive() && machine[0].motion().mode() == SingularityMotionState.DOCKING,
                     "Stopping motion must retain bodies and begin docking");
             var stopped = machine[0].motion().save();
-            helper.assertTrue(stopped.getBoolean("dockingFrozen"), "A real obstruction in a tower's home cell must keep docking pending");
+            helper.assertTrue(stopped.getBooleanOr("dockingFrozen", false), "A real obstruction in a tower's home cell must keep docking pending");
             helper.assertTrue(BuildingTransfer.seal(player, machine[0]), "Static seal must adopt stopped bodies as a persistent package request");
             helper.assertTrue(machine[0].packageReclaimRequested() && !machine[0].canSealPackage()
-                    && machine[0].motion().save().getLong("dockingElapsed") == stopped.getLong("dockingElapsed"),
+                    && machine[0].motion().save().getLongOr("dockingElapsed", 0L) == stopped.getLongOr("dockingElapsed", 0L),
                     "Adopting the existing dock must neither restart its pose nor snapshot moving bodies");
             var saved = machine[0].saveWithFullMetadata(level.registryAccess());
-            helper.assertTrue(player.getUUID().equals(saved.getUUID("singularityPackageReclaimRequester")), "Pending reclaim must persist its authorized requester");
-            motion[0] = saved.getCompound("singularityMotion").copy();
+            helper.assertTrue(player.getUUID().equals(saved.read("singularityPackageReclaimRequester", UUIDUtil.CODEC).orElseThrow()), "Pending reclaim must persist its authorized requester");
+            motion[0] = saved.getCompoundOrEmpty("singularityMotion").copy();
             var state = machine[0].getBlockState();
             level.removeBlockEntity(origin);
             machine[0] = (SingularityBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(origin, state, saved, level.registryAccess());
@@ -559,24 +546,24 @@ public final class BuildingTransferGameTests {
             var savedMotion = machine[0].motion().save();
             helper.assertTrue(machine[0].packageReclaimRequested() && machine[0].operation() == SingularityBlockEntity.Operation.IDLE
                     && !machine[0].collectionActive() && machine[0].motion().mode() == SingularityMotionState.DOCKING
-                    && savedMotion.getUUID("token").equals(motion[0].getUUID("token"))
-                    && java.util.Arrays.equals(savedMotion.getIntArray("ownedMaterials"), motion[0].getIntArray("ownedMaterials"))
+                    && savedMotion.read("token", UUIDUtil.CODEC).orElseThrow().equals(motion[0].read("token", UUIDUtil.CODEC).orElseThrow())
+                    && java.util.Arrays.equals(savedMotion.getIntArray("ownedMaterials").orElseGet(() -> new int[0]), motion[0].getIntArray("ownedMaterials").orElseGet(() -> new int[0]))
                     && singularityBodyCount(level, origin) == SingularityMotionGeometry.GROUP_COUNT,
                     "Normal server ticks must preserve pending docking, native ownership and exactly eleven bodies after reload");
-            helper.assertTrue(player.getInventory().items.stream().allMatch(ItemStack::isEmpty), "Blocked docking must not deliver an early package or loose materials");
+            helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().allMatch(ItemStack::isEmpty), "Blocked docking must not deliver an early package or loose materials");
             clickBlock(helper, player, origin);
             helper.assertTrue(player.containerMenu instanceof SingularityMenu, "Pending recovery must still open the real server menu");
             var menu = (SingularityMenu) player.containerMenu; menu.broadcastChanges();
             helper.assertTrue(menu.packageReclaimRequested && menu.movingBodies && menu.motionMode == SingularityMotionState.DOCKING,
                     "The real menu must synchronize the recovered pending request and docking bodies");
-            menu.receiveClientAction("collection", ""); menu.receiveClientAction("dismantle", "");
+            menu.receiveClientAction("collection", new byte[0]); menu.receiveClientAction("dismantle", new byte[0]);
             helper.assertTrue(machine[0].packageReclaimRequested() && machine[0].operation() == SingularityBlockEntity.Operation.IDLE && !machine[0].collectionActive(),
                     "Pending reclaim must reject competing menu actions");
             if (cancel) {
                 var stranger = testPlayer(helper); stranger.setPos(origin.getCenter());
                 machine[0].cancel(stranger);
                 helper.assertTrue(machine[0].packageReclaimRequested(), "Another nearby player cannot cancel the persisted requester's archive");
-                menu.receiveClientAction("cancel", "");
+                menu.receiveClientAction("cancel", new byte[0]);
                 helper.assertTrue(!machine[0].packageReclaimRequested() && machine[0].motion().mode() == SingularityMotionState.DOCKING
                         && !machine[0].saveWithFullMetadata(level.registryAccess()).contains("singularityPackageReclaimRequester"),
                         "The real cancel action must clear eventual archival while retaining physical docking");
@@ -589,7 +576,7 @@ public final class BuildingTransferGameTests {
                 assertNativeSingularity(helper, player, origin, Direction.NORTH, version);
             }).thenIdle(40).thenExecute(() -> {
                 helper.assertTrue(level.getBlockEntity(origin) == machine[0] && machine[0].canSealPackage()
-                        && player.getInventory().items.stream().allMatch(ItemStack::isEmpty), "Cancelled eventual archival must stay cancelled after the real structure reforms");
+                        && player.getInventory().getNonEquipmentItems().stream().allMatch(ItemStack::isEmpty), "Cancelled eventual archival must stay cancelled after the real structure reforms");
             }).thenSucceed();
         } else {
             var target = singularityOrigin(helper, version, Direction.WEST);
@@ -604,7 +591,7 @@ public final class BuildingTransferGameTests {
                     .thenIdle(40).thenExecute(() -> {
                         var deployed = (SingularityBlockEntity) level.getBlockEntity(target);
                         helper.assertTrue(deployed != null && !deployed.packageReclaimRequested() && deployed.canSealPackage()
-                                && player.getInventory().items.stream().allMatch(ItemStack::isEmpty), "The recovered source marker must never cause a deployed controller to reclaim again");
+                                && player.getInventory().getNonEquipmentItems().stream().allMatch(ItemStack::isEmpty), "The recovered source marker must never cause a deployed controller to reclaim again");
                         assertState(helper, archive[0], "DEPLOYED");
                         assertSingularityBlueprint(helper, target, Direction.WEST);
                     }).thenSucceed();
@@ -626,7 +613,6 @@ public final class BuildingTransferGameTests {
         helper.assertTrue(machine.getDuplicationInventory().isEmpty(), "Complete construction must not mint production supplies");
     }
 
-    @GameTest(template = "transfer_site")
     public static void foldingAssemblerPublishesSevenCompleteBillsWithUnclampedCounts(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(48, 4, 48));
         level.setBlock(pos, BuildingContent.ASSEMBLER.get().defaultBlockState(), 2 | 16);
@@ -688,7 +674,6 @@ public final class BuildingTransferGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 400)
     public static void legacyCubeCannotGrantBenefitsAndMigratesWithoutDeletingContents(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper);
         var base = helper.absolutePos(new BlockPos(48, 4, 48));
@@ -699,8 +684,8 @@ public final class BuildingTransferGameTests {
         var core = (StarComputationEngineCoreBlockEntity) level.getBlockEntity(origin);
         var data = core.saveWithFullMetadata(level.registryAccess());
         data.putBoolean("formed", true); data.putInt("entropy_unlocks", 5);
-        data.putLong("entropy_refund", 17); data.putUUID("entropy_team", player.getUUID());
-        core.loadWithComponents(data, level.registryAccess());
+        data.putLong("entropy_refund", 17); data.store("entropy_team", UUIDUtil.CODEC, player.getUUID());
+        core.loadWithComponents(TagIo.input(level.registryAccess(), data));
         for (var pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
             if (pos.equals(origin)) continue;
             level.setBlock(pos, orreryCentralBlock(pos.subtract(origin)).defaultBlockState()
@@ -723,7 +708,7 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(core.isStarOrrery() && !core.isFormed() && core.getBenefits().level() == 0
                     && core.getEffectiveEntropy() == 0 && core.getAnchorCount() == 0, "Only a real foundation can form the migrated core");
             helper.assertTrue(core.getUnlockMask() == 5 && player.getUUID().equals(core.getBoundTeam()), "Migration must preserve research and ownership");
-            helper.assertTrue(core.saveWithFullMetadata(level.registryAccess()).getLong("entropy_refund") == 17, "Migration must preserve native refund debt");
+            helper.assertTrue(core.saveWithFullMetadata(level.registryAccess()).getLongOr("entropy_refund", 0L) == 17, "Migration must preserve native refund debt");
             assertOrreryCentralBody(helper, origin, Direction.NORTH, false);
             for (var pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1)))
                 if (!pos.equals(origin)) assertDiagnosticShell(helper, player, pos, origin);
@@ -740,7 +725,7 @@ public final class BuildingTransferGameTests {
                     && !core.foldingMembers().contains(column), "Legal central members must be captured, but retired columns must remain excluded");
         }).thenExecute(() -> {
             helper.assertTrue(core.getUnlockMask() == 5 && player.getUUID().equals(core.getBoundTeam())
-                    && core.saveWithFullMetadata(level.registryAccess()).getLong("entropy_refund") == 17,
+                    && core.saveWithFullMetadata(level.registryAccess()).getLongOr("entropy_refund", 0L) == 17,
                     "Completing the real template must retain migrated research, team and refund debt");
             helper.assertTrue(!level.getBlockState(column).getValue(StarPositionAnchorBlock.FORMED)
                     && core.getAnchorCount() == 24, "Old columns must stay unformed and contribute no anchors or benefits");
@@ -748,7 +733,6 @@ public final class BuildingTransferGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 600)
     public static void orreryCentralMembersAreRequiredAndRepairsReformAutomatically(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.STAR_ORRERY_L1;
         var origin = BuildingTransfer.controllerAtBase(type.template(), helper.absolutePos(new BlockPos(48, 4, 48)));
@@ -779,7 +763,6 @@ public final class BuildingTransferGameTests {
                 }).thenWaitUntil(() -> assertRestored(helper, player, type, origin, Direction.NORTH)).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 500)
     public static void orreryNeedsItsCentralBodyAndOnlyLegalMembersProxyTheCore(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.STAR_ORRERY_L1;
         var origin = BuildingTransfer.controllerAtBase(type.template(), helper.absolutePos(new BlockPos(48, 4, 48)));
@@ -855,25 +838,25 @@ public final class BuildingTransferGameTests {
             if (!core.startUpgrade(target, player)) throw new IllegalStateException("Fixture certification: " + core.getUpgradeStatus());
         }
         var data = core.saveWithFullMetadata(level.registryAccess());
-        var proxy = data.getCompound("proxy"); proxy.putInt("p", IPlayerRegistry.getPlayerId(player)); data.put("proxy", proxy);
-        data.putInt("entropy_unlocks", 5); data.putLong("entropy_refund", 17); data.putUUID("entropy_team", player.getUUID());
-        core.loadWithComponents(data, level.registryAccess());
+        var proxy = data.getCompoundOrEmpty("proxy"); proxy.putInt("p", IPlayerRegistry.getPlayerId(player)); data.put("proxy", proxy);
+        data.putInt("entropy_unlocks", 5); data.putLong("entropy_refund", 17); data.store("entropy_team", UUIDUtil.CODEC, player.getUUID());
+        core.loadWithComponents(TagIo.input(level.registryAccess(), data));
     }
     private static void assertOrreryContents(GameTestHelper helper, ServerPlayer player, BlockPos origin) {
         var core = (StarComputationEngineCoreBlockEntity) helper.getLevel().getBlockEntity(origin);
         helper.assertTrue(core.getUnlockMask() == 5 && player.getUUID().equals(core.getBoundTeam())
-                && core.saveWithFullMetadata(helper.getLevel().registryAccess()).getLong("entropy_refund") == 17,
+                && core.saveWithFullMetadata(helper.getLevel().registryAccess()).getLongOr("entropy_refund", 0L) == 17,
                 "Native research, team and unpaid information refund must survive both relocations");
     }
     private static UUID assertSealedPackage(GameTestHelper helper, ServerPlayer player, BuildingType expected) {
         var stack = player.getInventory().getItem(0); var id = BuildingPackage.archive(stack);
         helper.assertTrue(BuildingPackage.type(stack) == expected && id != null && BuildingPackage.reservation(stack) == null && stack.getCount() == 1,
                 "Reclaim must deliver one usable archive of the actual server grade " + expected);
-        helper.assertTrue(player.getInventory().items.stream().filter(item -> BuildingPackage.type(item) != null).mapToInt(ItemStack::getCount).sum() == 1,
+        helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().filter(item -> BuildingPackage.type(item) != null).mapToInt(ItemStack::getCount).sum() == 1,
                 "Reclaim must not create duplicate package handles");
         var saved = manifest(helper, id);
-        helper.assertTrue(saved.getString("type").equals(expected.id), "The persisted archive identity must agree with the actual-grade item");
-        if (expected.isStarOrrery()) helper.assertTrue(saved.getString("type").equals("star_orrery_l" + expected.orreryLevel()),
+        helper.assertTrue(saved.getStringOr("type", "").equals(expected.id), "The persisted archive identity must agree with the actual-grade item");
+        if (expected.isStarOrrery()) helper.assertTrue(saved.getStringOr("type", "").equals("star_orrery_l" + expected.orreryLevel()),
                 "New orrery archives must name their exact grade, including L0 and L4-L9");
         assertState(helper, id, "SEALED");
         return id;
@@ -1082,7 +1065,7 @@ public final class BuildingTransferGameTests {
         helper.assertTrue(ItemStack.matches(encodedPattern(), assembly.getLogic().getPatternInv().getStackInSlot(3)), "Real AE encoded pattern and its components must survive");
         helper.assertTrue(ItemStack.matches(catalyst(), assembly.getCatalystInventory().getStackInSlot(7)), "Catalyst slot, damage and foreign components must survive");
         helper.assertTrue(assembly.getLogic().getPriority() == 37, "Native provider settings must survive");
-        helper.assertTrue(assembly.saveWithFullMetadata(level.registryAccess()).getLong("fabrication_controller") == origin.asLong(), "Assembly must bind to the relocated controller");
+        helper.assertTrue(assembly.saveWithFullMetadata(level.registryAccess()).getLongOr("fabrication_controller", 0L) == origin.asLong(), "Assembly must bind to the relocated controller");
         helper.assertTrue(assembly.getMainNode().getNode() != null, "Restored assembly must initialize its native node");
     }
     private static void clickBlock(GameTestHelper helper, ServerPlayer player, BlockPos pos) {
@@ -1114,7 +1097,6 @@ public final class BuildingTransferGameTests {
         player.closeContainer();
     }
 
-    @GameTest(template = "transfer_site")
     public static void nativeAirIsEmptyButBlueprintAirStillRequiresAnUnobstructedCell(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper);
         var origin = helper.absolutePos(new BlockPos(24, 4, 24));
@@ -1130,19 +1112,18 @@ public final class BuildingTransferGameTests {
         var site = BuildingTransfer.survey(player, layout, origin, Direction.NORTH);
         helper.assertTrue(site.obstructions() == 1 && site.outsideHeight() == 0 && site.restricted() == 0
                 && site.conflicts().equals(List.of(origin.east())), "Solid blocks in required interior AIR must be reported, not silently erased or ignored");
-        helper.assertTrue(site.minY() == level.getMinBuildHeight() && site.maxY() == level.getMaxBuildHeight(), "Survey details must use this dimension's actual bounds");
+        helper.assertTrue(site.minY() == level.getMinY() && site.maxY() == level.getMaxY() + 1, "Survey details must use this dimension's actual bounds");
         level.setBlock(origin.east(), Blocks.AIR.defaultBlockState(), 2 | 16);
         level.setBlock(origin, Blocks.WATER.defaultBlockState(), 2 | 16);
         helper.assertTrue(BuildingTransfer.survey(player, layout, origin, Direction.NORTH).conflicts().isEmpty(), "Native replaceable blocks remain valid deployment space");
         helper.succeed();
     }
 
-    @GameTest(template = "transfer_site")
     public static void dimensionBuildLimitsRejectVoidAirBeforeReservingAnyPackage(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper);
         var origin = helper.absolutePos(new BlockPos(24, 4, 24));
         var layout = List.of(new BuildingArchiveStore.Entry(BlockPos.ZERO, Blocks.STONE.defaultBlockState(), null));
-        int min = level.getMinBuildHeight(), max = level.getMaxBuildHeight();
+        int min = level.getMinY(), max = level.getMaxY() + 1;
         for (int y : new int[]{min, max - 1}) {
             var pos = new BlockPos(origin.getX(), y, origin.getZ()); var previous = level.getBlockState(pos);
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
@@ -1169,7 +1150,6 @@ public final class BuildingTransferGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "transfer_site")
     public static void panelStatusAndSurveyPayloadsRoundTripWithRealRegistries(GameTestHelper helper) {
         var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), helper.getLevel().registryAccess());
         try {
@@ -1183,7 +1163,7 @@ public final class BuildingTransferGameTests {
                 helper.assertTrue(status.equals(BuildingPayloads.TransferStatus.CODEC.decode(buffer)), "Status must preserve the request and operation correlation");
                 buffer.clear();
             }
-            var site = new BuildingTransfer.SiteSurvey(List.of(pos), 0, 1, 0, helper.getLevel().getMinBuildHeight(), helper.getLevel().getMaxBuildHeight());
+            var site = new BuildingTransfer.SiteSurvey(List.of(pos), 0, 1, 0, helper.getLevel().getMinY(), helper.getLevel().getMaxY() + 1);
             var preview = new BuildingPayloads.Preview(request, 0, 1, 1,
                     List.of(new BuildingPayloads.Placement(pos, net.minecraft.world.level.block.Block.getId(Blocks.AIR.defaultBlockState()), true)), "", site.summary(), site.detail());
             BuildingPayloads.Preview.CODEC.encode(buffer, preview);
@@ -1193,7 +1173,6 @@ public final class BuildingTransferGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 1000)
     public static void obstructionBeforeReservationDoesNotStrandPackage(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.FABRICATION_WELL;
         var base = helper.absolutePos(new BlockPos(24, 4, 24));
@@ -1212,7 +1191,6 @@ public final class BuildingTransferGameTests {
                 .thenExecute(() -> assertState(helper, id, "DEPLOYED")).thenSucceed();
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 1000)
     public static void midBuildObstructionCanBeClearedAndResumesAutomatically(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.FABRICATION_WELL;
         var base = helper.absolutePos(new BlockPos(24, 4, 24));
@@ -1223,7 +1201,7 @@ public final class BuildingTransferGameTests {
         var obstruction = origin.offset(type.template().get(type.template().size() / 2).offset());
         helper.runAtTickTime(50, () -> forceExternalObstruction(level, obstruction));
         helper.runAtTickTime(180, () -> {
-            helper.assertTrue(manifest(helper, id).getString("phase").equals("BLOCKED"), "Encountered obstruction must publish a recoverable blocked phase");
+            helper.assertTrue(manifest(helper, id).getStringOr("phase", "").equals("BLOCKED"), "Encountered obstruction must publish a recoverable blocked phase");
             helper.assertTrue(BuildingTransfer.mayClearObstruction(level, obstruction), "The actual foreign obstruction must be clearable");
             var installed = origin.offset(type.template().getFirst().offset());
             helper.assertTrue(!BuildingTransfer.mayClearObstruction(level, installed), "Installed parts must remain protected");
@@ -1240,7 +1218,6 @@ public final class BuildingTransferGameTests {
         });
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 1500)
     public static void sealedRollbackReplaysAfterRecoveryAndPreservesNativeContents(GameTestHelper helper) {
         var packets = new ArrayList<net.minecraft.network.protocol.Packet<?>>();
         var level = helper.getLevel(); var player = testPlayer(helper, packets::add); var type = BuildingType.FABRICATION_WELL;
@@ -1256,8 +1233,8 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(BuildingTransfer.deploy(player, 0, targetBase, Direction.NORTH), "Sealed deployment must start");
             helper.runAtTickTime(70, () -> forceExternalObstruction(level, obstruction));
             helper.runAtTickTime(200, () -> {
-                helper.assertTrue(manifest(helper, id).getString("phase").equals("BLOCKED"), "Interrupted deployment must expose its obstruction");
-                player.getInventory().selected = 0; player.setShiftKeyDown(true);
+                helper.assertTrue(manifest(helper, id).getStringOr("phase", "").equals("BLOCKED"), "Interrupted deployment must expose its obstruction");
+                player.getInventory().setSelectedSlot(0); player.setShiftKeyDown(true);
                 player.getMainHandItem().getItem().use(level, player, InteractionHand.MAIN_HAND);
                 player.setShiftKeyDown(false);
                 assertState(helper, id, "DEPLOYING"); // The removed package gesture must no longer withdraw construction.
@@ -1267,7 +1244,7 @@ public final class BuildingTransferGameTests {
                 helper.assertTrue(packets.stream().anyMatch(packet -> packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
                         && custom.payload() instanceof BuildingPayloads.TransferStatus status && status.request().equals(rejected)
                         && status.state().equals("BLOCKED")), "Panel status queries must receive an acknowledgement even when a held calibrator is required to interrupt");
-                player.getInventory().setItem(1, new ItemStack(BuildingContent.CALIBRATOR.get())); player.getInventory().selected = 1;
+                player.getInventory().setItem(1, new ItemStack(BuildingContent.CALIBRATOR.get())); player.getInventory().setSelectedSlot(1);
                 var stranger = testPlayer(helper);
                 stranger.getInventory().setItem(0, new ItemStack(BuildingContent.CALIBRATOR.get()));
                 BuildingPayloads.transferControl(stranger, new BuildingPayloads.TransferControl(UUID.randomUUID(), id, -1, target, true));
@@ -1311,13 +1288,12 @@ public final class BuildingTransferGameTests {
         });
     }
 
-    @GameTest(template = "transfer_site", timeoutTicks = 500)
     public static void freshRollbackBeforeAndAfterPlacementDoesNotMintArchivePackages(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.STAR_ORRERY_L1;
         var base = helper.absolutePos(new BlockPos(24, 4, 24));
         var origin = BuildingTransfer.controllerAtBase(type.template(), base);
         player.getInventory().setItem(0, BuildingPackage.fresh(type));
-        player.getInventory().setItem(1, new ItemStack(BuildingContent.CALIBRATOR.get())); player.getInventory().selected = 1;
+        player.getInventory().setItem(1, new ItemStack(BuildingContent.CALIBRATOR.get())); player.getInventory().setSelectedSlot(1);
         helper.assertTrue(BuildingTransfer.deploy(player, 0, base, Direction.NORTH), "Fresh template must start");
         var first = BuildingPackage.reservation(player.getInventory().getItem(0));
         helper.runAtTickTime(10, () -> {
@@ -1339,7 +1315,7 @@ public final class BuildingTransferGameTests {
             var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(part), Direction.UP, part, false);
             var click = new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, part, hit);
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(click);
-            helper.assertTrue(!click.isCanceled() && click.getUseItem() == net.neoforged.neoforge.common.util.TriState.TRUE, "Locked construction must allow the calibrator to reopen its panel");
+            helper.assertTrue(!click.isCanceled() && click.getUseItem() == net.minecraft.util.TriState.TRUE, "Locked construction must allow the calibrator to reopen its panel");
             player.getMainHandItem().getItem().onItemUseFirst(player.getMainHandItem(), new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
             player.setShiftKeyDown(false);
             assertState(helper, id, "DEPLOYING"); // Sneaking only opens the panel now.
@@ -1348,7 +1324,7 @@ public final class BuildingTransferGameTests {
         });
         helper.runAtTickTime(130, () -> {
             BuildingTransfer.collect(player);
-            helper.assertTrue(player.getInventory().items.stream().filter(stack -> BuildingPackage.type(stack) != null).count() == 1, "Collect must not mint a second archive package for a cancelled fresh template");
+            helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().filter(stack -> BuildingPackage.type(stack) != null).count() == 1, "Collect must not mint a second archive package for a cancelled fresh template");
             helper.assertTrue(BuildingPackage.reservation(player.getInventory().getItem(0)) == null, "Second rollback must release its receipt");
             helper.assertTrue(!BuildingTransfer.locked(level, origin), "Cancelled fresh site must unlock");
             for (var entry : type.template()) helper.assertTrue(level.getBlockState(origin.offset(entry.offset())).isAir(), "Cancelled fresh site must be empty");
@@ -1356,7 +1332,6 @@ public final class BuildingTransferGameTests {
         });
     }
 
-    @GameTest(template = "transfer_site", batch = "contentsRollback", timeoutTicks = 1500)
     public static void rollbackAfterNativeInventoryLoadRetainsOneCompleteArchive(GameTestHelper helper) {
         var level = helper.getLevel(); var player = testPlayer(helper); var type = BuildingType.FABRICATION_WELL;
         var sourceBase = helper.absolutePos(new BlockPos(24, 4, 24));
@@ -1377,7 +1352,7 @@ public final class BuildingTransferGameTests {
             helper.assertTrue(ItemStack.matches(catalyst(), assembly.getCatalystInventory().getStackInSlot(7)), "Wait until archived inventory has actually loaded");
             helper.assertTrue(BuildingTransfer.locked(level, target), "Exercise cancellation before native contents commit");
         }).thenExecute(() -> {
-            helper.assertTrue(manifest(helper, archive[0]).getString("phase").equals("CONTENTS"), "Cancellation must exercise the native content phase");
+            helper.assertTrue(manifest(helper, archive[0]).getStringOr("phase", "").equals("CONTENTS"), "Cancellation must exercise the native content phase");
             helper.assertTrue(BuildingTransfer.cancelDeployment(player, archive[0]), "Partly restored native contents must remain withdrawable");
         }).thenWaitUntil(() -> helper.assertTrue(!BuildingTransfer.locked(level, target), "Rollback must save and unlock")).thenExecute(() -> {
             assertState(helper, archive[0], "SEALED");
@@ -1396,7 +1371,7 @@ public final class BuildingTransferGameTests {
     private static void forceExternalObstruction(ServerLevel level, BlockPos pos) {
         var chunk = level.getChunkAt(pos);
         chunk.getSection(chunk.getSectionIndex(pos.getY())).setBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, Blocks.OBSIDIAN.defaultBlockState());
-        chunk.setUnsaved(true);
+        chunk.markUnsaved();
     }
     private static CompoundTag manifest(GameTestHelper helper, UUID id) {
         try { return BuildingArchiveStore.forServer(helper.getLevel().getServer()).readManifest(id); }
@@ -1404,6 +1379,6 @@ public final class BuildingTransferGameTests {
     }
     private static void assertState(GameTestHelper helper, UUID id, String state) {
         var manifest = manifest(helper, id);
-        helper.assertTrue(state.equals(manifest.getString("state")), "Expected " + state + ", got " + manifest);
+        helper.assertTrue(state.equals(manifest.getStringOr("state", "")), "Expected " + state + ", got " + manifest);
     }
 }

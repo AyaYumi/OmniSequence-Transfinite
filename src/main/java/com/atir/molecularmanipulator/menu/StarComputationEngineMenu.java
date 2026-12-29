@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
@@ -20,7 +22,7 @@ import com.atir.molecularmanipulator.starcomputation.StarResearchMenuNodes;
 import com.atir.molecularmanipulator.starcomputation.StarResearchMenuNodes.Node;
 import com.atir.molecularmanipulator.starcomputation.StarResearchNodes;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -28,17 +30,17 @@ import net.minecraft.world.inventory.MenuType;
 
 /** Live engine telemetry and server-authoritative controls; the core owns every payment. */
 public final class StarComputationEngineMenu extends BuildingMenu {
-    private static final String ACTION_OVERCLOCK = "entropy_overclock";
-    private static final String ACTION_REFRESH = "entropy_refresh";
-    private static final String ACTION_UNLOCK = "entropy_unlock";
-    private static final String ACTION_RECLAIM = "entropy_reclaim";
-    private static final String ACTION_START_UPGRADE = "orrery_upgrade_start";
-    private static final String ACTION_PAUSE_UPGRADE = "orrery_upgrade_pause";
-    private static final String ACTION_UPGRADE_VIEW = "orrery_upgrade_view";
-    private static final String ACTION_REPAIR = "orrery_repair";
-    private static final String ACTION_BATCH = "orrery_repair_batch";
-    private static final String ACTION_ALIGN_FACING = "orrery_align_facing";
-    private static final String ACTION_TOGGLE_REPAIR_PREVIEW = "orrery_repair_preview";
+    private static final ClientActionKey<Void> ACTION_OVERCLOCK = new ClientActionKey<>("entropy_overclock");
+    private static final ClientActionKey<Void> ACTION_REFRESH = new ClientActionKey<>("entropy_refresh");
+    private static final ClientActionKey<String> ACTION_UNLOCK = new ClientActionKey<>("entropy_unlock");
+    private static final ClientActionKey<Void> ACTION_RECLAIM = new ClientActionKey<>("entropy_reclaim");
+    private static final ClientActionKey<Integer> ACTION_START_UPGRADE = new ClientActionKey<>("orrery_upgrade_start");
+    private static final ClientActionKey<Void> ACTION_PAUSE_UPGRADE = new ClientActionKey<>("orrery_upgrade_pause");
+    private static final ClientActionKey<Boolean> ACTION_UPGRADE_VIEW = new ClientActionKey<>("orrery_upgrade_view");
+    private static final ClientActionKey<Integer> ACTION_REPAIR = new ClientActionKey<>("orrery_repair");
+    private static final ClientActionKey<Integer> ACTION_BATCH = new ClientActionKey<>("orrery_repair_batch");
+    private static final ClientActionKey<Void> ACTION_ALIGN_FACING = new ClientActionKey<>("orrery_align_facing");
+    private static final ClientActionKey<Integer> ACTION_TOGGLE_REPAIR_PREVIEW = new ClientActionKey<>("orrery_repair_preview");
 
     public static final MenuType<StarComputationEngineMenu> TYPE = MenuTypeBuilder
             .create(StarComputationEngineMenu::new, StarComputationEngineCoreBlockEntity.class)
@@ -50,7 +52,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         public String translationKey() { return "gui.molecularmanipulator.star_computation.node." + id; }
         public boolean unlocked(int mask) { return (mask & (1 << index)) != 0; }
         public boolean prerequisitesMet(int mask) { return (mask & prerequisiteMask) == prerequisiteMask; }
-        public List<ResourceLocation> recipeIds() { return StarComputationRecipes.recipeIds(index); }
+        public List<Identifier> recipeIds() { return StarComputationRecipes.recipeIds(index); }
     }
 
     public static final List<RecipeNode> NODES = StarComputationRecipes.NODES.stream()
@@ -101,7 +103,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
     private long nextCatalogTick;
     private long nextBalanceTick;
     private boolean upgradeView;
-    private ResourceLocation resultResearchId;
+    private Identifier resultResearchId;
     private long reclaimArmedAt = Long.MIN_VALUE;
     private final StarComputationRecipeCatalog.ServerCache recipeCatalog = new StarComputationRecipeCatalog.ServerCache();
     private final StarComputationEngineCoreBlockEntity core;
@@ -122,16 +124,16 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         }
         registerClientAction(ACTION_OVERCLOCK, this::toggleOverclock);
         registerClientAction(ACTION_REFRESH, this::refreshStructure);
-        registerClientAction(ACTION_UNLOCK, String.class, this::unlockRecipe);
+        registerClientAction(ACTION_UNLOCK, ByteBufCodecs.STRING_UTF8, this::unlockRecipe);
         registerClientAction(ACTION_RECLAIM, this::reclaimPackage);
-        registerClientAction(ACTION_START_UPGRADE, Integer.class, this::startUpgrade);
+        registerClientAction(ACTION_START_UPGRADE, ByteBufCodecs.VAR_INT, this::startUpgrade);
         registerClientAction(ACTION_PAUSE_UPGRADE, this::pauseUpgrade);
-        registerClientAction(ACTION_UPGRADE_VIEW, Boolean.class, this::setUpgradeView);
-        registerClientAction(ACTION_REPAIR, Integer.class, target -> repair(target, false));
-        registerClientAction(ACTION_BATCH, Integer.class, target -> repair(target, true));
+        registerClientAction(ACTION_UPGRADE_VIEW, ByteBufCodecs.BOOL, this::setUpgradeView);
+        registerClientAction(ACTION_REPAIR, ByteBufCodecs.VAR_INT, target -> repair(target, false));
+        registerClientAction(ACTION_BATCH, ByteBufCodecs.VAR_INT, target -> repair(target, true));
         registerClientAction(ACTION_ALIGN_FACING, this::align);
-        registerClientAction(ACTION_TOGGLE_REPAIR_PREVIEW, Integer.class, this::preview);
-        registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class, value -> {
+        registerClientAction(ACTION_TOGGLE_REPAIR_PREVIEW, ByteBufCodecs.VAR_INT, this::preview);
+        registerClientAction(MachineEffectMenuAccess.ACTION, ByteBufCodecs.VAR_INT, value -> {
             if (permitted()) MachineEffectMenuAccess.apply(this, core, value);
         });
         dynamicEffectOverride = core.getMachineEffects().getOverride();
@@ -151,7 +153,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
 
     public Node node(int index) { return nodes().get(index); }
 
-    public int indexOf(ResourceLocation id) {
+    public int indexOf(Identifier id) {
         for (var node : nodes()) if (node.id().equals(id)) return node.index();
         return -1;
     }
@@ -220,7 +222,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         if (isClientSide() && index >= 0 && index < nodes().size()) requestUnlock(node(index).id());
     }
 
-    public void requestUnlock(ResourceLocation id) {
+    public void requestUnlock(Identifier id) {
         if (isClientSide() && id != null) sendClientAction(ACTION_UNLOCK, id.toString());
     }
 
@@ -276,7 +278,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
             finish(result.partial() ? ActionResult.PARTIAL : ActionResult.REPAIRED, -1);
             return;
         }
-        if (result.position() != null) player.displayClientMessage(Component.translatable(
+        if (result.position() != null) player.sendSystemMessage(Component.translatable(
                 "gui.molecularmanipulator.star_computation.repair.problem", result.position().toShortString()), false);
         if ("space".equals(result.failure())) preview(target);
         finish(switch (result.failure()) {
@@ -382,7 +384,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
 
     private void unlockRecipe(String name) {
         if (!isServerSide()) return;
-        var id = name == null ? null : ResourceLocation.tryParse(name);
+        var id = name == null ? null : Identifier.tryParse(name);
         if (id == null) { finish(ActionResult.INVALID_NODE, -1); return; }
         if (!permitted()) { finish(ActionResult.NOT_PERMITTED, -1); return; }
         // Re-resolve the reload-aware directory and this bound team's full permanent set on EVERY request.
@@ -409,7 +411,7 @@ public final class StarComputationEngineMenu extends BuildingMenu {
         broadcastChanges();
     }
 
-    private void finish(ActionResult result, ResourceLocation id) {
+    private void finish(ActionResult result, Identifier id) {
         nextBalanceTick = 0;
         actionResult = result;
         resultResearchId = id;

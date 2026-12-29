@@ -7,13 +7,12 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class OsqTextCacheTest {
-    private static final ResourceLocation FACE = ResourceLocation.parse("test:cache");
+    private static final Identifier FACE = Identifier.parse("test:cache");
     @AfterEach void clear() { OsqFonts.clearInkMetrics(); }
 
     @Test void widthsReuseRealSplitterResultsAndInvalidateOnReloadAndFontReplacement() throws Exception {
@@ -72,7 +71,7 @@ class OsqTextCacheTest {
 
     private static Font font(AtomicInteger calls, float advance) {
         var splitter = new StringSplitter((codepoint, style) -> { calls.incrementAndGet(); return advance; });
-        return new Font(id -> null, false) {
+        return new Font(null) {
             @Override public StringSplitter getSplitter() { return splitter; }
         };
     }

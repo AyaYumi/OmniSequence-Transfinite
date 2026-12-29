@@ -1,13 +1,13 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IInWorldGridNodeHost;
 import appeng.api.util.AECableType;
 import com.atir.molecularmanipulator.registry.ModContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -52,18 +52,19 @@ public final class MolecularCenterShellBlockEntity extends BlockEntity implement
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput tag) {
+        super.saveAdditional(tag);
         if (controllerPos != null) {
             tag.putLong(CONTROLLER_POS_TAG, controllerPos.asLong());
         }
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        controllerPos = tag.contains(CONTROLLER_POS_TAG, CompoundTag.TAG_LONG)
-                ? BlockPos.of(tag.getLong(CONTROLLER_POS_TAG))
+    protected void loadAdditional(ValueInput input) {
+        var tag = MachineData.read(input);
+        super.loadAdditional(input);
+        controllerPos = tag.contains(CONTROLLER_POS_TAG)
+                ? BlockPos.of(tag.getLongOr(CONTROLLER_POS_TAG, 0L))
                 : null;
     }
 }

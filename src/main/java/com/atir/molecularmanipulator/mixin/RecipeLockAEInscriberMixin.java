@@ -24,7 +24,7 @@ public abstract class RecipeLockAEInscriberMixin {
     private InscriberRecipe recipeLock$checkQueryAndCache(Operation<InscriberRecipe> original) {
         var machine = (InscriberBlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return original.call();
         }
         try (var scope = RecipeExecutionContext.open(machine)) {
@@ -47,7 +47,7 @@ public abstract class RecipeLockAEInscriberMixin {
         var machine = (InscriberBlockEntity) (Object) this;
         var request = original.call(node);
         var level = machine.getLevel();
-        if (level != null && !level.isClientSide && RecipeLocks.hasRules(level) && request.isSleeping()) {
+        if (level != null && !level.isClientSide() && RecipeLocks.hasRules(level) && request.isSleeping()) {
             return new TickingRequest(request.minTickRate(), request.maxTickRate(), false, request.initialTickRate());
         }
         return request;
@@ -58,7 +58,7 @@ public abstract class RecipeLockAEInscriberMixin {
             Operation<TickRateModulation> original) {
         var machine = (InscriberBlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return TickRateModulation.SLEEP;
         }
         try (var scope = RecipeExecutionContext.open(machine)) {

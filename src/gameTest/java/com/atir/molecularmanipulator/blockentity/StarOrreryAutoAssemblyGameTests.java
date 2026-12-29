@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -20,19 +19,16 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Default data-pack rules and the real player-triggered transaction, without a powered ME grid. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class StarOrreryAutoAssemblyGameTests {
     private record Site(ServerRegressionFixture fixture, StarComputationEngineCoreBlockEntity core,
                         ServerPlayer player, int initialRings, int target) {}
 
     // One serial test in its own batch: the paid-upgrade regression's temporary recipe replacement
     // must never hide this test's ordinary, data-pack-provided zero-energy L4 rule.
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "orrery_auto_assembly")
+
     public static void automaticAssemblyUsesRealSlotsAndRollsBackFailures(GameTestHelper helper) {
         var full = site(helper, "auto-full", 3, 4);
         var shortStock = site(helper, "auto-short", 3, 4);

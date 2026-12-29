@@ -4,7 +4,7 @@ import com.atir.molecularmanipulator.blockentity.StarSeaCalculationProduction;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig.Type;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
@@ -275,12 +275,12 @@ public final class ModConfig {
         if (!(value instanceof String text)) return false;
         text = text.trim();
         if (text.startsWith("#")) text = text.substring(1);
-        return ResourceLocation.tryParse(text) != null;
+        return Identifier.tryParse(text) != null;
     }
 
     private static boolean isValidItemIdEntry(Object value) {
         return value instanceof String text && text.trim().contains(":")
-                && ResourceLocation.tryParse(text.trim()) != null;
+                && Identifier.tryParse(text.trim()) != null;
     }
 
     private static boolean isValidEnergyPriority(Object value) {

@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGrid;
@@ -31,7 +35,6 @@ import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -265,6 +268,12 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     }
 
     @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        prepareRemovalRecovery();
+        super.preRemoveSideEffects(pos, state);
+    }
+
+    @Override
     public void setRemoved() {
         wirelessLink.disconnect();
         quantumLinkState = MolecularCenterBlockEntity.QuantumLinkState.SEARCHING;
@@ -310,15 +319,15 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         var result = new ArrayList<PersistedCpuState>();
         var primary = getCluster();
         var primaryTag = new CompoundTag();
-        if (primary != null && !primary.isDestroyed()) primary.writeToNBT(primaryTag, level.registryAccess());
-        else if (getPreviousState() != null) primaryTag = getPreviousState().copy();
+        if (primary != null && !primary.isDestroyed()) primaryTag.merge(MachineData.write(level.registryAccess(), primary::writeToNBT));
+        else if (getPreviousState() != null) primaryTag = MachineData.read(getPreviousState()).copy();
         // The suspended format's first record always represents the physical CPU.
         result.add(new PersistedCpuState(PRIMARY_CPU_LANE_ID, primaryTag));
         if (!virtualCpus.isEmpty()) {
             for (var cpu : virtualCpus) {
                 if (cpu.isDestroyed()) continue;
                 var tag = new CompoundTag();
-                cpu.writeToNBT(tag, level.registryAccess());
+                tag.merge(MachineData.write(level.registryAccess(), cpu::writeToNBT));
                 result.add(new PersistedCpuState(laneId(cpu), tag));
             }
         } else result.addAll(pendingVirtualCpuStates);
@@ -568,12 +577,12 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
         if (!suspendedCpuStates.isEmpty()) {
             var primaryState = suspendedCpuStates.getFirst();
-            primary.readFromNBT(primaryState.state(), level.registryAccess());
+            primary.readFromNBT(TagIo.input(level.registryAccess(), primaryState.state()));
             cpuLaneIds.put(primary, PRIMARY_CPU_LANE_ID);
             for (int index = 1; index < suspendedCpuStates.size(); index++) {
                 var state = suspendedCpuStates.get(index);
                 var cpu = createVirtualCpu(state.laneId());
-                cpu.readFromNBT(state.state(), level.registryAccess());
+                cpu.readFromNBT(TagIo.input(level.registryAccess(), state.state()));
             }
             suspendedCpuStates.clear();
             pendingVirtualCpuStates.clear();
@@ -582,7 +591,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
         for (var state : pendingVirtualCpuStates) {
             var cpu = createVirtualCpu(state.laneId());
-            cpu.readFromNBT(state.state(), level.registryAccess());
+            cpu.readFromNBT(TagIo.input(level.registryAccess(), state.state()));
         }
         pendingVirtualCpuStates.clear();
     }
@@ -992,8 +1001,8 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         if (dismantlePlan.isComplete()) {
             stopDismantle();
             refreshStructureNow();
-            player.displayClientMessage(
-                    Component.translatable("message.molecularmanipulator.omni.dismantle_complete"), false);
+            player.sendSystemMessage(
+                    Component.translatable("message.molecularmanipulator.omni.dismantle_complete"));
         }
     }
 
@@ -1005,7 +1014,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
 
     private void notifyDismantleBlocked(ServerPlayer player, Component message) {
         if (!dismantleBlockedNotified) {
-            player.displayClientMessage(message, false);
+            player.sendSystemMessage(message);
             dismantleBlockedNotified = true;
         }
         // Keep the exact current entry, so freeing space or restoring permission
@@ -1020,7 +1029,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
                 key, stack.getCount(), Actionable.SIMULATE, new PlayerSource(player)) == stack.getCount()) {
             return true;
         }
-        for (var inventoryStack : player.getInventory().items) {
+        for (var inventoryStack : player.getInventory().getNonEquipmentItems()) {
             if (inventoryStack.isEmpty()
                     || ItemStack.isSameItemSameComponents(inventoryStack, stack)
                     && inventoryStack.getCount() < inventoryStack.getMaxStackSize()) {
@@ -1063,8 +1072,9 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = MachineData.write(registries, super::saveAdditional);
         wirelessLink.save(tag);
         machineEffects.save(tag);
         LegacyQuantumRecovery.save(tag, QUANTUM_INVENTORY_TAG, registries, legacyQuantumRecovery);
@@ -1074,7 +1084,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         if (dismantlePlan != null) {
             tag.put(DISMANTLE_PLAN_TAG, dismantlePlan.save());
             tag.putBoolean(DISMANTLE_ACTIVE_TAG, dismantling);
-            if (buildOwner != null) tag.putUUID(DISMANTLE_OWNER_TAG, buildOwner);
+            if (buildOwner != null) tag.store(DISMANTLE_OWNER_TAG, UUIDUtil.CODEC, buildOwner);
             else tag.remove(DISMANTLE_OWNER_TAG);
         } else {
             tag.remove(DISMANTLE_PLAN_TAG);
@@ -1090,7 +1100,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
                     continue;
                 }
                 var cpuTag = new CompoundTag();
-                cpu.writeToNBT(cpuTag, registries);
+                cpuTag.merge(MachineData.write(registries, cpu::writeToNBT));
                 list.add(wrapCpuState(laneId(cpu), cpuTag));
             }
             if (!list.isEmpty()) {
@@ -1112,10 +1122,13 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
             }
             tag.put(SUSPENDED_CPUS_TAG, list);
         }
+        output.store(tag);
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         tag = RetainedBlockContents.unpack(tag);
         if (singleBlock) {
             // The block defines the machine variant; portable CPU data cannot enable controller features.
@@ -1125,41 +1138,41 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
             tag.remove(DISMANTLE_PLAN_TAG);
         }
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         machineEffects.load(tag);
         legacyQuantumRecovery = singleBlock ? ItemStack.EMPTY : LegacyQuantumRecovery.load(tag, QUANTUM_INVENTORY_TAG, registries);
         try {
-            knownLayout = OmniComputationStructure.StructureLayout.fromSavedName(tag.getString(KNOWN_LAYOUT_TAG));
+            knownLayout = OmniComputationStructure.StructureLayout.fromSavedName(tag.getStringOr(KNOWN_LAYOUT_TAG, ""));
         } catch (IllegalArgumentException ignored) {
             // Old saves never stored a dismantle queue or a reliable partial-layout
             // anchor. Inspect a complete structure again; never reuse an old index.
             knownLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
         }
-        if (tag.getInt(CURRENT_BLUEPRINT_VERSION_TAG) < 2
+        if (tag.getIntOr(CURRENT_BLUEPRINT_VERSION_TAG, 0) < 2
                 && knownLayout == OmniComputationStructure.StructureLayout.CURRENT) {
             knownLayout = OmniComputationStructure.StructureLayout.INCOMPLETE;
         }
-        dismantlePlan = tag.contains(DISMANTLE_PLAN_TAG, CompoundTag.TAG_COMPOUND)
-                ? DismantlePlan.load(tag.getCompound(DISMANTLE_PLAN_TAG)) : null;
+        dismantlePlan = tag.contains(DISMANTLE_PLAN_TAG)
+                ? DismantlePlan.load(tag.getCompoundOrEmpty(DISMANTLE_PLAN_TAG)) : null;
         dismantling = dismantlePlan != null && !dismantlePlan.isComplete()
-                && tag.getBoolean(DISMANTLE_ACTIVE_TAG) && tag.hasUUID(DISMANTLE_OWNER_TAG);
+                && tag.getBooleanOr(DISMANTLE_ACTIVE_TAG, false) && tag.read(DISMANTLE_OWNER_TAG, UUIDUtil.CODEC).isPresent();
         dismantleBlockedNotified = false;
         if (dismantlePlan != null) {
             dismantlableBlocks = dismantlePlan.remaining();
-            buildOwner = tag.hasUUID(DISMANTLE_OWNER_TAG) ? tag.getUUID(DISMANTLE_OWNER_TAG) : null;
+            buildOwner = tag.read(DISMANTLE_OWNER_TAG, UUIDUtil.CODEC).orElse(null);
         }
         pendingVirtualCpuStates.clear();
         suspendedCpuStates.clear();
         cpuLaneIds.clear();
-        long persistedNextLaneId = tag.contains(NEXT_VIRTUAL_CPU_LANE_ID_TAG, CompoundTag.TAG_LONG)
-                ? tag.getLong(NEXT_VIRTUAL_CPU_LANE_ID_TAG) : 1L;
+        long persistedNextLaneId = tag.contains(NEXT_VIRTUAL_CPU_LANE_ID_TAG)
+                ? tag.getLongOr(NEXT_VIRTUAL_CPU_LANE_ID_TAG, 0L) : 1L;
         nextVirtualCpuLaneId = Math.max(1L, persistedNextLaneId);
         var usedLaneIds = new HashSet<Long>();
         long nextFallbackLaneId = 1L;
         nextFallbackLaneId = readCpuTags(
-                tag.getList(VIRTUAL_CPUS_TAG, CompoundTag.TAG_COMPOUND),
+                tag.getListOrEmpty(VIRTUAL_CPUS_TAG),
                 pendingVirtualCpuStates, usedLaneIds, nextFallbackLaneId, false);
-        nextFallbackLaneId = readCpuTags(tag.getList(SUSPENDED_CPUS_TAG, CompoundTag.TAG_COMPOUND),
+        nextFallbackLaneId = readCpuTags(tag.getListOrEmpty(SUSPENDED_CPUS_TAG),
                 suspendedCpuStates, usedLaneIds, nextFallbackLaneId, true);
         for (long candidate = nextVirtualCpuLaneId;
                 usedLaneIds.contains(candidate) && candidate < Long.MAX_VALUE; candidate++) {
@@ -1172,7 +1185,7 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
         // scheduled inspection. The inspection still runs immediately and corrects
         // stale state if the structure changed while this chunk was unloaded.
         structureFormed = tag.contains(STRUCTURE_FORMED_TAG)
-                ? tag.getBoolean(STRUCTURE_FORMED_TAG)
+                ? tag.getBooleanOr(STRUCTURE_FORMED_TAG, false)
                 : getBlockState().getValue(AbstractCraftingUnitBlock.POWERED);
         if (dismantling) structureFormed = false;
         if (singleBlock) structureFormed = true;
@@ -1192,17 +1205,17 @@ public final class OmniComputationCoreBlockEntity extends CraftingBlockEntity
     private static long readCpuTags(ListTag list, List<PersistedCpuState> output,
             Set<Long> usedLaneIds, long nextFallbackLaneId, boolean firstEntryIsPrimary) {
         for (int index = 0; index < list.size(); index++) {
-            var entry = list.getCompound(index);
-            boolean wrapped = entry.contains(VIRTUAL_CPU_STATE_TAG, CompoundTag.TAG_COMPOUND);
-            var state = wrapped ? entry.getCompound(VIRTUAL_CPU_STATE_TAG).copy() : entry.copy();
+            var entry = list.getCompoundOrEmpty(index);
+            boolean wrapped = entry.contains(VIRTUAL_CPU_STATE_TAG);
+            var state = wrapped ? entry.getCompoundOrEmpty(VIRTUAL_CPU_STATE_TAG).copy() : entry.copy();
             long laneId;
             if (firstEntryIsPrimary && index == 0) {
                 // The suspended list's first entry is the physical controller CPU.
                 // Keep the primary lane invariant even if an older/corrupt tag
                 // contains a non-zero lane id for that entry.
                 laneId = PRIMARY_CPU_LANE_ID;
-            } else if (wrapped && entry.contains(VIRTUAL_CPU_LANE_ID_TAG, CompoundTag.TAG_LONG)) {
-                laneId = entry.getLong(VIRTUAL_CPU_LANE_ID_TAG);
+            } else if (wrapped && entry.contains(VIRTUAL_CPU_LANE_ID_TAG)) {
+                laneId = entry.getLongOr(VIRTUAL_CPU_LANE_ID_TAG, 0L);
             } else {
                 laneId = nextUnusedLaneId(usedLaneIds, nextFallbackLaneId);
             }

@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 public final class FoldingAssemblerBlock extends AEBaseEntityBlock<FoldingAssemblerBlockEntity> {
-    public FoldingAssemblerBlock() { super(Properties.of().strength(4).requiresCorrectToolForDrops()); }
+    public FoldingAssemblerBlock(Properties properties) { super(properties.strength(4).requiresCorrectToolForDrops()); }
     @Override public List<ItemStack> getDrops(BlockState state, net.minecraft.world.level.storage.loot.LootParams.Builder builder) {
         var drops = new java.util.ArrayList<>(super.getDrops(state, builder));
         if (builder.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY)
@@ -21,7 +21,7 @@ public final class FoldingAssemblerBlock extends AEBaseEntityBlock<FoldingAssemb
         return drops;
     }
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!level.isClientSide()) player.displayClientMessage(Component.translatable("message.molecularmanipulator.folding.assembler"), false);
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        if (!level.isClientSide()) player.sendSystemMessage(Component.translatable("message.molecularmanipulator.folding.assembler"));
+        return InteractionResult.SUCCESS;
     }
 }

@@ -40,8 +40,9 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -316,26 +317,28 @@ public abstract class EcoOmniCpuPlanMixin implements EcoOmniPlanCpu, EcoOmniPlan
     }
 
     @WrapMethod(method = "readFromNBT")
-    private void molecularmanipulator$restoreEcoJob(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
+    private void molecularmanipulator$restoreEcoJob(ValueInput input, Operation<Void> original) {
         ecoOmni$setExecution(null);
         molecularmanipulator$ecoFailedSnapshot = null;
         molecularmanipulator$ecoFailedRegistries = null;
         molecularmanipulator$ecoSuspended = false;
         molecularmanipulator$ecoRefillTick = Long.MIN_VALUE;
-        if (!data.contains(EcoOmniPlanExecution.NBT_KEY, Tag.TAG_COMPOUND)) {
-            original.call(data, registries);
+        if (!input.keySet().contains(EcoOmniPlanExecution.NBT_KEY)) {
+            original.call(input);
             return;
         }
         // Keep an immutable recovery copy until *both* exact and ECO restoration succeed.
-        molecularmanipulator$ecoFailedSnapshot = data.copy();
+        var registries = input.lookup();
+        molecularmanipulator$ecoFailedSnapshot = input.read(com.mojang.serialization.MapCodec.assumeMapUnsafe(CompoundTag.CODEC))
+                .orElseThrow().copy();
         molecularmanipulator$ecoFailedRegistries = registries;
         molecularmanipulator$ecoRestoring = true;
         try {
-            original.call(data, registries);
+            original.call(input);
             if (job == null || ecoOmni$exactState() == null) throw new IllegalStateException("ECO saved job has no exact ledger");
             var exactRemaining = new LinkedHashMap<IPatternDetails, BigInteger>();
             ecoOmni$tasks().keySet().forEach(pattern -> exactRemaining.put(pattern, ecoOmni$exactState().remaining(pattern)));
-            ecoOmni$setExecution(EcoOmniPlanExecution.read(data.getCompound(EcoOmniPlanExecution.NBT_KEY), registries,
+            ecoOmni$setExecution(EcoOmniPlanExecution.read(molecularmanipulator$ecoFailedSnapshot.getCompoundOrEmpty(EcoOmniPlanExecution.NBT_KEY), registries,
                     cluster.getLevel(), ecoOmni$tasks().keySet(), exactRemaining));
             molecularmanipulator$ecoFailedSnapshot = null;
             molecularmanipulator$ecoFailedRegistries = null;
@@ -355,15 +358,16 @@ public abstract class EcoOmniCpuPlanMixin implements EcoOmniPlanCpu, EcoOmniPlan
     }
 
     @WrapMethod(method = "writeToNBT")
-    private void molecularmanipulator$saveEcoJob(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
+    private void molecularmanipulator$saveEcoJob(ValueOutput output, Operation<Void> original) {
         if (molecularmanipulator$ecoFailedSnapshot != null) {
-            data.merge(molecularmanipulator$ecoFailedSnapshot.copy());
+            output.store(molecularmanipulator$ecoFailedSnapshot.copy());
             return;
         }
-        original.call(data, registries);
+        original.call(output);
         if (job != null && molecularmanipulator$ecoExecution != null) {
-            data.put(EcoOmniPlanExecution.NBT_KEY, molecularmanipulator$ecoExecution.write(registries));
-        } else data.remove(EcoOmniPlanExecution.NBT_KEY);
+            output.store(EcoOmniPlanExecution.NBT_KEY, CompoundTag.CODEC,
+                    molecularmanipulator$ecoExecution.write(cluster.getLevel().registryAccess()));
+        } else output.discard(EcoOmniPlanExecution.NBT_KEY);
     }
 
     @Inject(method = "storeItems", at = @At("HEAD"), cancellable = true)

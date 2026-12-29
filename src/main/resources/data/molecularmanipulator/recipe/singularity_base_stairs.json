@@ -7,9 +7,7 @@
     "CCC"
   ],
   "key": {
-    "C": {
-      "item": "molecularmanipulator:singularity_base_casing"
-    }
+    "C": "molecularmanipulator:singularity_base_casing"
   },
   "result": {
     "id": "molecularmanipulator:singularity_base_stairs",

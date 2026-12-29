@@ -15,7 +15,7 @@ import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -25,7 +25,7 @@ public final class TwinSingularityObservationRingJeiCategory
         implements IRecipeCategory<TwinSingularityObservationRingJeiCategory.Conversion> {
     public record Conversion(ItemStack input, ItemStack output) {}
 
-    public static final RecipeType<Conversion> TYPE = new RecipeType<>(HighEnergyLabContent.ID, Conversion.class);
+    public static final IRecipeType<Conversion> TYPE = IRecipeType.create(HighEnergyLabContent.ID, Conversion.class);
     private final IDrawable icon;
 
     public TwinSingularityObservationRingJeiCategory(IGuiHelper guiHelper) {
@@ -38,7 +38,7 @@ public final class TwinSingularityObservationRingJeiCategory
     }
 
     @Override
-    public RecipeType<Conversion> getRecipeType() { return TYPE; }
+    public IRecipeType<Conversion> getRecipeType() { return TYPE; }
 
     @Override
     public Component getTitle() {
@@ -56,32 +56,32 @@ public final class TwinSingularityObservationRingJeiCategory
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, Conversion recipe, IFocusGroup focuses) {
-        builder.addInputSlot(6, 24).setStandardSlotBackground().addItemStack(recipe.input())
+        builder.addInputSlot(6, 24).setStandardSlotBackground().add(recipe.input())
                 .addRichTooltipCallback((slot, tooltip) -> tooltip.add(instructions("start")));
-        builder.addSlot(RecipeIngredientRole.CATALYST, 56, 24)
-                .addItemStack(new ItemStack(HighEnergyLabContent.POWER_INTERFACE_ITEM.get()))
+        builder.addSlot(RecipeIngredientRole.CRAFTING_STATION, 56, 24)
+                .add(new ItemStack(HighEnergyLabContent.POWER_INTERFACE_ITEM.get()))
                 .addRichTooltipCallback((slot, tooltip) -> {
                     tooltip.add(instructions("start"));
                     tooltip.add(instructions("pause"));
                     tooltip.add(instructions("location"));
                 });
-        builder.addOutputSlot(106, 24).setStandardSlotBackground().addItemStack(recipe.output())
+        builder.addOutputSlot(106, 24).setStandardSlotBackground().add(recipe.output())
                 .addRichTooltipCallback((slot, tooltip) -> tooltip.add(instructions("pause")));
     }
 
     @Override
     public void createRecipeExtras(IRecipeExtrasBuilder builder, Conversion recipe, IFocusGroup focuses) {
         // Match AE2's in-world transformation layout: input -> circumstance -> result.
-        builder.addRecipeArrow().setPosition(27, 23);
-        builder.addRecipeArrow().setPosition(80, 23);
+        builder.addRecipeArrowWidget().setPosition(27, 23);
+        builder.addRecipeArrowWidget().setPosition(80, 23);
         builder.addText(instructions("condition"), 82, 20).setPosition(24, 0)
                 .setTextAlignment(HorizontalAlignment.CENTER).setTextAlignment(VerticalAlignment.CENTER)
-                .setColor(0x7E7E7E);
+                .setColor(0xFF7E7E7E);
         builder.addText(Component.translatable("jei.molecularmanipulator.observation_ring.summary",
                         LabCrystallization.DURATION / 20, (int) HighEnergyLabPowerInterfaceBlockEntity.POWER_PER_TICK),
                         130, 18).setPosition(0, 44)
                 .setTextAlignment(HorizontalAlignment.CENTER).setTextAlignment(VerticalAlignment.CENTER)
-                .setColor(0x7E7E7E);
+                .setColor(0xFF7E7E7E);
     }
 
     @Override

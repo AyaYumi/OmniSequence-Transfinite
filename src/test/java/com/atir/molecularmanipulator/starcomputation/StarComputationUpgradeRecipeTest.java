@@ -20,11 +20,7 @@ import org.junit.jupiter.api.Test;
 class StarComputationUpgradeRecipeTest {
     @BeforeAll
     static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
@@ -69,13 +65,13 @@ class StarComputationUpgradeRecipeTest {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
         try {
-            var codec = new StarComputationUpgradeRecipe.Serializer().streamCodec();
+            var codec = StarComputationUpgradeRecipe.serializer().streamCodec();
             codec.encode(buffer, recipe);
             assertEquals(recipe, codec.decode(buffer));
             assertEquals(0, buffer.readableBytes());
         } finally { buffer.release(); }
         assertTrue(recipe.isSpecial());
-        assertFalse(recipe.canCraftInDimensions(100, 100));
+        assertSame(net.minecraft.world.item.crafting.PlacementInfo.NOT_PLACEABLE, recipe.placementInfo());
     }
 
     @Test

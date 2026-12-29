@@ -10,15 +10,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 /**
  * Client-only text matching with optional Just Enough Characters support.
  *
  * <p>JEC is deliberately accessed by name so common code never links against its client-only classes.
  */
-@OnlyIn(Dist.CLIENT)
 public final class ClientSearchMatcher {
     private static final String JEC_MATCH_CLASS = "me.towdium.jecharacters.utils.Match";
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");

@@ -16,10 +16,10 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.TicketType;
+import com.atir.molecularmanipulator.registry.ModContent;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
@@ -27,6 +27,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -37,11 +38,12 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID)
 public final class EndWarpTravel extends SavedData {
     private static final String DATA_NAME = "molecularmanipulator_end_warp";
-    private static final Factory<EndWarpTravel> FACTORY = new Factory<>(EndWarpTravel::new, EndWarpTravel::load);
+    private static final SavedDataType<EndWarpTravel> FACTORY = new SavedDataType<>(
+            com.atir.molecularmanipulator.MolecularManipulator.id(DATA_NAME), EndWarpTravel::new,
+            CompoundTag.CODEC.xmap(tag -> EndWarpTravel.load(tag, net.minecraft.core.RegistryAccess.EMPTY),
+                    data -> data.save(new CompoundTag(), net.minecraft.core.RegistryAccess.EMPTY)));
     private static final Set<ServerLevel> ISLAND_QUEUE = new HashSet<>();
     private static final Map<ServerLevel, Map<Boolean, Preparation>> PREPARATIONS = new HashMap<>();
-    private static final TicketType<ChunkPos> PREPARATION_TICKET = TicketType.create(
-            "molecularmanipulator_end_warp", java.util.Comparator.comparingLong(ChunkPos::toLong), 200);
     private static final BlockPos SOURCE_PAD = EndWarpRuinStructure.ORIGIN.offset(20, 22, 20);
     private static final BlockPos LAB_PAD = HighEnergyLabStructure.LANDING_ORIGIN.offset(3, 2, 7);
     private static final BlockPos LEGACY_LAB_PAD = new BlockPos(8192, 165, 8252);
@@ -75,7 +77,7 @@ public final class EndWarpTravel extends SavedData {
     public static void ensureIsland(ServerLevel end) { prepare(end, true); }
 
     private static EndWarpTravel data(ServerLevel end) {
-        return end.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+        return end.getDataStorage().computeIfAbsent(FACTORY);
     }
 
     private boolean generated(boolean returning) { return returning ? islandGenerated : labGenerated; }
@@ -92,7 +94,7 @@ public final class EndWarpTravel extends SavedData {
 
     private static boolean loaded(ServerLevel end, BlockPos pad) {
         for (var chunk : chunks(pad.offset(-1, -1, -1), new Vec3i(3, 3, 3))) {
-            if (end.getChunkSource().getChunkNow(chunk.x, chunk.z) == null) return false;
+            if (end.getChunkSource().getChunkNow(chunk.x(), chunk.z()) == null) return false;
         }
         return true;
     }
@@ -110,14 +112,14 @@ public final class EndWarpTravel extends SavedData {
     private static StructureStart naturalStart(ServerLevel end, boolean returning) {
         var structureId = returning ? MolecularManipulator.id("end_warp_ruin")
                 : com.atir.molecularmanipulator.registry.HighEnergyLabContent.ID;
-        var structure = end.registryAccess().registryOrThrow(Registries.STRUCTURE).get(structureId);
+        var structure = end.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(structureId);
         if (structure == null) return null;
         var chunk = returning ? EndWarpRuinStructure.START_CHUNK : HighEnergyLabStructure.START_CHUNK;
-        var start = end.getChunkSource().getChunkNow(chunk.x, chunk.z).getStartForStructure(structure);
+        var start = end.getChunkSource().getChunkNow(chunk.x(), chunk.z()).getStartForStructure(structure);
         return start != null && start.isValid() ? start : null;
     }
 
-    private static StructureTemplate requireTemplate(ServerLevel end, ResourceLocation id, Vec3i expectedSize) {
+    private static StructureTemplate requireTemplate(ServerLevel end, Identifier id, Vec3i expectedSize) {
         var template = end.getStructureManager().get(id)
                 .orElseThrow(() -> new IllegalStateException("Missing End warp template " + id));
         if (!expectedSize.equals(template.getSize())) {
@@ -152,17 +154,17 @@ public final class EndWarpTravel extends SavedData {
             var source = end.getChunkSource();
             for (int index = 0; index < requested; index++) {
                 var chunk = chunks.get(index);
-                source.addRegionTicket(PREPARATION_TICKET, chunk, 0, chunk);
+                source.addTicketWithRadius(ModContent.END_WARP_TICKET.get(), chunk, 0);
             }
             while (loaded < requested) {
                 var chunk = chunks.get(loaded);
-                if (source.getChunkNow(chunk.x, chunk.z) == null) break;
+                if (source.getChunkNow(chunk.x(), chunk.z()) == null) break;
                 loaded++;
             }
             if (loaded < chunks.size()) {
                 while (requested < chunks.size() && requested - loaded < 2) {
                     var chunk = chunks.get(requested++);
-                    source.addRegionTicket(PREPARATION_TICKET, chunk, 0, chunk);
+                    source.addTicketWithRadius(ModContent.END_WARP_TICKET.get(), chunk, 0);
                 }
                 return false;
             }
@@ -201,8 +203,8 @@ public final class EndWarpTravel extends SavedData {
             }
             if (placed < chunks.size()) {
                 var chunk = chunks.get(placed++);
-                var bounds = new BoundingBox(chunk.getMinBlockX(), end.getMinBuildHeight(), chunk.getMinBlockZ(),
-                        chunk.getMaxBlockX(), end.getMaxBuildHeight() - 1, chunk.getMaxBlockZ());
+                var bounds = new BoundingBox(chunk.getMinBlockX(), end.getMinY(), chunk.getMinBlockZ(),
+                        chunk.getMaxBlockX(), end.getMaxY(), chunk.getMaxBlockZ());
                 var origin = returning ? EndWarpRuinStructure.ORIGIN : HighEnergyLabStructure.ORIGIN;
                 var settings = returning ? EndWarpTemplatePiece.settings() : HighEnergyLabPiece.settings(Rotation.NONE);
                 settings.setBoundingBox(bounds);
@@ -225,11 +227,11 @@ public final class EndWarpTravel extends SavedData {
         private void release(ServerLevel end, boolean arriving) {
             for (int index = 0; index < requested; index++) {
                 var chunk = chunks.get(index);
-                end.getChunkSource().removeRegionTicket(PREPARATION_TICKET, chunk, 0, chunk);
+                end.getChunkSource().removeTicketWithRadius(ModContent.END_WARP_TICKET.get(), chunk, 0);
             }
             if (arriving) {
                 for (var chunk : chunks(data.pad(returning).offset(-1, -1, -1), new Vec3i(3, 3, 3))) {
-                    end.getChunkSource().addRegionTicket(PREPARATION_TICKET, chunk, 0, chunk);
+                    end.getChunkSource().addTicketWithRadius(ModContent.END_WARP_TICKET.get(), chunk, 0);
                 }
             }
         }
@@ -246,7 +248,7 @@ public final class EndWarpTravel extends SavedData {
     }
 
     private static void queueIsland(ServerPlayer player) {
-        var end = player.serverLevel();
+        var end = player.level();
         if (Level.END.equals(end.dimension())) ISLAND_QUEUE.add(end);
     }
 
@@ -293,14 +295,13 @@ public final class EndWarpTravel extends SavedData {
 
     static EndWarpTravel load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new EndWarpTravel();
-        data.islandGenerated = tag.getBoolean("IslandGenerated");
-        data.labGenerated = tag.getBoolean("LabGenerated");
-        data.savedLabPad = tag.contains("LabPad") ? BlockPos.of(tag.getLong("LabPad"))
+        data.islandGenerated = tag.getBooleanOr("IslandGenerated", false);
+        data.labGenerated = tag.getBooleanOr("LabGenerated", false);
+        data.savedLabPad = tag.contains("LabPad") ? BlockPos.of(tag.getLongOr("LabPad", 0L))
                 : data.labGenerated ? LEGACY_LAB_PAD : LAB_PAD;
         return data;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putBoolean("IslandGenerated", islandGenerated);
         tag.putBoolean("LabGenerated", labGenerated);

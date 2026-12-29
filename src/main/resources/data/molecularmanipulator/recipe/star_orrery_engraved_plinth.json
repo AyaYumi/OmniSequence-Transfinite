@@ -7,15 +7,9 @@
     "GGG"
   ],
   "key": {
-    "G": {
-      "item": "minecraft:gold_ingot"
-    },
-    "A": {
-      "item": "molecularmanipulator:star_marrow_alloy_ingot"
-    },
-    "S": {
-      "item": "minecraft:quartz"
-    }
+    "G": "minecraft:gold_ingot",
+    "A": "molecularmanipulator:star_marrow_alloy_ingot",
+    "S": "minecraft:quartz"
   },
   "result": {
     "id": "molecularmanipulator:star_orrery_engraved_plinth",

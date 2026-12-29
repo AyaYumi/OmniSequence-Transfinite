@@ -98,8 +98,7 @@
      ],
      "texture": "#up_l",
      "neoforge_data": {
-      "block_light": 15,
-      "sky_light": 15
+      "light_emission": 15
      }
     }
    }

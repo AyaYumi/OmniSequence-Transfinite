@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_multi_threader"
-      },
+      "ingredient": "advanced_ae:quantum_multi_threader",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_processor"
-      },
+      "ingredient": "advanced_ae:quantum_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:quantum_ring"
-      },
+      "ingredient": "ae2:quantum_ring",
       "count": 1
     }
   ],

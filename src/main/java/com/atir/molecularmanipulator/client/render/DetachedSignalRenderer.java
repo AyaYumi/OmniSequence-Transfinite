@@ -2,19 +2,17 @@ package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.world.DetachedSignalRealm;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.ParticleStatus;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.GlStateBackup;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 /** The orrery's actual 3x5 code glyphs, released into world-space columns that drift upward and dissolve. */
@@ -27,18 +25,14 @@ public final class DetachedSignalRenderer {
     private DetachedSignalRenderer() {}
 
     @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+    public static void render(RenderLevelStageEvent.AfterTranslucentParticles event) {
         var mc = Minecraft.getInstance();
         if (!DetachedSignalRealm.isRealm(mc.level) || mc.player == null) return;
-        var camera = event.getCamera().getPosition();
+        var camera = event.getLevelRenderState().cameraRenderState.pos;
         var poses = event.getPoseStack();
         var layer = OmniRenderLayers.detachedSignalStreams();
-        var flags = new GlStateBackup();
-        var shader = RenderSystem.getShader();
-        RenderSystem.backupGlState(flags);
         // The client already follows the realm's selected rate: do not scale its clock again.
-        double seconds = (mc.level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(true)) / 20D;
+        double seconds = (mc.level.getGameTime() + net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true)) / 20D;
         boolean reduced = mc.options.particles().get() != ParticleStatus.ALL;
         int radius = reduced ? 2 : 3;
         int cellX = (int) Math.floor(camera.x / CELL), cellZ = (int) Math.floor(camera.z / CELL);
@@ -48,7 +42,7 @@ public final class DetachedSignalRenderer {
             // Iris batches the shared entity source and ignores endBatch(layer). At this
             // late stage, submit our own mesh so this frame's glyphs are actually drawn.
             var mesh = Tesselator.getInstance().begin(layer.mode(), layer.format());
-            VertexConsumer out = layer.format() == DefaultVertexFormat.NEW_ENTITY
+            VertexConsumer out = layer.format() == DefaultVertexFormat.ENTITY
                     ? new SingularityShaderVertices(mesh) : mesh;
             try (var batch = SingularityShaderVertices.batch(out)) {
                 for (int x = cellX - radius; x <= cellX + radius; x++) {
@@ -56,7 +50,7 @@ public final class DetachedSignalRenderer {
                         for (int band = bandY - 1; band <= bandY + 1; band++) {
                             var bounds = new AABB(x * (double) CELL - 2D, band * (double) HEIGHT - 1D, z * (double) CELL - 2D,
                                     (x + 1D) * CELL + 2D, (band + 1D) * HEIGHT + 1D, (z + 1D) * CELL + 2D);
-                            if (!event.getFrustum().isVisible(bounds)) continue;
+                            if (!event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(bounds)) continue;
                             renderCell(poses, out, camera, x, band, z, seconds, reduced ? 1 : 2);
                         }
                     }
@@ -66,8 +60,6 @@ public final class DetachedSignalRenderer {
             if (data != null) layer.draw(data);
         } finally {
             poses.popPose();
-            RenderSystem.setShader(() -> shader);
-            RenderSystem.restoreGlState(flags);
         }
     }
 

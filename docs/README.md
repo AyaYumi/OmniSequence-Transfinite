@@ -1,6 +1,6 @@
 # Author Reference & Configuration
 
-**OmniSequence: Transfinite `21.3.1.4`** · Minecraft **`1.21.1` / NeoForge** · Java **21** · Mod ID `molecularmanipulator`.
+**OmniSequence: Transfinite `26.1.0.0`** · Minecraft **`26.1.2` / NeoForge** · Java **25** · Mod ID `molecularmanipulator`.
 
 [简体中文](README.zh-CN.md) · [English README](../README.md) · [Local Build Dependencies](../libs/README.md)
 
@@ -29,7 +29,7 @@ Machine imports additionally enforce a minimum of **3 completions in `sequence_a
 
 ## Versions, Java Contracts & Optional Integrations
 
-- **Required runtime:** NeoForge `21.1.220+`, Minecraft `1.21.1`, Java `21`, AE2 `19.2.17+` (hooks target `19.2.18`), ExtendedAE `1.21-2.2.32-neoforge+` (with Glodium), LDLib2 `2.2.18+`, and **AppliedEnhancements `1.2.0+`** providing `AelisPlannerControlApi.registerGridProvider`, `AelisBatchExecutionContext`, `AelisExactCraftingPlanApi`, `AelisCpuExecutionOwner`, `AelisCpuExecutionApi`, `AelisCycleRuntimeAccess`, `AelisCalculationAdmission`, and `AelisSmartDoublingApi`. See [AppliedEnhancements API Integration](https://github.com/AyaYumi/AppliedEnhancements/blob/1.21.1-neoforge/docs/API_INTEGRATION.md).
+- **Required runtime:** NeoForge `26.1.2.130+`, Minecraft `26.1.2`, Java `25`, AE2 `[26.1.15-beta,26.2)`, ExtendedAE `26.1-1.1.3-neoforge+` (Glodium `26.1-1.2-neoforge`), and **AppliedEnhancements `1.2.3-mc26.1.2+`** providing `AelisPlannerControlApi.registerGridProvider`, `AelisBatchExecutionContext`, `AelisExactCraftingPlanApi`, `AelisCpuExecutionOwner`, `AelisCpuExecutionApi`, `AelisCycleRuntimeAccess`, `AelisCalculationAdmission`, and `AelisSmartDoublingApi`. See [AppliedEnhancements API Integration](https://github.com/AyaYumi/AppliedEnhancements/blob/26.1.2/docs/API_INTEGRATION.md).
 - **Incompatible:** ExpandedAE `2.1.1` (conflicting AE2 Pattern Provider Mixin).
 - **Compile & runtime rules:** Reference OmniSequence and optional mods with `compileOnly`, isolate optional class loading behind mod-present checks, never bundle third-party classes, and always register adapters against AE2's original `ICraftingProvider` instance (never replace it in `CraftingService.getProviders`).
 - **Thread safety:** All research mutations (`MatterResearchApi`) and live controller/research reads belong on the owning server thread; cross-thread callers must only read immutable snapshots. Internal `blockentity`, `mixin`, and renderer packages carry no binary-compatibility guarantee.
@@ -37,23 +37,25 @@ Machine imports additionally enforce a minimum of **3 completions in `sequence_a
 
 ### Optional Integration Matrix
 
-| Mod (`modId`) | Version Gate / Verified Target | Behavior in Code |
+These are code paths, not a guarantee for every modpack. Legacy hooks and rows marked unverified have not been validated on Minecraft 26.1.2. LDLib2 is only required when installing ECO.
+
+| Mod (`modId`) | Version Gate / Status | Behavior in Code |
 | --- | --- | --- |
-| **Neo ECO AE Extension** (`neoecoae`) | Optional `[21.3.1,)`; requires **LDLib2 `2.2.40+`** on both sides | Registers `ECOFastPathDispatchProvider`, post-accounting output flush, & `ECOExternalCrafting`, big-order parent bridging, terminal inventory snapshots, and Integrated Working Station well import. |
-| **Thunderbolt Core** (`thunderbolt`) | `ThunderboltOmniCpuDispatchMixin` strictly requires **`>= 2.0.3-beta`** | L7+ `IBatchCraftingProvider` dispatch bridge; Pattern Assembly also implements `IBatchCraftingProvider`. |
-| **AE2 Lightning Tech** (`ae2lt`) | Any version (runtime reflection) | L7+ Overloaded / Extended Overloaded Pattern Provider adaptive doubling; 5 machine well imports + `ae2lt:lightning` key support. |
-| **ExtendedAE Plus** (`extendedae_plus`) | Any version (Sequence Array upload); **strictly `1.6.4.1`** (Well upload) | Routes encoding-terminal matrix uploads to opted-in Sequence Arrays; `1.6.4.1` adds automatic Fabrication Well upload & target selection (supports renamed assemblies). |
-| **AdvancedAE** (`advanced_ae`) | Optional `[1.6.11,)`; recipe-lock mixins **strictly `1.6.12-1.21.1`** | Enables Omni/Transfinite items & research branches; `1.6.12-1.21.1` enforces `recipe_lock` on Reaction Chamber & Quantum Crafter; imports Reaction Chamber recipes to Well. |
-| **MMCR** (`mmcr`) | `MmcrPatternReservationMixin` **strictly `0.2.3`** | Invalidates stale restored `cachedPatternRecipe` entries on `MachineControllerBlockEntity`; ME Pattern Interfaces receive bounded single-craft fallback. |
-| **MEGA Cells** (`megacells`) | `MegaCellsDecompression` **strictly `4.11.0`** | Direct exact-batch admission for `DecompressionService` / `DecompressionPattern`. |
-| **Data Energistics** (`data_energistics`) | Any version (verified `3.4.0`) | Exposes unique persistent IDs per physical/virtual Omni CPU lane and supports virtual-order completion. |
-| **UselessMod** (`useless_mod`) | Any version (runtime bridge) | Registers BigInteger adapter (`omnisequence:useless_multiblock_alloy_furnace_api`) and post-accounting direct return (`omnisequence:useless_native_direct_return`), controlled by `omni_direct_native_output_return`. |
-| **Mekanism / Applied Mekanistics / Mekanism Extras** | Any version (reflective `MethodHandle`) | Verified multi-key L7+ Pattern Provider batch capacity proofs for Metallurgic Infuser, Chemical Injection Chamber, Osmium Compressor, Purification Chamber, Pressurized Reaction Chamber (PRC), and ItemStack+Chemical factories. |
-| **FTB Teams** (`ftbteams`) | Optional `[2101.1.0,)` | Team UUID ownership for wells, Star Orreries, wireless hubs, black/white holes, and `RecipeMachineOwnership`. |
-| **FTB Quests** (`ftbquests`) | Reflective bridge verified against **`v2101.1.38`** | Read-only Quest & Task completion evaluation for `ftb_quests` Orrery upgrade leaves. |
-| **JEI & AE2 JEI Integration** (`jei`, `ae2jeiintegration`) | `jei` `[19,)` (tested `19.27.0.340`, `19.56.0.441`, `19.70.0.469`) | Recipe/structure categories, Star Signal ingredient type, Well upload button, and recipe-lock tooltips. |
-| **Antarchy** (`antarchy`) | Any version (reflective) | Yields Gravity Crystal player-gravity rotation while Antarchy actively forces/inverts/transitions gravity. |
-| **AE2 Labeled Patterns / AE2 Utility / AE2CS / Lithium** | Any version (mod-present gated) | Unwraps segmented pattern containers (`ae2labeledpatterns`); NBT tear & JEI amount fixes (`ae2utility`); 3 machine well imports (`ae2cs`); moving Singularity Hub collision injection (`lithium`). |
+| **Neo ECO AE Extension** (`neoecoae`) | Optional `[26.3.3,)`; requires **LDLib2 `26.1.2.53+`** on both sides | Registers `ECOFastPathDispatchProvider`, post-accounting output flush, & `ECOExternalCrafting`, big-order parent bridging, terminal inventory snapshots, and Integrated Working Station well import. |
+| **Thunderbolt Core** (`thunderbolt`) | `ThunderboltOmniCpuDispatchMixin` strictly requires **`>= 2.1.0-alpha+26.1.2`** | L7+ `IBatchCraftingProvider` dispatch bridge; Pattern Assembly also implements `IBatchCraftingProvider`. |
+| **AE2 Lightning Tech** (`ae2lt`) | Unverified (runtime reflection) | L7+ Overloaded / Extended Overloaded Pattern Provider adaptive doubling; 5 machine well imports + `ae2lt:lightning` key support. |
+| **ExtendedAE Plus** (`extendedae_plus`) | Unverified; Well upload is a legacy hook for **`1.6.4.1` only** | Routes encoding-terminal matrix uploads to opted-in Sequence Arrays; `1.6.4.1` adds automatic Fabrication Well upload & target selection (supports renamed assemblies). |
+| **AdvancedAE** (`advanced_ae`) | Optional `[26.1.7,26.2)`; recipe-lock mixins **strictly `26.1.7`** | Enables Omni/Transfinite items & research branches; `26.1.7` enforces `recipe_lock` on Reaction Chamber & Quantum Crafter; imports Reaction Chamber recipes to Well. |
+| **MMCR** (`mmcr`) | Legacy `MmcrPatternReservationMixin`, **`0.2.3` only** | Invalidates stale restored `cachedPatternRecipe` entries on `MachineControllerBlockEntity`; ME Pattern Interfaces receive bounded single-craft fallback. |
+| **MEGA Cells** (`megacells`) | Unverified `MegaCellsDecompression`, **`4.11.0` only** | Direct exact-batch admission for `DecompressionService` / `DecompressionPattern`. |
+| **Data Energistics** (`data_energistics`) | Unverified; `3.4.0` was tested on the previous platform | Exposes unique persistent IDs per physical/virtual Omni CPU lane and supports virtual-order completion. |
+| **UselessMod** (`useless_mod`) | Unverified (runtime bridge) | Registers BigInteger adapter (`omnisequence:useless_multiblock_alloy_furnace_api`) and post-accounting direct return (`omnisequence:useless_native_direct_return`), controlled by `omni_direct_native_output_return`. |
+| **Mekanism / Applied Mekanistics / Mekanism Extras** | Unverified (reflective `MethodHandle`) | Multi-key L7+ Pattern Provider batch capacity proofs for Metallurgic Infuser, Chemical Injection Chamber, Osmium Compressor, Purification Chamber, Pressurized Reaction Chamber (PRC), and ItemStack+Chemical factories. |
+| **FTB Teams** (`ftbteams`) | Optional `[26.1.2.1,)`, API target `26.1.2.5` | Team UUID ownership for wells, Star Orreries, wireless hubs, black/white holes, and `RecipeMachineOwnership`. |
+| **FTB Quests** (`ftbquests`) | API checked against `26.1.2.1` and `26.1.2.10` | Read-only Quest & Task completion evaluation for `ftb_quests` Orrery upgrade leaves. |
+| **JEI** (`jei`); AE2 integration is built in | Client `[29.54.0.123,30)` | Recipe/structure categories, Star Signal ingredient type, Well upload button, and recipe-lock tooltips. |
+| **Antarchy** (`antarchy`) | Unverified (reflective) | Yields Gravity Crystal player-gravity rotation while Antarchy actively forces/inverts/transitions gravity. |
+| **AE2 Labeled Patterns / AE2 Utility / AE2CS / Lithium** | Unverified (mod-present gated) | Unwraps segmented pattern containers (`ae2labeledpatterns`); NBT tear & JEI amount fixes (`ae2utility`); 3 machine well imports (`ae2cs`); moving Singularity Hub collision injection (`lithium`). |
 
 ---
 

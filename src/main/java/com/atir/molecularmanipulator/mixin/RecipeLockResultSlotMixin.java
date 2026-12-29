@@ -55,7 +55,7 @@ public abstract class RecipeLockResultSlotMixin {
         RecipeHolder<?> recipe = this.recipeLock$takingRecipe != null
                 ? this.recipeLock$takingRecipe : this.recipeLock$storedRecipe();
         try (var scope = RecipeExecutionContext.open(player)) {
-            if (!player.level().isClientSide && RecipeLocks.hasRules(player.level())
+            if (!player.level().isClientSide() && RecipeLocks.hasRules(player.level())
                     && recipe != null && !RecipeLocks.allowedForPlayer(player, recipe)) {
                 return;
             }

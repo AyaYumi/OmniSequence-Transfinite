@@ -6,12 +6,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class ResearchVisualStateTest {
     @Test void customStagesAreStableButUseAllStylesAcrossRoundsAndMachines() {
-        var id = ResourceLocation.parse("kubejs:custom_research");
+        var id = Identifier.parse("kubejs:custom_research");
         var variants = new HashSet<Integer>();
         for (int round = 1; round <= 32; round++) {
             long identity = ResearchVisualState.identity(id, round, 9134);
@@ -20,7 +20,7 @@ class ResearchVisualStateTest {
             variants.add(ResearchVisualState.style(id, identity));
         }
         assertEquals(4, variants.size());
-        var builtin = ResourceLocation.parse("molecularmanipulator:research/omni_computation");
+        var builtin = Identifier.parse("molecularmanipulator:research/omni_computation");
         assertEquals(2, ResearchVisualState.style(builtin, 0));
         assertEquals(2, ResearchVisualState.style(builtin, Long.MAX_VALUE));
     }

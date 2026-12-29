@@ -15,13 +15,13 @@ import net.neoforged.neoforge.registries.DeferredItem;
 
 /** One portable light, retaining its flame state when placed or picked up. */
 public final class SimulationLanternContent {
-    public static final DeferredBlock<SimulationLanternBlock> LANTERN = ModContent.BLOCKS.register(
+    public static final DeferredBlock<SimulationLanternBlock> LANTERN = ModContent.BLOCKS.registerBlock(
             "simulation_lantern", SimulationLanternBlock::new);
-    public static final DeferredItem<SimulationLanternItem> ITEM = ModContent.ITEMS.register(
-            "simulation_lantern", () -> new SimulationLanternItem(LANTERN.get(), new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<SimulationLanternItem> ITEM = ModContent.ITEMS.registerItem(
+            "simulation_lantern", props -> new SimulationLanternItem(LANTERN.get(), props.useBlockDescriptionPrefix().stacksTo(1)));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SimulationLanternBlockEntity>> BLOCK_ENTITY =
-            ModContent.BLOCK_ENTITIES.register("simulation_lantern", () -> BlockEntityType.Builder.of(
-                    SimulationLanternBlockEntity::new, LANTERN.get()).build(null));
+            ModContent.BLOCK_ENTITIES.register("simulation_lantern", () -> new BlockEntityType<>(
+                    SimulationLanternBlockEntity::new, LANTERN.get()));
 
     private SimulationLanternContent() {}
     public static void init() {

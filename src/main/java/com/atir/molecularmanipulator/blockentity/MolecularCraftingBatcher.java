@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 final class MolecularCraftingBatcher {
+
     private static final int CRAFTING_GRID_SIZE = 9;
     private static final int MAX_CACHED_PATTERNS = 2048;
     static final int WEAR_STATES_PER_TICK = 64;
@@ -215,7 +216,7 @@ final class MolecularCraftingBatcher {
         var level = machine.getLevel();
         if (level == null || level.isClientSide() || !RecipeLocks.allowedPattern(machine, patternDetails)) return false;
         try (var scope = RecipeExecutionContext.open(machine)) {
-            var recipes = level.getRecipeManager().getRecipes();
+            var recipes = PatternRecipeReloads.recipes(level);
             if (planRecipeView != recipes) {
                 planCache.clear();
                 planRecipeView = recipes;
@@ -241,7 +242,7 @@ final class MolecularCraftingBatcher {
             return ReusableValidation.REJECTED;
         }
         try (var scope = RecipeExecutionContext.open(machine)) {
-            return validateReusable(pattern, plan, jobId, level, level.getRecipeManager().getRecipes(), level.getGameTime(), machine);
+            return validateReusable(pattern, plan, jobId, level, PatternRecipeReloads.recipes(level), level.getGameTime(), machine);
         }
     }
 
@@ -262,7 +263,7 @@ final class MolecularCraftingBatcher {
                 if (!canValidate(machine, patternDetails, craftingId)) return null;
                 if (context.requiresReusableProof()) {
                     return takeVerifiedReusable(patternDetails, inputs, context.firstInputs(), craftingId, reusablePlan,
-                            level, level.getRecipeManager().getRecipes(), level.getGameTime());
+                            level, PatternRecipeReloads.recipes(level), level.getGameTime());
                 }
             } else if (!RecipeLocks.allowedPattern(machine, patternDetails)) {
                 return null;

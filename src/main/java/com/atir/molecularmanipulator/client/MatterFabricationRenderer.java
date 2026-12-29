@@ -18,7 +18,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import com.atir.molecularmanipulator.client.render.EffectBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,7 +30,7 @@ import java.util.WeakHashMap;
 
 /** Renders a vacuum-condensation and additive-manufacturing cell. */
 public final class MatterFabricationRenderer
-        implements BlockEntityRenderer<MatterFabricationBlockEntity>,
+        implements EffectBlockRenderer<MatterFabricationBlockEntity>,
         EarlyFrameGeometry.Source<MatterFabricationBlockEntity, MatterFabricationRenderer.Snapshot> {
 
     private static final int[] SPLIT_PASS_ENDS = {1, 2, 4, 6};
@@ -84,7 +84,7 @@ public final class MatterFabricationRenderer
                 .sample(time, true, running, machine.sampleClientRecipeProgress(partialTick),
                         machine.sampleClientCompletionPulse(partialTick));
         double distanceSquared = Vec3.atCenterOf(center).distanceToSqr(
-                Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+                Minecraft.getInstance().gameRenderer.getMainCamera().position());
         var stellar = stellarAnimations.computeIfAbsent(machine, ignored -> new MatterStellarEffects.Animation())
                 .sample(time, running, animation.completion(), machine.getClientResearchVisualState(),
                         machine.sampleClientResearchElapsed(partialTick), machine.sampleClientResearchCompletionPulse(partialTick));
@@ -238,7 +238,7 @@ public final class MatterFabricationRenderer
     }
 
     @Override
-    public boolean shouldRenderOffScreen(MatterFabricationBlockEntity machine) {
+    public boolean shouldRenderOffScreen() {
         return true;
     }
 

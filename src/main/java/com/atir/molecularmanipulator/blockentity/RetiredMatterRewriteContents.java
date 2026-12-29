@@ -1,12 +1,12 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.util.inv.AppEngInternalInventory;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 
 /** One-way recovery of real item contents from the removed Matter Rewrite feature. */
@@ -17,11 +17,11 @@ final class RetiredMatterRewriteContents {
             Object2LongOpenHashMap<AEKey> refunds) {
         if (tag.contains("matter_sequence_inventory")) {
             var legacy = new AppEngInternalInventory(4);
-            legacy.readFromNBT(tag, "matter_sequence_inventory", registries);
+            legacy.readFromNBT(TagIo.input(registries, tag), "matter_sequence_inventory");
             // Modern input slots were ghost filters. Older input slots held real items,
             // unless those same items had already moved to the legacy refund escrow.
-            if (!tag.getBoolean("matter_deconstruct_marker_format")
-                    && !tag.contains("matter_deconstruct_legacy_refund", Tag.TAG_COMPOUND)) {
+            if (!tag.getBooleanOr("matter_deconstruct_marker_format", false)
+                    && !(tag.get("matter_deconstruct_legacy_refund") instanceof CompoundTag)) {
                 refund(legacy.getStackInSlot(0), refunds);
             }
             refund(legacy.getStackInSlot(1), refunds);
@@ -30,14 +30,14 @@ final class RetiredMatterRewriteContents {
         }
         if (tag.contains("matter_sequence_upgrades")) {
             var upgrades = new AppEngInternalInventory(4);
-            upgrades.readFromNBT(tag, "matter_sequence_upgrades", registries);
+            upgrades.readFromNBT(TagIo.input(registries, tag), "matter_sequence_upgrades");
             for (int i = 0; i < upgrades.size(); i++) refund(upgrades.getStackInSlot(i), refunds);
         }
-        if (tag.contains("matter_deconstruct_legacy_refund", Tag.TAG_COMPOUND)) {
-            refund(ItemStack.parseOptional(registries, tag.getCompound("matter_deconstruct_legacy_refund")), refunds);
+        if (tag.get("matter_deconstruct_legacy_refund") instanceof CompoundTag) {
+            refund(MachineData.loadStack(registries, tag.getCompoundOrEmpty("matter_deconstruct_legacy_refund")), refunds);
         }
         // Omit retired balances, job state, ghost filters and templates on the next save.
-        for (String key : java.util.List.copyOf(tag.getAllKeys())) {
+        for (String key : java.util.List.copyOf(tag.keySet())) {
             if (key.startsWith("matter_sequence_") || key.startsWith("matter_deconstruct_")
                     || key.startsWith("matter_rewrite_") || key.startsWith("matter_job_")) tag.remove(key);
         }

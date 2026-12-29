@@ -25,44 +25,89 @@ import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.world.level.material.Fluids;
 
 /**
  * Real codec declarations and MatterRecipeBridge/MatterRecipeIndex holders, never synthetic fabrication stand-ins.
  * Every catalogue/progress swap is synchronous and uses withTemporaryRecipes' finally restoration.
  */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class RecipeLockImportedGameTests {
-    private static final ResourceLocation NODE_A = id("imported/research_a");
-    private static final ResourceLocation NODE_B = id("imported/research_b");
+    private static final Identifier NODE_A = id("imported/research_a");
+    private static final Identifier NODE_B = id("imported/research_b");
     private static final String MATTER_TYPE = "molecularmanipulator:matter_fabrication";
     private static final String IMPORT_REGEX = "molecularmanipulator:fabrication/import/machine/.*";
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_imported_source")
+    public static void crystalAssemblerKeepsFluidAndItemCosts(GameTestHelper helper) {
+        var budding = installedRecipe(helper, "extendedae:assembler/budding", "eae_crystal_assembler");
+        helper.assertTrue(budding.ingredients().size() == 2 && budding.fluidInput().getFluid() == Fluids.WATER
+                        && budding.fluidInput().getAmount() == 200
+                        && Identifier.parse("extendedae:entro_budding_mostly")
+                                .equals(BuiltInRegistries.ITEM.getKey(budding.results().getFirst().getItem())),
+                "The budding recipe must consume both items and 200 mB of water");
+        var dry = installedRecipe(helper, "extendedae:assembler/assembler_matrix_crafter", "eae_crystal_assembler");
+        helper.assertTrue(dry.fluidInput().isEmpty(), "An assembler recipe without a fluid remains dry");
+        helper.succeed();
+    }
+
+    public static void reactionChamberKeepsFluidAndItemCosts(GameTestHelper helper) {
+        var charge = installedRecipe(helper, "advanced_ae:certuscharger", "aae_reaction_chamber");
+        helper.assertTrue(charge.ingredients().size() == 1 && charge.ingredients().getFirst().count() == 64
+                        && charge.fluidInput().getFluid() == Fluids.WATER && charge.fluidInput().getAmount() == 1000
+                        && charge.results().getFirst().getCount() == 64,
+                "Charging 64 crystals must still consume 64 quartz and one bucket of water");
+        var infusion = installedRecipe(helper, "advanced_ae:quantum_infusion", "aae_reaction_chamber");
+        helper.assertTrue(infusion.results().isEmpty() && infusion.fluidInput().getAmount() == 4000
+                        && infusion.fluidResult().getAmount() == 1000
+                        && Identifier.parse("advanced_ae:quantum_infusion_source")
+                                .equals(BuiltInRegistries.FLUID.getKey(infusion.fluidResult().getFluid())),
+                "The reaction chamber's fluid-only result must not become an item");
+        helper.succeed();
+    }
+
+    public static void ecoWorkstationKeepsFluidAndItemCosts(GameTestHelper helper) {
+        var crystal = installedRecipe(helper, "neoecoae:integrated_working_station/energized_crystal", "neoeco_working_station");
+        helper.assertTrue(crystal.ingredients().size() == 2 && crystal.ingredients().stream().allMatch(cost -> cost.count() == 4)
+                        && crystal.fluidInput().getFluid() == Fluids.WATER && crystal.fluidInput().getAmount() == 250
+                        && crystal.results().getFirst().getCount() == 8,
+                "A tagged water cost must become exactly 250 mB without losing either item input");
+        helper.succeed();
+    }
+
+    private static MatterFabricationRecipe installedRecipe(GameTestHelper helper, String source, String machine) {
+        var index = MatterRecipeIndex.get(helper.getLevel());
+        var id = Identifier.parse(source);
+        var imported = index.fabrication().stream().filter(r -> id.equals(r.value().sourceRecipeId())).findFirst()
+                .orElseThrow(() -> new AssertionError("Missing machine import for " + source));
+        var research = Identifier.parse("molecularmanipulator:research/machine/" + machine);
+        helper.assertTrue(index.researchFor(imported.id().identifier()).stream()
+                        .anyMatch(r -> research.equals(r.id().identifier())),
+                source + " must remain gated by " + research);
+        return imported.value();
+    }
+
     public static void exactSourceLockCannotBeBypassedByTheBridgeInternalId(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var machine = fixture.place(fixture.origin, Blocks.CRAFTER.defaultBlockState(), CrafterBlockEntity.class);
             var owner = bind(fixture, machine, "import-source");
             var source = source(fixture, "exact", Items.BARRIER, Items.AMETHYST_SHARD);
             var mapping = machineImport(fixture, "exact", 7);
-            var sourceLock = lock(fixture, "imported/exact_lock", source.id(), NODE_A);
+            var sourceLock = lock(fixture, "imported/exact_lock", source.id().identifier(), NODE_A);
             withTemporaryRecipes(fixture, List.of(source, mapping, node(NODE_A), sourceLock), data -> {
                 var imported = imported(fixture, source);
-                helper.assertTrue(!RecipeLocks.allowed(machine, source.id()) && !RecipeLocks.allowed(machine, source)
+                helper.assertTrue(!RecipeLocks.allowed(machine, source.id().identifier()) && !RecipeLocks.allowed(machine, source)
                                 && !RecipeLocks.allowed(machine, source.value()),
                         "The authoritative source holder and exact source ID are locked before the owning team's grant");
                 // The ID-only overload has no source argument. It must stay default-open for this
@@ -70,7 +115,7 @@ public final class RecipeLockImportedGameTests {
                 assertAdmission(fixture, machine, imported, true, false);
                 helper.assertTrue(data.getUnlockedNodes(owner).isEmpty(), "Bridge admission does not grant permanent research");
                 helper.assertTrue(data.addUnlock(owner, NODE_A), "Grant only the disposable progress object's source research");
-                helper.assertTrue(RecipeLocks.allowed(machine, source.id()) && RecipeLocks.allowed(machine, source),
+                helper.assertTrue(RecipeLocks.allowed(machine, source.id().identifier()) && RecipeLocks.allowed(machine, source),
                         "The same source becomes executable immediately after its permanent team grant");
                 assertAdmission(fixture, machine, imported, true, true);
             });
@@ -78,17 +123,14 @@ public final class RecipeLockImportedGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_imported_type")
     public static void fabricationTypeLockCoversBridgeHoldersEvenAfterImportDeclarationRename(GameTestHelper helper) {
         exerciseInternalSelector(helper, "type", "recipe_types", MATTER_TYPE);
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_imported_namespace")
     public static void namespaceLockCoversBridgeHoldersEvenAfterImportDeclarationRename(GameTestHelper helper) {
         exerciseInternalSelector(helper, "namespace", "namespaces", "molecularmanipulator");
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_imported_regex")
     public static void regexLockCoversBridgeHoldersEvenAfterImportDeclarationRename(GameTestHelper helper) {
         exerciseInternalSelector(helper, "regex", "recipe_id_regex", IMPORT_REGEX);
     }
@@ -103,7 +145,7 @@ public final class RecipeLockImportedGameTests {
             var rule = selectorLock(fixture, name + "_lock", selector, selected, NODE_A);
             withTemporaryRecipes(fixture, List.of(source, firstMapping, node(NODE_A), rule), data -> {
                 var first = imported(fixture, source);
-                helper.assertTrue(RecipeLocks.allowed(machine, source.id()) && RecipeLocks.allowed(machine, source)
+                helper.assertTrue(RecipeLocks.allowed(machine, source.id().identifier()) && RecipeLocks.allowed(machine, source)
                                 && RecipeLocks.allowed(machine, source.value()),
                         "The ordinary source is outside the internal selector: a source denial cannot mask a missing bridge-ID rule");
                 assertAdmission(fixture, machine, first, false, false);
@@ -113,7 +155,7 @@ public final class RecipeLockImportedGameTests {
                 helper.assertTrue(!first.id().equals(renamed.id())
                                 && first.value().sourceRecipeId().equals(renamed.value().sourceRecipeId()),
                         "Renaming only the real import declaration generates a different internal ID for the identical source");
-                helper.assertTrue(RecipeLocks.allowed(machine, source.id()), "The unchanged source is still default-open");
+                helper.assertTrue(RecipeLocks.allowed(machine, source.id().identifier()), "The unchanged source is still default-open");
                 assertAdmission(fixture, machine, renamed, false, false);
                 helper.assertTrue(data.addUnlock(owner, NODE_A), "Pay the internal selector's research without changing the source or mapping");
                 assertAdmission(fixture, machine, renamed, true, true);
@@ -122,7 +164,6 @@ public final class RecipeLockImportedGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_imported_same_generation")
     public static void sameManagerReplacementRebuildsLocksResearchAndBridgeWithoutNotification(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var machine = fixture.place(fixture.origin, Blocks.CRAFTER.defaultBlockState(), CrafterBlockEntity.class);
@@ -133,13 +174,13 @@ public final class RecipeLockImportedGameTests {
             var nextMapping = machineImport(fixture, "same_generation", 73);
             var nodeA = node(NODE_A);
             var firstNodeB = node(NODE_B);
-            var nextNodeB = new RecipeHolder<>(NODE_B, new StarResearchNodeRecipe("Replacement research B", 6, 17, List.of()));
-            var invalidNodeB = new RecipeHolder<>(NODE_B, new StarResearchNodeRecipe("Missing parent", 6, 17,
+            var nextNodeB = new RecipeHolder<>(GameTestRecipes.key(NODE_B), new StarResearchNodeRecipe("Replacement research B", 6, 17, List.of()));
+            var invalidNodeB = new RecipeHolder<>(GameTestRecipes.key(NODE_B), new StarResearchNodeRecipe("Missing parent", 6, 17,
                     List.of(id("imported/missing_parent"))));
             var ruleA = selectorLock(fixture, "same_generation_lock", "recipe_types", MATTER_TYPE, NODE_A);
             var ruleB = selectorLock(fixture, "same_generation_lock", "recipe_types", MATTER_TYPE, NODE_B);
             withTemporaryRecipes(fixture, List.of(firstSource, firstMapping, nodeA, firstNodeB, ruleA), data -> {
-                var manager = fixture.level.getRecipeManager();
+                var manager = fixture.level.recipeAccess();
                 long generation = PatternRecipeReloads.generation();
                 var firstView = manager.getRecipes();
                 var firstIndex = MatterRecipeIndex.get(fixture.level);
@@ -153,8 +194,8 @@ public final class RecipeLockImportedGameTests {
 
                 // Deliberately NO replaceAndNotify, sync event, cache reflection or generation change.
                 // The count and every registered holder ID are identical; only their values change.
-                manager.replaceRecipes(List.of(nextSource, nextMapping, nodeA, nextNodeB, ruleB));
-                helper.assertTrue(manager == fixture.level.getRecipeManager() && generation == PatternRecipeReloads.generation()
+                GameTestRecipes.replace(manager, List.of(nextSource, nextMapping, nodeA, nextNodeB, ruleB));
+                helper.assertTrue(manager == fixture.level.recipeAccess() && generation == PatternRecipeReloads.generation()
                                 && firstView != manager.getRecipes() && firstView.size() == manager.getRecipes().size()
                                 && firstView.stream().map(RecipeHolder::id).collect(toSet())
                                         .equals(manager.getRecipes().stream().map(RecipeHolder::id).collect(toSet())),
@@ -181,7 +222,7 @@ public final class RecipeLockImportedGameTests {
                 data.setDirty(false);
 
                 // Change ONLY a research definition, keeping source, import declaration and lock unchanged.
-                manager.replaceRecipes(List.of(nextSource, nextMapping, nodeA, invalidNodeB, ruleB));
+                GameTestRecipes.replace(manager, List.of(nextSource, nextMapping, nodeA, invalidNodeB, ruleB));
                 var invalidCatalog = StarResearchNodes.catalog(fixture.level);
                 var invalid = imported(fixture, nextSource);
                 helper.assertTrue(invalidCatalog != nextCatalog && invalidCatalog.error(NODE_B) != null
@@ -189,17 +230,17 @@ public final class RecipeLockImportedGameTests {
                         "An invalid replacement research graph is live even when B remains in permanent progress");
                 assertAdmission(fixture, machine, invalid, false, false);
 
-                manager.replaceRecipes(List.of(nextSource, nextMapping, nodeA, nextNodeB, ruleB));
+                GameTestRecipes.replace(manager, List.of(nextSource, nextMapping, nodeA, nextNodeB, ruleB));
                 helper.assertTrue(StarResearchNodes.validationError(fixture.level, NODE_B) == null,
                         "Repairing the graph also invalidates the directory in this same generation");
                 assertAdmission(fixture, machine, imported(fixture, nextSource), true, true);
 
-                manager.replaceRecipes(List.of(nextSource, nextMapping, nodeA, ruleB));
+                GameTestRecipes.replace(manager, List.of(nextSource, nextMapping, nodeA, ruleB));
                 helper.assertTrue(!StarResearchNodes.nodes(fixture.level).containsKey(NODE_B) && data.isUnlocked(owner, NODE_B),
                         "Removing B's definition cannot turn its retained saved grant into valid authorization");
                 assertAdmission(fixture, machine, imported(fixture, nextSource), false, false);
 
-                manager.replaceRecipes(List.of(nextSource, nextMapping, nodeA));
+                GameTestRecipes.replace(manager, List.of(nextSource, nextMapping, nodeA));
                 helper.assertTrue(!RecipeLocks.hasRules(fixture.level), "Removing the declaration clears the cached rule without any notification");
                 assertAdmission(fixture, machine, imported(fixture, nextSource), true, true);
                 helper.assertTrue(generation == PatternRecipeReloads.generation()
@@ -222,7 +263,7 @@ public final class RecipeLockImportedGameTests {
     private static RecipeHolder<CraftingRecipe> source(ServerRegressionFixture fixture, String name, Item input, Item output) {
         // Deliberately not molecularmanipulator: namespace rules on the internal ID must
         // be tested independently of sourceAllowed, which could otherwise conceal the bug.
-        return new RecipeHolder<>(ResourceLocation.fromNamespaceAndPath("recipe_lock_imported_source", name),
+        return new RecipeHolder<>(GameTestRecipes.key(Identifier.fromNamespaceAndPath("recipe_lock_imported_source", name)),
                 ordinary(fixture, "imported/" + name, input, output).value());
     }
 
@@ -239,11 +280,11 @@ public final class RecipeLockImportedGameTests {
                 }
                 """).getAsJsonObject();
         json.addProperty("processing_time", time);
-        return new RecipeHolder<>(id("imported/mapping/" + name), (MatterMachineImportRecipe) decode(fixture, json));
+        return new RecipeHolder<>(GameTestRecipes.key(id("imported/mapping/" + name)), (MatterMachineImportRecipe) decode(fixture, json));
     }
 
     private static RecipeHolder<RecipeLockRecipe> selectorLock(ServerRegressionFixture fixture, String name,
-            String field, String value, ResourceLocation required) {
+            String field, String value, Identifier required) {
         var json = new JsonObject();
         json.addProperty("type", "molecularmanipulator:recipe_lock");
         var requires = new JsonArray();
@@ -254,7 +295,7 @@ public final class RecipeLockImportedGameTests {
         values.add(value);
         match.add(field, values);
         json.add("match", match);
-        return new RecipeHolder<>(id("imported/" + name), (RecipeLockRecipe) decode(fixture, json));
+        return new RecipeHolder<>(GameTestRecipes.key(id("imported/" + name)), (RecipeLockRecipe) decode(fixture, json));
     }
 
     private static Recipe<?> decode(ServerRegressionFixture fixture, JsonObject json) {
@@ -265,30 +306,31 @@ public final class RecipeLockImportedGameTests {
         var index = MatterRecipeIndex.get(fixture.level);
         fixture.helper.assertTrue(index.fabrication().size() == 1, "The real bridge must import the sole ordinary source via the mapped declaration");
         var holder = index.fabrication().getFirst();
-        fixture.helper.assertTrue(source.id().equals(holder.value().sourceRecipeId()) && !holder.id().equals(source.id())
-                        && fixture.level.getRecipeManager().byKey(source.id()).orElseThrow().value() == source.value()
-                        && fixture.level.getRecipeManager().byKey(holder.id()).isEmpty()
-                        && fixture.level.getRecipeManager().getRecipes().stream().noneMatch(value -> value.value() == holder.value()),
+        fixture.helper.assertTrue(source.id().identifier().equals(holder.value().sourceRecipeId()) && !holder.id().equals(source.id())
+                        && fixture.level.recipeAccess().byKey(source.id()).orElseThrow().value() == source.value()
+                        && fixture.level.recipeAccess().byKey(holder.id()).isEmpty()
+                        && fixture.level.recipeAccess().getRecipes().stream().noneMatch(value -> value.value() == holder.value()),
                 "The imported holder/value genuinely live outside RecipeManager and retain the exact registered source ID");
         fixture.helper.assertTrue(MATTER_TYPE.equals(BuiltInRegistries.RECIPE_TYPE.getKey(holder.value().getType()).toString())
                         && holder.value().ingredients().size() == 1 && holder.value().ingredients().getFirst().count() == 1
-                        && holder.value().ingredients().getFirst().ingredient().test(source.value().getIngredients().getFirst().getItems()[0])
-                        && ItemStack.matches(holder.value().getResultItem(fixture.level.registryAccess()),
-                                source.value().getResultItem(fixture.level.registryAccess()))
-                        && index.fabrication(holder.id()) == holder,
+                        && holder.value().ingredients().getFirst().ingredient().test(new ItemStack(
+                                source.value().placementInfo().ingredients().getFirst().items().findFirst().orElseThrow()))
+                        && ItemStack.matches(holder.value().results().getFirst(),
+                                source.value().assemble(CraftingInput.EMPTY))
+                        && index.fabrication(holder.id().identifier()) == holder,
                 "The real index resolves a mapped matter_fabrication recipe with the ordinary source's materials and output");
         return holder;
     }
 
     private static void assertAdmission(ServerRegressionFixture fixture, CrafterBlockEntity machine,
             RecipeHolder<MatterFabricationRecipe> imported, boolean internalAllowed, boolean executable) {
-        fixture.helper.assertTrue(RecipeLocks.allowed(machine, imported.id()) == internalAllowed,
+        fixture.helper.assertTrue(RecipeLocks.allowed(machine, imported.id().identifier()) == internalAllowed,
                 "Internal-ID admission for " + imported.id() + " must be " + internalAllowed);
         fixture.helper.assertTrue(RecipeLocks.allowed(machine, imported) == executable,
                 "Holder admission must check internal AND source rules for " + imported.id() + ": " + executable);
         fixture.helper.assertTrue(RecipeLocks.allowed(machine, imported.value()) == executable,
                 "Value identity admission must check both internal selectors and the source ID: " + executable);
-        fixture.helper.assertTrue((RecipeLocks.allowed(machine, imported.id())
+        fixture.helper.assertTrue((RecipeLocks.allowed(machine, imported.id().identifier())
                         && RecipeLocks.allowed(machine, imported.value().sourceRecipeId())) == executable,
                 "The explicit internal-ID plus source-ID contract must agree with holder/value admission");
     }

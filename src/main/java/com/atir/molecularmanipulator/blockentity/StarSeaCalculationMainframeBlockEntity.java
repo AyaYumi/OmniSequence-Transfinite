@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import appeng.api.networking.GridFlags;
 import appeng.api.orientation.BlockOrientation;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
@@ -13,8 +15,6 @@ import java.util.EnumSet;
 import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -130,9 +130,9 @@ public final class StarSeaCalculationMainframeBlockEntity extends AENetworkedBlo
                 grid.getEnergyService(), actionSource, outputBitsPerTick(), energyPerTick()));
 
         // Always report the server's configured rate, including this dimension's output multiplier.
-        player.displayClientMessage(Component.translatable(
+        player.sendOverlayMessage(Component.translatable(
                 "message.molecularmanipulator.star_sea_calculation_mainframe.status",
-                Component.translatable(status.translationKey()), outputBitsPerTick(), energyPerTick()), true);
+                Component.translatable(status.translationKey()), outputBitsPerTick(), energyPerTick()));
     }
 
     @Nullable
@@ -160,7 +160,7 @@ public final class StarSeaCalculationMainframeBlockEntity extends AENetworkedBlo
 
         var dimension = level.dimensionType();
         if (!DetachedSignalRealm.isRealm(level) && !StarSeaCalculationEnvironment.isNight(dimension.hasSkyLight(),
-                dimension.hasFixedTime(), level.getDayTime())) return Status.DAYTIME;
+                dimension.hasFixedTime(), level.getDefaultClockTime())) return Status.DAYTIME;
 
         // y=9 is immediately above the reserved y=0..8 body. Sample all 25
         // columns, rotated around the bottom-front core, without a sky-visibility test.
@@ -217,15 +217,15 @@ public final class StarSeaCalculationMainframeBlockEntity extends AENetworkedBlo
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput tag) {
+        super.saveAdditional(tag);
         tag.putDouble(PAID_ENERGY_TAG, production.energyCredit());
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadTag(tag, registries);
-        production.restoreEnergyCredit(tag.getDouble(PAID_ENERGY_TAG));
+    public void loadTag(ValueInput tag) {
+        super.loadTag(tag);
+        production.restoreEnergyCredit(tag.getDoubleOr(PAID_ENERGY_TAG, 0D));
         // Formation and readiness are always revalidated before the first work tick.
         invalidateStructure();
         status = Status.UNFORMED;

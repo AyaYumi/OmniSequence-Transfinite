@@ -1,6 +1,6 @@
 #version 150
 
-#moj_import <fog.glsl>
+#moj_import <molecularmanipulator:instance_fog.glsl>
 #moj_import <molecularmanipulator:star_orrery_volume.glsl>
 
 uniform vec2 MarchSize;

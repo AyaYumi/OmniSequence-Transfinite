@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import com.atir.molecularmanipulator.blockentity.GhostMatterBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,7 +16,6 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.*;
 import net.minecraft.world.phys.shapes.*;
 
@@ -55,7 +56,7 @@ public final class GhostMatterBlock extends Block implements EntityBlock, Simple
     }
 
     @Override
-    public boolean canPlaceLiquid(Player player, BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
+    public boolean canPlaceLiquid(net.minecraft.world.entity.LivingEntity player, BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
         return fluid.isSame(Fluids.WATER);
     }
 
@@ -70,7 +71,7 @@ public final class GhostMatterBlock extends Block implements EntityBlock, Simple
     }
 
     @Override
-    public net.minecraft.world.item.ItemStack pickupBlock(Player player, LevelAccessor level, BlockPos pos, BlockState state) {
+    public net.minecraft.world.item.ItemStack pickupBlock(net.minecraft.world.entity.LivingEntity player, LevelAccessor level, BlockPos pos, BlockState state) {
         if (!state.getValue(BlockStateProperties.WATERLOGGED) || state.getValue(FLOW_LEVEL) != 0)
             return net.minecraft.world.item.ItemStack.EMPTY;
         level.setBlock(pos, withFluid(state, Fluids.EMPTY.defaultFluidState()), 3);
@@ -83,15 +84,15 @@ public final class GhostMatterBlock extends Block implements EntityBlock, Simple
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor,
-            LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+            Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
         if (state.getValue(BlockStateProperties.WATERLOGGED))
-            level.scheduleTick(pos, state.getFluidState().getType(), Fluids.WATER.getTickDelay(level));
+            ticks.scheduleTick(pos, state.getFluidState().getType(), Fluids.WATER.getTickDelay(level));
         if (direction == Direction.DOWN && !state.getValue(DISPERSED) && !state.canSurvive(level, pos)) {
-            if (!level.isClientSide()) level.scheduleTick(pos, this, 1);
+            if (!level.isClientSide()) ticks.scheduleTick(pos, this, 1);
             return state.setValue(DISPERSED, true);
         }
-        return super.updateShape(state, direction, neighbor, level, pos, neighborPos);
+        return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
 
     @Override

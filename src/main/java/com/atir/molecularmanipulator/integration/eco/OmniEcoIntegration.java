@@ -2,12 +2,10 @@ package com.atir.molecularmanipulator.integration.eco;
 
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting;
-import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
@@ -73,11 +71,6 @@ public final class OmniEcoIntegration {
             var outcome = EcoOmniPlanMenu.submit(context.grid(), context.cpu(), context.visible(), context.confirmed(),
                     context.confirmed(), context.options(), context.forced(), context.source());
             return new ECOExternalCrafting.BigOrderSubmission("Omni: " + outcome.reason(), outcome.submitted());
-        }
-
-        @Override public BigInteger insert(Iterable<ICraftingCPU> cpus, UUID jobId, AEKey key,
-                BigInteger amount, Actionable mode) {
-            return EcoCpuDispatchOutput.insert(cpus, jobId, key, amount, mode);
         }
 
         @Override public void jobCanceled(Level level, UUID jobId) {

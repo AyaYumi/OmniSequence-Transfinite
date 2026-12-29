@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.util.SettingsFrom;
@@ -38,9 +42,8 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
@@ -53,7 +56,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -123,9 +127,9 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private double clientResearchPulseStarted = Double.NaN;
     private double clientResearchSample;
     private int progress;
-    private ResourceLocation activeRecipeId;
+    private Identifier activeRecipeId;
     private boolean manualAdmitted;
-    private ResourceLocation patternRecipeId;
+    private Identifier patternRecipeId;
     private BlockPos processingAssembly;
     private int nextAssembly;
     private long serviceCacheTick = Long.MIN_VALUE;
@@ -136,7 +140,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private com.atir.molecularmanipulator.crafting.MatterRecipeIndex selectionIndex;
     private MatterFabricationPortBlockEntity selectionItems, selectionFluids;
     private long selectionItemRevision, selectionFluidRevision;
-    private ResourceLocation selectionPattern;
+    private Identifier selectionPattern;
     // Structural matches only. Authorization is live and is never a cached result.
     private List<RecipeSelection> cachedSelections = List.of();
     private boolean selectionCached;
@@ -259,17 +263,17 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
 
     private ItemStack createRemovalRecovery(HolderLookup.Provider registries) {
         var payload = new CompoundTag();
-        super.saveAdditional(payload, registries);
+        payload.merge(MachineData.write(registries, super::saveAdditional));
         // Only the inherited inventory belongs in the portable payload, not the AE grid node.
         var contents = new CompoundTag();
-        contents.put("inv", payload.getCompound("inv"));
+        contents.put("inv", payload.getCompoundOrEmpty("inv"));
         wirelessLink.save(contents);
         if (research.hasProgress()) contents.put(RESEARCH_TAG, research.save());
         if (researchOrders.hasPending()) contents.put(RESEARCH_ORDERS_TAG, researchOrders.save(registries, false));
         if (batch.hasWork()) contents.put(BATCH_TAG, batch.save(registries));
-        if (!pendingDismantleRecovery.isEmpty()) contents.put(DISMANTLE_RECOVERY_TAG, pendingDismantleRecovery.save(registries));
+        if (!pendingDismantleRecovery.isEmpty()) contents.put(DISMANTLE_RECOVERY_TAG, MachineData.saveStack(registries, pendingDismantleRecovery));
         var services = new ListTag();
-        for (var stack : pendingMigrationServiceBlocks) if (!stack.isEmpty()) services.add(stack.save(registries));
+        for (var stack : pendingMigrationServiceBlocks) if (!stack.isEmpty()) services.add(MachineData.saveStack(registries, stack));
         contents.put(PENDING_SERVICE_BLOCKS_TAG, services);
         return RetainedBlockContents.createDrop(this, contents);
     }
@@ -361,12 +365,12 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
                     saveChanges();
                 }
             }
-            if (tag.contains(BATCH_TAG)) batch.load(tag.getCompound(BATCH_TAG), level.registryAccess());
+            if (tag.contains(BATCH_TAG)) batch.load(tag.getCompoundOrEmpty(BATCH_TAG), level.registryAccess());
             if (tag.contains(RESEARCH_TAG)) {
-                research.load(tag.getCompound(RESEARCH_TAG), level.registryAccess());
+                research.load(tag.getCompoundOrEmpty(RESEARCH_TAG), level.registryAccess());
                 saveChanges();
             }
-            if (tag.contains(RESEARCH_ORDERS_TAG)) researchOrders.load(tag.getCompound(RESEARCH_ORDERS_TAG), level.registryAccess());
+            if (tag.contains(RESEARCH_ORDERS_TAG)) researchOrders.load(tag.getCompoundOrEmpty(RESEARCH_ORDERS_TAG), level.registryAccess());
         }
     }
 
@@ -429,7 +433,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     }
 
     private ResearchVisualState researchVisualSnapshot() {
-        return research.visualState(worldPosition.asLong() ^ (level == null ? 0 : level.dimension().location().hashCode()));
+        return research.visualState(worldPosition.asLong() ^ (level == null ? 0 : level.dimension().identifier().hashCode()));
     }
 
     public void refreshStructure() {
@@ -480,7 +484,11 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var recovered = new ItemStack(state.getBlock());
         var blockEntity = level.getBlockEntity(pos);
         if (blockEntity != null) {
-            blockEntity.saveToItem(recovered, level.registryAccess());
+            var output = TagIo.output(level.registryAccess());
+                blockEntity.saveCustomOnly(output);
+                blockEntity.removeComponentsFromTag(output);
+                net.minecraft.world.item.BlockItem.setBlockEntityData(recovered, blockEntity.getType(), output);
+                recovered.applyComponents(blockEntity.collectComponents());
         }
         return recovered;
     }
@@ -566,8 +574,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (dismantlePlan.isComplete()) {
             stopDismantle();
             refreshStructure();
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.fabrication.dismantle_complete"), false);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.molecularmanipulator.fabrication.dismantle_complete"));
         }
         saveChanges();
     }
@@ -595,7 +603,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
             remaining -= grid.getStorageService().getInventory().insert(
                     key, remaining, Actionable.SIMULATE, actionSource);
         }
-        for (var slot : player.getInventory().items) {
+        for (var slot : player.getInventory().getNonEquipmentItems()) {
             if (slot.isEmpty()) {
                 remaining -= stack.getMaxStackSize();
             } else if (ItemStack.isSameItemSameComponents(slot, stack)) {
@@ -628,7 +636,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
             return true;
         }
         if (snapshot != null) {
-            blockEntity.loadWithComponents(snapshot, level.registryAccess());
+            blockEntity.loadWithComponents(TagIo.input(level.registryAccess(), snapshot));
             blockEntity.setChanged();
         }
         return false;
@@ -727,11 +735,11 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var input = selection.input();
         var holder = selection.holder();
         var recipe = holder.value();
-        if (!holder.id().equals(activeRecipeId)) {
+        if (!holder.id().identifier().equals(activeRecipeId)) {
             progress = 0;
             manualAdmitted = false;
             currentProcessingTime = 0;
-            activeRecipeId = holder.id();
+            activeRecipeId = holder.id().identifier();
         }
         var profile = MatterResearchApi.productionProfile(this, holder);
         if (currentProcessingTime != profile.ticks()) {
@@ -787,7 +795,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         } else {
             for (var input : snapshotInputs()) {
                 for (var holder : index.fabrication()) {
-                    if ((patternRecipeId == null || holder.id().equals(patternRecipeId))
+                    if ((patternRecipeId == null || holder.id().identifier().equals(patternRecipeId))
                             && holder.value().matches(input, level)) {
                         matches.add(new RecipeSelection(input, holder));
                     }
@@ -805,7 +813,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (manualAdmitted && activeRecipeId != null) {
             // The first processing tick admitted this exact manual batch. Finish
             // it after sharing expires, but never use that approval for a new one.
-            return cachedSelections.stream().filter(selection -> selection.holder().id().equals(activeRecipeId))
+            return cachedSelections.stream().filter(selection -> selection.holder().id().identifier().equals(activeRecipeId))
                     .findFirst().orElse(null);
         }
         for (var selection : cachedSelections) {
@@ -818,8 +826,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var stacks = new ArrayList<ItemStack>(MatterFabricationPortBlockEntity.ITEM_SLOTS);
         var itemPort = getPort(MatterFabricationStructure.ITEM_INPUT);
         if (itemPort != null) {
-            for (int slot = 0; slot < itemPort.getInventory().getSlots(); slot++) {
-                stacks.add(itemPort.getInventory().getStackInSlot(slot).copy());
+            for (int slot = 0; slot < itemPort.getInventory().size(); slot++) {
+                stacks.add(ItemUtil.getStack(itemPort.getInventory(), slot));
             }
         }
         var result = new ArrayList<MatterFabricationRecipeInput>();
@@ -830,7 +838,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         }
         var fluids = new ArrayList<FluidStack>();
         for (int tank = 0; tank < MatterFabricationPortBlockEntity.FLUID_TANKS; tank++) {
-            var fluid = fluidPort.getTank(tank).getFluid();
+            var fluid = FluidUtil.getStack(fluidPort.getInternalFluidHandler(), tank);
             if (fluid.isEmpty()) {
                 continue;
             }
@@ -901,7 +909,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (crafts > Integer.MAX_VALUE / recipe.fluidResult().getAmount()) return false;
         var fluid = recipe.fluidResult().copy(); fluid.setAmount((int) (fluid.getAmount() * crafts));
         var port = getPort(MatterFabricationStructure.FLUID_OUTPUT);
-        return port != null && port.getInternalFluidHandler().fill(fluid, IFluidHandler.FluidAction.SIMULATE) == fluid.getAmount();
+        return port != null && port.fill(fluid, true) == fluid.getAmount();
     }
 
     private void completeRecipe(MatterFabricationRecipe recipe, MatterFabricationRecipeInput input) {
@@ -916,17 +924,16 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         patternRecipeId = null;
         var inputPort = getPort(MatterFabricationStructure.ITEM_INPUT);
         if (inputPort != null) {
-            for (int slot = 0; slot < inputPort.getInventory().getSlots(); slot++) {
+            for (int slot = 0; slot < inputPort.getInventory().size(); slot++) {
                 if (slot < consumption.length && consumption[slot] > 0) {
-                    inputPort.getInventory().extractItem(slot, consumption[slot], false);
+                    inputPort.extractItem(slot, consumption[slot]);
                 }
             }
         }
         if (!recipe.fluidInput().isEmpty()) {
             var fluidInput = getPort(MatterFabricationStructure.FLUID_INPUT);
             if (fluidInput != null) {
-                fluidInput.getInternalFluidHandler().drain(
-                        recipe.fluidInput().copyWithAmount((int) (recipe.fluidInput().getAmount() * manualCrafts)), IFluidHandler.FluidAction.EXECUTE);
+                fluidInput.drain(recipe.fluidInput().copyWithAmount((int) (recipe.fluidInput().getAmount() * manualCrafts)));
             }
         }
         for (var result : recipe.resultCopies()) {
@@ -943,8 +950,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (!recipe.fluidResult().isEmpty()) {
             var fluidOutput = getPort(MatterFabricationStructure.FLUID_OUTPUT);
             if (fluidOutput != null) {
-                fluidOutput.getInternalFluidHandler().fill(
-                        recipe.fluidResult().copyWithAmount((int) (recipe.fluidResult().getAmount() * manualCrafts)), IFluidHandler.FluidAction.EXECUTE);
+                fluidOutput.fill(recipe.fluidResult().copyWithAmount((int) (recipe.fluidResult().getAmount() * manualCrafts)), false);
             }
         }
         completionTick = level.getGameTime();
@@ -1032,7 +1038,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         }
         if (key instanceof AEFluidKey fluid) {
             var port = getPort(MatterFabricationStructure.FLUID_OUTPUT);
-            return port == null ? 0 : port.getInternalFluidHandler().fill(fluid.toStack((int) Math.min(amount, Integer.MAX_VALUE)), IFluidHandler.FluidAction.EXECUTE);
+            return port == null ? 0 : port.fill(fluid.toStack((int) Math.min(amount, Integer.MAX_VALUE)), false);
         }
         return 0;
     }
@@ -1040,8 +1046,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     private boolean inputsAreEmpty() {
         var itemPort = getPort(MatterFabricationStructure.ITEM_INPUT);
         if (itemPort != null) {
-            for (int slot = 0; slot < itemPort.getInventory().getSlots(); slot++) {
-                if (!itemPort.getInventory().getStackInSlot(slot).isEmpty()) {
+            for (int slot = 0; slot < itemPort.getInventory().size(); slot++) {
+                if (!ItemUtil.getStack(itemPort.getInventory(), slot).isEmpty()) {
                     return false;
                 }
             }
@@ -1049,7 +1055,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var fluidPort = getPort(MatterFabricationStructure.FLUID_INPUT);
         if (fluidPort != null) {
             for (int tank = 0; tank < MatterFabricationPortBlockEntity.FLUID_TANKS; tank++) {
-                if (!fluidPort.getTank(tank).isEmpty()) {
+                if (!FluidUtil.getStack(fluidPort.getInternalFluidHandler(), tank).isEmpty()) {
                     return false;
                 }
             }
@@ -1061,8 +1067,8 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         var copies = new ArrayList<ItemStack>();
         var port = getPort(MatterFabricationStructure.ITEM_OUTPUT);
         if (port != null) {
-            for (int slot = 0; slot < port.getInventory().getSlots(); slot++) {
-                copies.add(port.getInventory().getStackInSlot(slot).copy());
+            for (int slot = 0; slot < port.getInventory().size(); slot++) {
+                copies.add(ItemUtil.getStack(port.getInventory(), slot));
             }
         }
         return copies;
@@ -1095,11 +1101,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (port == null || stack.isEmpty()) {
             return stack.copy();
         }
-        var remainder = stack.copy();
-        for (int slot = 0; slot < port.getInventory().getSlots() && !remainder.isEmpty(); slot++) {
-            remainder = port.getInventory().insertItem(slot, remainder, false);
-        }
-        return remainder;
+        return ItemUtil.insertItemReturnRemaining(port.getInventory(), stack, false, null);
     }
 
     private ItemStack insertItemOutput(ItemStack stack) {
@@ -1107,11 +1109,7 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
         if (port == null) {
             return stack.copy();
         }
-        var remainder = stack.copy();
-        for (int slot = 0; slot < port.getInventory().getSlots() && !remainder.isEmpty(); slot++) {
-            remainder = port.getInventory().insertItem(slot, remainder, false);
-        }
-        return remainder;
+        return ItemUtil.insertItemReturnRemaining(port.getInventory(), stack, false, null);
     }
 
     /** Catalyst quantities are prerequisites for the whole well, independent of batch size. */
@@ -1320,12 +1318,14 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = new CompoundTag();
         wirelessLink.save(tag);
         machineEffects.save(tag);
         tag.putBoolean(TEAM_BOUND_TAG, teamBindingInitialized);
-        if (boundTeam != null) tag.putUUID(TEAM_TAG, boundTeam); else tag.remove(TEAM_TAG);
+        if (boundTeam != null) tag.store(TEAM_TAG, UUIDUtil.CODEC, boundTeam); else tag.remove(TEAM_TAG);
         tag.remove(QUANTUM_INVENTORY_TAG);
         if (research.hasProgress()) tag.put(RESEARCH_TAG, research.save());
         else tag.remove(RESEARCH_TAG);
@@ -1348,67 +1348,70 @@ public final class MatterFabricationBlockEntity extends AENetworkedInvBlockEntit
             tag.put(DISMANTLE_PLAN_TAG, dismantlePlan.save());
         }
         if (!pendingDismantleRecovery.isEmpty()) {
-            tag.put(DISMANTLE_RECOVERY_TAG, pendingDismantleRecovery.save(registries));
+            tag.put(DISMANTLE_RECOVERY_TAG, MachineData.saveStack(registries, pendingDismantleRecovery));
         } else tag.remove(DISMANTLE_RECOVERY_TAG);
         tag.putInt(BUILD_CURSOR_TAG, buildCursor);
         if (buildOwner != null) {
-            tag.putUUID(BUILD_OWNER_TAG, buildOwner);
+            tag.store(BUILD_OWNER_TAG, UUIDUtil.CODEC, buildOwner);
         }
         if (!pendingMigrationServiceBlocks.isEmpty()) {
             var list = new ListTag();
             for (var stack : pendingMigrationServiceBlocks) {
                 if (!stack.isEmpty()) {
-                    list.add(stack.save(registries));
+                    list.add(MachineData.saveStack(registries, stack));
                 }
             }
             tag.put(PENDING_SERVICE_BLOCKS_TAG, list);
         } else tag.remove(PENDING_SERVICE_BLOCKS_TAG);
+        output.store(tag);
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         invalidateCatalysts();
         tag = RetainedBlockContents.unpack(tag);
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         machineEffects.load(tag);
-        boundTeam = tag.hasUUID(TEAM_TAG) ? tag.getUUID(TEAM_TAG) : null;
-        teamBindingInitialized = tag.getBoolean(TEAM_BOUND_TAG) || boundTeam != null;
-        research.load(tag.getCompound(RESEARCH_TAG), registries);
-        researchOrders.load(tag.getCompound(RESEARCH_ORDERS_TAG), registries);
-        batch.load(tag.getCompound(BATCH_TAG), registries);
-        manualCrafts = Math.max(1, tag.getLong("fabrication_manual_crafts"));
-        progress = Math.max(0, tag.getInt(PROGRESS_TAG));
-        currentProcessingTime = Math.max(0, tag.getInt("fabrication_processing_duration"));
-        activeRecipeId = ResourceLocation.tryParse(tag.getString(ACTIVE_RECIPE_TAG));
+        boundTeam = tag.read(TEAM_TAG, UUIDUtil.CODEC).orElse(null);
+        teamBindingInitialized = tag.getBooleanOr(TEAM_BOUND_TAG, false) || boundTeam != null;
+        research.load(tag.getCompoundOrEmpty(RESEARCH_TAG), registries);
+        researchOrders.load(tag.getCompoundOrEmpty(RESEARCH_ORDERS_TAG), registries);
+        batch.load(tag.getCompoundOrEmpty(BATCH_TAG), registries);
+        manualCrafts = Math.max(1, tag.getLongOr("fabrication_manual_crafts", 0L));
+        progress = Math.max(0, tag.getIntOr(PROGRESS_TAG, 0));
+        currentProcessingTime = Math.max(0, tag.getIntOr("fabrication_processing_duration", 0));
+        activeRecipeId = Identifier.tryParse(tag.getStringOr(ACTIVE_RECIPE_TAG, ""));
         // Keep admission independent from rounded/rescaled progress (which may be zero).
         manualAdmitted = activeRecipeId != null && (tag.contains("fabrication_manual_admitted")
-                ? tag.getBoolean("fabrication_manual_admitted") : progress > 0);
-        patternRecipeId = ResourceLocation.tryParse(tag.getString(PATTERN_RECIPE_TAG));
-        dismantling = tag.getBoolean(DISMANTLING_TAG);
+                ? tag.getBooleanOr("fabrication_manual_admitted", false) : progress > 0);
+        patternRecipeId = Identifier.tryParse(tag.getStringOr(PATTERN_RECIPE_TAG, ""));
+        dismantling = tag.getBooleanOr(DISMANTLING_TAG, false);
         try {
-            lastKnownLayout = MatterFabricationStructure.StructureLayout.valueOf(tag.getString(KNOWN_LAYOUT_TAG));
+            lastKnownLayout = MatterFabricationStructure.StructureLayout.valueOf(tag.getStringOr(KNOWN_LAYOUT_TAG, ""));
         } catch (IllegalArgumentException exception) {
             lastKnownLayout = MatterFabricationStructure.StructureLayout.NONE;
         }
-        lastKnownLayout = remapSavedCurrentLayout(lastKnownLayout, tag.getInt(BLUEPRINT_VERSION_TAG));
-        dismantlePlan = dismantling && tag.contains(DISMANTLE_PLAN_TAG, Tag.TAG_COMPOUND)
-                ? DismantlePlan.load(tag.getCompound(DISMANTLE_PLAN_TAG)) : null;
+        lastKnownLayout = remapSavedCurrentLayout(lastKnownLayout, tag.getIntOr(BLUEPRINT_VERSION_TAG, 0));
+        dismantlePlan = dismantling && tag.get(DISMANTLE_PLAN_TAG) instanceof CompoundTag
+                ? DismantlePlan.load(tag.getCompoundOrEmpty(DISMANTLE_PLAN_TAG)) : null;
         if (dismantling && dismantlePlan == null) dismantling = false;
-        pendingDismantleRecovery = tag.contains(DISMANTLE_RECOVERY_TAG, Tag.TAG_COMPOUND)
-                ? ItemStack.parseOptional(registries, tag.getCompound(DISMANTLE_RECOVERY_TAG)) : ItemStack.EMPTY;
+        pendingDismantleRecovery = tag.get(DISMANTLE_RECOVERY_TAG) instanceof CompoundTag
+                ? MachineData.loadStack(registries, tag.getCompoundOrEmpty(DISMANTLE_RECOVERY_TAG)) : ItemStack.EMPTY;
         buildCursor = dismantling && dismantlePlan != null ? dismantlePlan.completed() : 0;
-        buildOwner = tag.hasUUID(BUILD_OWNER_TAG) ? tag.getUUID(BUILD_OWNER_TAG) : null;
+        buildOwner = tag.read(BUILD_OWNER_TAG, UUIDUtil.CODEC).orElse(null);
         pendingMigrationServiceBlocks.clear();
-        for (var entry : tag.getList(PENDING_SERVICE_BLOCKS_TAG, Tag.TAG_COMPOUND)) {
-            var stack = ItemStack.parseOptional(registries, (CompoundTag) entry);
+        for (var entry : tag.getListOrEmpty(PENDING_SERVICE_BLOCKS_TAG)) {
+            var stack = MachineData.loadStack(registries, (CompoundTag) entry);
             if (!stack.isEmpty()) {
                 pendingMigrationServiceBlocks.add(stack);
             }
         }
         if (tag.contains(QUANTUM_INVENTORY_TAG)) {
             var legacyQuantum = new AppEngInternalInventory(1);
-            legacyQuantum.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+            legacyQuantum.readFromNBT(TagIo.input(registries, tag), QUANTUM_INVENTORY_TAG);
             var leftover = legacyQuantum.getStackInSlot(0);
             if (!leftover.isEmpty()) pendingMigrationServiceBlocks.add(leftover.copy());
         }

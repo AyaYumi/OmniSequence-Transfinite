@@ -1,12 +1,12 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.ids.AEComponents;
 import appeng.core.definitions.AEItems;
 import appeng.util.inv.AppEngInternalInventory;
 import com.atir.molecularmanipulator.registry.ModContent;
 import java.util.ArrayList;
 import java.util.function.Consumer;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -14,13 +14,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
 public final class LegacyQuantumRecoveryGameTests {
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "quantum_recovery")
+
     public static void pendingRefundSurvivesResavesAndCancelledDrop(GameTestHelper helper) {
         var site = new ServerRegressionFixture(helper);
         var hub = site.hub(site.origin, false);
@@ -39,11 +35,11 @@ public final class LegacyQuantumRecoveryGameTests {
         var slot = new AppEngInternalInventory(1);
         slot.setItemDirect(0, expected.copy());
         var data = machine.saveWithFullMetadata(registries);
-        slot.writeToNBT(data, legacy, registries);
-        machine.loadWithComponents(data, registries);
+        data.merge(MachineData.write(registries, out -> slot.writeToNBT(out, legacy)));
+        machine.loadWithComponents(TagIo.input(registries, data));
         var saved = machine.saveWithFullMetadata(registries);
         helper.assertTrue(!saved.contains(legacy), "Retired slot must not be recreated");
-        machine.loadWithComponents(saved, registries);
+        machine.loadWithComponents(TagIo.input(registries, saved));
         var bounds = new AABB(machine.getBlockPos()).inflate(2);
         var attempts = new ArrayList<ItemEntity>();
         Consumer<EntityJoinLevelEvent> observe = event -> {
@@ -58,11 +54,11 @@ public final class LegacyQuantumRecoveryGameTests {
             tick.run();
             helper.assertTrue(attempts.size() == 1 && !attempts.getFirst().isAddedToLevel()
                     && ItemStack.matches(attempts.getFirst().getItem(), expected), legacy + " first refund cancelled");
-            machine.loadWithComponents(machine.saveWithFullMetadata(registries), registries);
+            machine.loadWithComponents(TagIo.input(registries, machine.saveWithFullMetadata(registries)));
             tick.run();
             helper.assertTrue(attempts.size() == 2 && attempts.getLast().isAddedToLevel()
                     && ItemStack.matches(attempts.getLast().getItem(), expected), legacy + " exact refund on retry");
-            machine.loadWithComponents(machine.saveWithFullMetadata(registries), registries);
+            machine.loadWithComponents(TagIo.input(registries, machine.saveWithFullMetadata(registries)));
             tick.run();
             helper.assertTrue(attempts.size() == 2, legacy + " no duplicate refund after reload");
         } finally {

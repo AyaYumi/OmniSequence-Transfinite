@@ -8,21 +8,15 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:entro_dust"
-      },
+      "ingredient": "extendedae:entro_dust",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "minecraft:gold_ingot"
-      },
+      "ingredient": "minecraft:gold_ingot",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "minecraft:lapis_lazuli"
-      },
+      "ingredient": "minecraft:lapis_lazuli",
       "count": 32
     }
   ],
@@ -33,7 +27,7 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 2500.0,
+  "ae_per_tick": 2500,
   "requires_research": true,
   "fluid_input": {
     "id": "minecraft:water",

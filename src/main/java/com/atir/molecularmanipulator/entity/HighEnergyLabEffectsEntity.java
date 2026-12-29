@@ -4,7 +4,9 @@ import com.atir.molecularmanipulator.blockentity.HighEnergyLabPowerInterfaceBloc
 import com.atir.molecularmanipulator.block.LabPlatformGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -60,13 +62,13 @@ public final class HighEnergyLabEffectsEntity extends Entity {
     // Base entity data already persists the anchor's position and template rotation.
     // Recompute power after loading instead of persisting a potentially stale on state.
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-        var offset = tag.getIntArray("PowerOffset");
+    protected void readAdditionalSaveData(ValueInput tag) {
+        var offset = tag.getIntArray("PowerOffset").orElseGet(() -> new int[0]);
         entityData.set(POWER_OFFSET, offset.length == 3 ? new BlockPos(offset[0], offset[1], offset[2]) : BlockPos.ZERO);
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    protected void addAdditionalSaveData(ValueOutput tag) {
         var powerOffset = entityData.get(POWER_OFFSET);
         if (!powerOffset.equals(BlockPos.ZERO)) {
             tag.putIntArray("PowerOffset", new int[] {powerOffset.getX(), powerOffset.getY(), powerOffset.getZ()});
@@ -74,15 +76,14 @@ public final class HighEnergyLabEffectsEntity extends Entity {
     }
     @Override public boolean isPickable() { return false; }
     @Override public boolean isPushable() { return false; }
-    @Override public boolean canBeCollidedWith() { return false; }
-    @Override public boolean isInvulnerableTo(DamageSource source) { return true; }
+    @Override public boolean canBeCollidedWith(Entity other) { return false; }
+    @Override public boolean hurtServer(ServerLevel level, DamageSource source, float damage) { return false; }
 
     @Override
     public boolean shouldRenderAtSqrDistance(double distance) {
         return distance < 512D * 512D;
     }
 
-    @Override
     public AABB getBoundingBoxForCulling() {
         // The visual footprint is large, but the physical entity box must stay small.
         // Do not lose the holes when the front platform itself is outside the frustum.

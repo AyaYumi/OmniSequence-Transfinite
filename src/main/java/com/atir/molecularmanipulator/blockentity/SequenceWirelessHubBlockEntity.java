@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.util.AECableType;
@@ -12,7 +16,6 @@ import com.atir.molecularmanipulator.registry.WirelessContent;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -77,8 +80,8 @@ public final class SequenceWirelessHubBlockEntity extends AENetworkedBlockEntity
     }
 
     public boolean canManage(ServerPlayer player) {
-        if (isRemoved() || !(level instanceof ServerLevel serverLevel) || player.getServer() != serverLevel.getServer()) return false;
-        if (player.hasPermissions(2)) return true;
+        if (isRemoved() || !(level instanceof ServerLevel serverLevel) || player.level().getServer() != serverLevel.getServer()) return false;
+        if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) return true;
         var team = getBoundTeam();
         return team != null && team.equals(FtbTeamOwnership.forPlayer(player));
     }
@@ -121,17 +124,20 @@ public final class SequenceWirelessHubBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.putUUID("sequence_hub_id", hubId);
-        if (boundTeam != null) tag.putUUID("sequence_hub_team", boundTeam);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
+        tag.store("sequence_hub_id", UUIDUtil.CODEC, hubId);
+        if (boundTeam != null) tag.store("sequence_hub_team", UUIDUtil.CODEC, boundTeam);
         else tag.remove("sequence_hub_team");
+        output.store(tag);
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadTag(tag, registries);
-        hubId = tag.hasUUID("sequence_hub_id") ? tag.getUUID("sequence_hub_id") : UUID.randomUUID();
-        boundTeam = tag.hasUUID("sequence_hub_team") ? tag.getUUID("sequence_hub_team") : null;
+    public void loadTag(ValueInput input) {
+        var tag = MachineData.read(input);
+        super.loadTag(input);
+        hubId = tag.read("sequence_hub_id", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
+        boundTeam = tag.read("sequence_hub_team", UUIDUtil.CODEC).orElse(null);
     }
 }

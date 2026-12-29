@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.level.ScheduledTickAccess;
 import com.atir.molecularmanipulator.blockentity.SimulationLanternBlockEntity;
 import com.atir.molecularmanipulator.registry.SimulationLanternContent;
 import com.mojang.serialization.MapCodec;
@@ -11,7 +12,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -44,12 +44,9 @@ public final class SimulationLanternBlock extends Block implements EntityBlock, 
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
     private static final VoxelShape SHAPE = Block.box(4.5, 0, 4.5, 11.5, 15, 11.5);
 
-    public SimulationLanternBlock() {
-        this(Properties.of().strength(1.5F).sound(SoundType.LANTERN).noOcclusion()
+    public SimulationLanternBlock(Properties properties) {
+        super(properties.strength(1.5F).sound(SoundType.LANTERN).noOcclusion()
                 .lightLevel(state -> state.getValue(LIT) ? 14 : 0).pushReaction(PushReaction.DESTROY));
-    }
-    private SimulationLanternBlock(Properties properties) {
-        super(properties);
         registerDefaultState(stateDefinition.any().setValue(LIT, true).setValue(WATERLOGGED, false));
     }
     @Override protected MapCodec<SimulationLanternBlock> codec() { return CODEC; }
@@ -71,19 +68,19 @@ public final class SimulationLanternBlock extends Block implements EntityBlock, 
     @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
         return Block.canSupportCenter(level, pos.below(), Direction.UP);
     }
-    @Override protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor,
-            LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+            Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
         if (!canSurvive(state, level, pos)) {
             // Returning water directly bypasses vanilla's destruction/drop path.
             // A scheduled destruction returns the contained fluid and drops one lamp.
-            level.scheduleTick(pos, this, 1);
+            ticks.scheduleTick(pos, this, 1);
             return state;
         }
         if (state.getValue(WATERLOGGED)) {
-            level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+            ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
             return state.setValue(LIT, false);
         }
-        return super.updateShape(state, direction, neighbor, level, pos, neighborPos);
+        return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
     @Override protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level,
             BlockPos pos, RandomSource random) {
@@ -100,15 +97,15 @@ public final class SimulationLanternBlock extends Block implements EntityBlock, 
         }
         return true;
     }
-    @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
+    @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
             BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!level.isClientSide) take(level, pos, state, player, hand);
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        if (!level.isClientSide()) take(level, pos, state, player, hand);
+        return InteractionResult.SUCCESS;
     }
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
             Player player, BlockHitResult hit) {
-        if (!level.isClientSide) take(level, pos, state, player, InteractionHand.MAIN_HAND);
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        if (!level.isClientSide()) take(level, pos, state, player, InteractionHand.MAIN_HAND);
+        return InteractionResult.SUCCESS;
     }
     private static void take(Level level, BlockPos pos, BlockState state, Player player, InteractionHand requested) {
         if (!player.mayBuild() || !level.mayInteract(player, pos)) return;
@@ -116,7 +113,7 @@ public final class SimulationLanternBlock extends Block implements EntityBlock, 
                 : player.getMainHandItem().isEmpty() ? InteractionHand.MAIN_HAND
                 : player.getOffhandItem().isEmpty() ? InteractionHand.OFF_HAND : null;
         if (free == null) {
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.lantern_free_hand"), true);
+            player.sendOverlayMessage(Component.translatable("message.molecularmanipulator.lantern_free_hand"));
             return;
         }
         ItemStack stack = SimulationLanternContent.stack(state.getValue(LIT));

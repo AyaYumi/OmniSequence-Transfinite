@@ -7,15 +7,9 @@
     "FSF"
   ],
   "key": {
-    "F": {
-      "item": "ae2:fluix_crystal"
-    },
-    "S": {
-      "item": "ae2:silicon"
-    },
-    "P": {
-      "item": "ae2:calculation_processor"
-    }
+    "F": "ae2:fluix_crystal",
+    "S": "ae2:silicon",
+    "P": "ae2:calculation_processor"
   },
   "result": {
     "id": "molecularmanipulator:matter_fabrication_coil",

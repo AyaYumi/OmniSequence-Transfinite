@@ -8,7 +8,6 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.CraftingLinkNexus;
-import appeng.crafting.execution.CraftingCpuHelper;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderRequest;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import com.atir.molecularmanipulator.mixin.EcoOmniParentOrderMixin;
@@ -100,8 +99,8 @@ class EcoOmniParentOrderWiringTest {
         var id = UUID.randomUUID();
         var requester = (ICraftingRequester) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ICraftingRequester.class},
                 (object, method, args) -> null);
-        var cpuLink = new CraftingLink(CraftingCpuHelper.generateLinkData(id, false, false), (ICraftingCPU) null);
-        var requestLink = new CraftingLink(CraftingCpuHelper.generateLinkData(id, false, true), requester);
+        var cpuLink = new CraftingLink(id, false, (ICraftingCPU) null);
+        var requestLink = new CraftingLink(id, false, requester);
         var nexus = new CraftingLinkNexus(id);
         cpuLink.setNexus(nexus); requestLink.setNexus(nexus);
         Operation<Void> markDone = args -> { ((CraftingLink) args[0]).markDone(); return null; };

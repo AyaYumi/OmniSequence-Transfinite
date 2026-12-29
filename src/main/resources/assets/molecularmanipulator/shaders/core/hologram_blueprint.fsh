@@ -1,19 +1,17 @@
-#version 150
+#version 330
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:globals.glsl>
 
-#moj_import <fog.glsl>
+#moj_import <minecraft:fog.glsl>
 
 uniform sampler2D Sampler0;
-uniform vec4 ColorModulator;
-uniform float FogStart;
-uniform float FogEnd;
-uniform float GameTime;
-uniform float ScanY;
+const float ScanY = -100000.0;
 
 in float vertexDistance;
 in vec4 vertexColor;
 in vec2 texCoord0;
 in vec3 worldPos;
-in vec3 viewNormal;
+
 in vec3 viewPos;
 
 out vec4 fragColor;
@@ -34,7 +32,7 @@ void main() {
 
     // Fresnel rim highlight for crisp sci-fi hologram silhouette
     vec3 viewDir = normalize(-viewPos);
-    float ndotv = abs(dot(normalize(viewNormal), viewDir));
+    float ndotv = abs(dot(normalize(cross(dFdx(viewPos), dFdy(viewPos))), viewDir));
     float fresnel = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.85);
 
     // Scrolling horizontal matrix scanlines + subtle voxel wireframe edges
@@ -59,7 +57,7 @@ void main() {
     }
 
     vec4 color = vec4(holo, clamp(alpha, 0.0, 0.92)) * ColorModulator;
-    color.a *= linear_fog_fade(vertexDistance, FogStart, FogEnd);
+    color.a *= (1.0 - linear_fog_value(vertexDistance, FogRenderDistanceStart, FogRenderDistanceEnd));
     if (color.a <= 0.01) discard;
     fragColor = color;
 }

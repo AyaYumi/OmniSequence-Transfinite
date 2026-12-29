@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.crafting;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEKey;
@@ -110,7 +111,7 @@ public final class OmniExactInventory {
     public ListTag write(HolderLookup.Provider registries) {
         var result = new ListTag();
         overflow.forEach((key, amount) -> {
-            var entry = key.toTagGeneric(registries);
+            var entry = TagIo.writeKey(registries, key);
             entry.putString("amount", amount.toString());
             result.add(entry);
         });
@@ -121,8 +122,8 @@ public final class OmniExactInventory {
         var restored = new LinkedHashMap<AEKey, BigInteger>();
         for (var tag : entries) {
             var entry = (CompoundTag) tag;
-            var key = AEKey.fromTagGeneric(registries, entry);
-            var amount = new BigInteger(entry.getString("amount"));
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
+            var amount = new BigInteger(entry.getStringOr("amount", ""));
             if (key == null || amount.signum() <= 0 || restored.putIfAbsent(key, amount) != null) {
                 throw new IllegalArgumentException("Invalid exact inventory stock");
             }

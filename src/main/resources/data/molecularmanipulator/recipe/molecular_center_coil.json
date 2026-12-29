@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:entro_block"
-      },
+      "ingredient": "extendedae:entro_block",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_speed"
-      },
+      "ingredient": "extendedae:assembler_matrix_speed",
       "count": 1
     }
   ],

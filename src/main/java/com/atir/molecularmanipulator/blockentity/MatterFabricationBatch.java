@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
@@ -18,12 +19,12 @@ import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 /** Durable AE-owned batch. Work is proportional to distinct materials, never to the number of crafts. */
 final class MatterFabricationBatch {
-    private ResourceLocation recipeId;
+    private Identifier recipeId;
     private long crafts;
     private int progress, duration;
     private double powerPerCraft;
@@ -133,7 +134,7 @@ final class MatterFabricationBatch {
         var recipe = holder.value(); var profile = MatterResearchApi.productionProfile(host, holder);
         if (!host.hasCatalysts(recipe)) return 0;
         var output = outputs(recipe);
-        if (crafts > 0 && (!holder.id().equals(recipeId) || !output.equals(outputsPerCraft)
+        if (crafts > 0 && (!holder.id().identifier().equals(recipeId) || !output.equals(outputsPerCraft)
                 || Double.compare(powerPerCraft, recipe.aePerTick()) != 0)) return 0;
         long limit = profile.parallel();
         limit = Math.min(limit, inputCapacity(recipe));
@@ -175,7 +176,7 @@ final class MatterFabricationBatch {
             long total = Math.addExact(crafts, count);
             if (!Double.isFinite(holder.value().aePerTick() * total)) return false;
             var profile = MatterResearchApi.productionProfile(host, holder);
-            recipeId = holder.id(); duration = profile.ticks(); powerPerCraft = holder.value().aePerTick();
+            recipeId = holder.id().identifier(); duration = profile.ticks(); powerPerCraft = holder.value().aePerTick();
             crafts = total; inputs.clear(); inputs.putAll(nextInputs); outputsPerCraft.clear(); outputsPerCraft.putAll(output);
             // Even a one-tick/accelerated batch must not return inside CPU dispatch.
             networkOutputReadyTick = MolecularOutputScheduling.scheduleNextTick(Long.MIN_VALUE, host.getLevel().getGameTime());
@@ -273,9 +274,9 @@ final class MatterFabricationBatch {
     void load(CompoundTag tag, HolderLookup.Provider registries) {
         clear(); if (tag.isEmpty()) return;
         try {
-            recipeId = ResourceLocation.tryParse(tag.getString("recipe")); crafts = tag.getLong("crafts");
-            duration = tag.getInt("duration"); progress = tag.getInt("progress"); powerPerCraft = tag.getDouble("power");
-            loadMap(inputs, tag.getList("inputs", 10), registries); loadMap(outputsPerCraft, tag.getList("outputs", 10), registries); loadMap(outputDebt, tag.getList("debt", 10), registries);
+            recipeId = Identifier.tryParse(tag.getStringOr("recipe", "")); crafts = tag.getLongOr("crafts", 0L);
+            duration = tag.getIntOr("duration", 0); progress = tag.getIntOr("progress", 0); powerPerCraft = tag.getDoubleOr("power", 0D);
+            loadMap(inputs, tag.getListOrEmpty("inputs"), registries); loadMap(outputsPerCraft, tag.getListOrEmpty("outputs"), registries); loadMap(outputDebt, tag.getListOrEmpty("debt"), registries);
             if (crafts == 0 && !inputs.isEmpty() || crafts > 0 && !outputDebt.isEmpty()) throw new IllegalArgumentException("Conflicting batch ownership state");
             for (long amount : outputsPerCraft.values()) Math.multiplyExact(amount, crafts);
             if (crafts < 0 || !Double.isFinite(powerPerCraft) || powerPerCraft < 0
@@ -285,11 +286,11 @@ final class MatterFabricationBatch {
         }
     }
     private static ListTag saveMap(Map<AEKey, Long> map, HolderLookup.Provider registries) {
-        var list = new ListTag(); map.forEach((key, amount) -> list.add(GenericStack.writeTag(registries, new GenericStack(key, amount)))); return list;
+        var list = new ListTag(); map.forEach((key, amount) -> list.add(TagIo.writeStack(registries, new GenericStack(key, amount)))); return list;
     }
     private static void loadMap(Map<AEKey, Long> map, ListTag list, HolderLookup.Provider registries) {
         for (int i = 0; i < list.size(); i++) {
-            var stack = GenericStack.readTag(registries, list.getCompound(i));
+            var stack = GenericStack.readTag(TagIo.input(registries, list.getCompoundOrEmpty(i)));
             if (stack == null || stack.amount() <= 0) throw new IllegalArgumentException("Invalid stored material");
             map.merge(stack.what(), stack.amount(), Math::addExact);
         }

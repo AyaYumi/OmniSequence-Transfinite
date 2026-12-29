@@ -15,14 +15,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.FaceInfo;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockModel;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.cuboid.CuboidFace;
+import net.minecraft.client.resources.model.cuboid.CuboidModel;
+import net.minecraft.client.resources.model.cuboid.CuboidModelElement;
+import net.minecraft.client.resources.model.cuboid.UnbakedCuboidGeometry;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.QuadTransformers;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -35,10 +39,8 @@ class StarSeaCalculationModelTest {
 
     @Test
     void standaloneIdsMatchTheTwoNewResources() {
-        assertEquals(ModelResourceLocation.STANDALONE_VARIANT, StarSeaCalculationModel.SHELL.variant());
-        assertEquals(ModelResourceLocation.STANDALONE_VARIANT, StarSeaCalculationModel.GLASS.variant());
-        assertEquals("molecularmanipulator:block/star_sea_calculation_mainframe/shell", StarSeaCalculationModel.SHELL.id().toString());
-        assertEquals("molecularmanipulator:block/star_sea_calculation_mainframe/glass", StarSeaCalculationModel.GLASS.id().toString());
+        assertEquals(Identifier.parse("molecularmanipulator:block/star_sea_calculation_mainframe/shell"), StarSeaCalculationModel.SHELL);
+        assertEquals(Identifier.parse("molecularmanipulator:block/star_sea_calculation_mainframe/glass"), StarSeaCalculationModel.GLASS);
     }
 
     @Test
@@ -105,7 +107,7 @@ class StarSeaCalculationModelTest {
         var capture = new Capture();
         int light = (7 << 4) | (11 << 20), overlay = (5 << 16) | 7;
         var quads = List.of(quad(Direction.NORTH), quad(Direction.EAST));
-        assertTrue(quads.stream().noneMatch(BakedQuad::isTinted));
+        assertTrue(quads.stream().noneMatch(quad -> quad.materialInfo().isTinted()));
         StarSeaCalculationModel.drawQuads(poses, capture, quads, light, overlay, .25F, .5F, .75F, .375F);
         assertEquals(before, poses.last().pose(), "Draw must neither expand nor move the MINI model");
         assertEquals(8, capture.positions.size(), "Two quads produce eight vertices, not repeated model passes");
@@ -134,8 +136,7 @@ class StarSeaCalculationModelTest {
     @Test
     void cachedShellMatchesImmediateVerticesForEveryFacingLightingAndOpacity() {
         var ordinary = quad(Direction.NORTH);
-        var glow = quad(Direction.UP);
-        QuadTransformers.applyingLightmap(15, 15).processInPlace(glow);
+        var glow = quad(Direction.UP, 15);
         var quads = List.of(ordinary, glow, quad(Direction.EAST));
         try (var cache = new StarOrreryModelCache()) {
             var mesh = cache.mesh(StarSeaCalculationModel.SHELL, quads);
@@ -145,14 +146,14 @@ class StarSeaCalculationModelTest {
                 poses.translate(13.125, -40.75, 99.5);
                 StarSeaCalculationModel.transform(poses, facing);
                 var before = new Matrix4f(poses.last().pose());
-                for (int light : new int[] {0, LightTexture.pack(2, 3), LightTexture.FULL_BRIGHT}) {
+                for (int light : new int[] {0, LightCoordsUtil.pack(2, 3), LightCoordsUtil.FULL_BRIGHT}) {
                     for (float brightness : new float[] {1, .25F}) for (float alpha : new float[] {1, .375F}) {
                         mesh.transform(poses.last(), light, brightness, alpha);
                         // Repeated draws reuse one mesh/output; no per-building vertex allocation.
                         assertSame(mesh, cache.mesh(StarSeaCalculationModel.SHELL, quads));
                         assertEquals(address, mesh.transformedAddress());
                         try (var storage = new ByteBufferBuilder(1024)) {
-                            var expected = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+                            var expected = new BufferBuilder(storage, VertexFormat.Mode.QUADS, DefaultVertexFormat.ENTITY);
                             StarSeaCalculationModel.drawQuads(poses, expected, quads, light,
                                     OverlayTexture.NO_OVERLAY, brightness, brightness, brightness, alpha);
                             try (var data = expected.buildOrThrow()) {
@@ -189,19 +190,18 @@ class StarSeaCalculationModelTest {
 
     @Test
     void generatedModelsDeserializeWithOnlySelectedGlowFacesFullBright() throws Exception {
-        var shell = BlockModel.fromString(Files.readString(MODELS.resolve("shell.json")));
+        var shell = elements("shell.json");
         int ordinary = 0, glowing = 0;
-        for (var element : shell.getElements()) {
-            var data = element.getFaceData();
-            if (data.blockLight() == 0 && data.skyLight() == 0) {
+        for (var element : shell) {
+            var data = element.faceData();
+            if (data.lightEmission() == 0) {
                 ordinary++;
             } else {
                 glowing++;
-                assertEquals(15, data.blockLight());
-                assertEquals(15, data.skyLight());
+                assertEquals(15, data.lightEmission());
                 assertFalse(data.ambientOcclusion());
-                assertFalse(element.shade);
-                for (var face : element.faces.values()) {
+                assertFalse(element.shade());
+                for (var face : element.faces().values()) {
                     assertEquals(data, face.faceData(), "Glow faces inherit the element's full-bright light");
                     assertEquals("#emissive", face.texture());
                     assertNull(face.cullForDirection());
@@ -210,16 +210,16 @@ class StarSeaCalculationModelTest {
         }
         assertEquals(119, ordinary);
         assertTrue(glowing > 0 && glowing < ordinary);
-        var glass = BlockModel.fromString(Files.readString(MODELS.resolve("glass.json")));
-        assertEquals(1, glass.getElements().size());
-        assertEquals(0, glass.getElements().getFirst().getFaceData().blockLight());
+        var glass = elements("glass.json");
+        assertEquals(1, glass.size());
+        assertEquals(0, glass.getFirst().faceData().lightEmission());
     }
 
     @Test
     void cabinetSlicesUseMinecraftFaceVerticesToKeepOneContinuousIslandPerFacade() throws Exception {
         var document = JsonParser.parseString(Files.readString(MODELS.resolve("shell.json")))
                 .getAsJsonObject().getAsJsonArray("elements");
-        var bakedInput = BlockModel.fromString(Files.readString(MODELS.resolve("shell.json"))).getElements();
+        var bakedInput = elements("shell.json");
         var names = java.util.Set.of("解码机柜 / 后壳", "下部踢板", "上部解码面板", "接口中隔梁", "接口侧立框");
         int checkedFaces = 0;
         for (int index = 0; index < document.size(); index++) {
@@ -228,22 +228,21 @@ class StarSeaCalculationModelTest {
             var cube = bakedInput.get(index);
             for (var side : Direction.Plane.HORIZONTAL) {
                 boolean exterior = switch (side) {
-                    case NORTH -> Math.abs(cube.from.z - 5.2F) < 1E-5;
-                    case SOUTH -> Math.abs(cube.to.z - 10.8F) < 1E-5;
-                    case EAST -> Math.abs(cube.to.x - 10.8F) < 1E-5;
-                    case WEST -> Math.abs(cube.from.x - 5.2F) < 1E-5;
+                    case NORTH -> Math.abs(cube.from().z() - 5.2F) < 1E-5;
+                    case SOUTH -> Math.abs(cube.to().z() - 10.8F) < 1E-5;
+                    case EAST -> Math.abs(cube.to().x() - 10.8F) < 1E-5;
+                    case WEST -> Math.abs(cube.from().x() - 5.2F) < 1E-5;
                     default -> false;
                 };
                 if (!exterior) continue;
                 checkedFaces++;
-                var uv = cube.faces.get(side).uv();
+                var face = cube.faces().get(side);
                 for (int vertex = 0; vertex < 4; vertex++) {
-                    // Use Minecraft's actual FaceInfo and BlockFaceUV instead of the
-                    // concept renderer's old, horizontally reversed corner order.
-                    var info = FaceInfo.fromFacing(side).getVertexInfo(vertex);
-                    double x = (faceCoordinate(info.xFace, cube.from, cube.to) - 8) * 8;
-                    double y = faceCoordinate(info.yFace, cube.from, cube.to) * 8;
-                    double z = (faceCoordinate(info.zFace, cube.from, cube.to) - 8) * 8;
+                    // FaceInfo and CuboidFace use the same vertex order as the native face bakery.
+                    var pos = FaceInfo.fromFacing(side).getVertexInfo(vertex).select(cube.from(), cube.to());
+                    double x = (pos.x - 8) * 8;
+                    double y = pos.y * 8;
+                    double z = (pos.z - 8) * 8;
                     double horizontal = switch (side) {
                         case NORTH -> 22.4 - x;
                         case SOUTH -> x + 22.4;
@@ -253,39 +252,32 @@ class StarSeaCalculationModelTest {
                     };
                     int islandX = side == Direction.NORTH || side == Direction.EAST ? 208 : 272;
                     int islandY = side == Direction.NORTH || side == Direction.SOUTH ? 272 : 320;
-                    assertEquals(islandX + .5 + horizontal / 44.8 * 47, uv.getU(vertex) * 32, 2E-4,
+                    assertEquals(islandX + .5 + horizontal / 44.8 * 47, CuboidFace.getU(face.uvs(), face.rotation(), vertex) * 512, 2E-4,
                             json.get("name").getAsString() + " " + side + " native U vertex=" + vertex);
-                    assertEquals(islandY + .5 + (35.2 - y) / 25.6 * 31, uv.getV(vertex) * 32, 2E-4);
+                    assertEquals(islandY + .5 + (35.2 - y) / 25.6 * 31, CuboidFace.getV(face.uvs(), face.rotation(), vertex) * 512, 2E-4);
                 }
             }
         }
         assertEquals(14, checkedFaces, "Rear plus every front casing slice, including both side strips");
     }
 
-    private static float faceCoordinate(int face, Vector3f from, Vector3f to) {
-        return switch (Direction.from3DDataValue(face)) {
-            case WEST -> from.x;
-            case EAST -> to.x;
-            case DOWN -> from.y;
-            case UP -> to.y;
-            case NORTH -> from.z;
-            case SOUTH -> to.z;
-        };
+    private static List<CuboidModelElement> elements(String name) throws java.io.IOException {
+        var model = CuboidModel.GSON.fromJson(Files.readString(MODELS.resolve(name)), CuboidModel.class);
+        return assertInstanceOf(UnbakedCuboidGeometry.class, model.geometry()).elements();
     }
 
     @Test
     void glowKeepsBakedFullBrightnessWithoutBrighteningCasingOrChangingGhostAlpha() {
         var ordinary = quad(Direction.NORTH);
-        var glow = quad(Direction.NORTH);
-        QuadTransformers.applyingLightmap(15, 15).processInPlace(glow);
+        var glow = quad(Direction.NORTH, 15);
         for (float alpha : new float[] {1F, .375F}) {
             var capture = new Capture();
-            int worldLight = LightTexture.pack(2, 3);
+            int worldLight = LightCoordsUtil.pack(2, 3);
             StarSeaCalculationModel.drawQuads(new PoseStack(), capture, List.of(ordinary, glow),
                     worldLight, 0, 1, 1, 1, alpha);
             assertEquals(8, capture.positions.size());
             for (int vertex = 0; vertex < 8; vertex++) {
-                int expected = vertex < 4 ? worldLight : LightTexture.FULL_BRIGHT;
+                int expected = vertex < 4 ? worldLight : LightCoordsUtil.FULL_BRIGHT;
                 assertArrayEquals(new int[] {expected & 65535, expected >>> 16}, capture.lights.get(vertex));
                 assertEquals((int) (alpha * 255), capture.colors.get(vertex)[3]);
             }
@@ -293,16 +285,14 @@ class StarSeaCalculationModelTest {
     }
 
     private static BakedQuad quad(Direction side) {
-        int[] vertices = new int[32];
-        for (int corner = 0; corner < 4; corner++) {
-            int base = corner * 8;
-            vertices[base] = Float.floatToRawIntBits(corner == 1 || corner == 2 ? 1F : 0F);
-            vertices[base + 1] = Float.floatToRawIntBits(corner >= 2 ? 1F : 0F);
-            vertices[base + 3] = -1;
-            vertices[base + 4] = Float.floatToRawIntBits(.125F);
-            vertices[base + 5] = Float.floatToRawIntBits(.75F);
-        }
-        return new BakedQuad(vertices, -1, side, null, true);
+        return quad(side, 0);
+    }
+
+    private static BakedQuad quad(Direction side, int emission) {
+        long uv = UVPair.pack(.125F, .75F);
+        var material = new BakedQuad.MaterialInfo(null, ChunkSectionLayer.CUTOUT, null, -1, true, emission, true);
+        return new BakedQuad(new Vector3f(), new Vector3f(1, 0, 0), new Vector3f(1, 1, 0),
+                new Vector3f(0, 1, 0), uv, uv, uv, uv, side, material);
     }
 
     private static Vec3 rotate(Vec3 point, Direction facing) {
@@ -322,10 +312,14 @@ class StarSeaCalculationModelTest {
         final List<int[]> lights = new ArrayList<>();
         final List<int[]> overlays = new ArrayList<>();
         @Override public VertexConsumer addVertex(float x, float y, float z) { positions.add(new float[] {x, y, z}); return this; }
+        @Override public VertexConsumer setColor(int color) {
+            return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+        }
         @Override public VertexConsumer setColor(int r, int g, int b, int a) { colors.add(new int[] {r, g, b, a}); return this; }
         @Override public VertexConsumer setUv(float u, float v) { uvs.add(new float[] {u, v}); return this; }
         @Override public VertexConsumer setUv1(int u, int v) { overlays.add(new int[] {u, v}); return this; }
         @Override public VertexConsumer setUv2(int u, int v) { lights.add(new int[] {u, v}); return this; }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
 }

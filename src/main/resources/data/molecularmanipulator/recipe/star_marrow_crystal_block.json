@@ -7,9 +7,7 @@
     "CCC"
   ],
   "key": {
-    "C": {
-      "item": "molecularmanipulator:star_marrow_crystal"
-    }
+    "C": "molecularmanipulator:star_marrow_crystal"
   },
   "result": {
     "id": "molecularmanipulator:star_marrow_crystal_block",

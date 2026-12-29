@@ -1,9 +1,8 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -13,7 +12,7 @@ public final class SingularityShaderVertices implements VertexConsumer {
     /** Squared cross-product magnitude below which a triangle cannot provide a stable normal. */
     private static final float DEGENERATE = 1.0E-12F;
     private static final int OVERLAY = OverlayTexture.NO_OVERLAY;
-    private static final int LIGHT = LightTexture.FULL_BRIGHT;
+    private static final int LIGHT = LightCoordsUtil.FULL_BRIGHT;
 
     private final VertexConsumer target;
     private final PreparedEffectVertices prepared;
@@ -183,7 +182,7 @@ public final class SingularityShaderVertices implements VertexConsumer {
     }
 
     /** Keep JOML's exact transform but reuse its destination across vertices. */
-    @Override public VertexConsumer addVertex(Matrix4f pose, float x, float y, float z) {
+    @Override public VertexConsumer addVertex(org.joml.Matrix4fc pose, float x, float y, float z) {
         pose.transformPosition(x, y, z, transformedPosition);
         return addVertex(transformedPosition.x, transformedPosition.y, transformedPosition.z);
     }
@@ -340,5 +339,6 @@ public final class SingularityShaderVertices implements VertexConsumer {
     @Override public VertexConsumer setUv(float u, float v) { return this; }
     @Override public VertexConsumer setUv1(int u, int v) { return this; }
     @Override public VertexConsumer setUv2(int u, int v) { return this; }
+    @Override public VertexConsumer setLineWidth(float width) { return this; }
     @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
 }

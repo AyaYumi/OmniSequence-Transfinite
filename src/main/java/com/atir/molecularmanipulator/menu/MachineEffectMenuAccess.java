@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.menu;
 
+import appeng.menu.guisync.ClientActionKey;
 import appeng.blockentity.AEBaseBlockEntity;
 import appeng.menu.AEBaseMenu;
 import com.atir.molecularmanipulator.blockentity.MachineEffectHost;
@@ -10,7 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Shared validation for AE2 menu actions; never accepts a client-selected controller position. */
 public final class MachineEffectMenuAccess {
-    public static final String ACTION = "set_machine_effect_level";
+    public static final ClientActionKey<Integer> ACTION = new ClientActionKey<>("set_machine_effect_level");
 
     private MachineEffectMenuAccess() {}
 

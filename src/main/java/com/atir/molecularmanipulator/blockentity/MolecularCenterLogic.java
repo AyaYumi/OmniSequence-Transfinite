@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.crafting.PatternRecipeReloads;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.IManagedGridNode;
@@ -146,7 +147,7 @@ public final class MolecularCenterLogic extends PatternProviderLogic implements 
     private void refreshPatterns() {
         Level level = machine.isFormed() ? machine.getLevel() : null;
         int size = level == null ? 0 : Math.min(ModConfig.activePatternSlots(), fullPatternInventory.size());
-        patterns.refresh(size, level == null ? null : level.getRecipeManager().getRecipes(), slot -> {
+        patterns.refresh(size, level == null ? null : PatternRecipeReloads.recipes(level), slot -> {
             var stack = fullPatternInventory.getStackInSlot(slot);
             if (!isSupportedPattern(stack)) return null;
             var details = PatternDetailsHelper.decodePattern(stack, level);

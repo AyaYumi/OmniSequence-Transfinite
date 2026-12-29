@@ -6,7 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -33,7 +33,7 @@ public final class SingularityCollectionResources {
                 if (configured == null) continue;
                 String text = configured.trim();
                 if (text.startsWith("#")) text = text.substring(1);
-                var id = ResourceLocation.tryParse(text);
+                var id = Identifier.tryParse(text);
                 if (id == null) continue;
                 registries.lookupOrThrow(Registries.ITEM).get(TagKey.create(Registries.ITEM, id))
                         .ifPresent(holders -> holders.forEach(holder -> collected.add(holder.value())));

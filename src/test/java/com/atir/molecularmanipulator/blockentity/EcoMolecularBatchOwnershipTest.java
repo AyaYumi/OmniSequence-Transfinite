@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.TestRecipes;
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
@@ -21,13 +23,13 @@ import com.atir.molecularmanipulator.research.MatterResearchRecipe;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -47,7 +49,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EcoMolecularBatchOwnershipTest {
     static { EcoMolecularTestPattern.bootstrap(); }
-    private static HolderLookup.Provider testRegistries;
     @Test
     void realBatcherAcceptsFullReusableOwnershipAndJobRoundTrips() throws Exception {
         var id = UUID.randomUUID();
@@ -161,22 +162,22 @@ class EcoMolecularBatchOwnershipTest {
         var registries = registries();
         var valid = job.writeToTag(registries);
         var unreadableFinal = valid.copy();
-        unreadableFinal.getList("inputs", 10).getCompound(0).getList("damage_groups", 10)
-                .getCompound(1).put("final_key", new net.minecraft.nbt.CompoundTag());
+        unreadableFinal.getListOrEmpty("inputs").getCompoundOrEmpty(0).getListOrEmpty("damage_groups")
+                .getCompoundOrEmpty(1).put("final_key", new net.minecraft.nbt.CompoundTag());
         assertNull(MolecularReusableBatchJob.readFromTag(unreadableFinal, registries));
         var emptyGroups = valid.copy();
-        emptyGroups.getList("inputs", 10).getCompound(0).put("damage_groups", new net.minecraft.nbt.ListTag());
+        emptyGroups.getListOrEmpty("inputs").getCompoundOrEmpty(0).put("damage_groups", new net.minecraft.nbt.ListTag());
         assertNull(MolecularReusableBatchJob.readFromTag(emptyGroups, registries));
         var wrongCount = valid.copy();
-        wrongCount.getList("inputs", 10).getCompound(0).getList("damage_groups", 10)
-                .getCompound(0).putLong("count", 2);
+        wrongCount.getListOrEmpty("inputs").getCompoundOrEmpty(0).getListOrEmpty("damage_groups")
+                .getCompoundOrEmpty(0).putLong("count", 2);
         assertNull(MolecularReusableBatchJob.readFromTag(wrongCount, registries));
         var overflow = valid.copy();
         overflow.putLong("completed_crafts", 6);
-        overflow.getList("inputs", 10).getCompound(1).putLong("remaining_amount", 1);
-        var huge = appeng.api.stacks.GenericStack.writeTag(registries,
+        overflow.getListOrEmpty("inputs").getCompoundOrEmpty(1).putLong("remaining_amount", 1);
+        var huge = TagIo.writeStack(registries,
                 new appeng.api.stacks.GenericStack(OUTPUT, Long.MAX_VALUE));
-        overflow.getList("primary_outputs", 10).set(0, huge);
+        overflow.getListOrEmpty("primary_outputs").set(0, huge);
         assertNull(MolecularReusableBatchJob.readFromTag(overflow, registries),
                 "Full projected primary output must fit, even near the last checkpoint");
         assertNotNull(MolecularReusableBatchJob.readFromTag(valid, registries));
@@ -192,12 +193,12 @@ class EcoMolecularBatchOwnershipTest {
         job.advance(1);
         var registries = registries();
         var legacy = job.writeToTag(registries);
-        var input = legacy.getList("inputs", 10).getCompound(0);
+        var input = legacy.getListOrEmpty("inputs").getCompoundOrEmpty(0);
         input.remove("damage_groups");
         input.putLong("remaining_amount", 1);
-        input.put("current_key", appeng.api.stacks.GenericStack.writeTag(registries,
+        input.put("current_key", TagIo.writeStack(registries,
                 new appeng.api.stacks.GenericStack(worn(initial, 6), 1)));
-        input.put("final_key", appeng.api.stacks.GenericStack.writeTag(registries,
+        input.put("final_key", TagIo.writeStack(registries,
                 new appeng.api.stacks.GenericStack(worn(worn(worn(initial, 6), 6), 6), 1)));
         var restored = MolecularReusableBatchJob.readFromTag(legacy, registries);
         assertNotNull(restored);
@@ -209,8 +210,8 @@ class EcoMolecularBatchOwnershipTest {
                 level(), UUID.randomUUID(), invariant.plan(3));
         assertNotNull(invariantJob);
         var corrupt = invariantJob.writeToTag(registries);
-        corrupt.getList("inputs", 10).getCompound(0).put("current_key",
-                appeng.api.stacks.GenericStack.writeTag(registries,
+        corrupt.getListOrEmpty("inputs").getCompoundOrEmpty(0).put("current_key",
+                TagIo.writeStack(registries,
                         new appeng.api.stacks.GenericStack(AEItemKey.of(Items.BONE), 1)));
         assertNull(MolecularReusableBatchJob.readFromTag(corrupt, registries));
     }
@@ -309,9 +310,9 @@ class EcoMolecularBatchOwnershipTest {
             assertEquals(1, fixture.buffer.queuedPatterns());
             var saved = new net.minecraft.nbt.CompoundTag();
             fixture.buffer.save(saved, registries());
-            var queued = saved.getCompound("fabrication_pattern_buffer").getList("queued", 10);
+            var queued = saved.getCompoundOrEmpty("fabrication_pattern_buffer").getListOrEmpty("queued");
             assertEquals(1, queued.size());
-            assertEquals(5, queued.getCompound(0).getLong("crafts"));
+            assertEquals(5, queued.getCompoundOrEmpty(0).getLongOr("crafts", 0L));
             var restored = new MatterPatternBuffer(fixture.assembly);
             restored.load(saved, registries());
             var retained = new KeyCounter();
@@ -332,7 +333,7 @@ class EcoMolecularBatchOwnershipTest {
                 assertTrue(buffer.enqueue(pattern, Map.of(MATERIAL, 2L), 1, UUID.randomUUID()));
             }
             var index = MatterRecipeIndex.get(level);
-            var lookups = new java.util.HashMap<ResourceLocation, RecipeHolder<MatterFabricationRecipe>>() {
+            var lookups = new java.util.HashMap<Identifier, RecipeHolder<MatterFabricationRecipe>>() {
                 int count;
                 @Override public RecipeHolder<MatterFabricationRecipe> get(Object key) { count++; return null; }
             };
@@ -363,14 +364,14 @@ class EcoMolecularBatchOwnershipTest {
             var controller = fixture.level.controller;
             var index = MatterRecipeIndex.get(fixture.level);
             var basic = index.candidates(Map.of(OUTPUT, 1L)).getFirst();
-            var imported = new RecipeHolder<>(ResourceLocation.parse("test:reaction"), new MatterFabricationRecipe(
+            var imported = new RecipeHolder<>(TestRecipes.key(Identifier.parse("test:reaction")), new MatterFabricationRecipe(
                     List.of(new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.IRON_INGOT), 1),
                             new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.COPPER_INGOT), 1)),
                     List.of(OUTPUT.toStack()), FluidStack.EMPTY, FluidStack.EMPTY, 400, 256, true));
-            var research = new RecipeHolder<>(ResourceLocation.parse("test:reaction_chamber"),
-                    new MatterResearchRecipe("Chamber", List.of(), List.of(), 1, 0, List.of(imported.id()), List.of(), 0, 4));
+            var research = new RecipeHolder<>(TestRecipes.key(Identifier.parse("test:reaction_chamber")),
+                    new MatterResearchRecipe("Chamber", List.of(), List.of(), 1, 0, List.of(imported.id().identifier()), List.of(), 0, 4));
             set(MatterRecipeIndex.class, index, "byOutput", Map.of(Map.of(OUTPUT, 1L), List.of(imported, basic)));
-            set(MatterRecipeIndex.class, index, "researchByRecipe", Map.of(imported.id(), List.of(research)));
+            set(MatterRecipeIndex.class, index, "researchByRecipe", Map.of(imported.id().identifier(), List.of(research)));
             var first = new EcoMolecularTestPattern(MATERIAL, ignored -> null);
             var second = new EcoMolecularTestPattern(AEItemKey.of(Items.COPPER_INGOT), ignored -> null);
             var logic = (MatterFabricationPatternLogic) fixture.unsafe.allocateInstance(MatterFabricationPatternLogic.class);
@@ -380,7 +381,7 @@ class EcoMolecularBatchOwnershipTest {
             logic.refreshAvailablePatterns(true);
             assertEquals(List.of(first), logic.getAvailablePatterns());
             var counts = new CompoundTag();
-            counts.putInt(research.id().toString(), 1);
+            counts.putInt(research.id().identifier().toString(), 1);
             var saved = new CompoundTag();
             saved.put("completions", counts);
             controller.getResearch().load(saved, registries());
@@ -400,7 +401,7 @@ class EcoMolecularBatchOwnershipTest {
             var ingredients = List.of(new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.COPPER_INGOT), 4),
                     new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.IRON_INGOT), 4),
                     new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.REDSTONE), 4));
-            var nativeId = ResourceLocation.parse("test:quantum_alloy");
+            var nativeId = Identifier.parse("test:quantum_alloy");
             var work = new MatterPatternBuffer.QueuedWork(AEItemKey.of(Items.PAPER), nativeId, 512,
                     Map.of(AEItemKey.of(Items.COPPER_INGOT), 2048L, MATERIAL, 2048L,
                             AEItemKey.of(Items.REDSTONE), 2048L, AEFluidKey.of(Fluids.WATER), 512000L), UUID.randomUUID());
@@ -421,7 +422,7 @@ class EcoMolecularBatchOwnershipTest {
 
     private static RecipeHolder<MatterFabricationRecipe> alloy(List<MatterFabricationRecipe.CountedIngredient> inputs,
             String path, int fluid, double power, boolean locked) {
-        return new RecipeHolder<>(ResourceLocation.parse("test:" + path), new MatterFabricationRecipe(inputs,
+        return new RecipeHolder<>(TestRecipes.key(Identifier.parse("test:" + path)), new MatterFabricationRecipe(inputs,
                 List.of(OUTPUT.toStack()), new FluidStack(Fluids.WATER, fluid), FluidStack.EMPTY, 400, power, locked));
     }
 
@@ -432,7 +433,7 @@ class EcoMolecularBatchOwnershipTest {
         final MatterFabricationPatternAssemblyBlockEntity assembly;
         final MatterPatternBuffer buffer;
         private final RecipeManager recipes;
-        private final Map<RecipeManager, MatterRecipeIndex> cache;
+        private final Map<RecipeMap, MatterRecipeIndex> cache;
 
         @SuppressWarnings("unchecked")
         MatterQueueFixture(RuntimeException notificationFailure) throws Exception {
@@ -444,6 +445,7 @@ class EcoMolecularBatchOwnershipTest {
                     MatterFabricationPatternAssemblyBlockEntity.class);
             var controller = (MatterFabricationBlockEntity) unsafe.allocateInstance(MatterFabricationBlockEntity.class);
             recipes = new RecipeManager(registries());
+            TestRecipes.replace(recipes, List.of());
             level.recipes = recipes;
             level.controller = controller;
             level.notificationFailure = notificationFailure;
@@ -481,21 +483,21 @@ class EcoMolecularBatchOwnershipTest {
             var recipe = new MatterFabricationRecipe(
                     List.of(new MatterFabricationRecipe.CountedIngredient(Ingredient.of(Items.IRON_INGOT), 2)),
                     List.of(OUTPUT.toStack()), FluidStack.EMPTY, FluidStack.EMPTY, List.of(), List.of(), 20, 1, false);
-            var holder = new RecipeHolder<>(net.minecraft.resources.ResourceLocation.parse("test:eco_matter_queue"), recipe);
+            var holder = new RecipeHolder<>(TestRecipes.key(net.minecraft.resources.Identifier.parse("test:eco_matter_queue")), recipe);
             var index = (MatterRecipeIndex) unsafe.allocateInstance(MatterRecipeIndex.class);
-            set(MatterRecipeIndex.class, index, "source", recipes.getRecipes());
+            set(MatterRecipeIndex.class, index, "source", recipes.recipeMap().values());
             set(MatterRecipeIndex.class, index, "byOutput", Map.of(Map.of(OUTPUT, 1L), List.of(holder)));
             set(MatterRecipeIndex.class, index, "machineGatedRecipes", Set.of());
             set(MatterRecipeIndex.class, index, "researchByRecipe", Map.of());
             set(MatterRecipeIndex.class, index, "dynamicResearchByRecipe", Map.of());
             var cacheField = MatterRecipeIndex.class.getDeclaredField("CACHE");
             cacheField.setAccessible(true);
-            cache = (Map<RecipeManager, MatterRecipeIndex>) cacheField.get(null);
-            synchronized (cache) { cache.put(recipes, index); }
+            cache = (Map<RecipeMap, MatterRecipeIndex>) cacheField.get(null);
+            synchronized (cache) { cache.put(recipes.recipeMap(), index); }
         }
 
         @Override public void close() {
-            synchronized (cache) { cache.remove(recipes); }
+            synchronized (cache) { cache.remove(recipes.recipeMap()); }
         }
     }
 
@@ -507,11 +509,11 @@ class EcoMolecularBatchOwnershipTest {
         private long time;
 
         private MatterQueueLevel() {
-            super(null, null, null, null, 0, 0, null, null, false, 0);
+            super(null, null, null, null, 0, 0, null, false, 0L, 0);
             throw new AssertionError("Allocate the headless queue level with Unsafe");
         }
 
-        @Override public RecipeManager getRecipeManager() { return recipes; }
+        @Override public RecipeManager recipeAccess() { return recipes; }
         @Override public long getGameTime() { return time; }
         @Override public boolean hasChunkAt(BlockPos pos) { return true; }
         @Override public BlockEntity getBlockEntity(BlockPos pos) { return controller; }
@@ -527,25 +529,8 @@ class EcoMolecularBatchOwnershipTest {
         field.set(target, value);
     }
 
-    private static HolderLookup.Provider registries() throws Exception {
-        if (testRegistries != null) return testRegistries;
-        try { appeng.api.stacks.AEKeyTypesInternal.getRegistry(); }
-        catch (IllegalStateException uninitialized) {
-            var keyTypes = new net.minecraft.core.MappedRegistry<appeng.api.stacks.AEKeyType>(
-                    appeng.api.stacks.AEKeyType.REGISTRY_KEY,
-                    com.mojang.serialization.Lifecycle.stable(), false);
-            appeng.api.stacks.AEKeyTypesInternal.setRegistry(keyTypes);
-            appeng.api.stacks.AEKeyTypesInternal.register(appeng.api.stacks.AEKeyType.items());
-            appeng.api.stacks.AEKeyTypesInternal.register(appeng.api.stacks.AEKeyType.fluids());
-            keyTypes.freeze();
-        }
-        var itemField = appeng.core.definitions.ItemDefinition.class.getDeclaredField("item");
-        itemField.setAccessible(true);
-        itemField.set(appeng.core.definitions.AEItems.MISSING_CONTENT,
-                net.neoforged.neoforge.registries.DeferredItem.createItem(
-                        net.minecraft.resources.ResourceLocation.withDefaultNamespace("barrier")));
-        return testRegistries = HolderLookup.Provider.create(
-                BuiltInRegistries.REGISTRY.stream().map(registry -> registry.asLookup()));
+    private static HolderLookup.Provider registries() {
+        return net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer().registryAccess();
     }
 
     @Test

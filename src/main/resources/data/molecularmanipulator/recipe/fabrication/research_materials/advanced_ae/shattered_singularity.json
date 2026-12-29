@@ -8,9 +8,7 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 1
     }
   ],

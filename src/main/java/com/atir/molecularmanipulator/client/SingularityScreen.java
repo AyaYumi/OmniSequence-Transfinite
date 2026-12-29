@@ -7,8 +7,8 @@ import com.atir.molecularmanipulator.blockentity.SingularityDuplicationProcessor
 import com.atir.molecularmanipulator.blockentity.SingularityMotionState;
 import com.atir.molecularmanipulator.blockentity.SingularityStructure;
 import com.atir.molecularmanipulator.menu.SingularityMenu;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -227,17 +227,17 @@ public final class SingularityScreen extends ResponsiveContainerScreen<Singulari
     }
 
     @Override
-    public void drawBG(GuiGraphics g, int ox, int oy, int mx, int my, float partialTick) {
+    public void drawBG(GuiGraphicsExtractor g, int ox, int oy, int mx, int my, float partialTick) {
         if(ui!=null)ui.background(g,font,ox,oy);
     }
 
     @Override
-    public void drawFG(GuiGraphics g, int ox, int oy, int mx, int my) {
+    public void drawFG(GuiGraphicsExtractor g, int ox, int oy, int mx, int my) {
         if(ui==null)return;ui.foreground(g,font);
         if(collectionPage){var resources=collectionResources();for(int i=0;i<12;i++){int index=collectionScroll*12+i;if(index>=resources.size())break;
             var slot=ui.layout.find("res"+(i%3)+(i/3));
             int x=Math.round(slot.x),y=Math.round(slot.y);var item=resources.get(index);
-            g.renderItem(item,x+1,y+1);ui.centeredText(g,item.getHoverName(),x+23,y+9,76,ui.palette.ink);}}
+            g.item(item,x+1,y+1);ui.centeredText(g,item.getHoverName(),x+23,y+9,76,ui.palette.ink);}}
 
     }
 

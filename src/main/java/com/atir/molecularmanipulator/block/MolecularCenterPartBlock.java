@@ -6,10 +6,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -43,15 +40,6 @@ public final class MolecularCenterPartBlock extends Block implements EntityBlock
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         if (patternCrystal) return new MolecularCenterCrystalBlockEntity(pos, state);
         return networkShell ? new MolecularCenterShellBlockEntity(pos, state) : null;
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, context, tooltip, flag);
-        if (patternCrystal) {
-            tooltip.add(Component.translatable("tooltip.molecularmanipulator.molecular_center_coil"));
-            tooltip.add(Component.translatable("tooltip.molecularmanipulator.molecular_center_coil.dismantle"));
-        }
     }
 
     @Override

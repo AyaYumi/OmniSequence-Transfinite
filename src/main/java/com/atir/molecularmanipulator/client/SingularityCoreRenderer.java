@@ -9,11 +9,11 @@ import com.atir.molecularmanipulator.blockentity.SingularityStructure;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import com.atir.molecularmanipulator.client.render.EffectBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.world.phys.Vec3;
 
-public final class SingularityCoreRenderer implements BlockEntityRenderer<SingularityCoreBlockEntity> {
+public final class SingularityCoreRenderer implements EffectBlockRenderer<SingularityCoreBlockEntity> {
     public SingularityCoreRenderer(BlockEntityRendererProvider.Context context) {}
 
     @Override
@@ -23,7 +23,7 @@ public final class SingularityCoreRenderer implements BlockEntityRenderer<Singul
         int detail = MachineEffectLevels.forSingularityPart(core.getLevel(), core.getBlockPos(), SingularityStructure.Type.CORE);
         if (detail <= 0) return;
         double distance = Vec3.atCenterOf(core.getBlockPos()).distanceToSqr(
-                Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+                Minecraft.getInstance().gameRenderer.getMainCamera().position());
         if (distance > 48 * 48) return;
         boolean full = detail > 1 && distance < 24 * 24;
         // A bounded clock avoids float precision jitter after long-running worlds.

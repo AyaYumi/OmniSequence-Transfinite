@@ -2,12 +2,12 @@ package com.atir.molecularmanipulator.client;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import appeng.client.gui.Icon;
+import appeng.util.Icon;
 import appeng.client.gui.widgets.TabButton;
 import com.atir.molecularmanipulator.menu.BuildingMenu;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -28,8 +28,8 @@ class ResponsiveContainerScreenTest {
         assertEquals(4, bounds.getY());
         assertEquals(349, bounds.getWidth());
         assertEquals(232, bounds.getHeight());
-        assertEquals(68, screen.getGuiLeft());
-        assertEquals(-23, screen.getGuiTop());
+        assertEquals(68, screen.getLeftPos());
+        assertEquals(-23, screen.getTopPos());
         for (String style : new String[] {"molecular_center", "omni_computation", "matter_fabrication",
                 "matter_fabrication_port", "matter_fabrication_pattern_assembly",
                 "molecular_auto_crafter", "molecular_auto_crafter_config"}) {
@@ -45,7 +45,7 @@ class ResponsiveContainerScreenTest {
                     assertTrue(area.getX() + area.getWidth() <= screen.width - 4);
                     assertTrue(area.getY() + area.getHeight() <= screen.height - 4);
                     for (int[] point : new int[][] {{10, 20}, {w / 2, h / 2}, {w - 9, h - 9}}) {
-                        int x = screen.getGuiLeft() + point[0], y = screen.getGuiTop() + point[1];
+                        int x = screen.getLeftPos() + point[0], y = screen.getTopPos() + point[1];
                         assertEquals(x, screen.logicalMouseX(screen.responsiveScreenX(x)), 0.9);
                         assertEquals(y, screen.logicalMouseY(screen.responsiveScreenY(y)), 0.9);
                     }
@@ -71,8 +71,8 @@ class ResponsiveContainerScreenTest {
             assertEquals(TabButton.Style.BOX, button.getStyle());
             var icon = TabButton.class.getDeclaredField("icon"); icon.setAccessible(true);
             assertSame(Icon.BACK, icon.get(button));
-            assertEquals(screen.getGuiLeft() - 24, button.getX());
-            assertEquals(screen.getGuiTop(), button.getY());
+            assertEquals(screen.getLeftPos() - 24, button.getX());
+            assertEquals(screen.getTopPos(), button.getY());
             assertEquals(22, button.getWidth()); assertEquals(22, button.getHeight());
             assertTrue(button.visible);
             assertTrue(screen.screenContent.owns(button), "Return navigation must scale and restore with the panel");
@@ -85,7 +85,7 @@ class ResponsiveContainerScreenTest {
                     "Recipe viewers must avoid the attached button");
             int x = area.getX() + area.getWidth() / 2, y = area.getY() + area.getHeight() / 2;
             assertTrue(button.isMouseOver(screen.logicalMouseX(x), screen.logicalMouseY(y)));
-            button.onPress(); assertEquals(1, menu.returns);
+            button.onPress(UiRenderRecorder.mouse(0, 0)); assertEquals(1, menu.returns);
             button.visible = false;
             assertTrue(screen.getExclusionZones().isEmpty());
             assertEquals(rect(localBounds), rect(screen.responsiveBounds()), "Local access keeps the existing fitted geometry");
@@ -115,15 +115,15 @@ class ResponsiveContainerScreenTest {
         List<Renderable> renderables = new ArrayList<>(List.of(sidebar, machine, darkMode));
         var before = List.copyOf(renderables);
         var graphics = new UiRenderRecorder();
-        var outerPose = new Matrix4f(graphics.pose().last().pose());
+        var outerPose = new Matrix4f(UiRenderRecorder.matrix(graphics));
         content.render(graphics, renderables, 8, 9, 0, () -> {
             assertEquals(List.of(machine), renderables);
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try {
-                graphics.pose().translate(54, 22, 0);
-                graphics.pose().scale(0.81F, 0.81F, 1);
-                for (var renderer : renderables) renderer.render(graphics, -56, -16, 0);
-            } finally { graphics.pose().popPose(); }
+                graphics.pose().translate(54, 22);
+                graphics.pose().scale(0.81F, 0.81F);
+                for (var renderer : renderables) renderer.extractRenderState(graphics, -56, -16, 0);
+            } finally { graphics.pose().popMatrix(); }
         });
         assertEquals(before, renderables);
         assertEquals(1, machine.renders);
@@ -134,7 +134,7 @@ class ResponsiveContainerScreenTest {
         assertEquals(outerPose, darkMode.pose);
         assertEquals(8, sidebar.mouseX);
         assertEquals(9, sidebar.mouseY);
-        assertEquals(outerPose, graphics.pose().last().pose());
+        assertEquals(outerPose, UiRenderRecorder.matrix(graphics));
         assertThrows(IllegalStateException.class, () -> content.render(graphics, renderables, 0, 0, 0, () -> {
             throw new IllegalStateException("render failure");
         }));
@@ -149,18 +149,18 @@ class ResponsiveContainerScreenTest {
         screen.mouseMoved(8, 9);
         assertEquals(8, sidebar.mouseX);
         assertEquals(9, sidebar.mouseY);
-        assertTrue(screen.mouseClicked(8, 9, 0));
+        assertTrue(screen.mouseClicked(UiRenderRecorder.mouse(8, 9), false));
         assertSame(sidebar, screen.getFocused());
-        assertTrue(screen.mouseDragged(12, 11, 0, 4, 2));
+        assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(12, 11), 4, 2));
         assertEquals(12, sidebar.mouseX);
         assertEquals(11, sidebar.mouseY);
         assertEquals(4, sidebar.dragX);
         assertEquals(2, sidebar.dragY);
         assertTrue(screen.mouseScrolled(8, 9, 0, -1));
         assertEquals(-1, sidebar.scroll);
-        assertTrue(screen.charTyped('a', 0));
+        assertTrue(screen.charTyped(new net.minecraft.client.input.CharacterEvent('a')));
         assertEquals('a', sidebar.typed);
-        assertTrue(screen.mouseReleased(200, 150, 0));
+        assertTrue(screen.mouseReleased(UiRenderRecorder.mouse(200, 150)));
         assertEquals(200, sidebar.mouseX);
         assertFalse(screen.isDragging());
     }
@@ -168,13 +168,13 @@ class ResponsiveContainerScreenTest {
     @Test
     void machineButtonReceivesLogicalCoordinatesWithoutRedispatchingToExternalControls() throws Exception {
         var screen = ResponsiveScreenTestFixture.create(567, 240, 430, 286);
-        var machine = new ProbeControl(screen.getGuiLeft() + 20, screen.getGuiTop() + 30);
+        var machine = new ProbeControl(screen.getLeftPos() + 20, screen.getTopPos() + 30);
         var sidebar = new ProbeControl(1, 1);
         screen.inject(sidebar);
         screen.own(machine);
         int x = screen.responsiveScreenX(machine.x + 8);
         int y = screen.responsiveScreenY(machine.y + 8);
-        assertTrue(screen.mouseClicked(x, y, 0));
+        assertTrue(screen.mouseClicked(UiRenderRecorder.mouse(x, y), false));
         assertSame(machine, screen.getFocused());
         assertEquals(machine.x + 8, machine.mouseX, 0.7);
         assertEquals(machine.y + 8, machine.mouseY, 0.7);
@@ -189,8 +189,8 @@ class ResponsiveContainerScreenTest {
         var slot = new Slot(inventory, 0, 20, 30);
         ResponsiveScreenTestFixture.set(screen, "hoveredSlot", slot);
         var bounds = screen.responsiveSlotBounds(slot);
-        assertEquals(screen.responsiveScreenX(screen.getGuiLeft() + slot.x), bounds.getX());
-        assertEquals(screen.responsiveScreenY(screen.getGuiTop() + slot.y), bounds.getY());
+        assertEquals(screen.responsiveScreenX(screen.getLeftPos() + slot.x), bounds.getX());
+        assertEquals(screen.responsiveScreenY(screen.getTopPos() + slot.y), bounds.getY());
         assertTrue(bounds.getWidth() < 16);
         assertTrue(bounds.getHeight() < 16);
     }
@@ -231,16 +231,16 @@ class ResponsiveContainerScreenTest {
         char typed;
         Matrix4f pose;
         ProbeControl(int x, int y) { this.x = x; this.y = y; }
-        @Override public void render(GuiGraphics graphics, int x, int y, float tick) {
-            renders++; mouseX = x; mouseY = y; pose = new Matrix4f(graphics.pose().last().pose());
+        @Override public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float tick) {
+            renders++; mouseX = x; mouseY = y; pose = new Matrix4f(UiRenderRecorder.matrix(graphics));
         }
         @Override public boolean isMouseOver(double x, double y) { return x >= this.x && y >= this.y && x < this.x + 16 && y < this.y + 16; }
         @Override public void mouseMoved(double x, double y) { mouseX = x; mouseY = y; }
-        @Override public boolean mouseClicked(double x, double y, int button) { clickAttempts++; mouseMoved(x, y); return isMouseOver(x, y); }
-        @Override public boolean mouseReleased(double x, double y, int button) { mouseMoved(x, y); return true; }
-        @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) { mouseMoved(x, y); dragX = dx; dragY = dy; return true; }
+        @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) { double x = event.x(), y = event.y();  clickAttempts++; mouseMoved(x, y); return isMouseOver(x, y); }
+        @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) { double x = event.x(), y = event.y();  mouseMoved(x, y); return true; }
+        @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy) { double x = event.x(), y = event.y();  mouseMoved(x, y); dragX = dx; dragY = dy; return true; }
         @Override public boolean mouseScrolled(double x, double y, double horizontal, double delta) { mouseMoved(x, y); scroll = delta; return true; }
-        @Override public boolean charTyped(char codePoint, int modifiers) { typed = codePoint; return true; }
+        @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent event) { typed = (char) event.codepoint(); return true; }
         @Override public void setFocused(boolean focused) { this.focused = focused; }
         @Override public boolean isFocused() { return focused; }
         @Override public NarrationPriority narrationPriority() { return NarrationPriority.NONE; }

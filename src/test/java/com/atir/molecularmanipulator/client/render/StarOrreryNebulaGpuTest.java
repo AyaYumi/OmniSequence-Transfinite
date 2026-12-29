@@ -191,8 +191,20 @@ class StarOrreryNebulaGpuTest {
         } finally { restoreProgram(program); }
     }
 
-    @Test void residentModelLinksAgainstVanillaCutoutAndBatchesLightAndPose() throws IOException {
-        int program = link("star_orrery_model.vsh", "rendertype_entity_cutout.fsh");
+    @Test void migratedPipelineShadersAndPostEffectsLinkWithRealGameIncludes() throws IOException {
+        for (String shader : new String[]{"star_orrery_layer", "star_orrery_well_ink", "hologram_blueprint",
+                "construction_sky_sea", "singularity_lens", "cosmic_lens", "lantern_simulation"}) {
+            GL20.glDeleteProgram(link(shader + ".vsh", shader + ".fsh"));
+        }
+        for (String fragment : new String[]{"molecular_spectral", "matter_condensation", "singularity_compute"})
+            GL20.glDeleteProgram(link("omni_effect.vsh", fragment + ".fsh"));
+        for (String fragment : new String[]{"construction_starflare", "construction_star_link"})
+            GL20.glDeleteProgram(link("construction_quad.vsh", fragment + ".fsh"));
+        GL20.glDeleteProgram(link("cosmic_lens.vsh", "ghost_exposure.fsh"));
+    }
+
+    @Test void residentModelLinksAgainstCutoutAndBatchesLightAndPose() throws IOException {
+        int program = link("star_orrery_model.vsh", "star_orrery_model.fsh");
         try (var target = new Target(256, 128, GL30.GL_RGBA32F);
                 var white = new Target(16, 16, GL30.GL_RGBA32F);
                 var light = new Target(16, 16, GL30.GL_RGBA32F);
@@ -794,8 +806,7 @@ class StarOrreryNebulaGpuTest {
         int program = GL20.glCreateProgram(), vertex = 0, pixel = 0;
         try {
             vertex = compile(GL20.GL_VERTEX_SHADER, SHADERS + "core/" + vertexName);
-            String root = fragment.startsWith("rendertype_") ? "/assets/minecraft/shaders/" : SHADERS;
-            pixel = compile(GL20.GL_FRAGMENT_SHADER, root + "core/" + fragment);
+            pixel = compile(GL20.GL_FRAGMENT_SHADER, SHADERS + "core/" + fragment);
             GL20.glAttachShader(program, vertex);
             GL20.glAttachShader(program, pixel);
             GL20.glBindAttribLocation(program, 0, "Position");
@@ -817,7 +828,8 @@ class StarOrreryNebulaGpuTest {
 
     private static int compile(int type, String resource) throws IOException {
         String source = expandImports(resource, false, new HashSet<>());
-        assertTrue(source.stripLeading().startsWith("#version 150"), "Must test production GLSL 150: " + resource);
+        assertTrue(source.stripLeading().startsWith("#version 150") || source.stripLeading().startsWith("#version 330"),
+                "Expected production GLSL 150 or 330: " + resource);
         assertFalse(source.contains("#moj_import"), "Unexpanded import in " + resource);
         int shader = GL20.glCreateShader(type);
         try {

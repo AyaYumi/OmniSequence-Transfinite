@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.LongTag;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -13,8 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -43,7 +44,7 @@ public final class DismantlePlan {
         var chunks = new LinkedHashMap<Long, ChunkRequirement>();
         for (int index = 0; index < entries.size(); index++) {
             var pos = entries.get(index).pos();
-            chunks.put(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), new ChunkRequirement(pos, index));
+            chunks.put(ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4), new ChunkRequirement(pos, index));
         }
         requiredChunks = List.copyOf(chunks.values());
     }
@@ -112,7 +113,7 @@ public final class DismantlePlan {
     public Set<ChunkPos> remainingChunks() {
         var result = new HashSet<ChunkPos>();
         for (var chunk : requiredChunks) {
-            if (chunk.lastTargetIndex() >= cursor) result.add(new ChunkPos(chunk.pos()));
+            if (chunk.lastTargetIndex() >= cursor) result.add(ChunkPos.containing(chunk.pos()));
         }
         return result;
     }
@@ -145,21 +146,21 @@ public final class DismantlePlan {
 
     /** Preserve the saved traversal order and cursor; never replay a removed prefix after reload. */
     public static DismantlePlan load(CompoundTag tag) {
-        if (tag == null || tag.getInt("version") != 1) {
+        if (tag == null || tag.getIntOr("version", 0) != 1) {
             return new DismantlePlan(List.of(), 0);
         }
-        var saved = tag.getList("entries", Tag.TAG_COMPOUND);
-        int savedCursor = Math.max(0, Math.min(tag.getInt("cursor"), saved.size()));
+        var saved = tag.getListOrEmpty("entries");
+        int savedCursor = Math.max(0, Math.min(tag.getIntOr("cursor", 0), saved.size()));
         int restoredCursor = 0;
         var entries = new ArrayList<Entry>();
         var seen = new HashSet<BlockPos>();
         for (int index = 0; index < saved.size(); index++) {
-            var target = saved.getCompound(index);
-            if (!target.contains("pos", Tag.TAG_LONG) || !target.contains("block", Tag.TAG_STRING)) continue;
-            var id = ResourceLocation.tryParse(target.getString("block"));
+            var target = saved.getCompoundOrEmpty(index);
+            if (!(target.get("pos") instanceof LongTag) || !(target.get("block") instanceof StringTag)) continue;
+            var id = Identifier.tryParse(target.getStringOr("block", ""));
             var block = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
             if (block == null || block.defaultBlockState().isAir()) continue;
-            var pos = BlockPos.of(target.getLong("pos"));
+            var pos = BlockPos.of(target.getLongOr("pos", 0L));
             if (!seen.add(pos)) continue;
             entries.add(new Entry(pos, block));
             if (index < savedCursor) restoredCursor++;

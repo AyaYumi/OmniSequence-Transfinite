@@ -26,7 +26,7 @@ final class ResearchIngredientIndex {
             Ingredient ingredient = costs.get(row).ingredient();
             boolean testStack = ingredient.isCustom() || !ingredient.isSimple();
             if (testStack) custom.add(row);
-            for (var example : ingredient.getItems()) {
+            for (var example : ingredient.items().map(net.minecraft.world.item.ItemStack::new).toArray(net.minecraft.world.item.ItemStack[]::new)) {
                 if (example.isEmpty()) continue;
                 var item = example.getItem();
                 candidateItems.add(item);

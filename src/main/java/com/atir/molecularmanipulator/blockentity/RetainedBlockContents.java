@@ -5,7 +5,6 @@ import appeng.blockentity.crafting.PatternProviderBlockEntity;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.util.SettingsFrom;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.world.item.BlockItem;
@@ -25,11 +24,11 @@ final class RetainedBlockContents {
         stack.applyComponents(blockEntity.exportSettings(SettingsFrom.DISMANTLE_ITEM, null));
         // A full 36,000-pattern inventory exceeds the item packet's 2 MiB NBT
         // quota. Compress only the portable contents; world saves stay unchanged.
-        var portable = new CompoundTag();
+        var portable = com.atir.molecularmanipulator.util.TagIo.output(blockEntity.getLevel().registryAccess());
         try {
             var bytes = new ByteArrayOutputStream();
             NbtIo.writeCompressed(contents, bytes);
-            portable.putByteArray(CONTENTS_TAG, bytes.toByteArray());
+            portable.store(CONTENTS_TAG, com.mojang.serialization.Codec.BYTE_BUFFER, java.nio.ByteBuffer.wrap(bytes.toByteArray()));
         } catch (IOException error) {
             throw new UncheckedIOException("Unable to pack stored block contents", error);
         }
@@ -38,9 +37,9 @@ final class RetainedBlockContents {
     }
 
     static CompoundTag unpack(CompoundTag tag) {
-        if (!tag.contains(CONTENTS_TAG, Tag.TAG_BYTE_ARRAY)) return tag;
+        if (!(tag.get(CONTENTS_TAG) instanceof net.minecraft.nbt.ByteArrayTag contents)) return tag;
         try {
-            return NbtIo.readCompressed(new ByteArrayInputStream(tag.getByteArray(CONTENTS_TAG)),
+            return NbtIo.readCompressed(new ByteArrayInputStream(contents.getAsByteArray()),
                     NbtAccounter.create(64L * 1024 * 1024));
         } catch (IOException error) {
             throw new UncheckedIOException("Unable to unpack stored block contents", error);
@@ -54,8 +53,8 @@ final class RetainedBlockContents {
         // isBusy() also means "controller offline" for some hosts. Inspect the
         // actual send/refund queues instead, without materializing giant drops.
         var tag = new CompoundTag();
-        logic.writeToNBT(tag, blockEntity.getLevel().registryAccess());
-        return !tag.getList(PatternProviderLogic.NBT_SEND_LIST, Tag.TAG_COMPOUND).isEmpty()
-                || !tag.getList("molecularmanipulatorLegacyBatchRefund", Tag.TAG_COMPOUND).isEmpty();
+        tag.merge(MachineData.write(blockEntity.getLevel().registryAccess(), logic::writeToNBT));
+        return !tag.getListOrEmpty(PatternProviderLogic.NBT_SEND_LIST).isEmpty()
+                || !tag.getListOrEmpty("molecularmanipulatorLegacyBatchRefund").isEmpty();
     }
 }

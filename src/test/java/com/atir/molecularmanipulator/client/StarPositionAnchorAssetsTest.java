@@ -100,8 +100,7 @@ class StarPositionAnchorAssetsTest {
                             if (layer == 1) {
                                 var light = face.getAsJsonObject("neoforge_data");
                                 assertNotNull(light, id + " " + direction);
-                                assertEquals(15, light.get("block_light").getAsInt(), id);
-                                assertEquals(15, light.get("sky_light").getAsInt(), id);
+                                assertEquals(15, light.get("light_emission").getAsInt(), id);
                             }
                         }
                     }

@@ -2,41 +2,36 @@ package com.atir.molecularmanipulator.integration.jei;
 
 import com.atir.molecularmanipulator.client.AeUiTheme;
 import com.atir.molecularmanipulator.client.render.ctm.MatterConnectedModel;
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
+import com.atir.molecularmanipulator.client.StructureGeometry;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
+import org.joml.Matrix3x2f;
+import java.util.HashMap;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.inputs.IJeiGuiEventListener;
 import mezz.jei.api.gui.widgets.IRecipeWidget;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.SimpleBakedModel;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.RenderTypeHelper;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /** One bounded 3D viewport and one input path shared by all three JEI structures. */
-abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiGuiEventListener {
+public abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiGuiEventListener {
     static final int WIDTH = 248;
     private final int height;
     final ScreenRectangle view;
@@ -80,7 +75,7 @@ abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiG
     @Override public ScreenRectangle getArea() { return new ScreenRectangle(0, 0, WIDTH, height); }
 
     @Override
-    public void drawWidget(GuiGraphics graphics, double mouseX, double mouseY) {
+    public void drawWidget(GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         AeUiTheme.panel(graphics, 0, 0, WIDTH, height);
         AeUiTheme.insetPanel(graphics, view.left() - 1, view.top() - 1, view.right() + 1, view.bottom() + 1);
         drawStructure(graphics);
@@ -102,108 +97,76 @@ abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiG
                 6, height - 12, WIDTH - 12, AeUiTheme.PRIMARY_TEXT, true);
     }
 
-    private void drawStructure(GuiGraphics graphics) {
-        var minecraft = Minecraft.getInstance();
-        var pose = graphics.pose();
-        var clip = StructurePreviewCamera.screenBounds(pose.last().pose(), view);
-        graphics.flush();
-        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
-        pose.pushPose();
-        try {
-            RenderSystem.depthMask(true);
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-            RenderSystem.enableDepthTest();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            Lighting.setupFor3DItems();
-            float scale = StructurePreviewCamera.fitScale(width, layer < 0 ? structureHeight : 1, depth,
-                    view.width(), view.height()) * (float) camera.zoom * previewScale();
-            pose.translate((view.left() + view.right()) / 2.0 + camera.panX,
-                    (view.top() + view.bottom()) / 2.0 + camera.panY, 180);
-            // Keep GUI depth bounded even at maximum magnification; x/y retain the full zoom.
-            pose.scale(scale, -scale, 1);
-            pose.mulPose(Axis.XP.rotationDegrees((float) camera.pitch));
-            pose.mulPose(Axis.YP.rotationDegrees((float) camera.yaw));
-            pose.translate(-centerX, -(layer < 0 ? centerY : minY + layer + 0.5), -centerZ);
-            var dispatcher = minecraft.getBlockRenderer();
-            var buffer = minecraft.renderBuffers().bufferSource();
-            for (var command : preparedParts(dispatcher)) {
+    public static void registerPreview(RegisterPictureInPictureRenderersEvent event) {
+        event.register(PreviewState.class, PreviewRenderer::new);
+    }
+
+    private void drawStructure(GuiGraphicsExtractor graphics) {
+        float zoom = StructurePreviewCamera.fitScale(width, layer < 0 ? structureHeight : 1, depth,
+                view.width(), view.height()) * (float) camera.zoom * previewScale();
+        var pose = new Matrix3x2f(graphics.pose());
+        var bounds = StructurePreviewCamera.screenBounds(pose, view);
+        var clip = graphics.peekScissorStack();
+        if (clip != null) bounds = bounds.intersection(clip);
+        if (bounds == null) return;
+        graphics.submitPictureInPictureRenderState(new PreviewState(view.left(), view.top(), view.right(), view.bottom(),
+                pose, clip, bounds, zoom, camera.panX, camera.panY, (float) camera.pitch, (float) camera.yaw,
+                centerX, layer < 0 ? centerY : minY + layer + 0.5, centerZ, preparedParts()));
+    }
+
+    private record PreviewState(int x0, int y0, int x1, int y1, Matrix3x2f pose, ScreenRectangle scissorArea,
+            ScreenRectangle bounds, float zoom, double panX, double panY, float pitch, float yaw, double centerX,
+            double centerY, double centerZ, List<PreparedPart> parts) implements PictureInPictureRenderState {
+        @Override public float scale() { return 1; }
+    }
+
+    private static final class PreviewRenderer extends PictureInPictureRenderer<PreviewState> {
+        private PreviewRenderer(MultiBufferSource.BufferSource buffers) { super(buffers); }
+
+        @Override public Class<PreviewState> getRenderStateClass() { return PreviewState.class; }
+        @Override protected String getTextureLabel() { return "OSQ structure"; }
+        @Override protected float getTranslateY(int height, int guiScale) { return height / 2f; }
+
+        @Override protected void renderToTexture(PreviewState state, PoseStack pose) {
+            pose.translate(state.panX, state.panY, 0);
+            pose.scale(state.zoom, -state.zoom, -1);
+            pose.mulPose(Axis.XP.rotationDegrees(state.pitch));
+            pose.mulPose(Axis.YP.rotationDegrees(state.yaw));
+            pose.translate(-state.centerX, -state.centerY, -state.centerZ);
+            var instance = StructureGeometry.lighting(LightCoordsUtil.FULL_BRIGHT);
+            for (var command : state.parts) {
                 var part = command.part();
                 pose.pushPose();
                 pose.translate(part.x(), part.y(), part.z());
-                if (command.passes() == null) {
-                    dispatcher.renderSingleBlock(part.state(), pose, buffer, LightTexture.FULL_BRIGHT,
-                            OverlayTexture.NO_OVERLAY, command.data(), null);
-                } else {
-                    for (var pass : command.passes()) {
-                        var out = buffer.getBuffer(RenderTypeHelper.getEntityRenderType(pass.type(), false));
-                        for (var quad : pass.quads()) {
-                            out.putBulkData(pose.last(), quad, 1F, 1F, 1F, 1F, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-                        }
-                    }
+                for (var quad : command.quads()) {
+                    bufferSource.getBuffer(quad.materialInfo().itemRenderType()).putBakedQuad(pose.last(), quad, instance);
                 }
                 pose.popPose();
             }
-            // GuiGraphics.flush() disables depth: finish the block batch directly instead.
-            buffer.endBatch();
-        } finally {
-            pose.popPose();
-            RenderSystem.depthMask(true);
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-            graphics.disableScissor();
-            Lighting.setupForFlatItems();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            RenderSystem.enableDepthTest();
         }
     }
 
-    private record PreviewPass(RenderType type, BakedQuad[] quads) {}
-    private record PreparedPart(RenderPart part, ModelData data, List<PreviewPass> passes) {}
+    private record PreparedPart(RenderPart part, List<BakedQuad> quads) {}
+    private record ModelKey(BlockState state, long masks) {}
 
-    private List<PreparedPart> preparedParts(BlockRenderDispatcher dispatcher) {
+    private List<PreparedPart> preparedParts() {
         int generation = MatterConnectedModel.generation();
         if (preparedLayer == layer && preparedGeneration == generation) return prepared;
         var connections = connectedData();
         var parts = layer < 0 ? overview : layers.getOrDefault(minY + layer, List.of());
         var commands = new ArrayList<PreparedPart>(parts.size());
-        var shared = new IdentityHashMap<BlockState, List<PreviewPass>>();
-        var random = RandomSource.create(42L);
+        var shared = new HashMap<ModelKey, List<BakedQuad>>();
         for (var part : parts) {
-            var data = connections.getOrDefault(part.position(), ModelData.EMPTY);
-            var passes = data == ModelData.EMPTY
-                    ? shared.computeIfAbsent(part.state(), state -> staticPasses(dispatcher, state, data, random))
-                    : staticPasses(dispatcher, part.state(), data, random);
-            commands.add(new PreparedPart(part, data, passes));
+            var key = new ModelKey(part.state(), connections.getOrDefault(part.position(), 0L));
+            var quads = shared.computeIfAbsent(key, k -> StructureGeometry.quads(k.state, k.masks));
+            commands.add(new PreparedPart(part, quads));
         }
         preparedLayer = layer;
         preparedGeneration = generation;
-        return prepared = commands;
+        return prepared = List.copyOf(commands);
     }
 
-    private static List<PreviewPass> staticPasses(BlockRenderDispatcher dispatcher, BlockState state,
-            ModelData data, RandomSource random) {
-        if (state.getRenderShape() != RenderShape.MODEL) return null;
-        var model = dispatcher.getBlockModel(state);
-        if (model.getClass() != SimpleBakedModel.class
-                && !(model instanceof MatterConnectedModel connected && connected.hasStaticQuads())) return null;
-        var passes = new ArrayList<PreviewPass>();
-        random.setSeed(42L);
-        for (var type : model.getRenderTypes(state, random, data)) {
-            var quads = new ArrayList<BakedQuad>();
-            for (var side : Direction.values()) {
-                random.setSeed(42L);
-                quads.addAll(model.getQuads(state, side, random, data, type));
-            }
-            random.setSeed(42L);
-            quads.addAll(model.getQuads(state, null, random, data, type));
-            if (quads.stream().anyMatch(BakedQuad::isTinted)) return null;
-            if (!quads.isEmpty()) passes.add(new PreviewPass(type, quads.toArray(BakedQuad[]::new)));
-        }
-        return passes;
-    }
-
-    protected Map<BlockPos, ModelData> connectedData() { return Map.of(); }
+    protected Map<BlockPos, Long> connectedData() { return Map.of(); }
     protected float previewScale() { return 1.0F; }
     protected String dimensions() { return width + " × " + depth + " × " + structureHeight; }
 
@@ -285,11 +248,11 @@ abstract class InteractiveStructurePreviewWidget implements IRecipeWidget, IJeiG
         }
     }
 
-    static void text(GuiGraphics graphics, Component label, int x, int y, int maxWidth, int color, boolean centered) {
+    static void text(GuiGraphicsExtractor graphics, Component label, int x, int y, int maxWidth, int color, boolean centered) {
         var font = Minecraft.getInstance().font;
         String value = label.getString();
         if (font.width(value) > maxWidth) value = font.plainSubstrByWidth(value, maxWidth - font.width("…")) + "…";
-        graphics.drawString(font, value, centered ? x + (maxWidth - font.width(value)) / 2 : x, y, color, false);
+        graphics.text(font, value, centered ? x + (maxWidth - font.width(value)) / 2 : x, y, color, false);
     }
 
     private boolean insideView(double x, double y) {

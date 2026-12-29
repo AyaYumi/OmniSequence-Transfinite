@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.block.GhostMatterBlock;
@@ -59,15 +61,15 @@ public final class GhostMatterBlockEntity extends BlockEntity {
         }
         if (server.getGameTime() % 5 != 0 || getBlockState().getValue(BlockStateProperties.WATERLOGGED)) return;
         var origin = origin(worldPosition);
-        var damage = new DamageSource(server.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
-                .getHolderOrThrow(DAMAGE_TYPE));
+        var damage = new DamageSource(server.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE)
+                .getOrThrow(DAMAGE_TYPE));
         for (var entity : server.getEntitiesOfClass(LivingEntity.class, new AABB(origin, origin).inflate(RADIUS))) {
-            if (!entity.isAlive() || entity.isInWaterOrBubble()
+            if (!entity.isAlive() || entity.isInWater()
                     || entity instanceof Player player && (player.isCreative() || player.isSpectator())) continue;
             if (!affects(entity)) continue;
             // Overlapping deposits form one hazard, rather than multiplying damage by the number of blocks.
             var data = entity.getPersistentData();
-            if (data.contains(LAST_EXPOSURE) && data.getLong(LAST_EXPOSURE) == server.getGameTime()) continue;
+            if (data.contains(LAST_EXPOSURE) && data.getLongOr(LAST_EXPOSURE, 0L) == server.getGameTime()) continue;
             data.putLong(LAST_EXPOSURE, server.getGameTime());
             entity.hurt(damage, 1F);
         }
@@ -85,7 +87,7 @@ public final class GhostMatterBlockEntity extends BlockEntity {
         var center = entity.getBoundingBox().getCenter();
         var delta = center.subtract(origin);
         if (Math.abs(delta.x) > RADIUS || Math.abs(delta.y) > RADIUS || Math.abs(delta.z) > RADIUS
-                || entity.isInWaterOrBubble()) return false;
+                || entity.isInWater()) return false;
         return level.clip(new ClipContext(origin, center, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, entity)).getType() == HitResult.Type.MISS;
     }
@@ -98,15 +100,15 @@ public final class GhostMatterBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput tag) {
+        super.saveAdditional(tag);
         tag.putLong("MistExpiresAt", expiresAt);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        expiresAt = tag.getLong("MistExpiresAt");
+    protected void loadAdditional(ValueInput tag) {
+        super.loadAdditional(tag);
+        expiresAt = tag.getLongOr("MistExpiresAt", 0L);
     }
 
     @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) { return saveWithoutMetadata(registries); }

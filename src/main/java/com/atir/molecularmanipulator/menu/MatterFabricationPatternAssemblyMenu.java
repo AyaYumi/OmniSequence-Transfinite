@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
@@ -14,8 +16,10 @@ import net.minecraft.world.item.ItemStack;
 
 /** A single, renameable 9 x 4 processing-pattern bank. */
 public final class MatterFabricationPatternAssemblyMenu extends BuildingMenu {
-    private static final String ACTION_RENAME = "rename_assembly";
-    private static final String ACTION_VIEW = "buffer_view", ACTION_PAGE = "buffer_page", ACTION_REFUND = "buffer_refund";
+    private static final ClientActionKey<String> ACTION_RENAME = new ClientActionKey<>("rename_assembly");
+    private static final ClientActionKey<Integer> ACTION_VIEW = new ClientActionKey<>("buffer_view");
+    private static final ClientActionKey<Integer> ACTION_PAGE = new ClientActionKey<>("buffer_page");
+    private static final ClientActionKey<Void> ACTION_REFUND = new ClientActionKey<>("buffer_refund");
 
     public static final MenuType<MatterFabricationPatternAssemblyMenu> TYPE = MenuTypeBuilder
             .create(MatterFabricationPatternAssemblyMenu::new,
@@ -66,9 +70,9 @@ public final class MatterFabricationPatternAssemblyMenu extends BuildingMenu {
             addSlot(catalystSlot, SlotSemantics.MACHINE_INPUT);
         }
         updatePatternSlots();
-        registerClientAction(ACTION_RENAME, String.class, this::rename);
-        registerClientAction(ACTION_VIEW, Integer.class, this::setView);
-        registerClientAction(ACTION_PAGE, Integer.class, this::setPage);
+        registerClientAction(ACTION_RENAME, ByteBufCodecs.STRING_UTF8, this::rename);
+        registerClientAction(ACTION_VIEW, ByteBufCodecs.VAR_INT, this::setView);
+        registerClientAction(ACTION_PAGE, ByteBufCodecs.VAR_INT, this::setPage);
         registerClientAction(ACTION_REFUND, this::refund);
     }
 

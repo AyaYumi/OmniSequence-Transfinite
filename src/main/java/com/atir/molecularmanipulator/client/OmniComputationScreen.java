@@ -3,7 +3,7 @@ package com.atir.molecularmanipulator.client;
 import appeng.client.gui.style.ScreenStyle;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity.QuantumLinkState;
 import com.atir.molecularmanipulator.menu.OmniComputationMenu;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -27,7 +27,7 @@ public final class OmniComputationScreen extends ResponsiveContainerScreen<OmniC
         addScreenWidget(ui.button("refresh",leftPos,topPos,() -> tr("refresh"),menu::requestRefresh));
         dismantle=addScreenWidget(ui.button("dismantle",leftPos,topPos,
                 () -> dismantleArmedAt>0 ? OsqUi.tr("gui.molecularmanipulator.fabrication.dismantle_confirm") : tr("dismantle"), () -> {
-            long now=net.minecraft.Util.getMillis();
+            long now=net.minecraft.util.Util.getMillis();
             if(dismantleArmedAt==0){dismantleArmedAt=now;return;}
             if(now-dismantleArmedAt>=250){menu.requestDismantle();dismantleArmedAt=0;}
         }));
@@ -74,9 +74,9 @@ public final class OmniComputationScreen extends ResponsiveContainerScreen<OmniC
     private Component tr(String key,Object...args){return OsqUi.tr("gui.molecularmanipulator.omni."+key,args);}
     private void refresh(){
         if(dismantle!=null)dismantle.active=!menu.dismantling&&menu.dismantlableBlocks>0;
-        if(dismantleArmedAt>0&&net.minecraft.Util.getMillis()-dismantleArmedAt>3000)dismantleArmedAt=0;
+        if(dismantleArmedAt>0&&net.minecraft.util.Util.getMillis()-dismantleArmedAt>3000)dismantleArmedAt=0;
     }
     @Override protected void updateBeforeRender(){super.updateBeforeRender();refresh();}
-    @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
-    @Override public void drawFG(GuiGraphics g,int x,int y,int mx,int my){if(ui!=null)ui.foreground(g,font);}
+    @Override public void drawBG(GuiGraphicsExtractor g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
+    @Override public void drawFG(GuiGraphicsExtractor g,int x,int y,int mx,int my){if(ui!=null)ui.foreground(g,font);}
 }

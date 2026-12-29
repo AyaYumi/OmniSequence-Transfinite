@@ -2,27 +2,19 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 2
     },
     {
-      "ingredient": {
-        "item": "minecraft:ender_eye"
-      },
+      "ingredient": "minecraft:ender_eye",
       "count": 2
     },
     {
-      "ingredient": {
-        "item": "minecraft:nether_star"
-      },
+      "ingredient": "minecraft:nether_star",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "minecraft:crying_obsidian"
-      },
+      "ingredient": "minecraft:crying_obsidian",
       "count": 4
     }
   ],

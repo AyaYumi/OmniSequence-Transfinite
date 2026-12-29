@@ -23,10 +23,10 @@ class MolecularCenterPatternShardsTest {
         }
         var combined = MolecularCenterPatternShards.combine(local, recovered);
         assertEquals(2, combined.size());
-        assertEquals(0, combined.getCompound(0).getInt("Slot"));
-        assertEquals(1, combined.getCompound(1).getInt("Slot"));
-        assertEquals("crystal", combined.getCompound(1).getString("source"));
-        assertEquals(0, recovered.getCompound(0).getInt("Slot"), "Original shards must remain untouched");
+        assertEquals(0, combined.getCompoundOrEmpty(0).getIntOr("Slot", 0));
+        assertEquals(1, combined.getCompoundOrEmpty(1).getIntOr("Slot", 0));
+        assertEquals("crystal", combined.getCompoundOrEmpty(1).getStringOr("source", ""));
+        assertEquals(0, recovered.getCompoundOrEmpty(0).getIntOr("Slot", 0), "Original shards must remain untouched");
         var full = new ListTag();
         for (int slot = 0; slot < MolecularCenterBlockEntity.MAX_PATTERN_SLOTS; slot++) {
             var item = new CompoundTag(); item.putInt("Slot", slot); full.add(item);
@@ -67,7 +67,7 @@ class MolecularCenterPatternShardsTest {
         assertEquals(6, merged.size());
         var restored = new HashSet<Integer>();
         for (int index = 0; index < merged.size(); index++) {
-            restored.add(merged.getCompound(index).getInt("Slot"));
+            restored.add(merged.getCompoundOrEmpty(index).getIntOr("Slot", 0));
         }
         assertEquals(java.util.Set.of(0, 35, 36, shardSize() - 1, shardSize(),
                 MolecularCenterBlockEntity.MAX_PATTERN_SLOTS - 1), restored);

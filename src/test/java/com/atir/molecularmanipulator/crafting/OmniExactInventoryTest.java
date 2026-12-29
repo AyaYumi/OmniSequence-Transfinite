@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OmniExactInventoryTest {
-    static { net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap(); }
+    static { net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer(); }
     static final AEKey KEY = AEItemKey.of(Items.IRON_INGOT);
     static final AEKey OTHER = AEItemKey.of(Items.DIAMOND);
     static final BigInteger MAX = BigInteger.valueOf(Long.MAX_VALUE);

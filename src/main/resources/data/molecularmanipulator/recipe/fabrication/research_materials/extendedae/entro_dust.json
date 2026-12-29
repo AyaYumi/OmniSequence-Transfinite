@@ -8,9 +8,7 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:entro_crystal"
-      },
+      "ingredient": "extendedae:entro_crystal",
       "count": 4
     }
   ],

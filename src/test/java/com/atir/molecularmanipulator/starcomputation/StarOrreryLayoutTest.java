@@ -73,18 +73,18 @@ class StarOrreryLayoutTest {
     void footprintIncludesTheFoundationAndCentralBodyThenAddsActualRingSlots() {
         var core = new BlockPos(0,100,0);
         var required = new HashSet<>(StarOrreryFoundation.chunksFor(core));
-        required.add(new ChunkPos(core));
-        for (var member : StarOrreryCoreStructure.members()) required.add(new ChunkPos(core.offset(member.offset())));
+        required.add(ChunkPos.containing(core));
+        for (var member : StarOrreryCoreStructure.members()) required.add(ChunkPos.containing(core.offset(member.offset())));
         assertEquals(required, StarOrreryRings.chunksFor(core,Direction.NORTH,0));
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             var shifted = new BlockPos(x, 100, z);
             var footprint = StarOrreryRings.chunksFor(shifted, Direction.NORTH, 0);
             for (var offset : BlockPos.betweenClosed(new BlockPos(-1, -1, -1), new BlockPos(1, 1, 1)))
-                assertTrue(footprint.contains(new ChunkPos(shifted.offset(offset))), "Cross-chunk central members must retain recovery tickets");
+                assertTrue(footprint.contains(ChunkPos.containing(shifted.offset(offset))), "Cross-chunk central members must retain recovery tickets");
         }
         var all = StarOrreryRings.chunksFor(core,Direction.NORTH,9);
         for (int ring = 0; ring < 9; ring++) for (int slot = 0; slot < StarOrreryLayout.slotCount(ring); slot++) {
-            assertTrue(all.contains(new ChunkPos(StarOrreryLayout.slot(core,Direction.NORTH,ring,slot))));
+            assertTrue(all.contains(ChunkPos.containing(StarOrreryLayout.slot(core,Direction.NORTH,ring,slot))));
         }
         assertEquals(240,StarOrreryLayout.threshold(1));
     }

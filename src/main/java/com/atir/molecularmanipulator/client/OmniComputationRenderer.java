@@ -15,7 +15,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import com.atir.molecularmanipulator.client.render.EffectBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * routers. The remaining geometry reads as an engineered compute chassis.</p>
  */
 public final class OmniComputationRenderer
-        implements BlockEntityRenderer<OmniComputationCoreBlockEntity>,
+        implements EffectBlockRenderer<OmniComputationCoreBlockEntity>,
         EarlyFrameGeometry.Source<OmniComputationCoreBlockEntity, OmniComputationRenderer.Snapshot> {
     private static final int CYAN = 0x55EEFF;
     private static final int BLUE = 0x409CFF;
@@ -96,7 +96,7 @@ public final class OmniComputationRenderer
         float angle = core.sampleClientVisualAngle(partialTick);
         float pulse = 1F + (float) Math.sin(angle * 0.075F) * (0.035F + strength * 0.055F);
         float completion = core.getClientCompletionPulse();
-        double distance = visualCenter.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+        double distance = visualCenter.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().position());
         boolean detailed = effectLevel > 1 && distance < 128.0 * 128.0;
         int segments = distance > 144.0 * 144.0 ? 32 : distance > 82.0 * 82.0 ? 56 : detailed ? 96 : 68;
         var poses = localPose(base, visualCenter, core.getBlockPos(), facing);
@@ -418,8 +418,8 @@ public final class OmniComputationRenderer
     }
 
     @Override
-    public boolean shouldRenderOffScreen(OmniComputationCoreBlockEntity core) {
-        return !core.isSingleBlock();
+    public boolean shouldRenderOffScreen() {
+        return true;
     }
 
     @Override

@@ -109,7 +109,7 @@ class OsqComfortableControlsTest {
                 assertEquals(size, button.w);assertEquals(size, button.h);
                 if (prefix.equals("cfg")) {
                     assertEquals("COG", button.aeIcon, "Native AE gear is scaled uniformly in both axes");
-                    assertEquals(appeng.client.gui.Icon.COG.width, appeng.client.gui.Icon.COG.height);
+                    assertEquals(appeng.util.Icon.COG.width, appeng.util.Icon.COG.height);
                 } else {
                     assertTrue(page.draw.stream().anyMatch(e -> e.sprite != null && e.sprite.contains("/icons/") && page.owns(button, e)));
                 }

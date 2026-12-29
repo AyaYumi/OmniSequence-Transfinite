@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Optional execution-only recipe enumeration, verified against AdvancedAE 1.6.12-1.21.1. */
+/** Optional execution-only recipe enumeration, verified against AdvancedAE 26.1.7. */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.recipes.ReactionChamberRecipes", remap = false)
 public abstract class RecipeLockAdvancedReactionRecipesMixin {
@@ -20,7 +20,7 @@ public abstract class RecipeLockAdvancedReactionRecipesMixin {
     private static Iterable<RecipeHolder<?>> recipeLock$executionCandidates(Level level,
             Operation<Iterable<RecipeHolder<?>>> original) {
         var recipes = original.call(level);
-        if (level.isClientSide || !RecipeExecutionContext.active() || !RecipeLocks.hasRules(level)) {
+        if (level.isClientSide() || !RecipeExecutionContext.active() || !RecipeLocks.hasRules(level)) {
             return recipes;
         }
         return StreamSupport.stream(recipes.spliterator(), false)

@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:singularity_base_casing"
-      },
+      "ingredient": "molecularmanipulator:singularity_base_casing",
       "count": 800
     },
     {
-      "ingredient": {
-        "item": "minecraft:gold_ingot"
-      },
+      "ingredient": "minecraft:gold_ingot",
       "count": 3200
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 400
     }
   ],

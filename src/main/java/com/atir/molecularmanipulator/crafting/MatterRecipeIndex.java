@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -26,34 +26,34 @@ import net.neoforged.fml.ModList;
 
 /** Shared definition indexes; controller research completion is deliberately not cached here. */
 public final class MatterRecipeIndex {
-    private static final Map<RecipeManager, MatterRecipeIndex> CACHE = new WeakHashMap<>();
+    private static final Map<RecipeMap, MatterRecipeIndex> CACHE = new WeakHashMap<>();
     private final Collection<RecipeHolder<?>> source;
     private final List<RecipeHolder<MatterFabricationRecipe>> fabrication;
-    private final Map<ResourceLocation, RecipeHolder<MatterFabricationRecipe>> fabricationById = new HashMap<>();
+    private final Map<Identifier, RecipeHolder<MatterFabricationRecipe>> fabricationById = new HashMap<>();
     private final List<RecipeHolder<MatterResearchRecipe>> research;
-    private final Map<ResourceLocation, RecipeHolder<MatterResearchRecipe>> researchById = new HashMap<>();
+    private final Map<Identifier, RecipeHolder<MatterResearchRecipe>> researchById = new HashMap<>();
     private final Map<Map<AEKey, Long>, List<RecipeHolder<MatterFabricationRecipe>>> byOutput = new HashMap<>();
-    private final Map<ResourceLocation, List<RecipeHolder<MatterResearchRecipe>>> researchByRecipe = new HashMap<>();
-    private final Map<ResourceLocation, List<RecipeHolder<MatterResearchRecipe>>> dynamicResearchByRecipe = new HashMap<>();
-    private final java.util.Set<ResourceLocation> machineGatedRecipes = new java.util.HashSet<>();
-    private final Map<ResourceLocation, Integer> branchCounts = new HashMap<>();
-    private final Map<ResourceLocation, Map<String, Integer>> researchOutputBranchCounts = new HashMap<>();
+    private final Map<Identifier, List<RecipeHolder<MatterResearchRecipe>>> researchByRecipe = new HashMap<>();
+    private final Map<Identifier, List<RecipeHolder<MatterResearchRecipe>>> dynamicResearchByRecipe = new HashMap<>();
+    private final java.util.Set<Identifier> machineGatedRecipes = new java.util.HashSet<>();
+    private final Map<Identifier, Integer> branchCounts = new HashMap<>();
+    private final Map<Identifier, Map<String, Integer>> researchOutputBranchCounts = new HashMap<>();
 
-    private MatterRecipeIndex(Level level, RecipeManager manager, Collection<RecipeHolder<?>> source) {
+    private MatterRecipeIndex(Level level, RecipeMap manager, Collection<RecipeHolder<?>> source) {
         this.source = source;
-        var allFabrication = new ArrayList<>(manager.getAllRecipesFor(ModContent.MATTER_FABRICATION_RECIPE_TYPE.get()));
+        var allFabrication = new ArrayList<>(manager.byType(ModContent.MATTER_FABRICATION_RECIPE_TYPE.get()));
         var machines = MatterRecipeBridge.machines(source);
         var imported = MatterRecipeBridge.importRecipes(level, source, machines);
         for (var value : imported) {
             var holder = value.holder();
-            machineGatedRecipes.add(holder.id());
-            if (allFabrication.stream().noneMatch(existing -> existing.id().equals(holder.id()))) {
+            machineGatedRecipes.add(holder.id().identifier());
+            if (allFabrication.stream().noneMatch(existing -> existing.id().identifier().equals(holder.id().identifier()))) {
                 allFabrication.add(holder);
-                branchCounts.put(holder.id(), value.branchCount());
+                branchCounts.put(holder.id().identifier(), value.branchCount());
             }
         }
         fabrication = List.copyOf(allFabrication);
-        // Keep RecipeManager's candidate order when several recipes have the same complete output.
+        // Keep RecipeMap's candidate order when several recipes have the same complete output.
         // Imported machine recipes are part of the same candidate pool.  Omitting them here
         // makes them visible in the research/JEI screens but impossible for the fabrication
         // matcher to select.
@@ -62,21 +62,21 @@ public final class MatterRecipeIndex {
             byOutput.computeIfAbsent(output, ignored -> new ArrayList<>()).add(holder);
         }
         byOutput.replaceAll((output, recipes) -> List.copyOf(recipes));
-        var available = manager.getAllRecipesFor(ModContent.MATTER_RESEARCH_RECIPE_TYPE.get()).stream()
+        var available = manager.byType(ModContent.MATTER_RESEARCH_RECIPE_TYPE.get()).stream()
                 .filter(holder -> holder.value().available()).toList();
         var definitions = new ArrayList<>(available.stream()
-                .map(holder -> MachineResearchGate.isMachineResearch(holder.id())
+                .map(holder -> MachineResearchGate.isMachineResearch(holder.id().identifier())
                         ? new RecipeHolder<>(holder.id(), MachineResearchGate.apply(holder.value(), available)) : holder)
                 .sorted(Comparator.<RecipeHolder<MatterResearchRecipe>>comparingInt(holder -> holder.value().sortOrder())
-                        .thenComparing(holder -> holder.id().toString())).toList());
+                        .thenComparing(holder -> holder.id().identifier().toString())).toList());
         var importedByMachine = new LinkedHashMap<String, List<RecipeHolder<MatterFabricationRecipe>>>();
         for (var value : imported) importedByMachine.computeIfAbsent(value.machineKey(), ignored -> new ArrayList<>()).add(value.holder());
         for (var machine : machines) {
             var recipes = importedByMachine.getOrDefault(machine.key(), List.of());
             if (recipes.isEmpty() || machine.declaration() == null && !ModList.get().isLoaded(machine.modId())) continue;
-            var item = BuiltInRegistries.ITEM.get(machine.machineItem());
+            var item = BuiltInRegistries.ITEM.getValue(machine.machineItem());
             if (item == null || !BuiltInRegistries.ITEM.containsKey(machine.machineItem())) continue;
-            var unlocks = recipes.stream().map(RecipeHolder::id).toList();
+            var unlocks = recipes.stream().map(holder -> holder.id().identifier()).toList();
             var id = MolecularManipulator.id("research/machine/" + machine.key());
             MatterResearchRecipe definition;
             if (machine.declaration() == null) {
@@ -94,34 +94,32 @@ public final class MatterRecipeIndex {
                         configured.depths(), configured.prerequisiteLevels());
             }
             definition = MachineResearchGate.apply(definition, available);
-            var holder = new RecipeHolder<>(id, definition);
+            var holder = new RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id), definition);
             definitions.add(holder);
             var counts = new HashMap<String, Integer>();
             for (var recipe : recipes) {
                 counts.merge(outputKey(recipe.value()), 1, Integer::sum);
-                dynamicResearchByRecipe.computeIfAbsent(recipe.id(), ignored -> new ArrayList<>()).add(holder);
+                dynamicResearchByRecipe.computeIfAbsent(recipe.id().identifier(), ignored -> new ArrayList<>()).add(holder);
             }
             researchOutputBranchCounts.put(id, counts);
         }
         research = definitions.stream().sorted(Comparator.<RecipeHolder<MatterResearchRecipe>>comparingInt(holder -> holder.value().sortOrder())
-                .thenComparing(holder -> holder.id().toString())).toList();
+                .thenComparing(holder -> holder.id().identifier().toString())).toList();
         for (var holder : research) {
-            researchById.put(holder.id(), holder);
+            researchById.put(holder.id().identifier(), holder);
             for (var recipe : holder.value().unlocks()) {
                 researchByRecipe.computeIfAbsent(recipe, ignored -> new ArrayList<>()).add(holder);
-                if (MachineResearchGate.isMachineResearch(holder.id())) machineGatedRecipes.add(recipe);
+                if (MachineResearchGate.isMachineResearch(holder.id().identifier())) machineGatedRecipes.add(recipe);
             }
         }
         dynamicResearchByRecipe.replaceAll((recipe, owners) -> List.copyOf(owners));
-        for (var holder : fabrication) fabricationById.put(holder.id(), holder);
+        for (var holder : fabrication) fabricationById.put(holder.id().identifier(), holder);
         researchByRecipe.replaceAll((recipe, owners) -> List.copyOf(owners));
     }
 
     public static MatterRecipeIndex get(Level level) {
-        var manager = level.getRecipeManager();
-        // In 1.21.1 this is the cached values view of RecipeManager's immutable byName map.
-        // Both data-pack apply and replaceRecipes (also client sync) replace that map, even for identical IDs/counts.
-        var source = manager.getRecipes();
+        var manager = PatternRecipeReloads.recipes(level);
+        var source = manager.values();
         synchronized (CACHE) {
             var index = CACHE.get(manager);
             if (index == null || index.source != source) {
@@ -138,23 +136,23 @@ public final class MatterRecipeIndex {
 
     public List<RecipeHolder<MatterFabricationRecipe>> fabrication() { return fabrication; }
 
-    public RecipeHolder<MatterFabricationRecipe> fabrication(ResourceLocation id) { return fabricationById.get(id); }
+    public RecipeHolder<MatterFabricationRecipe> fabrication(Identifier id) { return fabricationById.get(id); }
 
-    public boolean requiresMachineResearchGate(ResourceLocation id) { return machineGatedRecipes.contains(id); }
+    public boolean requiresMachineResearchGate(Identifier id) { return machineGatedRecipes.contains(id); }
 
     public List<RecipeHolder<MatterResearchRecipe>> research() { return research; }
-    public RecipeHolder<MatterResearchRecipe> research(ResourceLocation id) { return researchById.get(id); }
+    public RecipeHolder<MatterResearchRecipe> research(Identifier id) { return researchById.get(id); }
 
-    public List<RecipeHolder<MatterResearchRecipe>> researchFor(ResourceLocation recipe) {
+    public List<RecipeHolder<MatterResearchRecipe>> researchFor(Identifier recipe) {
         var result = new ArrayList<RecipeHolder<MatterResearchRecipe>>();
         result.addAll(researchByRecipe.getOrDefault(recipe, List.of()));
         result.addAll(dynamicResearchByRecipe.getOrDefault(recipe, List.of()));
         return List.copyOf(result);
     }
 
-    public List<ResourceLocation> unlocksForResearch(RecipeHolder<MatterResearchRecipe> holder) {
-        if (!researchOutputBranchCounts.containsKey(holder.id())) return holder.value().unlocks();
-        var result = new ArrayList<ResourceLocation>();
+    public List<Identifier> unlocksForResearch(RecipeHolder<MatterResearchRecipe> holder) {
+        if (!researchOutputBranchCounts.containsKey(holder.id().identifier())) return holder.value().unlocks();
+        var result = new ArrayList<Identifier>();
         var seenOutputs = new java.util.HashSet<String>();
         for (var id : holder.value().unlocks()) {
             var recipe = fabricationById.get(id);
@@ -168,7 +166,7 @@ public final class MatterRecipeIndex {
             if (seenOutputs.add(outputKey(recipe.value()))) result.add(id);
         }
         for (var entry : dynamicResearchByRecipe.entrySet()) {
-            if (research.stream().filter(value -> value.id().equals(holder.id())).findFirst().isPresent()
+            if (research.stream().anyMatch(value -> value.id().equals(holder.id()))
                     && entry.getValue().stream().anyMatch(value -> value.id().equals(holder.id()))) {
                 var recipe = fabricationById.get(entry.getKey());
                 if (recipe != null && seenOutputs.add(outputKey(recipe.value()))) result.add(entry.getKey());
@@ -177,7 +175,7 @@ public final class MatterRecipeIndex {
         return List.copyOf(result);
     }
 
-    public int branchCountForResearch(ResourceLocation researchId, MatterFabricationRecipe recipe) {
+    public int branchCountForResearch(Identifier researchId, MatterFabricationRecipe recipe) {
         return Math.max(1, researchOutputBranchCounts.getOrDefault(researchId, Map.of()).getOrDefault(outputKey(recipe), 1));
     }
 

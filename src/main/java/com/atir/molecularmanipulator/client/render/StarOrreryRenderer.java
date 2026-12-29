@@ -14,23 +14,20 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.Sheets;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -42,7 +39,7 @@ import org.joml.Quaternionf;
 
 /** Opt-in star_orrery preview. Animation is client-only; verified rings and operating state are synchronized. */
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
-public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputationEngineCoreBlockEntity>,
+public final class StarOrreryRenderer implements EffectBlockRenderer<StarComputationEngineCoreBlockEntity>,
         EarlyFrameGeometry.Source<StarComputationEngineCoreBlockEntity, StarOrreryRenderer.Snapshot> {
     public static final String[] FORMS = {"reference", "quantum", "terminal"};
     // Floating pedestal artwork replaces only the formed visual. Real foundation
@@ -59,10 +56,8 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
             new IdentityHashMap<>();
     private static final Map<StarComputationEngineCoreBlockEntity, StarOrreryCoreEffects.AccretionClock> CLOCKS =
             new java.util.WeakHashMap<>();
-    private static final int FULL = LightTexture.FULL_BRIGHT;
-    private static final float[] QUAD_BRIGHTNESS = {1F, 1F, 1F, 1F};
+    private static final int FULL = LightCoordsUtil.FULL_BRIGHT;
     // All model submission runs on the render thread; reuse these for every quad.
-    private static final int[] QUAD_LIGHT = new int[4];
     // Rendering happens on the client render thread; reuse the plane quaternion
     // so the per-ring loop does not allocate one object per belt per frame.
     private static final Quaternionf RING_NORMAL = new Quaternionf();
@@ -71,12 +66,12 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
 
     public StarOrreryRenderer(BlockEntityRendererProvider.Context context) {}
 
-    public static ModelResourceLocation model(String form, String part) {
-        return ModelResourceLocation.standalone(MolecularManipulator.id("block/star_orrery/" + form + "/" + part));
+    public static Identifier model(String form, String part) {
+        return MolecularManipulator.id("block/star_orrery/" + form + "/" + part);
     }
 
     public static void clear() {
-        if (!RenderSystem.isOnRenderThread()) { RenderSystem.recordRenderCall(StarOrreryRenderer::clear); return; }
+        if (!RenderSystem.isOnRenderThread()) { net.minecraft.client.Minecraft.getInstance().execute(StarOrreryRenderer::clear); return; }
         PARALLEL.close();
         ANCHORS.clear();
         StarOrreryResident.clear();
@@ -126,15 +121,20 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { clear(); }
 
-    @SubscribeEvent public static void stage(RenderLevelStageEvent event) {
-        if (EarlyFrameGeometry.shadowPass()) return;
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) StarOrreryResident.begin();
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) StarOrreryResident.flush();
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) StarOrreryPerformance.finishFrame();
+    @SubscribeEvent public static void begin(RenderLevelStageEvent.AfterOpaqueBlocks event) {
+        if (!EarlyFrameGeometry.shadowPass()) StarOrreryResident.begin();
+    }
+
+    @SubscribeEvent public static void flush(RenderLevelStageEvent.AfterOpaqueFeatures event) {
+        if (!EarlyFrameGeometry.shadowPass()) StarOrreryResident.flush();
+    }
+
+    @SubscribeEvent public static void finishFrame(RenderLevelStageEvent.AfterLevel event) {
+        if (!EarlyFrameGeometry.shadowPass()) StarOrreryPerformance.finishFrame();
     }
 
     /** Omit only the well's solid luminous cap; its metal lip and walls stay intact. */
-    static boolean keepWellMaterial(String part, ResourceLocation texture) {
+    static boolean keepWellMaterial(String part, Identifier texture) {
         return !part.equals("energy_well") || !texture.getNamespace().equals(MolecularManipulator.MOD_ID)
                 || !texture.getPath().endsWith("/wellglow");
     }
@@ -173,7 +173,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         if (!be.isStarOrrery() || !be.isFormed() || be.getLevel() == null) return;
         boolean resident = StarOrreryResident.accepts(buffers) && !EarlyFrameGeometry.shadowPass();
         if (resident) {
-            var clip = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix()).mul(poses.last().pose());
+            var clip = new Matrix4f(EffectProgram.camera().projectionMatrix).mul(RenderSystem.getModelViewMatrix()).mul(poses.last().pose());
             if (!clip.testAab(-42, -42, -42, 43, 43, 43)) return;
         }
         var snapshot = resident ? null : EarlyFrameGeometry.take(this, be, partialTick, poses);
@@ -203,7 +203,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         if (!be.isStarOrrery() || !be.isFormed() || be.getLevel() == null) return null;
         MODELS.prepare(false);
         int effects = MachineEffectLevels.forMachine(be);
-        var cameraRelative = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
+        var cameraRelative = Minecraft.getInstance().gameRenderer.getMainCamera().position()
                 .subtract(be.getBlockPos().getCenter());
         double distance = cameraRelative.lengthSqr();
         boolean detailed = StarOrreryEffects.isDetailed(effects, distance);
@@ -211,7 +211,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         float t = StarOrreryMotion.timeSeconds(gameTime, partialTick, effects);
         String form = FORMS[Math.clamp(be.getVisualTier() - 1, 0, 2)];
         int lit = be.getLitRings();
-        int packedLight = LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos());
+        int packedLight = LevelRenderer.getLightCoords(be.getLevel(), be.getBlockPos());
         StarOrreryModelBatch batch;
         synchronized (CPU_BATCHES) {
             batch = CPU_BATCHES.computeIfAbsent(geometry, ignored -> new StarOrreryModelBatch());
@@ -255,7 +255,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         // Do not lose the actual machine silhouette when dynamic effects are disabled.
         int effects = snapshot != null ? snapshot.effects : MachineEffectLevels.forMachine(be);
         var cameraRelative = snapshot != null ? snapshot.cameraRelative
-                : Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
+                : Minecraft.getInstance().gameRenderer.getMainCamera().position()
                         .subtract(be.getBlockPos().getCenter());
         double distance = snapshot != null ? snapshot.distance : cameraRelative.lengthSqr();
         boolean detailed = snapshot != null ? snapshot.detailed
@@ -284,7 +284,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
                 return;
             }
             var anchorCamera = cameraInLayout(facing, cameraRelative);
-            var anchorClip = lit == 0 ? null : new Matrix4f(RenderSystem.getProjectionMatrix())
+            var anchorClip = lit == 0 ? null : new Matrix4f(EffectProgram.camera().projectionMatrix)
                     .mul(RenderSystem.getModelViewMatrix()).mul(poses.last().pose());
             float flowTime = CLOCKS.computeIfAbsent(be, key -> new StarOrreryCoreEffects.AccretionClock())
                     .sample((be.getLevel().getGameTime() + (double) partialTick) / 20D,
@@ -513,17 +513,16 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         var mc = Minecraft.getInstance();
         // All imported models deliberately disable automatic culling: their
         // oversized geometry lives entirely in the null-side quad list.
-        var chunkLayer = translucent ? RenderType.translucent() : RenderType.cutout();
         // Filter the cap once at bake-cache time, not once per frame. No opaque
         // disk remains underneath the transparent ink, including at effects level 0.
         var id = model(form, part);
-        var quads = mc.getModelManager().getModel(id).getQuads(null, null, RandomSource.create(42), ModelData.EMPTY, chunkLayer)
-                .stream().filter(quad -> keepWellMaterial(part, quad.getSprite().contents().name())).toList();
+        var quads = EffectModels.get(id).getQuads(null)
+                .stream().filter(quad -> keepWellMaterial(part, quad.materialInfo().sprite().contents().name())).toList();
         boolean glow = part.equals("well_beams") || part.equals("floating_pedestal_glow")
                 || part.equals("floating_pedestal_dial_glow");
         // Narrow well/pedestal light stays additive, without an opaque depth plane.
         var layer = glow ? OmniRenderLayers.additiveEmissive(TextureAtlas.LOCATION_BLOCKS)
-                : translucent ? Sheets.translucentCullBlockSheet() : Sheets.cutoutBlockSheet();
+                : translucent ? Sheets.translucentBlockSheet() : Sheets.cutoutBlockSheet();
         return new Prepared(id, quads, layer, translucent, glow);
     }
 
@@ -537,11 +536,9 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
         // ModelBlockRenderer only applies its RGB arguments to tinted quads.
         // These OBJ quads are untinted, so submit explicitly to preserve the
         // authored material colors and local phase transparency.
-        java.util.Arrays.fill(QUAD_LIGHT, light);
-        for (var quad : prepared.quads) {
-            buffer.putBulkData(poses.last(), quad, QUAD_BRIGHTNESS,
-                    brightness, brightness, brightness, alpha, QUAD_LIGHT, OverlayTexture.NO_OVERLAY, false);
-        }
+        var instance = EffectModels.instance(net.minecraft.util.ARGB.colorFromFloat(alpha, brightness, brightness, brightness),
+                light, OverlayTexture.NO_OVERLAY);
+        for (var quad : prepared.quads) buffer.putBakedQuad(poses.last(), quad, instance);
     }
 
     private static PoseStack copyPose(PoseStack base) {
@@ -556,7 +553,7 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
                 float brightness, float alpha);
     }
 
-    private record Prepared(ModelResourceLocation id, List<BakedQuad> quads, RenderType type,
+    private record Prepared(Identifier id, List<BakedQuad> quads, RenderType type,
             boolean translucent, boolean glow) {}
 
     private static final class CaptureSink implements DrawSink {
@@ -628,10 +625,9 @@ public final class StarOrreryRenderer implements BlockEntityRenderer<StarComputa
 
     @Override public int getViewDistance() {
         var mc = Minecraft.getInstance();
-        return viewDistance(Math.max(mc.options.getEffectiveRenderDistance() * 16D,
-                mc.gameRenderer.getRenderDistance()));
+        return viewDistance(mc.options.getEffectiveRenderDistance() * 16D);
     }
-    @Override public boolean shouldRenderOffScreen(StarComputationEngineCoreBlockEntity be) { return true; }
+    @Override public boolean shouldRenderOffScreen() { return true; }
     @Override public AABB getRenderBoundingBox(StarComputationEngineCoreBlockEntity be) {
         return new AABB(be.getBlockPos()).inflate(42);
     }

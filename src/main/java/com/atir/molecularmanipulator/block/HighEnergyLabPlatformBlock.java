@@ -27,8 +27,8 @@ public final class HighEnergyLabPlatformBlock extends HighEnergyLabDecorationBlo
     @Override protected BlockPos inletOffset(BlockState state) { return LabPlatformGeometry.partOffset(state.getValue(PART)).multiply(-1); }
 
     @Override
-    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
-        var stack = super.getCloneItemStack(level, pos, state);
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
+        var stack = super.getCloneItemStack(level, pos, state, includeData);
         stack.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(PART, state));
         return stack;
     }

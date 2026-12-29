@@ -1,5 +1,8 @@
 package com.atir.molecularmanipulator.mixin;
 
+import com.atir.molecularmanipulator.mixin.access.ExactExecutingJobAccessor;
+
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
@@ -56,6 +59,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
@@ -372,6 +377,13 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     }
 
     @Inject(method = "writeToNBT", at = @At("RETURN"))
+    private void molecularmanipulator$saveExactCraftingState(ValueOutput output, CallbackInfo callback) {
+        var data = new CompoundTag();
+        molecularmanipulator$writeExactCraftingState(data, cluster.getLevel().registryAccess(), callback);
+        output.store(data);
+    }
+
+    @Unique
     private void molecularmanipulator$writeExactCraftingState(
             CompoundTag data, HolderLookup.Provider registries,
             CallbackInfo callback) {
@@ -386,27 +398,32 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
 
     // Expose the exact ledger before AELIS reconciles native long windows, even before CPU registration.
     @Inject(method = "readFromNBT", at = @At("RETURN"), order = 900)
+    private void molecularmanipulator$loadExactCraftingState(ValueInput input, CallbackInfo callback) {
+        var data = TagIo.read(input, MOLECULARMANIPULATOR_STORAGE_TAG, MOLECULARMANIPULATOR_EXACT_INVENTORY_TAG,
+                MOLECULARMANIPULATOR_EXACT_STATE_TAG);
+        molecularmanipulator$readExactCraftingState(data, input.lookup(), callback);
+    }
+
+    @Unique
     private void molecularmanipulator$readExactCraftingState(
             CompoundTag data, HolderLookup.Provider registries,
             CallbackInfo callback) {
         // Older jobs had no persisted capacity accounting. Retain them conservatively until completion.
         molecularmanipulator$allocatedStorage = job == null ? BigInteger.ZERO : BigInteger.valueOf(Long.MAX_VALUE);
-        if (data.contains(MOLECULARMANIPULATOR_STORAGE_TAG, Tag.TAG_STRING)) {
+        if (data.getString(MOLECULARMANIPULATOR_STORAGE_TAG).isPresent()) {
             try {
-                molecularmanipulator$allocatedStorage = new BigInteger(data.getString(MOLECULARMANIPULATOR_STORAGE_TAG))
+                molecularmanipulator$allocatedStorage = new BigInteger(data.getStringOr(MOLECULARMANIPULATOR_STORAGE_TAG, ""))
                         .max(BigInteger.ZERO);
             } catch (NumberFormatException invalid) {
                 // Preserve the existing job and conservative allocation instead of discarding its inventory.
             }
         }
-        molecularmanipulator$exactInventory.read(data.getList(MOLECULARMANIPULATOR_EXACT_INVENTORY_TAG,
-                Tag.TAG_COMPOUND), registries);
+        molecularmanipulator$exactInventory.read(data.getListOrEmpty(MOLECULARMANIPULATOR_EXACT_INVENTORY_TAG), registries);
         molecularmanipulator$exactInventory.refill(getInventory());
         molecularmanipulator$exactState = null;
         molecularmanipulator$migrateLoadedTasks = job != null;
         if (job != null && molecularmanipulator$dispatchLedger.paused()) setJobSuspended(true);
-        if (!data.contains(MOLECULARMANIPULATOR_EXACT_STATE_TAG,
-                Tag.TAG_COMPOUND)) {
+        if (!data.getCompound(MOLECULARMANIPULATOR_EXACT_STATE_TAG).isPresent()) {
             return;
         }
         // The primary cluster restores its NBT before the core registers CPU_OWNERS.
@@ -418,7 +435,7 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
         }
         try {
             molecularmanipulator$exactState = OmniExactCraftingState.read(
-                    data.getCompound(MOLECULARMANIPULATOR_EXACT_STATE_TAG), registries);
+                    data.getCompoundOrEmpty(MOLECULARMANIPULATOR_EXACT_STATE_TAG), registries);
             var state = molecularmanipulator$exactState.rebind(
                     molecularmanipulator$getTasks(job).keySet(), cluster.getLevel());
             if (state.outputProgress() == null) state.setOutputRemaining(java.math.BigInteger.valueOf(
@@ -443,12 +460,18 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
     }
 
     @Inject(method = "readFromNBT", at = @At("HEAD"))
+    private void molecularmanipulator$loadDispatchLedger(ValueInput input, CallbackInfo callback) {
+        molecularmanipulator$resetPreviousExactInventory(TagIo.read(input, OmniCpuDispatchLedger.NBT_KEY),
+                input.lookup(), callback);
+    }
+
+    @Unique
     private void molecularmanipulator$resetPreviousExactInventory(CompoundTag data,
             HolderLookup.Provider registries, CallbackInfo callback) {
         if (molecularmanipulator$capacityDispatcher != null) molecularmanipulator$capacityDispatcher.clear();
         // The base loader may cancel an invalid saved job and attempt a refund.
         // Never combine that new physical window with this object's old overflow.
-        molecularmanipulator$dispatchLedger.read(data.getCompound(OmniCpuDispatchLedger.NBT_KEY), registries);
+        molecularmanipulator$dispatchLedger.read(data.getCompoundOrEmpty(OmniCpuDispatchLedger.NBT_KEY), registries);
         molecularmanipulator$exactState = null;
         molecularmanipulator$migrateLoadedTasks = false;
         if (molecularmanipulator$dispatchLedger.paused() && this instanceof OmniCpuDispatchRunner runner)
@@ -1248,12 +1271,12 @@ public abstract class CraftingCpuLogicMixin implements IOmniCraftingCpu, OmniCpu
 
     @Override public void ecoOmni$restoreRefundSnapshot(CompoundTag data, HolderLookup.Provider registries) {
         var restored = new OmniExactInventory();
-        restored.read(data.getList(MOLECULARMANIPULATOR_EXACT_INVENTORY_TAG, Tag.TAG_COMPOUND), registries);
+        restored.read(data.getListOrEmpty(MOLECULARMANIPULATOR_EXACT_INVENTORY_TAG), registries);
         var stock = new LinkedHashMap<AEKey, Long>();
-        for (var value : data.getList("inventory", Tag.TAG_COMPOUND)) {
+        for (var value : data.getListOrEmpty("inventory")) {
             var entry = (CompoundTag) value;
-            var key = AEKey.fromTagGeneric(registries, entry);
-            long amount = entry.getLong("#");
+            var key = AEKey.fromTagGeneric(TagIo.input(registries, entry));
+            long amount = entry.getLongOr("#", 0L);
             if (key == null || amount < 0 || stock.putIfAbsent(key, amount) != null) {
                 throw new IllegalArgumentException("Cannot safely refund undecodable CPU physical inventory");
             }

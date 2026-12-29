@@ -25,7 +25,7 @@ ASSETS = ROOT / exporter.ASSETS
 MODEL_DIR = ROOT / exporter.MODEL_DIR
 GLASS_UUID = "dc28d5fa-530d-5d5b-b835-db1c13427be4"
 FIXTURE_HASHES = {
-    "star_sea_calculation/m1-compact-tower/star-listener-m1.bbmodel": "df2b6d1070487534d63e299a6c21e465e9c2c85625490d3e8389abdfd6e7b6ff",
+    "star_sea_calculation/m1-compact-tower/star-listener-m1.bbmodel": "5f1773d37d91246f0c4c71f5030184a72d8d92de714a4f785d413781ceb697ea",
     "star_sea_calculation/m1-compact-tower/textures/array_atlas.png": "5c387821a7898d580aa66ce31086e38103b2c642e77aff85c42926eb28ac3c6a",
     "star_sea_calculation/m1-compact-tower/textures/array_emissive.png": "a495bc4253cb85f3b702d61339f350ecabef4a68d9d734f69bc065d7a1b6274b",
     "star_sea_calculation/m1-compact-tower/textures/body_front.png": "036c065581b556672d4ddaecb9ecdede76a8b47dd497b7b5f72322bf02898ee1",
@@ -33,10 +33,10 @@ FIXTURE_HASHES = {
     "star_sea_calculation/m1-compact-tower/textures/side.png": "b99ad3099635022e7d5a9df631c26d5ea2da4bd857e3e7bfdcf32cde7ac9168b",
     "star_sea_calculation/m1-controller-maze-flow/animation/array_atlas.png": "68153d3c041aafd7530504187add76c3c8c26ddef452934ec115749bc56e7e72",
     "star_sea_calculation/m1-controller-maze-flow/animation/array_emissive.png": "a551e7906eb121fc87a5072a1703440c822523e90165ae430a1ce78bc9db5efe",
-    "star_sea_calculation/m1-controller-maze-flow/animation/array_atlas.png.mcmeta": "6c3653ce1b7ea1f52615b7bee05b2c0f772d0c2bbd13f107a0c40475186fb40e",
-    "star_sea_calculation/m1-controller-maze-flow/animation/array_emissive.png.mcmeta": "6c3653ce1b7ea1f52615b7bee05b2c0f772d0c2bbd13f107a0c40475186fb40e",
-    "star_sea_calculation/m1-white-base-port/star-listener-m1.bbmodel": "d30409b4540000bd934cddb39fca04fe166fb8b3783e0492b6bebc8a3c96e57e",
-    "star_sea_calculation/m1-cabinet-uv-alignment/star-listener-m1.bbmodel": "38b6b70dbfef4f58e5fe343c4ec824b1dd4e44d165bfebdf811b816f25ed4c4e",
+    "star_sea_calculation/m1-controller-maze-flow/animation/array_atlas.png.mcmeta": "d4db2272c602a8b07fef1a5305a6fcb951695e0eb76df3f78928c184d9021da2",
+    "star_sea_calculation/m1-controller-maze-flow/animation/array_emissive.png.mcmeta": "d4db2272c602a8b07fef1a5305a6fcb951695e0eb76df3f78928c184d9021da2",
+    "star_sea_calculation/m1-white-base-port/star-listener-m1.bbmodel": "0c494f2b698d47a900f53820284673c6aa312f3d1304266c86968f16b1723855",
+    "star_sea_calculation/m1-cabinet-uv-alignment/star-listener-m1.bbmodel": "86678839bdc3d23f25cd01e3232380f136dae3267ac360f852e3d79055d01d1e",
     "star_signal_flow/star-signal-flow.png": "6ef6b76abf7bff106dd4ec9abb776b297913b0934cf762ad5a4d93d7f72988d1",
     "star_signal_flow/animated/star-signal-flow.png": "c82465542127607d5d7cc77de7e4141a93d1506f895a2552a3cf53317e11c2ba",
 }
@@ -79,7 +79,7 @@ class StarSeaCalculationAssetsTest(unittest.TestCase):
     def test_retained_source_models_and_all_textures_remain_byte_identical(self):
         for relative, expected in FIXTURE_HASHES.items():
             with self.subTest(file=relative):
-                self.assertEqual(expected, hashlib.sha256((FIXTURES / relative).read_bytes()).hexdigest())
+                self.assertEqual(expected, hashlib.sha256(exporter.asset_bytes(FIXTURES / relative)).hexdigest())
 
     def test_every_cube_keeps_exact_mini_dimensions_and_all_six_corrected_uvs(self):
         self.assertEqual(120, len(self.source["elements"]))
@@ -211,7 +211,7 @@ class StarSeaCalculationAssetsTest(unittest.TestCase):
         for name in ("array_atlas.png", "array_emissive.png"):
             meta = read_json(texture_dir / (name + ".mcmeta"))
             self.assertEqual({"animation": {"width": 512, "height": 512, "frametime": 2, "interpolate": False}}, meta)
-            self.assertEqual((approved / (name + ".mcmeta")).read_bytes(), (texture_dir / (name + ".mcmeta")).read_bytes())
+            self.assertEqual(exporter.asset_bytes(approved / (name + ".mcmeta")), exporter.asset_bytes(texture_dir / (name + ".mcmeta")))
             with Image.open(texture_dir / name) as image, Image.open(SOURCE / "textures" / name) as original:
                 self.assertEqual((512, 512 * 32), image.size)
                 hashes = set()
@@ -255,7 +255,7 @@ class StarSeaCalculationAssetsTest(unittest.TestCase):
                    tuple(round(value - delta, 8) for value, delta in zip(element["from"], offset)))
             base = originals[key]
             self.assertFalse(element["shade"])
-            self.assertEqual({"block_light": 15, "sky_light": 15, "ambient_occlusion": False}, element["neoforge_data"])
+            self.assertEqual({"light_emission": 15, "ambient_occlusion": False}, element["neoforge_data"])
             for key in ("from", "to"):
                 for i in range(3):
                     self.assertAlmostEqual(base[key][i] + offset[i], element[key][i])
@@ -346,7 +346,7 @@ class StarSeaCalculationAssetsTest(unittest.TestCase):
             self.assertEqual(9, len(generated))
             self.assertEqual(set(generated), {p.relative_to(output) for p in output.rglob("*") if p.is_file()})
             for relative in generated:
-                self.assertEqual((ROOT / relative).read_bytes(), (output / relative).read_bytes())
+                self.assertEqual(exporter.asset_bytes(ROOT / relative), (output / relative).read_bytes(), relative)
             before = {p: p.stat().st_mtime_ns for p in output.rglob("*") if p.is_file()}
             subprocess.run(command + ["--check"], check=True, capture_output=True)
             self.assertEqual(before, {p: p.stat().st_mtime_ns for p in before})

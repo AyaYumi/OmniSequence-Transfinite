@@ -2,9 +2,7 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:certus_quartz_dust"
-      },
+      "ingredient": "ae2:certus_quartz_dust",
       "count": 16
     }
   ],

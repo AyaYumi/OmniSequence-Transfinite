@@ -18,17 +18,17 @@ import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderRequest;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOBigOrderState;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import com.y271727uy.computatio.api.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.ECOBigOrderPlanner;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialProvenance;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.crafting.planner.ECOBigOrderPlanner;
+import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialDemand;
+import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialProvenance;
+import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialSource;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ComponentPlanningResult;
+import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExecutionDisposition;
+import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExternalDemandStatus;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
+import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.crafting.planner.trace.ECOPlanTrace;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.List;
@@ -40,17 +40,14 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 class EcoOmniParentOrderTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null)
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
         try { appeng.api.stacks.AEKeyTypesInternal.getRegistry(); }
         catch (IllegalStateException uninitialized) {
             var keys = new net.minecraft.core.MappedRegistry<appeng.api.stacks.AEKeyType>(
@@ -65,13 +62,13 @@ class EcoOmniParentOrderTest {
         var item = appeng.core.definitions.ItemDefinition.class.getDeclaredField("item");
         item.setAccessible(true);
         item.set(appeng.core.definitions.AEItems.MISSING_CONTENT,
-                net.neoforged.neoforge.registries.DeferredItem.createItem(ResourceLocation.withDefaultNamespace("barrier")));
+                net.neoforged.neoforge.registries.DeferredItem.createItem(Identifier.withDefaultNamespace("barrier")));
     }
     private static final HolderLookup.Provider REGISTRIES = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
     private static final AEKey INPUT = AEItemKey.of(Items.IRON_INGOT);
     private static final AEKey GOAL = AEItemKey.of(Items.DIAMOND);
     private static final ECOPlannerOptions OPTIONS = new ECOPlannerOptions(true, true,
-            Set.of(ResourceLocation.withDefaultNamespace("iron_ingot")), true);
+            Set.of(Identifier.withDefaultNamespace("iron_ingot")), true);
     private static final BigInteger HUGE = BigInteger.TEN.pow(70).add(BigInteger.valueOf(13));
     private static final IPatternDetails PATTERN = new IPatternDetails() {
         public AEItemKey getDefinition() { return AEItemKey.of(Items.PAPER); }
@@ -189,7 +186,7 @@ class EcoOmniParentOrderTest {
     }
 
     @Test void reloadPreservesPlayerAndUnsupportedMachineSourceRatherThanReplacingItWithCpu() {
-        var sourceTag = new CompoundTag(); sourceTag.putUUID("player", UUID.randomUUID());
+        var sourceTag = new CompoundTag(); sourceTag.store("player", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID());
         sourceTag.putBoolean("machine", true);
         var source = EcoOmniParentOrderSource.read(sourceTag);
         assertEquals(sourceTag, source.write());

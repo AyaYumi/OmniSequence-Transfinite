@@ -12,7 +12,6 @@ import appeng.api.storage.MEStorage;
 import com.atir.molecularmanipulator.config.ModConfig;
 import java.lang.reflect.Field;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -25,11 +24,7 @@ import org.junit.jupiter.api.Test;
 
 class SingularityDuplicationProcessorTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final AEFluidKey MATTER = AEFluidKey.of(Fluids.WATER);

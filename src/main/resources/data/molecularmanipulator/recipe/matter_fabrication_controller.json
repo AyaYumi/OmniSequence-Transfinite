@@ -7,18 +7,10 @@
     "UPU"
   ],
   "key": {
-    "U": {
-      "item": "ae2:crafting_unit"
-    },
-    "P": {
-      "item": "ae2:engineering_processor"
-    },
-    "C": {
-      "item": "ae2:calculation_processor"
-    },
-    "E": {
-      "item": "ae2:energy_cell"
-    }
+    "U": "ae2:crafting_unit",
+    "P": "ae2:engineering_processor",
+    "C": "ae2:calculation_processor",
+    "E": "ae2:energy_cell"
   },
   "result": {
     "id": "molecularmanipulator:matter_fabrication_controller",

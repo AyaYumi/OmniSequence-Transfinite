@@ -15,21 +15,17 @@ import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.starcomputation.StarComputationUpgrades;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Real powered AE2 grid, finite physical item cell and the actual upgrade menu action. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class StarOrreryAutoAssemblyNetworkGameTests {
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 400, batch = "orrery_auto_assembly_network")
+
     public static void fourthRingSpendsBackpackFirstAndOnlyTheRemainderFromAFiniteMeCell(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         for (var entry : BuildingType.STAR_ORRERY_L3.template()) {
@@ -94,11 +90,11 @@ public final class StarOrreryAutoAssemblyNetworkGameTests {
             helper.assertTrue(player.containerMenu instanceof StarComputationEngineMenu,
                     "Open the real server menu for the nearby survival player");
             menu[0] = (StarComputationEngineMenu) player.containerMenu;
-            menu[0].receiveClientAction("orrery_upgrade_view", "true");
+            menu[0].receiveClientAction("orrery_upgrade_view", new byte[] {1});
             menu[0].broadcastChanges();
             helper.assertTrue(menu[0].canConfigure && menu[0].upgrades.entry(4).conditionsMet(),
                     "The synchronized upgrade conditions see the combined backpack and ME supply");
-            menu[0].receiveClientAction("orrery_upgrade_start", "4");
+            menu[0].receiveClientAction("orrery_upgrade_start", new byte[] {4});
             helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.UPGRADE_STARTED,
                     "The actual menu action accepts the fourth-ring construction request");
             helper.assertTrue(player.getInventory().countItem(item) == 0,

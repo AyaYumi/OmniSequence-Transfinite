@@ -106,7 +106,7 @@ public final class UselessExactOutputReturn {
             if (queue.isEmpty()) return BigInteger.ZERO;
             Object host = layout.owner.get(manager);
             var level = (Level) layout.level.invoke(host);
-            if (level == null || level.isClientSide || level.getServer() == null || !level.getServer().isSameThread()
+            if (level == null || level.isClientSide() || level.getServer() == null || !level.getServer().isSameThread()
                     || !(Boolean) layout.supported.invoke(host)) return BigInteger.ZERO;
             var grid = (IGrid) layout.grid.invoke(host);
             if (grid == null || layout.outputTarget.invoke(host) == null) return BigInteger.ZERO;

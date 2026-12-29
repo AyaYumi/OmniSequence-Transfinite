@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import javax.imageio.ImageIO;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class MatterGoldMaskTest {
@@ -14,7 +14,7 @@ class MatterGoldMaskTest {
     void blueEmissionIsLimitedToTheFluidPortMarkings() throws Exception {
         for (String kind : new String[]{"input", "output"}) {
             String name = "matter_fabrication_fluid_" + kind;
-            var texture = ResourceLocation.parse("molecularmanipulator:block/" + name);
+            var texture = Identifier.parse("molecularmanipulator:block/" + name);
             var original = ImageIO.read(Objects.requireNonNull(
                     MatterGoldMaskTest.class.getResourceAsStream("/matter_gold/" + name + ".png")));
             var image = ImageIO.read(Path.of("src/main/resources/assets/molecularmanipulator/textures/block", name + ".png").toFile());
@@ -29,8 +29,8 @@ class MatterGoldMaskTest {
             assertEquals((kind.equals("input") ? 28 : 52) * image.getHeight() / 16, selected);
         }
         int blue = 0xFF826240;
-        assertFalse(MatterGoldEmissive.isEmissivePixel(ResourceLocation.parse("molecularmanipulator:block/matter_fabrication_casing"), blue));
-        assertFalse(MatterGoldEmissive.isEmissivePixel(ResourceLocation.parse("another_mod:block/matter_fabrication_fluid_input"), blue));
+        assertFalse(MatterGoldEmissive.isEmissivePixel(Identifier.parse("molecularmanipulator:block/matter_fabrication_casing"), blue));
+        assertFalse(MatterGoldEmissive.isEmissivePixel(Identifier.parse("another_mod:block/matter_fabrication_fluid_input"), blue));
         assertFalse(MatterGoldEmissive.isBluePixel(blue & 0xFFFFFF));
     }
 
@@ -48,7 +48,7 @@ class MatterGoldMaskTest {
                     int originalArgb = image.getRGB(x, y % 16);
                     int originalAbgr = (originalArgb & 0xFF00FF00) | ((originalArgb & 255) << 16) | ((originalArgb >>> 16) & 255);
                     assertEquals(MatterGoldEmissive.isGoldPixel(originalAbgr), MatterGoldEmissive.isGoldPixel(abgr), path + " " + x + "," + y);
-                    var texture = ResourceLocation.parse("molecularmanipulator:block/" + path.getFileName().toString().replace(".png", ""));
+                    var texture = Identifier.parse("molecularmanipulator:block/" + path.getFileName().toString().replace(".png", ""));
                     if (!MatterGoldEmissive.isEmissivePixel(texture, originalAbgr)) {
                         assertEquals(originalArgb, argb, "Neutral shell changed in " + path + " at " + x + "," + y);
                     }
@@ -66,7 +66,7 @@ class MatterGoldMaskTest {
 
     @Test
     void molecularManipulatorSelectsPurpleFrameLinesOnly() throws Exception {
-        var texture = ResourceLocation.parse("molecularmanipulator:block/molecular_manipulator");
+        var texture = Identifier.parse("molecularmanipulator:block/molecular_manipulator");
         var image = ImageIO.read(Path.of(
                 "src/main/resources/assets/molecularmanipulator/textures/block/molecular_manipulator.png").toFile());
         int selected = 0;

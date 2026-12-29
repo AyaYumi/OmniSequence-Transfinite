@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.redstone.Orientation;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
@@ -14,7 +16,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.server.level.ServerPlayer;
@@ -48,11 +49,9 @@ public final class MatterFabricationControllerBlock extends AEBaseEntityBlock<Ma
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!state.is(replacement.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            MultiblockChunkLoading.release(serverLevel, pos);
-        }
-        super.onRemove(state, level, pos, replacement, moved);
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        MultiblockChunkLoading.release(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 
     @Override
@@ -78,7 +77,7 @@ public final class MatterFabricationControllerBlock extends AEBaseEntityBlock<Ma
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hit) {
         if (InteractionUtil.canWrenchRotate(stack)) {
             if (!level.isClientSide()) {
@@ -89,7 +88,7 @@ public final class MatterFabricationControllerBlock extends AEBaseEntityBlock<Ma
                     blockEntity.scheduleStructureCheck();
                 }
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         return super.useItemOn(stack, state, level, pos, player, hand, hit);
     }
@@ -104,11 +103,11 @@ public final class MatterFabricationControllerBlock extends AEBaseEntityBlock<Ma
         if (!level.isClientSide()) {
             blockEntity.openMenu(player);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos,
+    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, Orientation fromPos,
             boolean moving) {
         var blockEntity = getBlockEntity(level, pos);
         if (blockEntity != null && !level.isClientSide()) {

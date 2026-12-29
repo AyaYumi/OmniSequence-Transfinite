@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.item;
 
+import net.minecraft.world.InteractionResult;
 import com.atir.molecularmanipulator.building.BuildingTransfer;
 import com.atir.molecularmanipulator.network.BuildingPayloads;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,16 +18,16 @@ public final class StarChartCalibratorItem extends Item {
     @Override public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
         if (context.getPlayer() instanceof ServerPlayer player) open(player,
                 context.getClickedPos().relative(context.getClickedFace()), context.getClickedPos());
-        return InteractionResult.sidedSuccess(context.getLevel().isClientSide());
+        return InteractionResult.SUCCESS;
     }
-    @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    @Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
         if (player instanceof ServerPlayer server) {
             BuildingTransfer.collect(server);
             var hit = player.pick(8, 0, false);
             var target = BlockPos.containing(hit.getLocation());
             open(server, target.above(), target);
         }
-        return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
     private static void open(ServerPlayer player, BlockPos base, BlockPos target) {
         // An existing client session reopens its pinned location; only Cancel point releases that selection.

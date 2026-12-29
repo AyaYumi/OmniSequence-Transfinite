@@ -60,7 +60,7 @@ public final class SequenceMatterGuide {
         var mc = Minecraft.getInstance();
         var key = OpenGuideHotkey.getHotkey().getKey();
         updateHotkey(mc, key.getType() == InputConstants.Type.KEYSYM
-                && InputConstants.isKeyDown(mc.getWindow().getWindow(), key.getValue()));
+                && InputConstants.isKeyDown(mc.getWindow(), key.getValue()));
     }
 
     private static void updateHotkey(Minecraft mc, boolean pressed) {

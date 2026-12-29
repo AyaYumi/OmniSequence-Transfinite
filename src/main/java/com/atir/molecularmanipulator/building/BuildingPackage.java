@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.building;
 
+import net.minecraft.core.UUIDUtil;
 import com.atir.molecularmanipulator.registry.ModContent;
 import java.util.UUID;
 import net.minecraft.core.component.DataComponents;
@@ -13,21 +14,21 @@ public final class BuildingPackage {
     private BuildingPackage() {}
     public static CompoundTag data(ItemStack stack) {
         if (!stack.is(ModContent.FOLDED_BUILDING_PACKAGE.get())) return new CompoundTag();
-        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getCompound(KEY);
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getCompoundOrEmpty(KEY);
     }
     public static BuildingType type(ItemStack stack) {
-        try { return BuildingType.byId(data(stack).getString("type")); } catch (IllegalArgumentException ignored) { return null; }
+        try { return BuildingType.byId(data(stack).getStringOr("type", "")); } catch (IllegalArgumentException ignored) { return null; }
     }
     public static UUID archive(ItemStack stack) {
-        var tag = data(stack); return tag.hasUUID("archive") ? tag.getUUID("archive") : null;
+        var tag = data(stack); return tag.read("archive", UUIDUtil.CODEC).orElse(null);
     }
     public static UUID reservation(ItemStack stack) {
-        var tag = data(stack); return tag.hasUUID("reservation") ? tag.getUUID("reservation") : null;
+        var tag = data(stack); return tag.read("reservation", UUIDUtil.CODEC).orElse(null);
     }
     public static boolean blocksClick(net.minecraft.world.entity.player.Player player, net.minecraft.world.inventory.AbstractContainerMenu menu,
-            int id, int button, net.minecraft.world.inventory.ClickType click) {
+            int id, int button, net.minecraft.world.inventory.ContainerInput click) {
         if (id >= 0 && id < menu.slots.size() && reservation(menu.getSlot(id).getItem()) != null) return true;
-        return reservation(menu.getCarried()) != null || click == net.minecraft.world.inventory.ClickType.SWAP
+        return reservation(menu.getCarried()) != null || click == net.minecraft.world.inventory.ContainerInput.SWAP
                 && button >= 0 && button < player.getInventory().getContainerSize() && reservation(player.getInventory().getItem(button)) != null;
     }
     public static ItemStack fresh(BuildingType type) {
@@ -37,10 +38,10 @@ public final class BuildingPackage {
     }
     public static ItemStack sealed(BuildingType type, UUID id, int blocks) {
         var stack = fresh(type); var tag = data(stack);
-        tag.putUUID("archive", id); tag.putInt("blocks", blocks); set(stack, tag); return stack;
+        tag.store("archive", UUIDUtil.CODEC, id); tag.putInt("blocks", blocks); set(stack, tag); return stack;
     }
     public static void reserve(ItemStack stack, UUID id) {
-        var tag = data(stack); tag.putUUID("reservation", id); set(stack, tag);
+        var tag = data(stack); tag.store("reservation", UUIDUtil.CODEC, id); set(stack, tag);
     }
     public static void clearReservation(ItemStack stack) {
         var tag = data(stack); tag.remove("reservation"); set(stack, tag);

@@ -1,13 +1,12 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.InputWithModifiers;
 import com.atir.molecularmanipulator.blockentity.MachineEffectSettings;
 import com.atir.molecularmanipulator.config.ModConfig;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
@@ -28,8 +27,8 @@ public final class MachineEffectButton extends OsqUi.SkinButton {
     }
 
     @Override
-    public void onPress() {
-        request.accept(Screen.hasShiftDown() ? MachineEffectSettings.INHERIT
+    public void onPress(InputWithModifiers input) {
+        request.accept(net.minecraft.client.Minecraft.getInstance().hasShiftDown() ? MachineEffectSettings.INHERIT
                 : MachineEffectSettings.nextLevel(override.getAsInt(), ModConfig.DYNAMIC_EFFECT_LEVEL.get()));
     }
 
@@ -48,8 +47,8 @@ public final class MachineEffectButton extends OsqUi.SkinButton {
     }
 
     @Override
-    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         refresh();
-        super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        super.extractContents(graphics, mouseX, mouseY, partialTick);
     }
 }

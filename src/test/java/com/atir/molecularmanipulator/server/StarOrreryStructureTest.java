@@ -138,13 +138,13 @@ class StarOrreryStructureTest {
             for (int rings = 0; rings <= StarOrreryRings.RINGS; rings++) {
                 var chunks = StarOrreryRings.chunksFor(CORE, facing, rings);
                 var required = new HashSet<>(com.atir.molecularmanipulator.starcomputation.StarOrreryFoundation.chunksFor(CORE));
-                required.add(new ChunkPos(CORE));
+                required.add(ChunkPos.containing(CORE));
                 for (var member : com.atir.molecularmanipulator.starcomputation.StarOrreryCoreStructure.members())
-                    required.add(new ChunkPos(CORE.offset(member.offset())));
-                assertTrue(chunks.contains(new ChunkPos(CORE)), "core chunk");
+                    required.add(ChunkPos.containing(CORE.offset(member.offset())));
+                assertTrue(chunks.contains(ChunkPos.containing(CORE)), "core chunk");
                 for (int ring = 0; ring < rings; ring++) {
                     for (int slot = 0; slot < StarOrreryRings.slotCount(ring); slot++) {
-                        var chunk = new ChunkPos(StarOrreryLayout.slot(CORE, facing, ring, slot));
+                        var chunk = ChunkPos.containing(StarOrreryLayout.slot(CORE, facing, ring, slot));
                         required.add(chunk);
                         assertTrue(chunks.contains(chunk), facing + " ring " + ring + " slot " + slot);
                     }

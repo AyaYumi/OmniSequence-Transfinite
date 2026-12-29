@@ -4,7 +4,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
 
 /** Keeps injected screen-space controls out of the machine's local transform. */
@@ -17,7 +17,7 @@ final class ResponsiveScreenWidgets {
     void own(Object widget) { if (owned.add(widget)) dirty = true; }
     boolean owns(Object widget) { return owned.contains(widget); }
 
-    void render(GuiGraphics graphics, List<Renderable> renderables,
+    void render(GuiGraphicsExtractor graphics, List<Renderable> renderables,
             int mouseX, int mouseY, float partialTick, Runnable renderMachine) {
         boolean changed = dirty || original.size() != renderables.size();
         if (!changed) for (int i = 0; i < original.size(); i++) {
@@ -38,6 +38,6 @@ final class ResponsiveScreenWidgets {
             renderables.clear();
             renderables.addAll(before);
         }
-        for (var renderer : overlays) renderer.render(graphics, mouseX, mouseY, partialTick);
+        for (var renderer : overlays) renderer.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 }

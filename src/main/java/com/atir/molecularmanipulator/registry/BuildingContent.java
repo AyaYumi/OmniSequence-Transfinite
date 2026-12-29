@@ -9,13 +9,13 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.*;
 
 public final class BuildingContent {
-    public static final DeferredBlock<FoldingAssemblerBlock> ASSEMBLER = ModContent.BLOCKS.register("folding_assembler", FoldingAssemblerBlock::new);
-    public static final DeferredItem<BlockItem> ASSEMBLER_ITEM = ModContent.ITEMS.register("folding_assembler",
-            () -> new BlockItem(ASSEMBLER.get(), new Item.Properties()));
-    public static final DeferredItem<StarChartCalibratorItem> CALIBRATOR = ModContent.ITEMS.register("star_chart_calibrator",
-            () -> new StarChartCalibratorItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredBlock<FoldingAssemblerBlock> ASSEMBLER = ModContent.BLOCKS.registerBlock("folding_assembler", FoldingAssemblerBlock::new);
+    public static final DeferredItem<BlockItem> ASSEMBLER_ITEM = ModContent.ITEMS.registerItem("folding_assembler",
+            props -> new BlockItem(ASSEMBLER.get(), props.useBlockDescriptionPrefix()));
+    public static final DeferredItem<StarChartCalibratorItem> CALIBRATOR = ModContent.ITEMS.registerItem("star_chart_calibrator",
+            props -> new StarChartCalibratorItem(props.stacksTo(1)));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FoldingAssemblerBlockEntity>> ASSEMBLER_BE =
-            ModContent.BLOCK_ENTITIES.register("folding_assembler", () -> BlockEntityType.Builder.of(FoldingAssemblerBlockEntity::new, ASSEMBLER.get()).build(null));
+            ModContent.BLOCK_ENTITIES.register("folding_assembler", () -> new BlockEntityType<>(FoldingAssemblerBlockEntity::new, ASSEMBLER.get()));
     private BuildingContent() {}
     public static void init() {}
     public static void bind() {

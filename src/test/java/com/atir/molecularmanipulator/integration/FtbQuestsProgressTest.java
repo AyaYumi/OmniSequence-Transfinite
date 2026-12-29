@@ -195,6 +195,15 @@ class FtbQuestsProgressTest {
         assertTrue(check("ABCD").completed());
     }
 
+    @Test void invalidatedSingletonIsNotQueriedBeforeTheNextServerStarts() {
+        bound.completed.add(quest);
+        file.valid = false;
+        assertUnavailable(check("ABCD"), "server data is not ready");
+        assertEquals(0, bound.completionReads);
+        file.valid = true;
+        assertTrue(check("ABCD").completed());
+    }
+
     @Test void queryRefusesAFileBelongingToAnotherServer() {
         bound.completed.add(quest);
         assertUnavailable(FtbQuestsProgress.check(true, new Object(), BOUND_TEAM, "ABCD", () -> API),
@@ -329,16 +338,22 @@ class FtbQuestsProgressTest {
     }
 
     public static class FakeFile extends FakeBase {
-        public static FakeFile INSTANCE;
+        private static FakeFile INSTANCE;
         public final Object server;
         final Map<Long, FakeBase> objects = new HashMap<>();
         final Map<UUID, FakeTeamData> teams = new HashMap<>();
+        boolean valid = true;
         boolean loading;
         long lastId;
         UUID lastTeam;
         int creations;
 
         FakeFile(Object server) { super("Quest file"); this.server = server; }
+        public static boolean exists() { return INSTANCE != null && INSTANCE.valid; }
+        public static FakeFile getInstance() {
+            if (!exists()) throw new AssertionError("Check exists() before reading the instance");
+            return INSTANCE;
+        }
         public boolean isLoading() { return loading; }
         public FakeBase getBase(long id) { lastId = id; return objects.get(id); }
         public FakeTeamData getNullableTeamData(UUID id) { lastTeam = id; return teams.get(id); }

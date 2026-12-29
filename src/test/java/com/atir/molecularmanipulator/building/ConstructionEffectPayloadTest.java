@@ -11,7 +11,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,7 +20,7 @@ final class ConstructionEffectPayloadTest {
     @Test
     void constructionEffectCodecRoundTripsAndCapsFlashes() {
         var id = UUID.randomUUID();
-        var dim = ResourceLocation.withDefaultNamespace("overworld");
+        var dim = Identifier.withDefaultNamespace("overworld");
         var controller = new BlockPos(12, 64, -8);
         var flashes = new ArrayList<BlockPos>();
         for (int i = 0; i < 30; i++) {

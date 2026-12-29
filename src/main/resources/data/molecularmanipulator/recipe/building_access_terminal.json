@@ -1,13 +1,20 @@
 {
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "pattern": ["IFI", "PTP", "IRI"],
+  "pattern": [
+    "IFI",
+    "PTP",
+    "IRI"
+  ],
   "key": {
-    "I": {"item": "minecraft:iron_ingot"},
-    "F": {"item": "ae2:fluix_crystal"},
-    "P": {"item": "ae2:logic_processor"},
-    "T": {"item": "ae2:terminal"},
-    "R": {"item": "minecraft:redstone"}
+    "I": "minecraft:iron_ingot",
+    "F": "ae2:fluix_crystal",
+    "P": "ae2:logic_processor",
+    "T": "ae2:terminal",
+    "R": "minecraft:redstone"
   },
-  "result": {"id": "molecularmanipulator:building_access_terminal", "count": 1}
+  "result": {
+    "id": "molecularmanipulator:building_access_terminal",
+    "count": 1
+  }
 }

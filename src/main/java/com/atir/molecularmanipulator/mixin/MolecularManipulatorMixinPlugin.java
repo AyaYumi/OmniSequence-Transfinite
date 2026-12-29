@@ -9,11 +9,11 @@ import java.util.List;
 import java.util.Set;
 
 public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin {
-    private static final String LABELED_PATTERNS_MIXIN = LabeledPatternCheckProviderMixin.class.getName();
-    private static final String JEI_RESPONSIVE_SLOT_MIXIN = JeiResponsiveSlotMixin.class.getName();
-    private static final String JEI_RESPONSIVE_RENDER_MIXIN = JeiResponsiveRenderMixin.class.getName();
+    private static final String LABELED_PATTERNS_MIXIN = "com.atir.molecularmanipulator.mixin.LabeledPatternCheckProviderMixin";
+    private static final String JEI_RESPONSIVE_SLOT_MIXIN = "com.atir.molecularmanipulator.mixin.JeiResponsiveSlotMixin";
+    private static final String JEI_RESPONSIVE_RENDER_MIXIN = "com.atir.molecularmanipulator.mixin.JeiResponsiveRenderMixin";
     private static final String EXTENDEDAE_PLUS_UPLOAD_MIXIN =
-            ExtendedAEPlusPatternUploadMixin.class.getName();
+            "com.atir.molecularmanipulator.mixin.ExtendedAEPlusPatternUploadMixin";
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -26,17 +26,18 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        var loadingModList = FMLLoader.getLoadingModList();
+        var loadingModList = FMLLoader.getCurrent().getLoadingModList();
+        if (mixinClassName.endsWith(".RecipeLockExtendedInscriberThreadMixin")) {
+            return getClass().getClassLoader().getResource(targetClassName.replace('.', '/') + ".class") != null;
+        }
         if (mixinClassName.endsWith(".IrisEffectSegmentMixin")) {
-            var iris = loadingModList == null ? null : loadingModList.getModFileById("iris");
-            return iris != null && iris.getMods().stream().anyMatch(mod -> mod.getModId().equals("iris")
-                    && mod.getVersion().toString().equals("1.8.14-beta.1+mc1.21.1"));
+            return loadingModList != null && loadingModList.getModFileById("iris") != null;
         }
         if (mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1).startsWith("RecipeLockAdvanced")) {
             // Private execution hooks are verified against this implementation, not guessed across versions.
             var advanced = loadingModList == null ? null : loadingModList.getModFileById("advanced_ae");
             return advanced != null && advanced.getMods().stream().anyMatch(mod ->
-                    mod.getModId().equals("advanced_ae") && mod.getVersion().toString().equals("1.6.12-1.21.1"));
+                    mod.getModId().equals("advanced_ae") && mod.getVersion().toString().equals("26.1.7"));
         }
         if (mixinClassName.endsWith(".SingularityLithiumCollisionMixin")) {
             return loadingModList != null && loadingModList.getModFileById("lithium") != null;
@@ -55,12 +56,14 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
                     mod.getModId().equals("appliedenhancements") && mod.getVersion().toString().equals("1.1.0"));
         }
         if (mixinClassName.endsWith(".EcoCpuDispatchMixin") || mixinClassName.endsWith(".EcoOmniCpuPlanMixin")
+                || mixinClassName.endsWith(".EcoCpuDispatchOutputMixin")
+                || mixinClassName.endsWith(".EcoOmniPlanCodecMixin")
                 || mixinClassName.endsWith(".EcoOmniParentOrderMixin")) {
             // These hooks link ECO scheduler internals; match neoeco_api_build in gradle.properties.
             var eco = loadingModList == null ? null : loadingModList.getModFileById("neoecoae");
             return eco != null && eco.getMods().stream().anyMatch(mod ->
                     mod.getModId().equals("neoecoae") && mod.getVersion().compareTo(
-                            new org.apache.maven.artifact.versioning.DefaultArtifactVersion("21.3.1")) >= 0);
+                            new org.apache.maven.artifact.versioning.DefaultArtifactVersion("26.3.3")) >= 0);
         }
         if (mixinClassName.endsWith(".DataEnergisticsCpuIdentityMixin")) {
             return loadingModList != null && loadingModList.getModFileById("data_energistics") != null;
@@ -75,7 +78,7 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
             var thunderbolt = loadingModList == null ? null : loadingModList.getModFileById("thunderbolt");
             return thunderbolt != null && thunderbolt.getMods().stream().anyMatch(mod ->
                     mod.getModId().equals("thunderbolt") && mod.getVersion().compareTo(
-                            new org.apache.maven.artifact.versioning.DefaultArtifactVersion("2.0.3-beta")) >= 0);
+                            new org.apache.maven.artifact.versioning.DefaultArtifactVersion("2.1.0-alpha+26.1.2")) >= 0);
         }
         if (mixinClassName.endsWith(".ThunderboltMatterPatternBatchMixin")) {
             return loadingModList != null && loadingModList.getModFileById("thunderbolt") != null;
@@ -87,14 +90,11 @@ public final class MolecularManipulatorMixinPlugin implements IMixinConfigPlugin
             return loadingModList != null && loadingModList.getModFileById("ae2labeledpatterns") != null;
         }
         if (JEI_RESPONSIVE_SLOT_MIXIN.equals(mixinClassName) || JEI_RESPONSIVE_RENDER_MIXIN.equals(mixinClassName)
+                || mixinClassName.endsWith(".JeiAeStackAmountMixin")
                 || mixinClassName.endsWith(".JeiRecipeLockLayoutMixin")
                 || mixinClassName.endsWith(".JeiFabricationItemDecorationMixin")
                 || mixinClassName.endsWith(".JeiRecipeLockSlotMixin")) {
             return loadingModList != null && loadingModList.getModFileById("jei") != null;
-        }
-        if (mixinClassName.endsWith(".JeiAeStackAmountMixin")) {
-            return loadingModList != null && loadingModList.getModFileById("jei") != null
-                    && loadingModList.getModFileById("ae2jeiintegration") != null;
         }
         if (mixinClassName.endsWith(".NbtTearPatternContextMixin")
                 || mixinClassName.endsWith(".NbtTearPatternMatchHelperMixin")) {

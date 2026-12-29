@@ -2,15 +2,11 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:cell_component_256k"
-      },
+      "ingredient": "ae2:cell_component_256k",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_core"
-      },
+      "ingredient": "advanced_ae:quantum_core",
       "count": 1
     }
   ],

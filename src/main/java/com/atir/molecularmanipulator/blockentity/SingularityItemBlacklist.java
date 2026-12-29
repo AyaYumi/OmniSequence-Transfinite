@@ -13,7 +13,7 @@ import java.util.regex.PatternSyntaxException;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 
@@ -26,7 +26,7 @@ final class SingularityItemBlacklist {
     private List<?> tagEntries = List.of();
     private List<?> modEntries = List.of();
     private List<?> regexEntries = List.of();
-    private Set<ResourceLocation> itemIds = Set.of();
+    private Set<Identifier> itemIds = Set.of();
     private Set<Item> taggedItems = Set.of();
     private Set<String> namespaces = Set.of();
     private List<Pattern> patterns = List.of();
@@ -74,11 +74,11 @@ final class SingularityItemBlacklist {
         return false;
     }
 
-    private static Set<ResourceLocation> parseItemIds(List<?> entries) {
-        var ids = new HashSet<ResourceLocation>();
+    private static Set<Identifier> parseItemIds(List<?> entries) {
+        var ids = new HashSet<Identifier>();
         for (var entry : entries) {
             String text = entry instanceof String string ? string.trim() : "";
-            var id = text.contains(":") ? ResourceLocation.tryParse(text) : null;
+            var id = text.contains(":") ? Identifier.tryParse(text) : null;
             if (id == null || id.getPath().isEmpty()) {
                 warnInvalid("item_blacklist", entry);
                 continue;
@@ -95,7 +95,7 @@ final class SingularityItemBlacklist {
         for (var entry : entries) {
             String text = entry instanceof String string ? string.trim() : "";
             if (text.startsWith("#")) text = text.substring(1);
-            var id = ResourceLocation.tryParse(text);
+            var id = Identifier.tryParse(text);
             if (id == null || id.getPath().isEmpty()) {
                 warnInvalid("tag_blacklist", entry);
                 continue;
@@ -110,7 +110,7 @@ final class SingularityItemBlacklist {
         var result = new HashSet<String>();
         for (var entry : entries) {
             String namespace = entry instanceof String string ? string.trim() : "";
-            if (namespace.isEmpty() || ResourceLocation.tryBuild(namespace, "item") == null) {
+            if (namespace.isEmpty() || Identifier.tryBuild(namespace, "item") == null) {
                 warnInvalid("mod_blacklist", entry);
                 continue;
             }

@@ -1,13 +1,10 @@
 package com.atir.molecularmanipulator.client.render;
 
 import com.atir.molecularmanipulator.starcomputation.StarOrreryLayout;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import java.nio.ByteBuffer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
@@ -23,7 +20,7 @@ final class StarOrreryGpuAnchors {
     private final Layer[] layers = new Layer[4];
     private final int[][] slots = new int[3][];
     private final int[] counts = new int[3];
-    private ShaderInstance checkedShader;
+    private EffectProgram checkedShader;
     private boolean compatible;
     private Instances instances;
     private boolean packed;
@@ -165,12 +162,11 @@ final class StarOrreryGpuAnchors {
         }
     }
 
-    private static final class Layer extends RenderType {
+    private static final class Layer extends ComputeLayer {
         private final Mesh mesh;
 
         Layer(int kind, RenderType base) {
-            super("star_orrery_anchor_" + kind, DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS,
-                    4096, false, false, base::setupRenderState, base::clearRenderState);
+            super("star_orrery_anchor_" + kind, base, DefaultVertexFormat.POSITION_TEX, 4096);
             mesh = new Mesh(kind);
         }
 
@@ -178,14 +174,11 @@ final class StarOrreryGpuAnchors {
             try (data) {
                 var shader = OmniShaders.starOrreryAnchor();
                 if (shader == null) return;
-                setupRenderState();
-                try {
-                    shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
-                            RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
+                try (var state = new EffectState(base)) {
                     shader.apply();
-                    try { mesh.draw(shader.getId(), data.vertexBuffer()); }
-                    finally { shader.clear(); }
-                } finally { clearRenderState(); }
+                    shader.setDefaultUniforms();
+                    mesh.draw(shader.getId(), data.vertexBuffer());
+                }
             }
         }
     }

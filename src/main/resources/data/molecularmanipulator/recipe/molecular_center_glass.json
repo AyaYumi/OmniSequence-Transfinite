@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:entro_block"
-      },
+      "ingredient": "extendedae:entro_block",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_block"
-      },
+      "ingredient": "ae2:fluix_block",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:assembler_matrix_glass"
-      },
+      "ingredient": "extendedae:assembler_matrix_glass",
       "count": 4
     }
   ],

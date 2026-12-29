@@ -1,6 +1,6 @@
 package com.atir.molecularmanipulator.integration.jei;
 
-import appeng.api.client.AEKeyRendering;
+import appeng.client.api.AEKeyRendering;
 import com.atir.molecularmanipulator.ae2.StarSignalKey;
 import java.util.List;
 import mezz.jei.api.ingredients.IIngredientHelper;
@@ -9,9 +9,9 @@ import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.registration.IModIngredientRegistration;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.TooltipFlag;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,13 +35,12 @@ final class StarSignalJeiIngredient implements IIngredientHelper<StarSignalKey>,
     }
 
     @Override
-    @SuppressWarnings("removal")
-    public String getUniqueId(StarSignalKey ingredient, UidContext context) {
+    public String getUid(StarSignalKey ingredient, UidContext context) {
         return ingredient.getId().toString();
     }
 
     @Override
-    public ResourceLocation getResourceLocation(StarSignalKey ingredient) {
+    public Identifier getIdentifier(StarSignalKey ingredient) {
         return ingredient.getId();
     }
 
@@ -56,7 +55,7 @@ final class StarSignalJeiIngredient implements IIngredientHelper<StarSignalKey>,
     }
 
     @Override
-    public void render(GuiGraphics graphics, StarSignalKey ingredient) {
+    public void render(GuiGraphicsExtractor graphics, StarSignalKey ingredient) {
         AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, 0, 0, ingredient);
     }
 

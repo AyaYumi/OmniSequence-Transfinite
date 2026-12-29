@@ -12,25 +12,35 @@ import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
+import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.StacksResourceHandler;
+import net.neoforged.neoforge.transfer.resource.Resource;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import net.neoforged.neoforge.capabilities.Capabilities;
 
 import java.util.List;
@@ -46,17 +56,48 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
     private static final String AUTO_OUTPUT_TAG = "port_auto_output";
     private static final String OUTPUT_SIDES_TAG = "port_output_sides";
 
-    private final ItemStackHandler inventory = new ItemStackHandler(ITEM_SLOTS) {
+    // StacksResourceHandler.deserialize resizes the inventory to the saved list. Port menus use fixed indices.
+    private static <S> NonNullList<S> readSlots(ValueInput input, int size, Codec<S> codec, S empty) {
+        var result = NonNullList.withSize(size, empty);
+        int index = 0;
+        for (var stack : input.listOrEmpty(StacksResourceHandler.VALUE_IO_KEY, codec.orElse(empty))) {
+            result.set(index++, stack);
+            if (index == size) break;
+        }
+        return result;
+    }
+
+    private final ItemStacksResourceHandler inventory = new ItemStacksResourceHandler(ITEM_SLOTS) {
         @Override
-        protected void onContentsChanged(int slot) {
+        public void deserialize(ValueInput input) {
+            setStacks(readSlots(input, ITEM_SLOTS, ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY));
+        }
+
+        @Override
+        protected void onContentsChanged(int slot, ItemStack previous) {
             contentsRevision++;
             saveChanges();
         }
     };
-    private final FluidTank[] tanks = createTanks();
-    private final IFluidHandler internalFluids = new MultiTankFluidHandler();
-    private final IItemHandler externalItems = new ExternalItemHandler();
-    private final IFluidHandler externalFluids = new ExternalFluidHandler();
+    private final FluidStacksResourceHandler internalFluids = new FluidStacksResourceHandler(FLUID_TANKS, FLUID_CAPACITY) {
+        @Override
+        public void deserialize(ValueInput input) {
+            setStacks(readSlots(input, FLUID_TANKS, FluidStack.OPTIONAL_CODEC, FluidStack.EMPTY));
+        }
+
+        @Override
+        protected void onContentsChanged(int index, FluidStack previous) {
+            contentsRevision++;
+            saveChanges();
+        }
+
+        @Override
+        public int insert(FluidResource fluid, int amount, TransactionContext transaction) {
+            return ResourceHandlerUtil.insertStacking(this, fluid, amount, transaction);
+        }
+    };
+    private final ResourceHandler<ItemResource> externalItems = new ExternalHandler<>(inventory);
+    private final ResourceHandler<FluidResource> externalFluids = new ExternalHandler<>(internalFluids);
     private BlockPos controllerPos;
     private boolean autoOutput;
     private int outputSides;
@@ -72,27 +113,46 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
         return ((MatterFabricationPortBlock) getBlockState().getBlock()).getPortType();
     }
 
-    public IItemHandler getExternalItemHandler() {
+    public ResourceHandler<ItemResource> getExternalItemHandler() {
         return getPortType().isItem() ? externalItems : null;
     }
 
-    public IFluidHandler getExternalFluidHandler() {
+    public ResourceHandler<FluidResource> getExternalFluidHandler() {
         return getPortType().isFluid() ? externalFluids : null;
     }
 
-    public ItemStackHandler getInventory() {
+    public ItemStacksResourceHandler getInventory() {
         return inventory;
     }
 
-    public FluidTank getTank(int index) {
-        if (index < 0 || index >= tanks.length) {
-            throw new IndexOutOfBoundsException("Invalid fabrication tank " + index);
-        }
-        return tanks[index];
+    public FluidStacksResourceHandler getInternalFluidHandler() {
+        return internalFluids;
     }
 
-    public IFluidHandler getInternalFluidHandler() {
-        return internalFluids;
+    int fill(FluidStack stack, boolean simulate) {
+        if (stack.isEmpty()) return 0;
+        try (var tx = Transaction.openRoot()) {
+            int filled = internalFluids.insert(FluidResource.of(stack), stack.getAmount(), tx);
+            if (!simulate) tx.commit();
+            return filled;
+        }
+    }
+
+    void drain(FluidStack stack) {
+        if (stack.isEmpty()) return;
+        try (var tx = Transaction.openRoot()) {
+            internalFluids.extract(FluidResource.of(stack), stack.getAmount(), tx);
+            tx.commit();
+        }
+    }
+
+    void extractItem(int index, int amount) {
+        var resource = inventory.getResource(index);
+        if (resource.isEmpty()) return;
+        try (var tx = Transaction.openRoot()) {
+            inventory.extract(index, resource, amount, tx);
+            tx.commit();
+        }
     }
 
     public void openMenu(Player player) {
@@ -158,20 +218,20 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
     }
 
     public long totalAmount() {
+        var handler = getPortType().isItem() ? inventory : internalFluids;
         long amount = 0;
-        if (getPortType().isItem()) for (int slot = 0; slot < ITEM_SLOTS; slot++) amount += inventory.getStackInSlot(slot).getCount();
-        else for (var tank : tanks) amount += tank.getFluidAmount();
+        for (int index = 0; index < handler.size(); index++) amount += handler.getAmountAsLong(index);
         return amount;
     }
 
     public int occupiedSlots() {
+        var handler = getPortType().isItem() ? inventory : internalFluids;
         int occupied = 0;
-        if (getPortType().isItem()) { for (int slot = 0; slot < ITEM_SLOTS; slot++) if (!inventory.getStackInSlot(slot).isEmpty()) occupied++; }
-        else for (var tank : tanks) if (!tank.isEmpty()) occupied++;
+        for (int index = 0; index < handler.size(); index++) if (!handler.getResource(index).isEmpty()) occupied++;
         return occupied;
     }
 
-    /** Single server-thread transfer; only the amount accepted by AE is removed from this port. */
+    /** Only remove amounts accepted by AE storage. */
     public long returnInputsToNetwork() {
         if (level == null || level.isClientSide() || !getPortType().isInput() || !isNetworkOnline()) return 0;
         var controller = getController();
@@ -180,16 +240,23 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
         long moved = 0;
         if (getPortType().isItem()) {
             for (int slot = 0; slot < ITEM_SLOTS; slot++) {
-                var stack = inventory.getStackInSlot(slot);
+                var stack = ItemUtil.getStack(inventory, slot);
                 if (stack.isEmpty()) continue;
                 int accepted = (int) storage.insert(AEItemKey.of(stack), stack.getCount(), Actionable.MODULATE, source);
-                if (accepted > 0) { inventory.extractItem(slot, accepted, false); moved += accepted; }
+                if (accepted > 0) { extractItem(slot, accepted); moved += accepted; }
             }
         } else {
-            for (var tank : tanks) {
-                if (tank.isEmpty()) continue;
-                int accepted = (int) storage.insert(AEFluidKey.of(tank.getFluid()), tank.getFluidAmount(), Actionable.MODULATE, source);
-                if (accepted > 0) { tank.drain(accepted, IFluidHandler.FluidAction.EXECUTE); moved += accepted; }
+            for (int index = 0; index < FLUID_TANKS; index++) {
+                var stack = FluidUtil.getStack(internalFluids, index);
+                if (stack.isEmpty()) continue;
+                int accepted = (int) storage.insert(AEFluidKey.of(stack), stack.getAmount(), Actionable.MODULATE, source);
+                if (accepted > 0) {
+                    try (var tx = Transaction.openRoot()) {
+                        internalFluids.extract(index, FluidResource.of(stack), accepted, tx);
+                        tx.commit();
+                    }
+                    moved += accepted;
+                }
             }
         }
         return moved;
@@ -205,22 +272,14 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
             var neighbor = worldPosition.relative(side);
             if (!level.hasChunkAt(neighbor)) continue;
             if (getPortType().isItem()) {
-                var target = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, side.getOpposite());
+                var target = level.getCapability(Capabilities.Item.BLOCK, neighbor, side.getOpposite());
                 if (target == null || target == externalItems || target == inventory) continue;
-                for (int slot = 0; slot < ITEM_SLOTS; slot++) {
-                    var stack = inventory.getStackInSlot(slot);
-                    if (stack.isEmpty()) continue;
-                    var remainder = ItemHandlerHelper.insertItemStacked(target, stack.copy(), false);
-                    int moved = stack.getCount() - remainder.getCount();
-                    if (moved > 0) inventory.extractItem(slot, moved, false);
-                }
+                ResourceHandlerUtil.moveStacking(inventory, target, resource -> true, Integer.MAX_VALUE, null);
             } else {
-                var target = level.getCapability(Capabilities.FluidHandler.BLOCK, neighbor, side.getOpposite());
+                var target = level.getCapability(Capabilities.Fluid.BLOCK, neighbor, side.getOpposite());
                 if (target == null || target == externalFluids || target == internalFluids) continue;
-                for (var tank : tanks) {
-                    if (tank.isEmpty()) continue;
-                    int moved = target.fill(tank.getFluid().copy(), IFluidHandler.FluidAction.EXECUTE);
-                    if (moved > 0) tank.drain(moved, IFluidHandler.FluidAction.EXECUTE);
+                for (int i = 0; i < FLUID_TANKS; i++) {
+                    if (ResourceHandlerUtil.moveStacking(internalFluids, target, resource -> true, Integer.MAX_VALUE, null) < Integer.MAX_VALUE) break;
                 }
             }
         }
@@ -240,243 +299,98 @@ public final class MatterFabricationPortBlockEntity extends AEBaseBlockEntity {
         super.importSettings(mode, input, player);
         if (mode == SettingsFrom.DISMANTLE_ITEM && input.has(DataComponents.CUSTOM_DATA)) {
             var tag = input.get(DataComponents.CUSTOM_DATA).copyTag();
-            if (tag.contains(AUTO_OUTPUT_TAG)) autoOutput = tag.getBoolean(AUTO_OUTPUT_TAG);
-            if (tag.contains(OUTPUT_SIDES_TAG)) outputSides = tag.getInt(OUTPUT_SIDES_TAG) & 63;
+            if (tag.contains(AUTO_OUTPUT_TAG)) autoOutput = tag.getBooleanOr(AUTO_OUTPUT_TAG, false);
+            if (tag.contains(OUTPUT_SIDES_TAG)) outputSides = tag.getIntOr(OUTPUT_SIDES_TAG, 0) & 63;
         }
     }
 
     @Override
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         if (!hasRemovalRecovery()) return;
-        var contents = new CompoundTag();
-        contents.put(INVENTORY_TAG, inventory.serializeNBT(level.registryAccess()));
-        var fluids = new ListTag();
-        for (var tank : tanks) fluids.add(tank.writeToNBT(level.registryAccess(), new CompoundTag()));
-        contents.put(FLUIDS_TAG, fluids);
-        contents.putBoolean(AUTO_OUTPUT_TAG, autoOutput);
-        contents.putInt(OUTPUT_SIDES_TAG, outputSides);
-        drops.add(RetainedBlockContents.createDrop(this, contents));
+        drops.add(RetainedBlockContents.createDrop(this, MachineData.write(level.registryAccess(), this::saveContents)));
     }
 
     public boolean hasRemovalRecovery() {
-        for (int slot = 0; slot < inventory.getSlots(); slot++) if (!inventory.getStackInSlot(slot).isEmpty()) return true;
-        for (var tank : tanks) if (!tank.isEmpty()) return true;
-        return false;
+        return !ResourceHandlerUtil.isEmpty(inventory) || !ResourceHandlerUtil.isEmpty(internalFluids);
     }
 
     @Override
     public void clearContent() {
         super.clearContent();
-        for (int slot = 0; slot < inventory.getSlots(); slot++) {
-            inventory.setStackInSlot(slot, ItemStack.EMPTY);
-        }
-        for (var tank : tanks) {
-            tank.setFluid(FluidStack.EMPTY);
-        }
+        for (int slot = 0; slot < ITEM_SLOTS; slot++) inventory.set(slot, ItemResource.EMPTY, 0);
+        for (int i = 0; i < FLUID_TANKS; i++) internalFluids.set(i, FluidResource.EMPTY, 0);
+    }
+
+    private void saveContents(ValueOutput output) {
+        inventory.serialize(output.child(INVENTORY_TAG));
+        internalFluids.serialize(output.child(FLUIDS_TAG));
+        output.putBoolean(AUTO_OUTPUT_TAG, autoOutput);
+        output.putInt(OUTPUT_SIDES_TAG, outputSides);
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.put(INVENTORY_TAG, inventory.serializeNBT(registries));
-        var fluids = new ListTag();
-        for (var tank : tanks) {
-            fluids.add(tank.writeToNBT(registries, new CompoundTag()));
-        }
-        tag.put(FLUIDS_TAG, fluids);
-        tag.putBoolean(AUTO_OUTPUT_TAG, autoOutput);
-        tag.putInt(OUTPUT_SIDES_TAG, outputSides);
-        if (controllerPos != null) {
-            tag.putLong(CONTROLLER_TAG, controllerPos.asLong());
-        }
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        saveContents(output);
+        if (controllerPos != null) output.putLong(CONTROLLER_TAG, controllerPos.asLong());
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
         contentsRevision++;
-        tag = RetainedBlockContents.unpack(tag);
-        super.loadTag(tag, registries);
-        inventory.deserializeNBT(registries, tag.getCompound(INVENTORY_TAG));
-        for (var tank : tanks) {
-            tank.setFluid(FluidStack.EMPTY);
-        }
-        if (tag.contains(FLUIDS_TAG, Tag.TAG_LIST)) {
-            var fluids = tag.getList(FLUIDS_TAG, Tag.TAG_COMPOUND);
-            for (int index = 0; index < Math.min(fluids.size(), tanks.length); index++) {
-                tanks[index].readFromNBT(registries, fluids.getCompound(index));
+        var data = RetainedBlockContents.unpack(MachineData.read(input));
+        input = TagIo.input(input.lookup(), data);
+        super.loadTag(input);
+        var items = input.childOrEmpty(INVENTORY_TAG);
+        if (items.keySet().contains(StacksResourceHandler.VALUE_IO_KEY)) {
+            inventory.deserialize(items);
+        } else {
+            for (int i = 0; i < ITEM_SLOTS; i++) inventory.set(i, ItemResource.EMPTY, 0);
+            for (var entry : items.childrenListOrEmpty("Items")) {
+                int slot = entry.getIntOr("Slot", -1);
+                if (slot < 0 || slot >= ITEM_SLOTS) continue;
+                var stack = entry.read(ItemStack.MAP_CODEC).orElse(ItemStack.EMPTY);
+                inventory.set(slot, ItemResource.of(stack), stack.getCount());
             }
-        } else if (tag.contains(FLUID_TAG, Tag.TAG_COMPOUND)) {
-            // Backwards compatibility for the original single 256,000 mB tank.
-            tanks[0].readFromNBT(registries, tag.getCompound(FLUID_TAG));
         }
-        controllerPos = tag.contains(CONTROLLER_TAG) ? BlockPos.of(tag.getLong(CONTROLLER_TAG)) : null;
-        autoOutput = tag.getBoolean(AUTO_OUTPUT_TAG);
-        outputSides = tag.contains(OUTPUT_SIDES_TAG) ? tag.getInt(OUTPUT_SIDES_TAG) & 63 : 0;
+        if (data.get(FLUIDS_TAG) instanceof CompoundTag) {
+            internalFluids.deserialize(input.childOrEmpty(FLUIDS_TAG));
+        } else {
+            // The original port stored one tank, then a list of up to four independent tanks.
+            var fluids = data.getListOrEmpty(FLUIDS_TAG);
+            for (int i = 0; i < FLUID_TANKS; i++) {
+                var tank = fluids.isEmpty() && i == 0 ? data.getCompoundOrEmpty(FLUID_TAG) : fluids.getCompoundOrEmpty(i);
+                var stack = TagIo.input(input.lookup(), tank).read("Fluid", FluidStack.CODEC).orElse(FluidStack.EMPTY);
+                internalFluids.set(i, FluidResource.of(stack), stack.getAmount());
+            }
+        }
+        controllerPos = input.getLong(CONTROLLER_TAG).map(BlockPos::of).orElse(null);
+        autoOutput = input.getBooleanOr(AUTO_OUTPUT_TAG, false);
+        outputSides = input.getIntOr(OUTPUT_SIDES_TAG, 0) & 63;
         nextOutputTick = 0;
     }
 
-    private final class ExternalItemHandler implements IItemHandler {
-        @Override
-        public int getSlots() {
-            return inventory.getSlots();
+    private final class ExternalHandler<T extends Resource> extends DelegatingResourceHandler<T> {
+        ExternalHandler(ResourceHandler<T> handler) { super(handler); }
+
+        @Override public boolean isValid(int index, T resource) {
+            return getPortType().isInput() && super.isValid(index, resource);
         }
 
-        @Override
-        public ItemStack getStackInSlot(int slot) {
-            return inventory.getStackInSlot(slot);
+        @Override public int insert(int index, T resource, int amount, TransactionContext tx) {
+            return getPortType().isInput() ? super.insert(index, resource, amount, tx) : 0;
         }
 
-        @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            return getPortType().isInput() ? inventory.insertItem(slot, stack, simulate) : stack;
+        @Override public int insert(T resource, int amount, TransactionContext tx) {
+            return getPortType().isInput() ? super.insert(resource, amount, tx) : 0;
         }
 
-        @Override
-        public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return getPortType().isOutput() ? inventory.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        @Override public int extract(int index, T resource, int amount, TransactionContext tx) {
+            return getPortType().isOutput() ? super.extract(index, resource, amount, tx) : 0;
         }
 
-        @Override
-        public int getSlotLimit(int slot) {
-            return inventory.getSlotLimit(slot);
-        }
-
-        @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return getPortType().isInput() && inventory.isItemValid(slot, stack);
-        }
-    }
-
-    private final class ExternalFluidHandler implements IFluidHandler {
-        @Override
-        public int getTanks() {
-            return FLUID_TANKS;
-        }
-
-        @Override
-        public FluidStack getFluidInTank(int tankIndex) {
-            return getTank(tankIndex).getFluid().copy();
-        }
-
-        @Override
-        public int getTankCapacity(int tankIndex) {
-            return getTank(tankIndex).getCapacity();
-        }
-
-        @Override
-        public boolean isFluidValid(int tankIndex, FluidStack stack) {
-            return getPortType().isInput() && getTank(tankIndex).isFluidValid(stack);
-        }
-
-        @Override
-        public int fill(FluidStack resource, FluidAction action) {
-            return getPortType().isInput() ? internalFluids.fill(resource, action) : 0;
-        }
-
-        @Override
-        public FluidStack drain(FluidStack resource, FluidAction action) {
-            return getPortType().isOutput()
-                    ? internalFluids.drain(resource, action) : FluidStack.EMPTY;
-        }
-
-        @Override
-        public FluidStack drain(int maxDrain, FluidAction action) {
-            return getPortType().isOutput()
-                    ? internalFluids.drain(maxDrain, action) : FluidStack.EMPTY;
-        }
-    }
-
-    private FluidTank[] createTanks() {
-        var result = new FluidTank[FLUID_TANKS];
-        for (int index = 0; index < result.length; index++) {
-            result[index] = new FluidTank(FLUID_CAPACITY) {
-                @Override
-                protected void onContentsChanged() {
-                    contentsRevision++;
-                    saveChanges();
-                }
-            };
-        }
-        return result;
-    }
-
-    /** Combines four independent tanks while preserving their individual fluids. */
-    private final class MultiTankFluidHandler implements IFluidHandler {
-        @Override
-        public int getTanks() {
-            return tanks.length;
-        }
-
-        @Override
-        public FluidStack getFluidInTank(int index) {
-            return getTank(index).getFluid().copy();
-        }
-
-        @Override
-        public int getTankCapacity(int index) {
-            return getTank(index).getCapacity();
-        }
-
-        @Override
-        public boolean isFluidValid(int index, FluidStack stack) {
-            return getTank(index).isFluidValid(stack);
-        }
-
-        @Override
-        public int fill(FluidStack resource, FluidAction action) {
-            if (resource.isEmpty()) {
-                return 0;
-            }
-            int filled = 0;
-            // Merge into matching tanks first so empty tanks stay available for
-            // other fluids.
-            for (int pass = 0; pass < 2 && filled < resource.getAmount(); pass++) {
-                for (var tank : tanks) {
-                    boolean matching = !tank.isEmpty()
-                            && FluidStack.isSameFluidSameComponents(tank.getFluid(), resource);
-                    if ((pass == 0) != matching || pass == 1 && !tank.isEmpty()) {
-                        continue;
-                    }
-                    var remainder = resource.copyWithAmount(resource.getAmount() - filled);
-                    filled += tank.fill(remainder, action);
-                    if (filled >= resource.getAmount()) {
-                        break;
-                    }
-                }
-            }
-            return filled;
-        }
-
-        @Override
-        public FluidStack drain(FluidStack resource, FluidAction action) {
-            if (resource.isEmpty()) {
-                return FluidStack.EMPTY;
-            }
-            int remaining = resource.getAmount();
-            int drainedAmount = 0;
-            for (var tank : tanks) {
-                if (remaining <= 0 || tank.isEmpty()
-                        || !FluidStack.isSameFluidSameComponents(tank.getFluid(), resource)) {
-                    continue;
-                }
-                var drained = tank.drain(resource.copyWithAmount(remaining), action);
-                drainedAmount += drained.getAmount();
-                remaining -= drained.getAmount();
-            }
-            return drainedAmount <= 0 ? FluidStack.EMPTY : resource.copyWithAmount(drainedAmount);
-        }
-
-        @Override
-        public FluidStack drain(int maxDrain, FluidAction action) {
-            if (maxDrain <= 0) {
-                return FluidStack.EMPTY;
-            }
-            for (var tank : tanks) {
-                if (!tank.isEmpty()) {
-                    return drain(tank.getFluid().copyWithAmount(maxDrain), action);
-                }
-            }
-            return FluidStack.EMPTY;
+        @Override public int extract(T resource, int amount, TransactionContext tx) {
+            return getPortType().isOutput() ? super.extract(resource, amount, tx) : 0;
         }
     }
 }

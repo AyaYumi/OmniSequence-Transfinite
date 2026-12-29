@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Optional: verified against AdvancedAE 1.6.12-1.21.1; register only for that version. */
+/** Optional: verified against AdvancedAE 26.1.7; register only for that version. */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.entities.ReactionChamberEntity", remap = false)
 public abstract class RecipeLockAdvancedReactionChamberMixin {
@@ -33,7 +33,7 @@ public abstract class RecipeLockAdvancedReactionChamberMixin {
     @Coerce
     private Object recipeLock$refreshStaleQuery(@Coerce Object instance, Operation<Object> original) {
         var level = ((BlockEntity) instance).getLevel();
-        if (level != null && !level.isClientSide) {
+        if (level != null && !level.isClientSide()) {
             long generation = PatternRecipeReloads.generation();
             if (this.recipeLock$recipeGeneration != generation) {
                 // Only the first read is the cache null-guard. Returning null here makes the
@@ -50,7 +50,7 @@ public abstract class RecipeLockAdvancedReactionChamberMixin {
     private void recipeLock$checkQueryAndCachedTask(CallbackInfoReturnable<Recipe<?>> cir) {
         var machine = (BlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return;
         }
         // Record only a completed lookup; if findRecipe throws, the next call must retry.
@@ -68,7 +68,7 @@ public abstract class RecipeLockAdvancedReactionChamberMixin {
     private TickingRequest recipeLock$pollAfterLoad(IGridNode node, Operation<TickingRequest> original) {
         var machine = (BlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return original.call(node);
         }
         try (var scope = RecipeExecutionContext.open(machine)) {
@@ -84,7 +84,7 @@ public abstract class RecipeLockAdvancedReactionChamberMixin {
             Operation<TickRateModulation> original) {
         var machine = (BlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return TickRateModulation.SLEEP;
         }
         try (var scope = RecipeExecutionContext.open(machine)) {

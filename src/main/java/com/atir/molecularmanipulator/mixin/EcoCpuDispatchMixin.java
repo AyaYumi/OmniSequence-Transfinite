@@ -5,7 +5,7 @@ import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
+import cn.dancingsnow.neoecoae.crafting.adapter.ae2.ECOExactCraftingPlan;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCpuDispatchHost;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCpuDispatchRunner;
 import com.atir.molecularmanipulator.integration.eco.EcoCpuDispatchAccess;
@@ -13,8 +13,9 @@ import com.atir.molecularmanipulator.integration.eco.EcoCpuDispatchJournal;
 import com.atir.molecularmanipulator.integration.eco.EcoOmniPlanBridge;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.nbt.Tag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -74,21 +75,22 @@ public abstract class EcoCpuDispatchMixin implements EcoCpuDispatchAccess, OmniC
         return original.call(key, amount, mode);
     }
     @WrapMethod(method = "readFromNBT")
-    private void molecularmanipulator$readEcoDispatch(CompoundTag tag, HolderLookup.Provider registries, Operation<Void> original) {
-        var legacy = EcoCpuDispatchJournal.read(tag.get(EcoCpuDispatchJournal.NBT_KEY));
+    private void molecularmanipulator$readEcoDispatch(ValueInput input, Operation<Void> original) {
+        var legacy = EcoCpuDispatchJournal.read(input.read(EcoCpuDispatchJournal.NBT_KEY, ExtraCodecs.NBT).orElse(null));
         molecularmanipulator$legacyEcoDispatch = legacy.held();
         molecularmanipulator$sharedDispatchPaused = false;
-        original.call(tag, registries);
+        original.call(input);
         // The shared ledger restores its own balance during the original call.
         if (legacy.credit().signum() > 0)
             ((OmniCpuDispatchHost) this).omniDispatch$dispatchEnergy().addCredit(legacy.credit());
     }
     @WrapMethod(method = "writeToNBT")
-    private void molecularmanipulator$writeEcoDispatch(CompoundTag tag, HolderLookup.Provider registries, Operation<Void> original) {
-        tag.remove(EcoCpuDispatchJournal.NBT_KEY);
-        original.call(tag, registries);
-        // A failed plan restore can write the original NBT verbatim, including its old balance.
-        if (!tag.contains(EcoCpuDispatchJournal.NBT_KEY) && molecularmanipulator$legacyEcoDispatch != null)
-            tag.put(EcoCpuDispatchJournal.NBT_KEY, molecularmanipulator$legacyEcoDispatch.copy());
+    private void molecularmanipulator$writeEcoDispatch(ValueOutput output, Operation<Void> original) {
+        output.discard(EcoCpuDispatchJournal.NBT_KEY);
+        if (molecularmanipulator$legacyEcoDispatch != null) {
+            output.store(EcoCpuDispatchJournal.NBT_KEY, ExtraCodecs.NBT, molecularmanipulator$legacyEcoDispatch.copy());
+        }
+        // A failed plan restore writes the original snapshot last, including its old balance.
+        original.call(output);
     }
 }

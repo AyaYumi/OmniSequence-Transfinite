@@ -1,5 +1,13 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.LongTag;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
@@ -65,7 +73,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     public static final int MAX_PATTERN_PAGES = 300;
     public static final int MAX_PATTERN_SLOTS = PATTERNS_PER_PAGE * MAX_PATTERN_PAGES;
     private static final String PATTERNS_IN_CRYSTALS_TAG = "molecular_center_patterns_in_crystals";
-    private final net.neoforged.neoforge.items.IItemHandler externalPatternInventory =
+    private final ResourceHandler<ItemResource> externalPatternInventory =
             new MolecularCenterPatternItemHandler(this);
     private boolean patternStorageReady;
     private boolean patternsInCrystals;
@@ -194,7 +202,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         return getLogic().getFullPatternInventory().getSubInventory(0, activeSlots);
     }
 
-    public net.neoforged.neoforge.items.IItemHandler getExternalPatternInventory() {
+    public ResourceHandler<ItemResource> getExternalPatternInventory() {
         return externalPatternInventory;
     }
 
@@ -273,11 +281,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
     }
 
-
     public MolecularAutoCrafter getAutoCrafter() {
         return autoCrafter;
     }
-
 
     @Override
     public void saveChangedInventory(AppEngInternalInventory inventory) {
@@ -373,7 +379,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     private ItemStack createRemovalRecovery(HolderLookup.Provider registries) {
         var payload = new CompoundTag();
         savePatternShards(registries);
-        getLogic().writeToNBT(payload, registries);
+        payload.merge(MachineData.write(registries, getLogic()::writeToNBT));
         saveStoredContents(payload, registries);
         if (patternsInCrystals) {
             MolecularCenterPatternShards.takeFromController(payload);
@@ -384,8 +390,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = MachineData.write(registries, super::saveAdditional);
         tag.putBoolean("molecular_center_formed", formed);
         tag.putBoolean("molecular_center_dismantling", dismantling);
         tag.putBoolean(CENTERED_CONTROLLER_TAG, controllerAnchor != ControllerAnchor.RIM);
@@ -403,21 +410,22 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         tag.putInt("molecular_center_work_cursor", workCursor);
         tag.putInt("molecular_center_work_total", workTotal);
         if (workOwner != null) {
-            tag.putUUID("molecular_center_work_owner", workOwner);
+            tag.store("molecular_center_work_owner", UUIDUtil.CODEC, workOwner);
         }
         saveStoredContents(tag, registries);
         // Keep the controller copy for legacy and in-progress structures. The
         // superclass writes this inventory too, but the migration path must
         // leave an explicit source copy until the CURRENT structure is formed.
-        getLogic().writeToNBT(tag, registries);
+        tag.merge(MachineData.write(registries, getLogic()::writeToNBT));
         savePatternShards(registries);
         if (patternsInCrystals) MolecularCenterPatternShards.takeFromController(tag);
         tag.putBoolean(PATTERNS_IN_CRYSTALS_TAG, patternsInCrystals);
+        output.store(tag);
     }
 
     private void saveStoredContents(CompoundTag tag, HolderLookup.Provider registries) {
         if (unfinishedPrimary != null) {
-            tag.put(UNFINISHED_PRIMARY_TAG, GenericStack.writeTag(registries, unfinishedPrimary));
+            tag.put(UNFINISHED_PRIMARY_TAG, TagIo.writeStack(registries, unfinishedPrimary));
         } else {
             tag.remove(UNFINISHED_PRIMARY_TAG);
         }
@@ -441,23 +449,25 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         patternStorageReady = false;
         tag = RetainedBlockContents.unpack(tag);
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         getLogic().invalidateUploadIndex();
-        formed = tag.getBoolean("molecular_center_formed");
-        patternsInCrystals = tag.getBoolean(PATTERNS_IN_CRYSTALS_TAG)
-                || formed && !tag.contains(MolecularCenterPatternShards.PATTERNS_TAG, Tag.TAG_LIST)
-                && MolecularCenterStructure.StructureLayout.CURRENT.name().equals(tag.getString(LAST_KNOWN_LAYOUT_TAG));
-        dismantling = tag.getBoolean("molecular_center_dismantling");
-        lastKnownStructureLayout = MolecularCenterStructure.StructureLayout.fromSavedName(tag.getString(LAST_KNOWN_LAYOUT_TAG));
-        dismantleIncludesUpgrade = tag.getBoolean(DISMANTLE_UPGRADE_TAG);
-        dismantlePlan = dismantling && tag.contains(DISMANTLE_PLAN_TAG, Tag.TAG_COMPOUND)
-                ? DismantlePlan.load(tag.getCompound(DISMANTLE_PLAN_TAG)) : null;
-        controllerAnchor = readEnum(tag.getString(CONTROLLER_ANCHOR_TAG), ControllerAnchor.RIM);
-        dismantleLayout = MolecularCenterStructure.StructureLayout.fromSavedName(tag.getString(DISMANTLE_LAYOUT_TAG));
+        formed = tag.getBooleanOr("molecular_center_formed", false);
+        patternsInCrystals = tag.getBooleanOr(PATTERNS_IN_CRYSTALS_TAG, false)
+                || formed && !(tag.get(MolecularCenterPatternShards.PATTERNS_TAG) instanceof ListTag)
+                && MolecularCenterStructure.StructureLayout.CURRENT.name().equals(tag.getStringOr(LAST_KNOWN_LAYOUT_TAG, ""));
+        dismantling = tag.getBooleanOr("molecular_center_dismantling", false);
+        lastKnownStructureLayout = MolecularCenterStructure.StructureLayout.fromSavedName(tag.getStringOr(LAST_KNOWN_LAYOUT_TAG, ""));
+        dismantleIncludesUpgrade = tag.getBooleanOr(DISMANTLE_UPGRADE_TAG, false);
+        dismantlePlan = dismantling && tag.get(DISMANTLE_PLAN_TAG) instanceof CompoundTag
+                ? DismantlePlan.load(tag.getCompoundOrEmpty(DISMANTLE_PLAN_TAG)) : null;
+        controllerAnchor = readEnum(tag.getStringOr(CONTROLLER_ANCHOR_TAG, ""), ControllerAnchor.RIM);
+        dismantleLayout = MolecularCenterStructure.StructureLayout.fromSavedName(tag.getStringOr(DISMANTLE_LAYOUT_TAG, ""));
         if (dismantling) {
             workCursor = dismantlePlan == null ? 0 : dismantlePlan.completed();
             workTotal = dismantlePlan == null ? 0 : dismantlePlan.total();
@@ -465,18 +475,18 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
             workCursor = 0;
             workTotal = 0;
         }
-        workOwner = tag.hasUUID("molecular_center_work_owner") ? tag.getUUID("molecular_center_work_owner") : null;
+        workOwner = tag.read("molecular_center_work_owner", UUIDUtil.CODEC).orElse(null);
         pendingPrimaryOutputs.clear();
         pendingByproducts.clear();
         reusableBatchRefunds.clear();
         var legacyCachedPrimary = new Object2LongOpenHashMap<AEKey>();
         var legacyCachedRemainders = new Object2LongOpenHashMap<AEKey>();
-        boolean hasAutoCraftEscrow = tag.contains(AUTO_CRAFT_PRIMARY_ESCROW_TAG, Tag.TAG_LIST)
-                || tag.contains(AUTO_CRAFT_REMAINDER_ESCROW_TAG, Tag.TAG_LIST);
+        boolean hasAutoCraftEscrow = tag.get(AUTO_CRAFT_PRIMARY_ESCROW_TAG) instanceof ListTag
+                || tag.get(AUTO_CRAFT_REMAINDER_ESCROW_TAG) instanceof ListTag;
         if (hasAutoCraftEscrow) {
             readStacks(tag, AUTO_CRAFT_PRIMARY_ESCROW_TAG, pendingPrimaryOutputs, registries);
             readStacks(tag, AUTO_CRAFT_REMAINDER_ESCROW_TAG, pendingByproducts, registries);
-        } else if (tag.contains(PENDING_PRIMARY_TAG, Tag.TAG_LIST)) {
+        } else if (tag.get(PENDING_PRIMARY_TAG) instanceof ListTag) {
             readStacks(tag, PENDING_PRIMARY_TAG, pendingPrimaryOutputs, registries);
             readStacks(tag, PENDING_BYPRODUCT_TAG, pendingByproducts, registries);
         } else {
@@ -489,13 +499,13 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
         MolecularAutoCraftMath.mergeSaturated(pendingPrimaryOutputs, legacyCachedPrimary);
         MolecularAutoCraftMath.mergeSaturated(pendingByproducts, legacyCachedRemainders);
-        unfinishedPrimary = tag.contains(UNFINISHED_PRIMARY_TAG, Tag.TAG_COMPOUND)
-                ? GenericStack.readTag(registries, tag.getCompound(UNFINISHED_PRIMARY_TAG)) : null;
+        unfinishedPrimary = tag.get(UNFINISHED_PRIMARY_TAG) instanceof CompoundTag
+                ? GenericStack.readTag(TagIo.input(registries, tag.getCompoundOrEmpty(UNFINISHED_PRIMARY_TAG))) : null;
         readStacks(tag, REUSABLE_BATCH_REFUNDS_TAG, reusableBatchRefunds, registries);
         activeReusableBatch = null;
         quarantinedReusableBatchTag = null;
-        if (tag.contains(ACTIVE_REUSABLE_BATCH_TAG, Tag.TAG_COMPOUND)) {
-            var jobTag = tag.getCompound(ACTIVE_REUSABLE_BATCH_TAG);
+        if (tag.get(ACTIVE_REUSABLE_BATCH_TAG) instanceof CompoundTag) {
+            var jobTag = tag.getCompoundOrEmpty(ACTIVE_REUSABLE_BATCH_TAG);
             activeReusableBatch = MolecularReusableBatchJob.readFromTag(jobTag, registries);
             if (activeReusableBatch == null) {
                 quarantinedReusableBatchTag = jobTag.copy();
@@ -506,20 +516,20 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
         // Legacy pipeline routes are intentionally not restored. Every output now
         // returns to the controller's ME network.
-        outputReadyTick = tag.contains(OUTPUT_READY_TICK_TAG, Tag.TAG_LONG)
-                ? tag.getLong(OUTPUT_READY_TICK_TAG)
+        outputReadyTick = tag.get(OUTPUT_READY_TICK_TAG) instanceof LongTag
+                ? tag.getLongOr(OUTPUT_READY_TICK_TAG, 0L)
                 : Long.MIN_VALUE;
         // The functional slot is retired, but its real item belongs to the player. Known
         // items return via the durable output escrow; missing-mod/corrupt data stays raw.
         var legacyCoreData = tag.get(MATRIX_UPLOAD_CORE_TAG);
         retiredUploadCoreData = migrateRetiredUploadCore(legacyCoreData, registries, pendingPrimaryOutputs);
         automaticPatternUpload = tag.contains(AUTOMATIC_PATTERN_UPLOAD_TAG)
-                ? tag.getBoolean(AUTOMATIC_PATTERN_UPLOAD_TAG)
+                ? tag.getBooleanOr(AUTOMATIC_PATTERN_UPLOAD_TAG, false)
                 : legacyCoreData instanceof ListTag cores && !cores.isEmpty();
         machineEffects.load(tag);
         if (tag.contains(QUANTUM_INVENTORY_TAG)) {
             var legacyQuantum = new AppEngInternalInventory(1);
-            legacyQuantum.readFromNBT(tag, QUANTUM_INVENTORY_TAG, registries);
+            legacyQuantum.readFromNBT(TagIo.input(registries, tag), QUANTUM_INVENTORY_TAG);
             var leftover = legacyQuantum.getStackInSlot(0);
             if (!leftover.isEmpty()) {
                 var key = AEItemKey.of(leftover);
@@ -543,9 +553,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         var retained = new ListTag();
         for (var entry : cores) {
             boolean migrated = false;
-            if (entry instanceof CompoundTag item && item.getInt("Slot") == 0) {
+            if (entry instanceof CompoundTag item && item.getIntOr("Slot", 0) == 0) {
                 try {
-                    var stack = ItemStack.parseOptional(registries, item);
+                    var stack = MachineData.loadStack(registries, item);
                     var key = AEItemKey.of(stack);
                     if (key != null) {
                         outputs.put(key, Math.addExact(outputs.getLong(key), stack.getCount()));
@@ -569,10 +579,8 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
     }
 
     private static int readColor(CompoundTag tag, String key, int fallback) {
-        return tag.contains(key, Tag.TAG_INT) ? tag.getInt(key) & 0xFFFFFF : fallback;
+        return tag.get(key) instanceof IntTag ? tag.getIntOr(key, 0) & 0xFFFFFF : fallback;
     }
-
-
 
     private static <E extends Enum<E>> E readEnum(String name, E fallback) {
         if (name == null || name.isEmpty()) {
@@ -633,7 +641,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         var list = new ListTag();
         for (var entry : stacks.object2LongEntrySet()) {
             if (entry.getKey() != null && entry.getLongValue() > 0) {
-                list.add(GenericStack.writeTag(registries,
+                list.add(TagIo.writeStack(registries,
                         new GenericStack(entry.getKey(), entry.getLongValue())));
             }
         }
@@ -642,9 +650,9 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
 
     private static void readStacks(CompoundTag tag, String key, Object2LongOpenHashMap<AEKey> stacks,
             HolderLookup.Provider registries) {
-        var list = tag.getList(key, Tag.TAG_COMPOUND);
+        var list = tag.getListOrEmpty(key);
         for (var entryTag : list) {
-            var stack = GenericStack.readTag(registries, (CompoundTag) entryTag);
+            var stack = GenericStack.readTag(TagIo.input(registries, (CompoundTag) entryTag));
             if (stack != null && stack.amount() > 0) {
                 try {
                     stacks.put(stack.what(), Math.addExact(stacks.getLong(stack.what()), stack.amount()));
@@ -1114,7 +1122,6 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
         }
     }
 
-
     private void syncVisualActivity(long gameTime, boolean force) {
         boolean working = isRecentPipelineActivity();
         boolean completed = visualSuccessTick != Long.MIN_VALUE && gameTime - visualSuccessTick <= 1
@@ -1427,7 +1434,7 @@ public final class MolecularCenterBlockEntity extends PatternProviderBlockEntity
                         key, stack.getCount(), Actionable.SIMULATE, actionSource) >= stack.getCount()) {
             return true;
         }
-        for (var slot : player.getInventory().items) {
+        for (var slot : player.getInventory().getNonEquipmentItems()) {
             if (slot.isEmpty() || ItemStack.isSameItemSameComponents(slot, stack)
                     && slot.getCount() < slot.getMaxStackSize()) {
                 return true;

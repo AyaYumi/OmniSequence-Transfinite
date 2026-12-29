@@ -53,12 +53,10 @@ public final class CosmicSingularityBlock extends Block implements EntityBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!state.is(replacement.getBlock()) && level instanceof ServerLevel server) {
-            if (kind == Kind.WHITE_HOLE) WhiteHoleRegistry.unregister(server, pos);
-            MultiblockChunkLoading.release(server, pos);
-        }
-        super.onRemove(state, level, pos, replacement, moved);
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        if (kind == Kind.WHITE_HOLE) WhiteHoleRegistry.unregister(level, pos);
+        MultiblockChunkLoading.release(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 
     @Override

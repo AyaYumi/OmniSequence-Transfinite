@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.item;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
 import appeng.api.implementations.menuobjects.IMenuItem;
 import appeng.api.implementations.menuobjects.ItemMenuHost;
 import appeng.menu.MenuOpener;
@@ -8,12 +10,10 @@ import appeng.menu.locator.MenuLocators;
 import com.atir.molecularmanipulator.menu.BuildingTerminalMenu;
 import com.atir.molecularmanipulator.terminal.BuildingTerminal;
 import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +28,7 @@ public final class BuildingTerminalItem extends Item implements IMenuItem {
     public BuildingTerminalItem(Properties properties) { super(properties); }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         if (!level.isClientSide()) {
             var locator = MenuLocators.forHand(player, hand);
             if (!(player.containerMenu instanceof BuildingTerminalMenu open && open.isValidMenu()
@@ -36,7 +36,7 @@ public final class BuildingTerminalItem extends Item implements IMenuItem {
                 MenuOpener.open(BuildingTerminalMenu.TYPE, player, locator);
             }
         }
-        return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -44,7 +44,7 @@ public final class BuildingTerminalItem extends Item implements IMenuItem {
         var player = context.getPlayer();
         if (player == null) return InteractionResult.PASS;
         use(context.getLevel(), player, context.getHand());
-        return InteractionResult.sidedSuccess(context.getLevel().isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -75,9 +75,9 @@ public final class BuildingTerminalItem extends Item implements IMenuItem {
                     args = new Object[]{machine.getBlockState().getBlock().getName(), bindings.size()};
                 }
             }
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.building_terminal." + result, args), true);
+            player.sendOverlayMessage(Component.translatable("message.molecularmanipulator.building_terminal." + result, args));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -86,10 +86,10 @@ public final class BuildingTerminalItem extends Item implements IMenuItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.building_terminal.bind").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.building_terminal.open").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.building_terminal.count", BuildingTerminal.bindings(stack).size())
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.building_terminal.bind").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.building_terminal.open").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.building_terminal.count", BuildingTerminal.bindings(stack).size())
                 .withStyle(ChatFormatting.AQUA));
     }
 

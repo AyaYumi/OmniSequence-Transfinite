@@ -7,15 +7,9 @@
     "FGF"
   ],
   "key": {
-    "F": {
-      "item": "ae2:fluix_block"
-    },
-    "G": {
-      "item": "ae2:quartz_glass"
-    },
-    "P": {
-      "item": "ae2:engineering_processor"
-    }
+    "F": "ae2:fluix_block",
+    "G": "ae2:quartz_glass",
+    "P": "ae2:engineering_processor"
   },
   "result": {
     "id": "molecularmanipulator:matter_fabrication_stabilizer",

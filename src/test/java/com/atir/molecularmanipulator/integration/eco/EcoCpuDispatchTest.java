@@ -16,7 +16,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
-import cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOExecutionOptimization;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOExecutionOptimizationAdapter;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOExecutionOptimizationRegistry;
@@ -25,7 +24,7 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state.ECOStatefulBatchCalculator;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOStatefulBatchCalculator;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCapacityRequest;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCpuDispatchHost;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCpuDispatchLedger;
@@ -41,7 +40,10 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
@@ -62,7 +64,7 @@ class EcoCpuDispatchTest {
             sentinel.setAccessible(true);
             sentinel.set(appeng.core.definitions.AEItems.MISSING_CONTENT,
                     net.neoforged.neoforge.registries.DeferredItem.createItem(
-                            net.minecraft.resources.ResourceLocation.withDefaultNamespace("barrier")));
+                            net.minecraft.resources.Identifier.withDefaultNamespace("barrier")));
         } catch (ReflectiveOperationException failure) { throw new ExceptionInInitializerError(failure); }
     }
 
@@ -196,7 +198,7 @@ class EcoCpuDispatchTest {
     }
 
     @Test void calculatedOfferMustUseTheSameInputsAndReturnsAsTheOmniReservation() throws Exception {
-        var registration = ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "eco_cpu_linear_offer_test");
+        var registration = Identifier.fromNamespaceAndPath("molecularmanipulator", "eco_cpu_linear_offer_test");
         ECOExecutionOptimizationRegistry.register(registration, 1000, new ECOExecutionOptimizationAdapter() {
             public boolean supports(IPatternDetails pattern) { return pattern instanceof EcoMolecularTestPattern; }
             public ECOExecutionOptimization describe(IPatternDetails pattern) { return ECOExecutionOptimization.VERIFIED_ASSEMBLER; }
@@ -211,7 +213,7 @@ class EcoCpuDispatchTest {
                 provider.stateful = true;
                 var context = ECOBatchDispatchContext.create(pattern, pattern.first(), counter(OUTPUT, 1),
                         pattern.remainders(), level, job);
-                provider.calculator = ECOFastPathFacade.prepareStatefulCalculator(context,
+                provider.calculator = EcoMolecularFastPathAdapter.prepareStatefulCalculator(context,
                         EcoMolecularBatchModel.analyze(context).calculatorModel());
                 assertNotNull(provider.calculator);
                 var request = new OmniCapacityRequest(job, provider, pattern, pattern.first(), counter(OUTPUT, 1),
@@ -302,7 +304,7 @@ class EcoCpuDispatchTest {
     @Test void prepaidLegacyEnergyMigratesOnceAndUncertainMaterialIntentRemainsOpaque() throws Exception {
         var old = legacy(1, "12.375");
         var intent = new CompoundTag();
-        intent.putUUID("job", job);
+        intent.store("job", net.minecraft.core.UUIDUtil.CODEC, job);
         intent.putString("unknownOwnershipVector", "preserve me");
         old.put("intent", intent);
         var saved = new CompoundTag();
@@ -311,12 +313,12 @@ class EcoCpuDispatchTest {
         cpu.load(saved);
         assertTrue(cpu.ecoOmni$dispatchPaused());
         var migrated = cpu.save();
-        var shared = migrated.getCompound(OmniCpuDispatchLedger.NBT_KEY);
-        assertEquals("12.375", shared.getString("dispatchEnergy"));
-        var held = migrated.getCompound(EcoCpuDispatchJournal.NBT_KEY);
-        assertEquals(intent, held.getCompound("intent"));
+        var shared = migrated.getCompoundOrEmpty(OmniCpuDispatchLedger.NBT_KEY);
+        assertEquals("12.375", shared.getString("dispatchEnergy").orElseThrow());
+        var held = migrated.getCompoundOrEmpty(EcoCpuDispatchJournal.NBT_KEY);
+        assertEquals(intent, held.getCompoundOrEmpty("intent"));
         assertFalse(held.contains("credit"));
-        assertEquals("12.375", old.getString("credit"));
+        assertEquals("12.375", old.getString("credit").orElseThrow());
         cpu.load(migrated);
         assertEquals(migrated, cpu.save());
         cpu.load(new CompoundTag());
@@ -433,24 +435,24 @@ class EcoCpuDispatchTest {
         public OmniCpuDispatchLedger.Energy omniDispatch$dispatchEnergy() { return ledger.energy(); }
 
         void load(CompoundTag tag) throws Exception {
-            nbtHandler("readEcoDispatch").invoke(this, tag, REGISTRIES, (Operation<Void>) args -> {
-                ledger.read(tag.getCompound(OmniCpuDispatchLedger.NBT_KEY), REGISTRIES);
+            nbtHandler("readEcoDispatch").invoke(this, TagIo.input(REGISTRIES, tag), (Operation<Void>) args -> {
+                ledger.read(tag.getCompoundOrEmpty(OmniCpuDispatchLedger.NBT_KEY), REGISTRIES);
                 return null;
             });
         }
 
         CompoundTag save() throws Exception {
-            var tag = new CompoundTag();
-            nbtHandler("writeEcoDispatch").invoke(this, tag, REGISTRIES, (Operation<Void>) args -> {
-                tag.put(OmniCpuDispatchLedger.NBT_KEY, ledger.write(REGISTRIES));
+            var tag = TagIo.output(REGISTRIES);
+            nbtHandler("writeEcoDispatch").invoke(this, tag, (Operation<Void>) args -> {
+                tag.store(OmniCpuDispatchLedger.NBT_KEY, CompoundTag.CODEC, ledger.write(REGISTRIES));
                 return null;
             });
-            return tag;
+            return tag.buildResult();
         }
 
         private static Method nbtHandler(String name) throws Exception {
             var method = EcoCpuDispatchMixin.class.getDeclaredMethod("molecularmanipulator$" + name,
-                    CompoundTag.class, HolderLookup.Provider.class, Operation.class);
+                    name.startsWith("read") ? ValueInput.class : ValueOutput.class, Operation.class);
             method.setAccessible(true);
             return method;
         }

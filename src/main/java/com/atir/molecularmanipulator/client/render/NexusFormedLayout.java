@@ -132,8 +132,8 @@ public final class NexusFormedLayout {
 
     static Direction rotateAround(Direction forward, Direction axis) {
         if (forward.getAxis() == axis.getAxis()) return forward;
-        var crossed = forward.getNormal().cross(axis.getNormal());
-        return Objects.requireNonNull(Direction.fromDelta(crossed.getX(), crossed.getY(), crossed.getZ()));
+        var crossed = forward.getUnitVec3i().cross(axis.getUnitVec3i());
+        return Objects.requireNonNull(Direction.getNearest(crossed, null));
     }
 
     private static void addCorner(List<Box> boxes, EnumSet<Direction> connections, Direction side,

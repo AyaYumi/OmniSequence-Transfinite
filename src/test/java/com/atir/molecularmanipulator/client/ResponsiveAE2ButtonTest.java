@@ -3,7 +3,6 @@ package com.atir.molecularmanipulator.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import appeng.client.gui.widgets.AE2Button;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
@@ -14,19 +13,19 @@ class ResponsiveAE2ButtonTest {
     private static UiRenderRecorder scaledGraphics() {
         var graphics = new UiRenderRecorder();
         float scale = 232F / 286F;
-        graphics.pose().translate((567 - 430 * scale) / 2F, 4, 0);
-        graphics.pose().scale(scale, scale, 1);
-        graphics.pose().translate(-68, 23, 0);
+        graphics.pose().translate((567 - 430 * scale) / 2F, 4);
+        graphics.pose().scale(scale, scale);
+        graphics.pose().translate(-68, 23);
         return graphics;
     }
 
     @Test
-    void nativeLongCaptionReproducesTheOffscreenClipAndFixedButtonKeepsItVisible() {
+    void nativeLongCaptionKeepsScaledClipVisible() {
         var old = scaledGraphics();
         AE2Button.renderButtonText(old, font, Component.literal("Auto Craft"), 337, -19, 379, -1, 0, 0xFFFFFFFF);
-        assertEquals(-19, old.scissors.getFirst().getY());
+        assertEquals(7, old.scissors.getFirst().getY());
         var graphics = scaledGraphics();
-        var before = new Matrix4f(graphics.pose().last().pose());
+        var before = new Matrix4f(UiRenderRecorder.matrix(graphics));
         ResponsiveAE2Button.renderButtonText(graphics, font, Component.literal("Auto Craft"),
                 337, -19, 379, -1, 0, 0xFFFFFFFF);
         assertEquals(1, graphics.text.size());
@@ -34,10 +33,10 @@ class ResponsiveAE2ButtonTest {
         var clip = graphics.scissors.getFirst();
         assertEquals(327, clip.getX());
         assertEquals(7, clip.getY());
-        assertEquals(35, clip.getWidth());
-        assertEquals(15, clip.getHeight());
+        assertEquals(34, clip.getWidth());
+        assertEquals(14, clip.getHeight());
         assertEquals(0, graphics.clipDepth);
-        assertEquals(before, graphics.pose().last().pose());
+        assertEquals(before, UiRenderRecorder.matrix(graphics));
     }
 
     @Test
@@ -57,25 +56,23 @@ class ResponsiveAE2ButtonTest {
     }
 
     @Test
-    void ldlibScissorsAlreadyFollowThePoseAndMustNotBeTransformedTwice() {
+    void nativeScissorsFollowThePoseOnce() {
         var graphics = scaledGraphics();
-        var context = new GUIContext();
-        context.graphics = graphics;
-        context.enableScissor(337, -19, 42, 18);
+        graphics.enableScissor(337, -19, 379, -1);
         var clip = graphics.scissors.getFirst();
         assertEquals(327, clip.getX());
         assertEquals(7, clip.getY());
-        assertEquals(35, clip.getWidth());
-        assertEquals(15, clip.getHeight());
-        context.disableScissor();
+        assertEquals(34, clip.getWidth());
+        assertEquals(14, clip.getHeight());
+        graphics.disableScissor();
         assertEquals(0, graphics.clipDepth);
     }
 
     @Test
-    void ldlibRawMouseIsInvertedOnceIntoMachineCoordinates() {
+    void rawMouseIsInvertedOnceIntoMachineCoordinates() {
         var graphics = scaledGraphics();
-        var context = GUIContext.of(null, graphics, 327, 12, 0);
-        assertEquals(336.625F, context.localMouseX, 0.1F);
-        assertEquals(-13.138F, context.localMouseY, 0.1F);
+        var local = new org.joml.Matrix3x2f(graphics.pose()).invert().transformPosition(327, 12, new org.joml.Vector2f());
+        assertEquals(336.625F, local.x, 0.1F);
+        assertEquals(-13.138F, local.y, 0.1F);
     }
 }

@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -226,9 +226,9 @@ class StarComputationUpgradesTest {
         // Equal-but-distinct grids must not be confused with real IGrid identity (e.g. a shared-storage facade).
         Object grid = new String("grid"); Object otherGrid = new String("grid");
         var a = new Object(); var b = new Object();
-        var furnace = ResourceLocation.parse("minecraft:furnace");
-        var blast = ResourceLocation.parse("minecraft:blast_furnace");
-        var tag = ResourceLocation.parse("c:controllers");
+        var furnace = Identifier.parse("minecraft:furnace");
+        var blast = Identifier.parse("minecraft:blast_furnace");
+        var tag = Identifier.parse("c:controllers");
         var machines = List.of(
                 machine(a, grid, true, true, true, true, furnace, tag),
                 machine(a, grid, true, true, true, true, furnace, tag), // Two exposed nodes, one real owner.
@@ -251,13 +251,13 @@ class StarComputationUpgradesTest {
     void ruleQueriesTrackSameManagerSameIdsAndInPlaceReloadsConflictsDeletionAndManagerReplacement() {
         var manager = new ReloadableRecipes();
         var first = recipe(4, 1024);
-        var id = ResourceLocation.parse("kubejs:level4");
-        manager.replaceRecipes(List.of(new RecipeHolder<>(id, first)));
+        var id = Identifier.parse("kubejs:level4");
+        manager.replaceRecipes(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id), first)));
         assertEquals(new StarComputationUpgrades.Rule(id, first), StarComputationUpgrades.rule(manager, 4));
         var replacement = recipe(4, 8192);
-        manager.replaceRecipes(List.of(new RecipeHolder<>(id, replacement)));
+        manager.replaceRecipes(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id), replacement)));
         assertSame(replacement, StarComputationUpgrades.rule(manager, 4).recipe());
-        manager.holders.add(new RecipeHolder<>(ResourceLocation.parse("other:level4"), first));
+        manager.holders.add(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("other:level4")), first));
         assertNull(StarComputationUpgrades.rule(manager, 4), "Conflicts fail closed, not first/last/random wins");
         manager.holders.removeLast();
         assertSame(replacement, StarComputationUpgrades.rule(manager, 4).recipe());
@@ -271,17 +271,17 @@ class StarComputationUpgradesTest {
     @Test
     void ruleQueriesReuseTheSameRecipeSnapshotUntilReloadGenerationOrSourceChanges() {
         var manager = new ReloadableRecipes();
-        var id = ResourceLocation.parse("kubejs:level4");
-        manager.replaceRecipes(List.of(new RecipeHolder<>(id, recipe(4, 1024))));
+        var id = Identifier.parse("kubejs:level4");
+        manager.replaceRecipes(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id), recipe(4, 1024))));
         var first = StarComputationUpgrades.rule(manager, 4);
         assertSame(first, StarComputationUpgrades.rule(manager, 4));
         StarComputationUpgrades.catalog(manager, rule -> new StarComputationUpgrades.Evaluation(true, List.of()));
         assertEquals(1, manager.holders.scans, "Rule and catalog lookups share a single traversal");
-        manager.holders.set(0, new RecipeHolder<>(id, recipe(4, 4096)));
+        manager.holders.set(0, new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id), recipe(4, 4096)));
         PatternRecipeReloads.onDatapackSync(new OnDatapackSyncEvent(null, null));
         assertEquals(4096, StarComputationUpgrades.rule(manager, 4).recipe().energy());
         assertEquals(2, manager.holders.scans);
-        manager.replaceRecipes(List.of(new RecipeHolder<>(id, recipe(4, 2048))));
+        manager.replaceRecipes(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id), recipe(4, 2048))));
         assertEquals(2048, StarComputationUpgrades.rule(manager, 4).recipe().energy());
         assertEquals(1, manager.holders.scans);
     }
@@ -293,7 +293,7 @@ class StarComputationUpgradesTest {
                 leaf("machines", "all", 1, true, new Target("minecraft:furnace", 1, "")),
                 leaf("research", "all", 1, true, new Target("kubejs:study", 1, "")));
         for (int level = 4; level <= 9; level++) {
-            manager.holders.add(new RecipeHolder<>(ResourceLocation.parse("kubejs:level" + level),
+            manager.holders.add(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("kubejs:level" + level)),
                     new StarComputationUpgradeRecipe(level, 1024, 256, conditions)));
         }
         var level = StarResearchTestLevel.create(manager, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
@@ -318,7 +318,7 @@ class StarComputationUpgradesTest {
             var catalog = StarComputationUpgrades.catalog(core, null,
                     target -> new StarOrreryAutoAssembly.Plan(List.of(), null), () -> {
                         definitions.incrementAndGet();
-                        return Map.of(ResourceLocation.parse("kubejs:study"), "Study");
+                        return Map.of(Identifier.parse("kubejs:study"), "Study");
                     });
             for (int target = 4; target <= 9; target++) assertTrue(catalog.entry(target).configured());
             assertEquals(round, scans.get(), "Each new catalog must visit the grid exactly once");
@@ -331,7 +331,7 @@ class StarComputationUpgradesTest {
         var invalid = leaf("nodes", "typo", 1, true, new Target("foundation", 1, ""));
         assertFalse(StarComputationUpgrades.evaluate(invalid, ignored -> { fail("Must validate first"); return null; }).passed());
         var manager = new ReloadableRecipes();
-        manager.replaceRecipes(List.of(new RecipeHolder<>(ResourceLocation.parse("kubejs:bad"),
+        manager.replaceRecipes(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("kubejs:bad")),
                 new StarComputationUpgradeRecipe(4, 0, 0, invalid))));
         assertNull(StarComputationUpgrades.rule(manager, 4));
     }
@@ -355,7 +355,7 @@ class StarComputationUpgradesTest {
     }
 
     private static MachineSnapshot machine(Object owner, Object grid, boolean loaded, boolean active,
-                                            boolean primary, boolean formed, ResourceLocation block, ResourceLocation tag) {
+                                            boolean primary, boolean formed, Identifier block, Identifier tag) {
         return new MachineSnapshot(owner, grid, loaded, active, primary, formed, block, Set.of(tag));
     }
 
@@ -369,7 +369,7 @@ class StarComputationUpgradesTest {
         CountingRecipes holders = new CountingRecipes();
         ReloadableRecipes() { super(RegistryAccess.EMPTY); }
         @Override public Collection<RecipeHolder<?>> getRecipes() { return holders; }
-        @Override public void replaceRecipes(Iterable<RecipeHolder<?>> recipes) {
+        public void replaceRecipes(Iterable<RecipeHolder<?>> recipes) {
             holders = new CountingRecipes();
             recipes.forEach(holders::add);
         }

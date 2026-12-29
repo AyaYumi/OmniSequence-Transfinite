@@ -1,9 +1,9 @@
 package com.atir.molecularmanipulator.mixin;
 
 import com.atir.molecularmanipulator.world.LanternInventoryLock;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
-import net.minecraft.network.protocol.game.ServerboundPickItemPacket;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
@@ -49,9 +49,8 @@ public abstract class LanternServerInventoryMixin {
         // SWAP_ITEM_WITH_OFFHAND deliberately proceeds through vanilla's F handling.
     }
 
-    @Inject(method = "handlePickItem", at = @At(value = "INVOKE",
-            target = LANTERN_THREAD_CHECK, shift = At.Shift.AFTER), cancellable = true)
-    private void lantern$pick(ServerboundPickItemPacket packet, CallbackInfo ci) {
+    @Inject(method = "tryPickItem", at = @At("HEAD"), cancellable = true)
+    private void lantern$pick(ItemStack stack, CallbackInfo ci) {
         if (LanternInventoryLock.locksMainHand(player)) {
             lantern$reject();
             ci.cancel();
@@ -61,9 +60,9 @@ public abstract class LanternServerInventoryMixin {
     @Inject(method = "handleContainerClick", at = @At(value = "INVOKE",
             target = LANTERN_THREAD_CHECK, shift = At.Shift.AFTER), cancellable = true)
     private void lantern$click(ServerboundContainerClickPacket packet, CallbackInfo ci) {
-        if (player.containerMenu.containerId == packet.getContainerId()
+        if (player.containerMenu.containerId == packet.containerId()
                 && LanternInventoryLock.blocksClick(player, player.containerMenu,
-                        packet.getSlotNum(), packet.getButtonNum(), packet.getClickType())) {
+                        packet.slotNum(), packet.buttonNum(), packet.containerInput())) {
             // Reject before vanilla accepts the client's predicted slots and cursor.
             lantern$reject();
             ci.cancel();
@@ -87,6 +86,6 @@ public abstract class LanternServerInventoryMixin {
         if (player.containerMenu != player.inventoryMenu) {
             player.inventoryMenu.sendAllDataToRemote();
         }
-        player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+        player.connection.send(new ClientboundSetHeldSlotPacket(player.getInventory().getSelectedSlot()));
     }
 }

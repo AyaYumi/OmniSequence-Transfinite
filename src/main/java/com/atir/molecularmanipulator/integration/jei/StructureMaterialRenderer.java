@@ -2,7 +2,7 @@ package com.atir.molecularmanipulator.integration.jei;
 
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -14,19 +14,19 @@ import java.util.List;
 final class StructureMaterialRenderer implements IIngredientRenderer<ItemStack>, SelfDecoratedJeiRenderer {
     static final StructureMaterialRenderer INSTANCE = new StructureMaterialRenderer();
 
-    @Override public void render(GuiGraphics graphics, ItemStack stack) {
-        graphics.renderItem(stack, 0, 0);
+    @Override public void render(GuiGraphicsExtractor graphics, ItemStack stack) {
+        graphics.item(stack, 0, 0);
         if (stack.getCount() <= 1) return;
         var font = Minecraft.getInstance().font;
         String count = Integer.toString(stack.getCount());
         float scale = Math.min(1, 22.0F / font.width(count));
         var pose = graphics.pose();
-        pose.pushPose();
-        pose.translate(16, 9, 200);
-        pose.scale(scale, scale, 1);
+        pose.pushMatrix();
+        pose.translate(16, 9);
+        pose.scale(scale, scale);
         int width = font.width(count);
-        graphics.drawString(font, count, -width, 0, 0xFFFFFFFF, false);
-        pose.popPose();
+        graphics.text(font, count, -width, 0, 0xFFFFFFFF, false);
+        pose.popMatrix();
     }
 
     @Override public List<Component> getTooltip(ItemStack stack, TooltipFlag flag) {

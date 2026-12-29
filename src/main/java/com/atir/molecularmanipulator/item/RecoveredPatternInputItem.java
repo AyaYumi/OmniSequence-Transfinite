@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.item;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
 import appeng.api.AECapabilities;
 import appeng.api.config.Actionable;
 import appeng.api.ids.AEComponents;
@@ -56,11 +58,11 @@ public final class RecoveredPatternInputItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack parcel, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack parcel, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         var input = parcel.get(AEComponents.WRAPPED_STACK);
         if (input == null) return;
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.recovered_pattern_input.contents",
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.recovered_pattern_input.contents",
                 input.what().getDisplayName(), input.what().formatAmount(input.amount(), AmountFormat.FULL)));
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.recovered_pattern_input.use"));
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.recovered_pattern_input.use"));
     }
 }

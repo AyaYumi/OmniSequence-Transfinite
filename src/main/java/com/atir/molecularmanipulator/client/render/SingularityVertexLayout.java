@@ -14,7 +14,7 @@ final class SingularityVertexLayout {
             .add("UV1", VertexFormatElement.UV1).add("UV2", VertexFormatElement.UV2).build();
     private static final SingularityVertexLayout COLOR_MATERIAL = new SingularityVertexLayout(COLOR_MATERIAL_FORMAT, false);
     private static final SingularityVertexLayout COLOR = new SingularityVertexLayout(DefaultVertexFormat.POSITION_COLOR, false);
-    private static final SingularityVertexLayout VANILLA = new SingularityVertexLayout(DefaultVertexFormat.NEW_ENTITY, false);
+    private static final SingularityVertexLayout VANILLA = new SingularityVertexLayout(DefaultVertexFormat.ENTITY, false);
     final VertexFormat format;
     final int stride, position, color, uv, overlay, light, normal, entities, midUv, tangent;
 
@@ -35,7 +35,7 @@ final class SingularityVertexLayout {
     static SingularityVertexLayout of(VertexFormat format) {
         if (format == COLOR_MATERIAL_FORMAT) return COLOR_MATERIAL;
         if (format == DefaultVertexFormat.POSITION_COLOR) return COLOR;
-        if (format == DefaultVertexFormat.NEW_ENTITY) return VANILLA;
+        if (format == DefaultVertexFormat.ENTITY) return VANILLA;
         var iris = IrisHolder.STATE;
         return iris != null && format == iris.format ? iris.layout : null;
     }

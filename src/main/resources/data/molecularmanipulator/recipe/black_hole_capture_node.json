@@ -2,27 +2,19 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:molecular_center_core"
-      },
+      "ingredient": "molecularmanipulator:molecular_center_core",
       "count": 100
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:computation_data_entangler"
-      },
+      "ingredient": "molecularmanipulator:computation_data_entangler",
       "count": 100
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 6400
     },
     {
-      "ingredient": {
-        "item": "ae2:engineering_processor"
-      },
+      "ingredient": "ae2:engineering_processor",
       "count": 800
     }
   ],

@@ -2,8 +2,10 @@
 
 整合包作者可通过 `molecularmanipulator:star_orrery_upgrade` 配方声明，自定义**星算引擎（九环天体仪）L4–L9** 的认证条件、校准能量与自动搭建行为。结构搭建与日常使用见[中文 README](../README.zh-CN.md)或游戏内 **G** 指南。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.4`**，**Minecraft `1.21.1` / NeoForge / Java 21**，模组 ID 为 `molecularmanipulator`。
+当前对应 **OmniSequence: Transfinite `26.1.0.0`**，**Minecraft `26.1.2` / NeoForge / Java 25**，模组 ID 为 `molecularmanipulator`。
 [English](star-orrery-upgrades.md) · [API 索引](README.zh-CN.md) · [构筑井与研究 API](matter-research-api.zh-CN.md)
+
+Minecraft 26.1.2 的数据包格式为 `101.1`。下文 KubeJS 示例用于说明 JSON 声明结构，脚本联动尚未在此平台验证。
 
 ---
 
@@ -64,7 +66,7 @@
    - `same_machine: true`：必须存在**同一座井**满足本叶子的全部 `targets` 与 `match`。
    - `same_machine: false`：逐目标取所有合格井中的**最大值**（绝不跨井相加）。
 4. **`nodes`：** 兼容旧五位掩码检查，仅接受短 ID `foundation`、`material`、`quantum`、`terminal`、`transfinite`。仅读取 `core.getUnlockMask()`（本机绑定团队的永久解锁记录，不借用同网他队引擎，不取 GUI 观看者团队）。
-5. **`ftb_quests`：** 基于反射的只读桥接，验证目标版本为 **FTB Quests `v2101.1.38`**。目标 `id` 须为 1–16 位十六进制字符串（可带 `0x`/`0X` 前缀），对应正 64 位有符号整数 `1..7FFFFFFFFFFFFFFF`（禁止传 JS 数字）。始终按 `core.getBoundTeam()` 查询 `ServerQuestFile.INSTANCE`、`getBase(long)`、`getNullableTeamData(UUID)`、`TeamData.isCompleted(QuestObject)`（Quest）及 `getProgress(Task) >= getMaxProgress()`（Task，要求 `max > 0`；父 Quest 完成不代替 Task 完成）。绝不触发完成、扣物品或创建缺失团队数据；FTB Quests 缺失、团队数据未就绪或 ID 无效时一律判定未通过。
+5. **`ftb_quests`：** 基于反射的只读桥接，已核对 **FTB Quests `26.1.2.1`、`26.1.2.10`** 的 API。目标 `id` 须为 1–16 位十六进制字符串（可带 `0x`/`0X` 前缀），对应正 64 位有符号整数 `1..7FFFFFFFFFFFFFFF`（禁止传 JS 数字）。始终按 `core.getBoundTeam()` 查询 `ServerQuestFile.exists()`、`ServerQuestFile.getInstance()`、`getBase(long)`、`getNullableTeamData(UUID)`、`TeamData.isCompleted(QuestObject)`（Quest）及 `getProgress(Task) >= getMaxProgress()`（Task，要求 `max > 0`；父 Quest 完成不代替 Task 完成）。绝不触发完成、扣物品或创建缺失团队数据；FTB Quests 缺失、团队数据未就绪或 ID 无效时一律判定未通过。
 
 ---
 
@@ -72,7 +74,7 @@
 
 ### 数据包覆盖
 
-高优先级数据包使用**完全相同的配方 ID**（如 `data/molecularmanipulator/recipe/star_orrery_upgrade/l4.json`，MC 1.21.1 使用 `pack_format: 48` 与单数目录 `recipe/`）即可覆盖内置规则。若另起不同 ID 定义同一等级却未删原声明，会触发同级冲突报错而阻塞升级。
+高优先级数据包使用**完全相同的配方 ID**（如 `data/molecularmanipulator/recipe/star_orrery_upgrade/l4.json`，MC 26.1.2 使用数据包格式 `101.1`，在 `pack.mcmeta` 中将 `pack.min_format` 和 `pack.max_format` 均设为 `[101, 1]`，仍使用单数目录 `recipe/`）即可覆盖内置规则。若另起不同 ID 定义同一等级却未删原声明，会触发同级冲突报错而阻塞升级。
 
 ### KubeJS 示例：替换 L7 为嵌套组合条件
 

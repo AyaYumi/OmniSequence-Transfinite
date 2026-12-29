@@ -67,7 +67,7 @@ class StarOrreryPedestalMotionTest {
     void dialAndItsGlowShareOneLocalPoseWhileTheOldSolidPedestalIsNotDrawn() throws Exception {
         var root = Path.of("src/main/java/com/atir/molecularmanipulator/client");
         String renderer = Files.readString(root.resolve("render/StarOrreryRenderer.java"));
-        String events = Files.readString(root.resolve("ClientEvents.java"));
+        String events = Files.readString(root.resolve("render/EffectModels.java"));
         int start = renderer.indexOf("poses.translate(0, StarOrreryPedestalMotion.DIAL_Y, 0)");
         int end = renderer.indexOf("poses.popPose()", start);
         assertTrue(start >= 0 && end > start);

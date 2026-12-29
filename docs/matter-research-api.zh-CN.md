@@ -2,7 +2,7 @@
 
 整合包作者与模组开发者可通过标准数据包、KubeJS `ServerEvents.recipes` 或 Java API 为**物质构筑井**添加加工配方、多轮研究树以及整机配方导入。搭建与日常操作见[中文 README](../README.zh-CN.md)或在控制器按 **G**。
 
-当前对应 **OmniSequence: Transfinite `21.3.1.4`**，**Minecraft `1.21.1` / NeoForge / Java 21**，AE2 **`19.2.18`**，AppliedEnhancements **`1.2.0`**。模组 ID：`molecularmanipulator`。
+当前对应 **OmniSequence: Transfinite `26.1.0.0`**，**Minecraft `26.1.2` / NeoForge / Java 25**，AE2 **`26.1.15-beta`**，AppliedEnhancements **`1.2.3-mc26.1.2`**。模组 ID：`molecularmanipulator`。
 [English](matter-research-api.md) · [API 索引](README.zh-CN.md) · [万物演算供应器 API](omni-provider-api.zh-CN.md)
 
 | 配方类型 | 作用 |
@@ -11,7 +11,9 @@
 | `molecularmanipulator:matter_research` | 解锁配方并缩短加工耗时的单井研究分支 |
 | `molecularmanipulator:matter_machine_import` | 声明整台外部机器的配方导入、字段映射与研究生成 |
 
-三者均位于 `data/<namespace>/recipe/`（1.21.1 单数目录）。研究进度**按每座构筑井控制器独立保存**，不属于玩家也不属于全网。
+三者均位于 `data/<namespace>/recipe/`（26.1.2 单数目录）。研究进度**按每座构筑井控制器独立保存**，不属于玩家也不属于全网。
+
+Minecraft 26.1.2 的数据包格式为 `101.1`。下文 KubeJS 示例用于说明 JSON 声明结构，脚本联动尚未在此平台验证。
 
 ---
 
@@ -27,7 +29,7 @@ ServerEvents.recipes(event => {
     stage: 3,
     sort_order: 100,
     prerequisites: ['molecularmanipulator:research/ae_foundation'],
-    ingredients: [{ ingredient: { item: 'ae2:fluix_crystal' }, count: '32' }],
+    ingredients: [{ ingredient: 'ae2:fluix_crystal', count: '32' }],
     duration: 1200,
     ae_per_tick: 128,
     unlocks: ['kubejs:stone_processing'],
@@ -36,8 +38,8 @@ ServerEvents.recipes(event => {
       { material_multiplier: '3', speed_multiplier: '2' },
       {
         ingredients: [
-          { ingredient: { item: 'ae2:fluix_crystal' }, count: '512' },
-          { ingredient: { item: 'minecraft:diamond' }, count: '64' }
+          { ingredient: 'ae2:fluix_crystal', count: '512' },
+          { ingredient: 'minecraft:diamond', count: '64' }
         ],
         processing_ticks: 1
       }
@@ -46,7 +48,7 @@ ServerEvents.recipes(event => {
 
   event.custom({
     type: 'molecularmanipulator:matter_fabrication',
-    ingredients: [{ ingredient: { item: 'minecraft:cobblestone' }, count: 1 }],
+    ingredients: [{ ingredient: 'minecraft:cobblestone', count: 1 }],
     results: [{ id: 'minecraft:stone', count: 1 }],
     processing_time: 200,
     ae_per_tick: 64,
@@ -67,7 +69,7 @@ ServerEvents.recipes(event => {
   "prerequisite_levels": {
     "molecularmanipulator:research/omni_computation": "max"
   },
-  "ingredients": [{ "ingredient": { "item": "ae2:fluix_crystal" }, "count": "64" }],
+  "ingredients": [{ "ingredient": "ae2:fluix_crystal", "count": "64" }],
   "duration": 2400,
   "ae_per_tick": 512,
   "stage": 3,
@@ -165,7 +167,7 @@ ServerEvents.recipes(event => {
       stage: 4,
       sort_order: 1100,
       prerequisites: ['molecularmanipulator:research/ae_foundation'],
-      ingredients: [{ ingredient: { item: 'minecraft:furnace' }, count: '1' }],
+      ingredients: [{ ingredient: 'minecraft:furnace', count: '1' }],
       duration: 600,
       ae_per_tick: 512
     }
@@ -176,12 +178,13 @@ ServerEvents.recipes(event => {
 - **强制双Ⅲ阶门槛（`MachineResearchGate`）：** 所有内置及自定义整机导入研究均自动追加 **`sequence_array >= 3`**、**`omni_computation >= 3`** 与 **`stage >= 4`**，且在研究启动与配方执行时均重查（旧记录、管理命令或自定义前置均无法降低该门槛）。
 - 生成 ID：研究为 `molecularmanipulator:research/machine/<namespace>/<path>`，导入配方位于 `molecularmanipulator:fabrication/import/machine/<namespace>/<path>/`。请保持声明 ID 稳定。
 - **字段映射（`inputs` / `outputs`）：** 针对源配方经其序列化器**重新编码后的 JSON** 使用 JSON Pointer（`/path/0`，空字符串代表根；`~1`=`/`、`~0`=`~`），支持 `items`、`fluids`、`resources` 及 `ae_keys`（`{ key_type, amount_path, amount_default, fields, field_paths }`，不可覆写 `#t`/`#`）。
-- **12 项内置整机导入**（`MatterRecipeBridge.MACHINES`，可按序列化器被自定义声明覆盖）：
+- `inputs.fluids` 可指向 `{ "ingredient": "#minecraft:water", "amount": 200 }`；多选流体标签固定解析为一种匹配流体，优先源流体。无法解析时跳过整条配方。`outputs.fluids` 仍需具体流体栈。
+- **12 项内置整机导入声明**（AE2LT、AE2CS 尚未在 26.1.2 验证；`MatterRecipeBridge.MACHINES`，可按序列化器被自定义声明覆盖）：
   - `neoecoae`：`integrated_working_station`
   - `ae2lt`：`crystal_catalyzer`、`lightning_assembly_chamber`、`lightning_simulation_room`、`overload_processing_factory`、`firmament_conversion_core`
   - `ae2cs`：`crystal_aggregator`、`circuit_etcher`、`crystal_pulverizer`
   - `extendedae`：`crystal_assembler`、`circuit_cutter`
-  - `advanced_ae`：`reaction_chamber`
+  - `advanced_ae`：`reaction_chamber`（序列化器为 `advanced_ae:react`）
 
 ---
 
@@ -262,4 +265,4 @@ int processed = MatterResearchApi.unlockAll(controller);
 
 - `canUseRecipe` / `isRecipeUnlocked` 同时校验井内研究、全局 `RecipeLocks`（含 `sourceRecipeId`）及 `MachineResearchGate`。
 - `productionProfile` 仅计算 `(parallel, ticks)` 上限，不校验配方锁也不预留原料。
-- `MatterResearchRecipe#withPrerequisiteLevels(Map<ResourceLocation, Integer>)` 返回替换前置等级映射后的新记录（Java 中 `0` 对应 JSON `"max"`）。
+- `MatterResearchRecipe#withPrerequisiteLevels(Map<Identifier, Integer>)` 返回替换前置等级映射后的新记录（Java 中 `0` 对应 JSON `"max"`）。

@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import com.atir.molecularmanipulator.block.WarpPadGeometry;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.atir.molecularmanipulator.registry.WarpContent;
@@ -19,7 +21,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -95,54 +96,54 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
         if (canonical == null) return InteractionResult.PASS;
         int key = WarpPadGeometry.keyAt(canonical);
         if (key >= 0) {
-            if (level == null || level.isClientSide()) return InteractionResult.sidedSuccess(true);
+            if (level == null || level.isClientSide()) return InteractionResult.SUCCESS;
             cancelActiveCharge();
             glyphs[key] = Math.floorMod(glyphs[key] + (player.isShiftKeyDown() ? -1 : 1), GLYPH_COUNT);
             sync();
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.end_warp.glyph", key + 1, glyphs[key] + 1), true);
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.molecularmanipulator.end_warp.glyph", key + 1, glyphs[key] + 1));
             level.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, .55F,
                     .8F + glyphs[key] * .09F);
-            return InteractionResult.sidedSuccess(false);
+            return InteractionResult.SUCCESS;
         }
         if (WarpPadGeometry.pearlAt(canonical)) {
-            if (level == null || level.isClientSide()) return InteractionResult.sidedSuccess(true);
+            if (level == null || level.isClientSide()) return InteractionResult.SUCCESS;
             if (!pearl) return InteractionResult.PASS;
             cancelActiveCharge();
             pearl = false;
             givePearl(player);
             sync();
             level.playSound(null, worldPosition, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, .7F, 1.2F);
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.end_warp.pearl_removed"), true);
-            return InteractionResult.sidedSuccess(false);
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.molecularmanipulator.end_warp.pearl_removed"));
+            return InteractionResult.SUCCESS;
         }
         if (WarpPadGeometry.activationAt(canonical)) {
-            if (level == null || level.isClientSide()) return InteractionResult.sidedSuccess(true);
+            if (level == null || level.isClientSide()) return InteractionResult.SUCCESS;
             confirm(player);
-            return InteractionResult.sidedSuccess(false);
+            return InteractionResult.SUCCESS;
         }
         return InteractionResult.PASS;
     }
 
-    public ItemInteractionResult usePearl(Player player, InteractionHand hand, Vec3 worldHit) {
+    public InteractionResult usePearl(Player player, InteractionHand hand, Vec3 worldHit) {
         var canonical = canonicalHit(worldHit);
         if (canonical == null || !WarpPadGeometry.pearlAt(canonical)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
-        if (level == null || level.isClientSide()) return ItemInteractionResult.sidedSuccess(true);
+        if (level == null || level.isClientSide()) return InteractionResult.SUCCESS;
         if (pearl) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                    "message.molecularmanipulator.end_warp.pearl_present"), true);
-            return ItemInteractionResult.sidedSuccess(false);
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.molecularmanipulator.end_warp.pearl_present"));
+            return InteractionResult.SUCCESS;
         }
         pearl = true;
         if (!player.getAbilities().instabuild) player.getItemInHand(hand).shrink(1);
         sync();
         level.playSound(null, worldPosition, SoundEvents.END_PORTAL_FRAME_FILL, SoundSource.BLOCKS, .8F, 1.0F);
-        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                "message.molecularmanipulator.end_warp.pearl_inserted"), true);
-        return ItemInteractionResult.sidedSuccess(false);
+        player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                "message.molecularmanipulator.end_warp.pearl_inserted"));
+        return InteractionResult.SUCCESS;
     }
 
     private Vec3 canonicalHit(Vec3 worldHit) {
@@ -203,7 +204,7 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
             return;
         }
         var player = server.getServer().getPlayerList().getPlayer(pad.chargingPlayer);
-        if (player == null || player.serverLevel() != server || pad.activationProblem(player, server) != null) {
+        if (player == null || player.level() != server || pad.activationProblem(player, server) != null) {
             pad.cancelCharge(player, true);
             return;
         }
@@ -238,7 +239,7 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
             player.stopRiding();
             var point = arrival.position();
             player.teleportTo(server, point.x, point.y, point.z,
-                    java.util.Set.of(), player.getYRot(), player.getXRot());
+                    java.util.Set.of(), player.getYRot(), player.getXRot(), true);
             player.setDeltaMovement(Vec3.ZERO);
             player.resetFallDistance();
             player.hurtMarked = true;
@@ -282,6 +283,13 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
     }
 
     @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (pearl && level != null) net.minecraft.world.level.block.Block.popResource(level, pos,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_PEARL));
+        super.preRemoveSideEffects(pos, state);
+    }
+
+    @Override
     public void setRemoved() {
         if (chargingPlayer != null && level instanceof ServerLevel server) {
             var player = server.getServer().getPlayerList().getPlayer(chargingPlayer);
@@ -295,8 +303,8 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
     }
 
     private static void message(Player player, String key) {
-        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                "message.molecularmanipulator.end_warp." + key), true);
+        player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                "message.molecularmanipulator.end_warp." + key));
     }
 
     private void givePearl(Player player) {
@@ -310,8 +318,8 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput tag) {
+        super.saveAdditional(tag);
         tag.putBoolean(RETURN_TAG, returning);
         tag.putBoolean(PEARL_TAG, pearl);
         tag.putBoolean("CoordinatesInitialized", coordinatesInitialized);
@@ -319,17 +327,17 @@ public final class EndWarpPadBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+    protected void loadAdditional(ValueInput tag) {
         // A live /data reload must also release the traveller's screen transition.
         cancelActiveCharge();
-        super.loadAdditional(tag, registries);
-        returning = tag.getBoolean(RETURN_TAG);
-        pearl = tag.getBoolean(PEARL_TAG);
-        coordinatesInitialized = tag.getBoolean("CoordinatesInitialized");
-        for (int i = 0; i < glyphs.length; i++) glyphs[i] = Math.floorMod(tag.getInt(GLYPH_TAGS[i]), GLYPH_COUNT);
+        super.loadAdditional(tag);
+        returning = tag.getBooleanOr(RETURN_TAG, false);
+        pearl = tag.getBooleanOr(PEARL_TAG, false);
+        coordinatesInitialized = tag.getBooleanOr("CoordinatesInitialized", false);
+        for (int i = 0; i < glyphs.length; i++) glyphs[i] = Math.floorMod(tag.getIntOr(GLYPH_TAGS[i], 0), GLYPH_COUNT);
         chargingPlayer = null;
-        animationPhase = tag.getInt("AnimationPhase");
-        animationStartedAt = level != null && level.isClientSide() ? level.getGameTime() : tag.getLong("AnimationStartedAt");
+        animationPhase = tag.getIntOr("AnimationPhase", 0);
+        animationStartedAt = level != null && level.isClientSide() ? level.getGameTime() : tag.getLongOr("AnimationStartedAt", 0L);
     }
 
     @Override

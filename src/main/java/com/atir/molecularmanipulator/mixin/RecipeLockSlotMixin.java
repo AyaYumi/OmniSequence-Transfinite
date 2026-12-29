@@ -19,7 +19,7 @@ public abstract class RecipeLockSlotMixin {
 
     @WrapMethod(method = "mayPickup")
     private boolean recipeLock$checkStoredRecipe(Player player, Operation<Boolean> original) {
-        if (!player.level().isClientSide && RecipeLocks.hasRules(player.level())
+        if (!player.level().isClientSide() && RecipeLocks.hasRules(player.level())
                 && this.container instanceof ResultContainer result) {
             RecipeHolder<?> recipe = result.getRecipeUsed();
             if (recipe != null && !RecipeLocks.allowedForPlayer(player, recipe)) {

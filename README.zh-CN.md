@@ -2,7 +2,7 @@
 
 [English](README.md) · [配置参考](docs/README.zh-CN.md#配置参考) · [API 与作者文档](docs/README.zh-CN.md) · [本地编译依赖](libs/README.md)
 
-**万象构序：超限**（模组 ID：`molecularmanipulator`，版本 **21.3.1.4**）是一款面向 **Minecraft 1.21.1 / NeoForge（Java 21）** 的 **Applied Energistics 2** 与 **ExtendedAE** 后期大型自动化附属模组。它提供研究驱动的物质构筑井、大容量构序自动合成设备、支持虚拟多单与按容量合批派发的演算合成 CPU、同网加速的九环星算天体仪、跨维度无线 ME 枢纽、整机空间折叠搬迁，以及视界奇点天枢的资源采集与物质复制体系。
+**万象构序：超限**（模组 ID：`molecularmanipulator`，版本 **26.1.0.0**）是一款面向 **Minecraft 26.1.2 / NeoForge（Java 25）** 的 **Applied Energistics 2** 与 **ExtendedAE** 后期大型自动化附属模组。它提供研究驱动的物质构筑井、大容量构序自动合成设备、支持虚拟多单与按容量合批派发的演算合成 CPU、同网加速的九环星算天体仪、跨维度无线 ME 枢纽、整机空间折叠搬迁，以及视界奇点天枢的资源采集与物质复制体系。
 
 在背包或 JEI 中将鼠标移到任意本模组物品／方块上按 **G**（AE2 GuideME 默认键位），即可打开内置双语指南。
 
@@ -10,34 +10,31 @@
 
 ## 安装与兼容环境
 
-从 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite) 下载模组 JAR，并与必需前置一并放入 `mods/`。联机时客户端与服务端必须使用一致的模组构建。
+自行构建 `26.1.2` 分支，或从 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite) 获取对应版本。将模组 JAR 与必需前置一并放入 `mods/`。联机时客户端与服务端必须使用一致的模组构建。
 
 ### 必需依赖
 
 | 模组 | 版本要求 | 说明 |
 | --- | --- | --- |
-| Minecraft | `1.21.1` | 需要 **Java 21** |
-| NeoForge | `21.1.220` 或更高 | |
-| Applied Energistics 2 | `19.2.17` 或更高 | 编译与适配基准为 `19.2.18` |
-| ExtendedAE | `1.21-2.2.32-neoforge` 或更高 | 需配套 Glodium（参考 `1.21-2.2-neoforge`） |
-| LDLib2 | `2.2.18` 或更高 | 模块化控制器界面必需 |
-| AppliedEnhancements | `1.2.0` 或更高 | 须包含按网络启用的 `AelisPlannerControlApi` 及 1.2.0 CPU／批量接口 |
+| Minecraft | `26.1.2` | 需要 **Java 25** |
+| NeoForge | `26.1.2.130` 或更高 | |
+| Applied Energistics 2 | `[26.1.15-beta,26.2)` | 已内置 AE2 的 JEI 联动 |
+| ExtendedAE | `26.1-1.1.3-neoforge` 或更高 | 需配套 Glodium（编译基准 `26.1-1.2-neoforge`） |
+| AppliedEnhancements | `1.2.3-mc26.1.2` 或更高 | 需单独安装 Minecraft 26.1.2 对应构建 |
 
 ### 推荐与可选联动
 
-| 模组 | 适配版本 | 联动能力 |
+| 模组 | 目标版本 | 联动能力 |
 | --- | --- | --- |
-| **JEI** | `19.x`（已测 `19.27.0.340` / `19.56.0.441` / `19.70.0.469`） | 配方与多方块结构预览、构筑井样板一键上传、星算配方锁提示 |
-| **AdvancedAE** | `1.6.11` 或更高 | 推进默认“量子材料 → 演算架构 → 视界 → 恒星 → 超限”主线必需；反应室与量子合成器配方锁严格门控 `1.6.12-1.21.1` |
-| **Neo ECO AE Extension** | `21.3.1` 或更高（两端均需 **LDLib2 2.2.40+**） | 快速批量通道、外部 CPU 与大单桥接，以及综合工作站构筑井工艺导入 |
-| **Data Energistics** | 已在 `3.4.0` 验证 | 独立识别实体 CPU 与每个同址虚拟工位的持久身份，支持虚拟订单结算 |
-| **ExtendedAE Plus** | 任意版本（构序阵列上传）；严格 `1.6.4.1`（构筑井上传） | 构序阵列样板自动上传路由；构筑井自动选择供应器与上传（`1.6.4.1`） |
-| **Thunderbolt Core / AE2LT** | Thunderbolt `2.0.3-beta` 或更高 | L7+ 过载／扩展过载样板供应器自适应倍增派发；5 种 AE2LT 机器构筑井导入 |
-| **MEGA Cells** | 严格 `4.11.0` | 解压服务（Decompression Service）直接大数批量准入 |
-| **MMCR** | 严格 `0.2.3` | 样板配方缓存恢复兼容与有界单份回退派发 |
-| **Mekanism / Applied Mekanistics** | 运行时反射桥 | L7+ 普通 AE2 样板供应器支持物品＋流体＋化学品验证合批（含加压反应室与化学工厂） |
-| **FTB Teams / FTB Quests** | FTB Teams `2101.1.0+`；FTB Quests 参考 `v2101.1.38` | 机器／研究／无线枢纽／黑白洞团队归属；天体仪自定义升级只读 Quest/Task 条件 |
-| **ExpandedAE** | **`2.1.1`（不兼容）** | 存在冲突的 AE2 样板供应器 Mixin，已声明加载互斥 |
+| **JEI** | `[29.54.0.123,30)`，仅客户端 | 配方与结构预览、构筑井样板上传和星算配方锁提示。无需单独安装 AE2 JEI 附属。 |
+| **AdvancedAE** | `[26.1.7,26.2)` | 默认主线从量子材料到超限集成需要此模组。需安装 GeckoLib `5.5.1+`。反应室与量子合成器配方锁**只在 `26.1.7` 启用**。 |
+| **Neo ECO AE Extension** | `26.3.3` 或更高 | 快速批量通道与大单 CPU 桥接。仅安装 ECO 时两端才需要 **LDLib2 `26.1.2.53+`**。 |
+| **Thunderbolt Core** | `2.1.0-alpha+26.1.2` | 批量派发 API 适配基准。AE2LT 过载供应器和机器联动尚未验证。 |
+| **FTB Teams** | `26.1.2.1+`，编译基准 `26.1.2.5` | 机器、研究、无线枢纽和黑白洞的团队归属。未安装时按玩家 UUID 归属。 |
+| **FTB Quests** | 已核对 `26.1.2.1`、`26.1.2.10` 的 API | 可为天体仪升级配置任务完成条件。 |
+| **ExpandedAE** | **`2.1.1`（不兼容）** | AE2 样板供应器 Mixin 冲突，已声明加载互斥。 |
+
+ExtendedAE Plus、MMCR、Data Energistics、MEGA Cells、Mekanism 等旧版联动尚未在 26.1.2 验证。保留兼容钩子不代表已支持。
 
 完整联动版本表与 Java 契约见 [docs/README.zh-CN.md](docs/README.zh-CN.md)。
 
@@ -101,7 +98,7 @@
 ### 关键自动化机制
 
 - **按网络启用 AELIS：** 同一 ME 网络存在成型且在线的**万物演算核心**或**超限算枢**时，该网络的新合成请求自动使用 AELIS；最后一台离线后新请求恢复普通 AE2 规划。
-- **L7+ 普通 AE2 样板供应器合批：** 星算引擎达到 **L7+** 后，万物演算核心与超限算枢可对普通 AE2 与 ExtendedAE 样板供应器执行整批投料（需关闭阻挡和合成锁、无返还物、输入键不与产物重合）。单原料样板直接模拟插入；多原料样板支持对可验证库存合批（原版箱子／双箱／木桶／漏斗／发射器／投掷器、`ItemStackHandler`、`FluidTank`、已配置 ME 接口、无虚空卡的基础元件 ME 箱，以及受支持的 Mekanism 机器／工厂／加压反应室）。拆除仍有待送材料的供应器时，超出一组或非物品材料会封入**样板投料回收包**。
+- **L7+ 普通 AE2 样板供应器合批：** 星算引擎达到 **L7+** 后，万物演算核心与超限算枢可对普通 AE2 与 ExtendedAE 样板供应器执行整批投料（需关闭阻挡和合成锁、无返还物、输入键不与产物重合）。单原料样板直接模拟插入；多原料样板支持对可验证库存合批（原版箱子／双箱／木桶／漏斗／发射器／投掷器、`ItemStacksResourceHandler`、`FluidStacksResourceHandler`、已配置 ME 接口、无虚空卡的基础元件 ME 箱）。拆除仍有待送材料的供应器时，超出一组或非物品材料会封入**样板投料回收包**。
 - **构序阵列样板管理：** **自动上传**（默认关闭）会接收同网原生 AE2 编码终端新编码的合成／锻造／切石样板；编码时按住 **Shift** 可临时跳过上传留在终端。**一键迁移样板**在点击时同步搬入公开 `PatternContainer` 槽位与在线存储盘中的实体样板，处理样板保留在原处。
 
 ---
@@ -174,12 +171,12 @@
 
 ### 从源码构建
 
-需要 **Java 21**，并按 [libs/README.md](libs/README.md) 准备 `libs/` 下的本地编译依赖：
+需要 **Java 25**，并按 [libs/README.md](libs/README.md) 准备 `libs/` 下的本地编译依赖：
 
 ```sh
 ./gradlew build apiJavadoc
 ```
 
-Windows 使用 `gradlew.bat build apiJavadoc`。构建产物位于 `build/libs/omnisequence-transfinite-21.3.1.4.jar`，公共 Java API 文档生成于 `build/docs/api/`。
+Windows 使用 `gradlew.bat build apiJavadoc`。构建产物位于 `build/libs/omnisequence-transfinite-26.1.0.0.jar`，公共 Java API 文档生成于 `build/docs/api/`。
 
 [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

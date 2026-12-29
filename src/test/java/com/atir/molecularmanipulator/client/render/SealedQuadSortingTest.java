@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.CompactVectorArray;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -64,7 +65,7 @@ class SealedQuadSortingTest {
         assertEquals(24, COMPACT.getVertexSize());
         assertEquals(0, COMPACT.getOffset(VertexFormatElement.POSITION));
         assertTrue(GpuEffectSorting.owns(draw(COMPACT, 4, VertexFormat.Mode.QUADS, VertexFormat.IndexType.SHORT)));
-        for (var format : List.of(foreign, DefaultVertexFormat.POSITION_COLOR, DefaultVertexFormat.NEW_ENTITY))
+        for (var format : List.of(foreign, DefaultVertexFormat.POSITION_COLOR, DefaultVertexFormat.ENTITY))
             assertFalse(GpuEffectSorting.owns(draw(format, 4, VertexFormat.Mode.QUADS, VertexFormat.IndexType.SHORT)));
         assertFalse(GpuEffectSorting.owns(draw(COMPACT, 4, VertexFormat.Mode.TRIANGLES, VertexFormat.IndexType.SHORT)));
     }
@@ -138,8 +139,12 @@ class SealedQuadSortingTest {
     }
 
     @Test void equalDistanceKeysKeepAuthoredOrderAndUseTheOriginalTrianglePattern() {
-        var state = new MeshData.SortState(new Vector3f[]{new Vector3f(1, 0, 0), new Vector3f(-1, 0, 0),
-                new Vector3f(0, 0, 2), new Vector3f(0, 1, 0)}, VertexFormat.IndexType.SHORT);
+        var points = new CompactVectorArray(4);
+        points.set(0, 1, 0, 0);
+        points.set(1, -1, 0, 0);
+        points.set(2, 0, 0, 2);
+        points.set(3, 0, 1, 0);
+        var state = new MeshData.SortState(points, VertexFormat.IndexType.SHORT);
         assertArrayEquals(indices(VertexFormat.IndexType.SHORT, 2, 0, 1, 3), reference(state, VertexSorting.DISTANCE_TO_ORIGIN));
         try (var pool = pool(2, 8, 64L << 20); var job = pool.trySubmit(state, VertexSorting.DISTANCE_TO_ORIGIN)) {
             assertNotNull(job);
@@ -186,7 +191,7 @@ class SealedQuadSortingTest {
                         long start = MemoryUtil.memAddress(source.mesh.vertexBuffer());
                         for (int quad = 0; quad < count; quad++) for (int corner = 0; corner <= 2; corner += 2) {
                             long pointer = start + quad * 96L + corner * 24L;
-                            var value = expected.centroids()[quad];
+                            var value = expected.centroids().get(quad, new Vector3f());
                             MemoryUtil.memPutFloat(pointer, value.x);
                             MemoryUtil.memPutFloat(pointer + 4, value.y);
                             MemoryUtil.memPutFloat(pointer + 8, value.z);
@@ -221,11 +226,11 @@ class SealedQuadSortingTest {
             }
         }
         var caller = Thread.currentThread();
-        var seen = new AtomicReference<Vector3f[]>();
+        var seen = new AtomicReference<CompactVectorArray>();
         VertexSorting unknown = values -> {
             assertSame(caller, Thread.currentThread());
             assertTrue(seen.compareAndSet(null, values), "Call the original sorter exactly once");
-            values[0].set(100000F, -100000F, 100000F);
+            values.set(0, 100000F, -100000F, 100000F);
             return VertexSorting.DISTANCE_TO_ORIGIN.sort(values);
         };
         try (var source = mesh(1024, 41); var shared = new GuardedBuilder();
@@ -267,9 +272,8 @@ class SealedQuadSortingTest {
                     assertEquals(0, shared.calls);
                     assertCentroids(expectedState, returned);
                     assertArrayEquals(originalVertices, bytes(source.mesh.vertexBuffer()));
-                    // SortState's public array AND the individual vectors can be changed by its caller.
-                    returned.centroids()[0].set(999999, -999999, 12345);
-                    Arrays.fill(returned.centroids(), new Vector3f());
+                    // Clear the publicly mutable compatibility state without touching the private snapshot.
+                    for (int i = 0; i < returned.centroids().size(); i++) returned.centroids().set(i, 0, 0, 0);
                     source.close();
                     shared.close();
                     var waiting = caller.submit(() -> bytes(sorting.result()));
@@ -288,7 +292,7 @@ class SealedQuadSortingTest {
     @Test void queuedCaptureIsIsolatedBeforeWorkerExecutionAndAfterVertexStorageIsFreed() throws Exception {
         var gate = new Gate();
         var workers = Executors.newSingleThreadExecutor();
-        var seen = new AtomicReference<Vector3f[]>();
+        var seen = new AtomicReference<CompactVectorArray>();
         var caller = Thread.currentThread();
         workers.execute(gate::block);
         try (var pool = new SealedQuadSorting.Pool(workers, 8, 64L << 20); var source = mesh(1024, 13);
@@ -304,19 +308,19 @@ class SealedQuadSortingTest {
                     return VertexSorting.DISTANCE_TO_ORIGIN.sort(values);
                 };
                 var returned = sorting.sort(source.mesh.vertexBuffer(), source.mesh.drawState(), shared, captured);
-                var originalVectors = returned.centroids().clone();
                 assertNull(seen.get(), "Task must still be queued while the caller mutates the compatibility state");
                 assertNull(sorting.currentResult());
-                returned.centroids()[0].set(999999F, -999999F, 12345F);
-                Arrays.fill(returned.centroids(), null);
+                for (int i = 0; i < returned.centroids().size(); i++)
+                    returned.centroids().set(i, 999999F, -999999F, 12345F);
                 source.close();
                 shared.close();
                 gate.release.countDown();
                 assertArrayEquals(expected, bytes(sorting.result()));
                 assertNotSame(returned.centroids(), seen.get());
-                for (int index = 0; index < originalVectors.length; index++) {
-                    assertNotSame(originalVectors[index], seen.get()[index]);
-                    assertNull(returned.centroids()[index]);
+                for (int index = 0; index < returned.centroids().size(); index++) {
+                    var modified = returned.centroids().get(index, new Vector3f());
+                    assertEquals(new Vector3f(999999F, -999999F, 12345F), modified);
+                    assertNotEquals(modified, seen.get().get(index, new Vector3f()));
                 }
                 assertEquals(0, shared.calls);
             } finally { gate.release.countDown(); }
@@ -334,8 +338,7 @@ class SealedQuadSortingTest {
             try {
                 assertNotNull(job);
                 assertTrue(gate.started.await(5, TimeUnit.SECONDS));
-                state.centroids()[0].set(999999F, -999999F, 12345F);
-                Arrays.fill(state.centroids(), null);
+                for (int i = 0; i < state.centroids().size(); i++) state.centroids().set(i, 999999F, -999999F, 12345F);
                 gate.release.countDown();
                 assertArrayEquals(expected, bytes(job.result()));
             } finally {
@@ -710,15 +713,15 @@ class SealedQuadSortingTest {
 
     private static MeshData.SortState centroids(int count, VertexFormat.IndexType type, long seed) {
         var random = new Random(seed);
-        var positions = new Vector3f[count];
+        var positions = new CompactVectorArray(count);
         for (int index = 0; index < count; index++) {
             // Quantization deliberately creates many equal keys and repeated centroids.
-            positions[index] = new Vector3f(random.nextInt(17) - 8, random.nextInt(17) - 8, random.nextInt(17) - 8);
+            positions.set(index, random.nextInt(17) - 8, random.nextInt(17) - 8, random.nextInt(17) - 8);
         }
         if (count > 80) {
-            positions[3] = new Vector3f(-0F, 0F, -0F);
-            positions[17] = new Vector3f(Float.NaN, 0F, 1F);
-            positions[43] = new Vector3f(Float.POSITIVE_INFINITY, -1F, Float.NEGATIVE_INFINITY);
+            positions.set(3, -0F, 0F, -0F);
+            positions.set(17, Float.NaN, 0F, 1F);
+            positions.set(43, Float.POSITIVE_INFINITY, -1F, Float.NEGATIVE_INFINITY);
         }
         return new MeshData.SortState(positions, type);
     }
@@ -789,10 +792,10 @@ class SealedQuadSortingTest {
     private static void assertCentroids(MeshData.SortState expected, MeshData.SortState actual) {
         assertNotNull(expected);
         assertSame(expected.indexType(), actual.indexType());
-        assertEquals(expected.centroids().length, actual.centroids().length);
-        for (int index = 0; index < actual.centroids().length; index++) {
-            var a = expected.centroids()[index];
-            var b = actual.centroids()[index];
+        assertEquals(expected.centroids().size(), actual.centroids().size());
+        for (int index = 0; index < actual.centroids().size(); index++) {
+            var a = expected.centroids().get(index, new Vector3f());
+            var b = actual.centroids().get(index, new Vector3f());
             assertEquals(Float.floatToRawIntBits(a.x), Float.floatToRawIntBits(b.x));
             assertEquals(Float.floatToRawIntBits(a.y), Float.floatToRawIntBits(b.y));
             assertEquals(Float.floatToRawIntBits(a.z), Float.floatToRawIntBits(b.z));

@@ -52,7 +52,7 @@ public final class MultiblockChunkLoading {
     public static Set<ChunkPos> requiredChunks(BlockEntity machine) {
         if (machine instanceof StarComputationEngineCoreBlockEntity core) return core.getChunkLoadingChunks();
         if (machine instanceof com.atir.molecularmanipulator.blockentity.CosmicSingularityBlockEntity cosmic
-                && cosmic.isWhiteHole()) return Set.of(new ChunkPos(machine.getBlockPos()));
+                && cosmic.isWhiteHole()) return Set.of(ChunkPos.containing(machine.getBlockPos()));
         if (machine instanceof com.atir.molecularmanipulator.blockentity.SingularityBlockEntity singularity) return singularity.getChunkLoadingChunks();
         if (machine instanceof MolecularCenterBlockEntity center) return center.getChunkLoadingChunks();
         if (machine instanceof OmniComputationCoreBlockEntity omni) return omni.getChunkLoadingChunks();
@@ -68,7 +68,7 @@ public final class MultiblockChunkLoading {
         var owner = machine.getBlockPos();
         if (!required.isEmpty()) {
             required = new HashSet<>(required);
-            required.add(new ChunkPos(owner));
+            required.add(ChunkPos.containing(owner));
         }
         var existing = ownedChunks(level, owner);
         if (existing.equals(required)) return;
@@ -79,10 +79,10 @@ public final class MultiblockChunkLoading {
         ACTIVE.computeIfAbsent(level, ignored -> new HashMap<>()).put(owner.immutable(), Set.copyOf(required));
         // Acquire the new footprint before releasing an old layout's tickets.
         for (var chunk : required) {
-            if (!existing.contains(chunk)) CONTROLLER.forceChunk(level, owner, chunk.x, chunk.z, true, true);
+            if (!existing.contains(chunk)) CONTROLLER.forceChunk(level, owner, chunk.x(), chunk.z(), true, true);
         }
         for (var chunk : existing) {
-            if (!required.contains(chunk)) CONTROLLER.forceChunk(level, owner, chunk.x, chunk.z, false, true);
+            if (!required.contains(chunk)) CONTROLLER.forceChunk(level, owner, chunk.x(), chunk.z(), false, true);
         }
     }
 
@@ -94,7 +94,7 @@ public final class MultiblockChunkLoading {
     public static boolean isOccupiedChunk(ServerLevel level, BlockPos pos) {
         var owners = ACTIVE.get(level);
         if (owners == null) return false;
-        var chunk = new ChunkPos(pos);
+        var chunk = ChunkPos.containing(pos);
         for (var chunks : owners.values()) {
             if (chunks.contains(chunk)) return true;
         }
@@ -110,7 +110,7 @@ public final class MultiblockChunkLoading {
             if (owners.isEmpty()) ACTIVE.remove(level);
         }
         for (var chunk : chunks) {
-            CONTROLLER.forceChunk(level, owner, chunk.x, chunk.z, false, true);
+            CONTROLLER.forceChunk(level, owner, chunk.x(), chunk.z(), false, true);
         }
     }
 
@@ -140,9 +140,9 @@ public final class MultiblockChunkLoading {
             } else {
                 // Runtime formation has not been checked yet. Keep the saved ticking
                 // footprint until all its chunks are restored, then normal ticks reconcile it.
-                for (long chunk : entry.getValue().nonTicking()) helper.removeTicket(entry.getKey(), chunk, false);
+                for (long chunk : entry.getValue().normal()) helper.removeTicket(entry.getKey(), chunk, false);
                 var chunks = new HashSet<ChunkPos>();
-                for (long chunk : entry.getValue().ticking()) chunks.add(new ChunkPos(chunk));
+                for (long chunk : entry.getValue().naturalSpawning()) chunks.add(ChunkPos.unpack(chunk));
                 ACTIVE.computeIfAbsent(level, ignored -> new HashMap<>()).put(entry.getKey(), Set.copyOf(chunks));
             }
         }

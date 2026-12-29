@@ -1,6 +1,5 @@
 package com.atir.molecularmanipulator.client.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
@@ -8,12 +7,11 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.Sheets;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.lwjgl.opengl.*;
@@ -21,12 +19,12 @@ import org.lwjgl.system.MemoryUtil;
 
 /** Main-view opaque and rail batches. Nothing retains a machine or its mutable pose. */
 final class StarOrreryResident {
-    private static final Map<ModelResourceLocation, Mesh> MODELS = new LinkedHashMap<>();
+    private static final Map<Identifier, Mesh> MODELS = new LinkedHashMap<>();
     private static final Mesh[] RAILS = new Mesh[StarOrreryEffects.RINGS * 4];
     private static final Matrix4f TRANSFORM = new Matrix4f();
     private static final Quaternionf PLANE = new Quaternionf();
     private static boolean collecting, supported, hasModels, hasRails;
-    private static ShaderInstance modelShader, railShader;
+    private static EffectProgram modelShader, railShader;
 
     static void begin() {
         discard();
@@ -57,7 +55,7 @@ final class StarOrreryResident {
                 : GL20.glGetAttribLocation(program, "Normal") >= 0 && GL20.glGetAttribLocation(program, "Light") >= 0;
     }
 
-    static void model(ModelResourceLocation key, List<BakedQuad> quads, Matrix4f pose, int light) {
+    static void model(Identifier key, List<BakedQuad> quads, Matrix4f pose, int light) {
         hasModels = true;
         var mesh = MODELS.computeIfAbsent(key, ignored -> new Mesh(quads));
         mesh.add(pose, light & 65535, light >>> 16, 0);
@@ -83,7 +81,6 @@ final class StarOrreryResident {
         if (!hasModels && !hasRails) return;
         int vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
         int buffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
-        var previousShader = RenderSystem.getShader();
         try {
             if (hasModels) draw(Sheets.cutoutBlockSheet(), modelShader, -1);
             if (hasRails) {
@@ -91,29 +88,22 @@ final class StarOrreryResident {
                 draw(OmniRenderLayers.anchorBase(true), railShader, 1);
             }
         } finally {
-            RenderSystem.setShader(() -> previousShader);
             GL30.glBindVertexArray(vao);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, buffer);
             discard();
         }
     }
 
-    private static void draw(RenderType base, ShaderInstance shader, int pass) {
-        base.setupRenderState();
-        try {
-            shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
-                    RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
+    private static void draw(RenderType base, EffectProgram shader, int pass) {
+        try (var state = new EffectState(base)) {
             shader.apply();
-            try {
-                if (pass < 0) {
-                    for (var mesh : MODELS.values()) mesh.draw(shader.getId());
-                } else {
-                    for (int i = pass; i < RAILS.length; i += 2) if (RAILS[i] != null) RAILS[i].draw(shader.getId());
-                }
-            } finally {
-                shader.clear();
+            shader.setDefaultUniforms();
+            if (pass < 0) {
+                for (var mesh : MODELS.values()) mesh.draw(shader.getId());
+            } else {
+                for (int i = pass; i < RAILS.length; i += 2) if (RAILS[i] != null) RAILS[i].draw(shader.getId());
             }
-        } finally { base.clearRenderState(); }
+        }
     }
 
     private static void discard() {
@@ -170,16 +160,14 @@ final class StarOrreryResident {
             source = GL15.glGenBuffers();
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, source);
             boolean rail = ring >= 0;
-            var format = rail ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.NEW_ENTITY;
+            var format = rail ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.ENTITY;
             try (var storage = new ByteBufferBuilder(65536)) {
                 var builder = new BufferBuilder(storage, VertexFormat.Mode.QUADS, format);
                 var pose = new PoseStack();
                 if (rail) StarOrreryEffects.renderRing(pose, builder, ring, 0, detailed, glow);
                 else {
-                    float[] white = {1, 1, 1, 1};
-                    int[] dark = new int[4];
-                    for (var quad : quads) builder.putBulkData(pose.last(), quad, white, 1, 1, 1, 1,
-                            dark, OverlayTexture.NO_OVERLAY, false);
+                    var instance = EffectModels.instance(-1, 0, OverlayTexture.NO_OVERLAY);
+                    for (var quad : quads) builder.putBakedQuad(pose.last(), quad, instance);
                 }
                 try (var data = builder.buildOrThrow()) {
                     count = data.drawState().vertexCount() / 4 * 6;

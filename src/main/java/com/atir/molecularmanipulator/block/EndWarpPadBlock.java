@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.server.level.ServerLevel;
 import com.atir.molecularmanipulator.blockentity.EndWarpPadBlockEntity;
 import com.atir.molecularmanipulator.registry.WarpContent;
 import java.util.Set;
@@ -26,7 +27,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.ItemInteractionResult;
 import org.jetbrains.annotations.Nullable;
 
 /** The 3x3x3 physical footprint of the editable coordinate warp pad. */
@@ -35,8 +35,8 @@ public final class EndWarpPadBlock extends Block implements net.minecraft.world.
     public static final int CORE_PART = 13;
     private static final Set<BlockPos> OFFSETS = offsets();
 
-    public EndWarpPadBlock() {
-        super(Properties.of().strength(5.0F, 1200.0F).requiresCorrectToolForDrops()
+    public EndWarpPadBlock(Properties properties) {
+        super(properties.strength(5.0F, 1200.0F).requiresCorrectToolForDrops()
                 .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK)
                 .lightLevel(state -> state.getValue(PART) == CORE_PART ? 5 : 0));
         registerDefaultState(defaultBlockState()
@@ -89,11 +89,11 @@ public final class EndWarpPadBlock extends Block implements net.minecraft.world.
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
             Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hit) {
         if (!stack.is(Items.ENDER_PEARL)) return super.useItemOn(stack, state, level, pos, player, hand, hit);
         var core = corePosition(pos, state);
-        if (!(level.getBlockEntity(core) instanceof EndWarpPadBlockEntity pad)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (!(level.getBlockEntity(core) instanceof EndWarpPadBlockEntity pad)) return InteractionResult.TRY_WITH_EMPTY_HAND;
         return pad.usePearl(player, hand, hit.getLocation());
     }
 
@@ -140,29 +140,24 @@ public final class EndWarpPadBlock extends Block implements net.minecraft.world.
 
     /** Core removal clears members too, including explosions and command replacement. */
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
-        if (!level.isClientSide() && !state.is(newState.getBlock())) {
-            var core = corePosition(pos, state);
-            var facing = state.getValue(HorizontalDirectionalBlock.FACING);
-            if (state.getValue(PART) == CORE_PART) {
-                if (level.getBlockEntity(pos) instanceof EndWarpPadBlockEntity pad && pad.hasPearl()) {
-                    popResource(level, pos, new ItemStack(Items.ENDER_PEARL));
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moving) {
+        var core = corePosition(pos, state);
+        var facing = state.getValue(HorizontalDirectionalBlock.FACING);
+        if (state.getValue(PART) == CORE_PART) {
+            for (var offset : OFFSETS) {
+                if (offset.equals(BlockPos.ZERO)) continue;
+                var target = core.offset(offset);
+                var member = level.getBlockState(target);
+                if (member.is(this) && member.getValue(HorizontalDirectionalBlock.FACING) == facing
+                        && member.getValue(PART) == WarpPadGeometry.partIndex(offset.getX(), offset.getY(), offset.getZ())) {
+                    level.removeBlock(target, false);
                 }
-                for (var offset : OFFSETS) {
-                    if (offset.equals(BlockPos.ZERO)) continue;
-                    var target = core.offset(offset);
-                    var member = level.getBlockState(target);
-                    if (member.is(this) && member.getValue(HorizontalDirectionalBlock.FACING) == facing
-                            && member.getValue(PART) == WarpPadGeometry.partIndex(offset.getX(), offset.getY(), offset.getZ())) {
-                        level.removeBlock(target, false);
-                    }
-                }
-            } else if (level.getBlockState(core).is(this)
-                    && level.getBlockState(core).getValue(PART) == CORE_PART) {
-                level.destroyBlock(core, true);
             }
+        } else if (level.getBlockState(core).is(this)
+                && level.getBlockState(core).getValue(PART) == CORE_PART) {
+            level.destroyBlock(core, true);
         }
-        super.onRemove(state, level, pos, newState, moving);
+        super.affectNeighborsAfterRemoval(state, level, pos, moving);
     }
 
     @Override

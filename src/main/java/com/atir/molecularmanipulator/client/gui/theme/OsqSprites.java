@@ -1,20 +1,20 @@
 package com.atir.molecularmanipulator.client.gui.theme;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** 界面精灵路径解析与控件留白。OSQ 界面从 osq_light 图集读取贴图。 */
 public final class OsqSprites {
     private OsqSprites() {}
     public static final String NS = "molecularmanipulator";
 
-    public static ResourceLocation id(OsqPalette p, String name) {
-        return ResourceLocation.fromNamespaceAndPath(NS, p.root() + "/" + p.id + "/" + name);
+    public static Identifier id(OsqPalette p, String name) {
+        return Identifier.fromNamespaceAndPath(NS, p.root() + "/" + p.id + "/" + name);
     }
-    public static ResourceLocation common(OsqPalette p, String name) {
-        return ResourceLocation.fromNamespaceAndPath(NS, p.root() + "/common/" + name);
+    public static Identifier common(OsqPalette p, String name) {
+        return Identifier.fromNamespaceAndPath(NS, p.root() + "/common/" + name);
     }
     /** 先看是否放在 common/（各家族像素一致的贴图），否则用家族目录。 */
-    public static ResourceLocation resolve(OsqPalette p, String name) {
+    public static Identifier resolve(OsqPalette p, String name) {
         return (p.dark ? COMMON_DARK : COMMON_LIGHT).contains(name) ? common(p, name) : id(p, name);
     }
     static final java.util.Set<String> COMMON_LIGHT = java.util.Set.of("bar_fill_ok", "bar_track_dark", "button_confirm",

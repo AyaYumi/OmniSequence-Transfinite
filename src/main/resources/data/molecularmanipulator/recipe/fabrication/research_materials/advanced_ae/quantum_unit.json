@@ -8,21 +8,15 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "ae2:crafting_unit"
-      },
+      "ingredient": "ae2:crafting_unit",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 1
     }
   ],
@@ -33,6 +27,6 @@
     }
   ],
   "processing_time": 400,
-  "ae_per_tick": 128.0,
+  "ae_per_tick": 128,
   "requires_research": true
 }

@@ -10,16 +10,16 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** Pure permission/save boundaries. The live AE2 union is exercised separately by RecipeLockNetworkGameTests. */
 class RecipeLockPermissionsTest {
-    private static final ResourceLocation RECIPE = ResourceLocation.parse("pack:locked_recipe");
-    private static final ResourceLocation RESEARCH = ResourceLocation.parse("pack:custom_research");
-    private static final ResourceLocation OTHER_RESEARCH = ResourceLocation.parse("other:custom_research");
+    private static final Identifier RECIPE = Identifier.parse("pack:locked_recipe");
+    private static final Identifier RESEARCH = Identifier.parse("pack:custom_research");
+    private static final Identifier OTHER_RESEARCH = Identifier.parse("other:custom_research");
 
     @BeforeAll
     static void bootstrap() { RecipeLockRecipeTest.bootstrap(); }
@@ -70,7 +70,7 @@ class RecipeLockPermissionsTest {
 
     private static RecipeLockIndex index() {
         var selector = new RecipeLockRecipe.Selector(List.of(RECIPE), List.of(), List.of(), List.of(), List.of());
-        var lock = new RecipeHolder<>(ResourceLocation.parse("pack:rule"), new RecipeLockRecipe(List.of(RESEARCH), "all", selector));
-        return RecipeLockIndex.build(Map.of(RECIPE, ResourceLocation.parse("minecraft:crafting")), List.of(lock), Set.of(RESEARCH));
+        var lock = new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.parse("pack:rule")), new RecipeLockRecipe(List.of(RESEARCH), "all", selector));
+        return RecipeLockIndex.build(Map.of(RECIPE, Identifier.parse("minecraft:crafting")), List.of(lock), Set.of(RESEARCH));
     }
 }

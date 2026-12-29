@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
@@ -20,17 +21,17 @@ final class LegacyQuantumRecovery {
     private LegacyQuantumRecovery() {}
 
     static ItemStack load(CompoundTag tag, String legacy, HolderLookup.Provider registries) {
-        if (tag.contains(PENDING)) return ItemStack.parseOptional(registries, tag.getCompound(PENDING));
+        if (tag.contains(PENDING)) return MachineData.loadStack(registries, tag.getCompoundOrEmpty(PENDING));
         if (!tag.contains(legacy)) return ItemStack.EMPTY;
         var inventory = new AppEngInternalInventory(1);
-        inventory.readFromNBT(tag, legacy, registries);
+        inventory.readFromNBT(TagIo.input(registries, tag), legacy);
         return inventory.getStackInSlot(0).copy();
     }
 
     static void save(CompoundTag tag, String legacy, HolderLookup.Provider registries, ItemStack stack) {
         tag.remove(legacy);
         if (stack.isEmpty()) tag.remove(PENDING);
-        else tag.put(PENDING, stack.save(registries));
+        else tag.put(PENDING, MachineData.saveStack(registries, stack));
     }
 
     static void deliver(ItemStack stack, @Nullable IGrid grid, IActionSource source, Level level, BlockPos pos) {

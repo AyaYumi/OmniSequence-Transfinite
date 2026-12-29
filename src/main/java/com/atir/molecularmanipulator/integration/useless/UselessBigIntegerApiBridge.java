@@ -11,7 +11,7 @@ import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutput;
 import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerOutputReceiver;
 import com.atir.molecularmanipulator.api.crafting.OmniBigIntegerProviderAdapterRegistry;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationHandler;
@@ -41,8 +41,8 @@ public final class UselessBigIntegerApiBridge {
             "com.sorrowmist.useless.api.crafting.bigint.cpu.AlloyFurnaceBigIntegerCpuAdapter";
     private static final String ADAPTERS_CLASS =
             "com.sorrowmist.useless.api.crafting.bigint.cpu.AlloyFurnaceBigIntegerCpuAdapters";
-    private static final ResourceLocation CPU_ADAPTER_ID =
-            ResourceLocation.fromNamespaceAndPath("omnisequence", "useless_bigint_cpu");
+    private static final Identifier CPU_ADAPTER_ID =
+            Identifier.fromNamespaceAndPath("omnisequence", "useless_bigint_cpu");
     /**
      * A capacity probe and the following atomic admission can observe different
      * lane budgets.  When Useless returns a native count that cuts through a
@@ -85,7 +85,7 @@ public final class UselessBigIntegerApiBridge {
                     "com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.ScaledPattern", false, loader);
             Method original = scaledType.getMethod("getOriginal");
             Method multiplier = scaledType.getMethod("getOperationsPerPush");
-            Constructor<?> bindingCtor = bindingType.getConstructor(ResourceLocation.class, Object.class);
+            Constructor<?> bindingCtor = bindingType.getConstructor(Identifier.class, Object.class);
             Method register = adaptersType.getMethod("register", adapterType);
 
             register.invoke(null, Proxy.newProxyInstance(

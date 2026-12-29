@@ -13,23 +13,23 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
+import com.atir.molecularmanipulator.crafting.MachineRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
 /** A declaration, not an executable recipe. KubeJS uses the ordinary event.custom API. */
-public record RecipeLockRecipe(List<ResourceLocation> requires, String mode, Selector match)
-        implements Recipe<MatterFabricationRecipeInput> {
+public record RecipeLockRecipe(List<Identifier> requires, String mode, Selector match)
+        implements MachineRecipe {
     public RecipeLockRecipe {
         requires = List.copyOf(requires);
     }
 
-    public record Selector(List<ResourceLocation> recipeIds, List<String> recipeIdRegex,
-                           List<ResourceLocation> recipeTypes, List<String> namespaces,
-                           List<ResourceLocation> excludeIds) {
+    public record Selector(List<Identifier> recipeIds, List<String> recipeIdRegex,
+                           List<Identifier> recipeTypes, List<String> namespaces,
+                           List<Identifier> excludeIds) {
         public Selector {
             recipeIds = List.copyOf(recipeIds);
             recipeIdRegex = List.copyOf(recipeIdRegex);
@@ -39,11 +39,11 @@ public record RecipeLockRecipe(List<ResourceLocation> requires, String mode, Sel
         }
 
         public static final Codec<Selector> CODEC = RecordCodecBuilder.<Selector>create(instance -> instance.group(
-                ResourceLocation.CODEC.listOf().optionalFieldOf("recipe_ids", List.of()).forGetter(Selector::recipeIds),
+                Identifier.CODEC.listOf().optionalFieldOf("recipe_ids", List.of()).forGetter(Selector::recipeIds),
                 Codec.STRING.listOf().optionalFieldOf("recipe_id_regex", List.of()).forGetter(Selector::recipeIdRegex),
-                ResourceLocation.CODEC.listOf().optionalFieldOf("recipe_types", List.of()).forGetter(Selector::recipeTypes),
+                Identifier.CODEC.listOf().optionalFieldOf("recipe_types", List.of()).forGetter(Selector::recipeTypes),
                 Codec.STRING.listOf().optionalFieldOf("namespaces", List.of()).forGetter(Selector::namespaces),
-                ResourceLocation.CODEC.listOf().optionalFieldOf("exclude_ids", List.of()).forGetter(Selector::excludeIds)
+                Identifier.CODEC.listOf().optionalFieldOf("exclude_ids", List.of()).forGetter(Selector::excludeIds)
         ).apply(instance, Selector::new)).validate(selector -> {
             String error = selector.error();
             return error == null ? DataResult.success(selector) : DataResult.error(() -> error);
@@ -54,7 +54,7 @@ public record RecipeLockRecipe(List<ResourceLocation> requires, String mode, Sel
                 return "recipe_lock.match needs at least one positive selector";
             }
             for (var namespace : namespaces) {
-                if (namespace.isEmpty() || ResourceLocation.tryBuild(namespace, "probe") == null) {
+                if (namespace.isEmpty() || Identifier.tryBuild(namespace, "probe") == null) {
                     return "Invalid recipe namespace: " + namespace;
                 }
             }
@@ -70,7 +70,7 @@ public record RecipeLockRecipe(List<ResourceLocation> requires, String mode, Sel
     }
 
     public static final MapCodec<RecipeLockRecipe> CODEC = RecordCodecBuilder.<RecipeLockRecipe>mapCodec(instance -> instance.group(
-            ResourceLocation.CODEC.listOf().fieldOf("requires").forGetter(RecipeLockRecipe::requires),
+            Identifier.CODEC.listOf().fieldOf("requires").forGetter(RecipeLockRecipe::requires),
             Codec.STRING.optionalFieldOf("mode", "all").forGetter(RecipeLockRecipe::mode),
             Selector.CODEC.fieldOf("match").forGetter(RecipeLockRecipe::match)
     ).apply(instance, RecipeLockRecipe::new)).validate(recipe -> {
@@ -85,17 +85,12 @@ public record RecipeLockRecipe(List<ResourceLocation> requires, String mode, Sel
     }
 
     @Override public boolean matches(MatterFabricationRecipeInput input, Level level) { return false; }
-    @Override public ItemStack assemble(MatterFabricationRecipeInput input, HolderLookup.Provider registries) { return ItemStack.EMPTY; }
-    @Override public boolean canCraftInDimensions(int width, int height) { return false; }
-    @Override public ItemStack getResultItem(HolderLookup.Provider registries) { return ItemStack.EMPTY; }
+    @Override public ItemStack assemble(MatterFabricationRecipeInput input) { return ItemStack.EMPTY; }
     @Override public boolean isSpecial() { return true; }
-    @Override public RecipeSerializer<?> getSerializer() { return ModContent.RECIPE_LOCK_RECIPE_SERIALIZER.get(); }
-    @Override public RecipeType<?> getType() { return ModContent.RECIPE_LOCK_RECIPE_TYPE.get(); }
+    @Override public RecipeSerializer<RecipeLockRecipe> getSerializer() { return ModContent.RECIPE_LOCK_RECIPE_SERIALIZER.get(); }
+    @Override public RecipeType<RecipeLockRecipe> getType() { return ModContent.RECIPE_LOCK_RECIPE_TYPE.get(); }
 
-    public static final class Serializer implements RecipeSerializer<RecipeLockRecipe> {
-        @Override public MapCodec<RecipeLockRecipe> codec() { return CODEC; }
-        @Override public StreamCodec<RegistryFriendlyByteBuf, RecipeLockRecipe> streamCodec() {
-            return ByteBufCodecs.fromCodecWithRegistries(CODEC.codec());
-        }
+    public static RecipeSerializer<RecipeLockRecipe> serializer() {
+        return new RecipeSerializer<>(CODEC, ByteBufCodecs.fromCodecWithRegistries(CODEC.codec()));
     }
 }

@@ -65,7 +65,7 @@ class StarOrreryFoundationTest {
             var bad = StarOrreryFoundation.scan(core,facing,(p,m) -> m == expected.get(p)
                     ? StarOrreryFoundation.Probe.MATCH : StarOrreryFoundation.Probe.OTHER);
             assertFalse(bad.complete());assertTrue(bad.resolved());assertEquals(broken,bad.problem());
-            for (var p : expected.keySet()) assertTrue(StarOrreryFoundation.chunksFor(core).contains(new ChunkPos(p)));
+            for (var p : expected.keySet()) assertTrue(StarOrreryFoundation.chunksFor(core).contains(ChunkPos.containing(p)));
         }
     }
 
@@ -94,9 +94,9 @@ class StarOrreryFoundationTest {
         var retired = new BlockPos(30,-38,0);
         assertTrue(offsets.contains(retired));
         assertNull(StarOrreryFoundation.materialAt(retired));
-        assertTrue(StarOrreryFoundation.restorationChunksFor(BlockPos.ZERO).contains(new ChunkPos(retired)));
+        assertTrue(StarOrreryFoundation.restorationChunksFor(BlockPos.ZERO).contains(ChunkPos.containing(retired)));
         var shifted = new BlockPos(8,100,8);
-        assertFalse(StarOrreryFoundation.chunksFor(shifted).contains(new ChunkPos(shifted.offset(0,-38,-30))));
+        assertFalse(StarOrreryFoundation.chunksFor(shifted).contains(ChunkPos.containing(shifted.offset(0,-38,-30))));
     }
 
     @Test void unloadedChunksAreNotMissingButKnownWrongBlocksStillWin() {

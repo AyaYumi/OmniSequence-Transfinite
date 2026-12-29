@@ -2,29 +2,21 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "minecraft:amethyst_shard"
-      },
+      "ingredient": "minecraft:amethyst_shard",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "minecraft:copper_ingot"
-      },
+      "ingredient": "minecraft:copper_ingot",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_crystal"
-      },
+      "ingredient": "ae2:fluix_crystal",
       "count": 4
     }
   ],
   "catalysts": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:ghost_matter"
-      },
+      "ingredient": "molecularmanipulator:ghost_matter",
       "count": 1
     }
   ],

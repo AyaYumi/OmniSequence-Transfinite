@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.registry.ModContent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.atir.molecularmanipulator.block.StarPositionAnchorBlock;
@@ -13,10 +14,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.MappedRegistry;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -24,9 +21,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.junit.jupiter.api.Test;
 
@@ -39,39 +34,16 @@ class StarComputationEngineStateTest {
     private static final StarPositionAnchorBlock[] ANCHORS = new StarPositionAnchorBlock[3];
 
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
-        // Register isolated fixtures without loading ModContent or a mod event bus.
-        var registry = (MappedRegistry<Block>) BuiltInRegistries.BLOCK;
-        registry.unfreeze();
-        try {
-            CORE = register("core", new StarComputationEngineCoreBlock(BlockBehaviour.Properties.of()));
-            CASING = register("casing", new StarComputationEngineCasingBlock(BlockBehaviour.Properties.of()));
-            WINDOW = register("window", new StarComputationObservationPortBlock(BlockBehaviour.Properties.of().noOcclusion()));
-            FOUNDATION = register("foundation", new StarOrreryFoundationBlock(BlockBehaviour.Properties.of()));
-            for (int tier = 0; tier < ANCHORS.length; tier++) {
-                ANCHORS[tier] = register("anchor_" + tier, new StarPositionAnchorBlock(BlockBehaviour.Properties.of()));
-            }
-            UNRELATED = register("unrelated", new Block(BlockBehaviour.Properties.of()) {
-                @Override
-                protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-                    builder.add(StarComputationEngineCoreBlock.FORMED);
-                }
-            });
-        } finally {
-            registry.freeze();
-        }
-        for (Block part : new Block[] {CORE, CASING, WINDOW, FOUNDATION, UNRELATED, ANCHORS[0], ANCHORS[1], ANCHORS[2]}) {
-            part.getStateDefinition().getPossibleStates().forEach(BlockState::initCache);
-        }
-    }
-
-    private static <T extends Block> T register(String name, T block) {
-        return Registry.register(BuiltInRegistries.BLOCK,
-                ResourceLocation.fromNamespaceAndPath("star_computation_test", name), block);
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
+        CORE = ModContent.STAR_COMPUTATION_ENGINE_CORE.get();
+        CASING = ModContent.STAR_COMPUTATION_ENGINE_CASING.get();
+        WINDOW = ModContent.STAR_COMPUTATION_OBSERVATION_PORT.get();
+        FOUNDATION = ModContent.STAR_ORRERY_ENGRAVED_PLINTH.get();
+        // A separate block that shares the FORMED property but is not an engine shell.
+        UNRELATED = ModContent.STAR_ORRERY_GILDED_PLINTH.get();
+        ANCHORS[0] = ModContent.REFERENCE_STAR_POSITION_ANCHOR.get();
+        ANCHORS[1] = ModContent.QUANTUM_STAR_POSITION_ANCHOR.get();
+        ANCHORS[2] = ModContent.TERMINAL_STAR_POSITION_ANCHOR.get();
     }
 
     @Test
@@ -108,11 +80,11 @@ class StarComputationEngineStateTest {
         assertEquals(net.minecraft.world.level.material.PushReaction.NORMAL,loose.getPistonPushReaction());
         for (var state : List.of(loose,hidden)) {
             assertFalse(state.hasBlockEntity());
-            assertEquals(1.0,state.getCollisionShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO).bounds().getSize());
-            assertEquals(loose.getShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO),state.getShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
+            assertEquals(1.0,state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).bounds().getSize());
+            assertEquals(loose.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO),state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
         }
-        assertTrue(hidden.getOcclusionShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO).isEmpty());
-        assertEquals(0,hidden.getLightBlock(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
+        assertTrue(hidden.getOcclusionShape().isEmpty());
+        assertEquals(0,hidden.getLightDampening());
         assertNull(StarComputationEngineCoreBlockEntity.withFormed(loose,true),"Shell updates must not claim unrelated foundations");
     }
 
@@ -158,9 +130,9 @@ class StarComputationEngineStateTest {
             var level = EmptyBlockGetter.INSTANCE;
             var pos = BlockPos.ZERO;
             assertEquals(formed ? RenderShape.INVISIBLE : RenderShape.MODEL, state.getRenderShape());
-            assertEquals(formed, state.getOcclusionShape(level, pos).isEmpty());
-            assertEquals(formed ? 0 : ordinary.getLightBlock(level, pos), state.getLightBlock(level, pos));
-            assertEquals(!formed, state.isSolidRender(level, pos));
+            assertEquals(formed, state.getOcclusionShape().isEmpty());
+            assertEquals(formed ? 0 : ordinary.getLightDampening(), state.getLightDampening());
+            assertEquals(!formed, state.isSolidRender());
             assertEquals(ordinary.getCollisionShape(level, pos), state.getCollisionShape(level, pos));
             assertEquals(ordinary.getShape(level, pos), state.getShape(level, pos));
             assertFalse(state.getShape(level, pos).isEmpty(), "Hidden cores must remain targetable");
@@ -225,14 +197,14 @@ class StarComputationEngineStateTest {
                     .setValue(StarComputationEngineCasingBlock.INVISIBLE, true);
             var level = EmptyBlockGetter.INSTANCE;
             var pos = BlockPos.ZERO;
-            assertTrue(formed.getOcclusionShape(level, pos).isEmpty());
-            assertEquals(0, formed.getLightBlock(level, pos));
-            assertFalse(formed.isSolidRender(level, pos), "Invisible members must not close section visibility");
+            assertTrue(formed.getOcclusionShape().isEmpty());
+            assertEquals(0, formed.getLightDampening());
+            assertFalse(formed.isSolidRender(), "Invisible members must not close section visibility");
             assertFalse(formed.getCollisionShape(level, pos, CollisionContext.empty()).isEmpty());
             assertFalse(formed.getShape(level, pos).isEmpty(), "Members must remain targetable for dismantling");
         }
         var restored = CASING.defaultBlockState();
-        assertFalse(restored.getOcclusionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
+        assertFalse(restored.getOcclusionShape().isEmpty());
     }
 
     @Test
@@ -353,13 +325,13 @@ class StarComputationEngineStateTest {
                     assertEquals(facing, formed.getValue(HorizontalDirectionalBlock.FACING));
                     assertTrue(formed.getValue(StarPositionAnchorBlock.ANCHOR_END));
                     assertEquals(RenderShape.INVISIBLE, formed.getRenderShape());
-                    assertTrue(formed.getOcclusionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
-                    assertEquals(0, formed.getLightBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
+                    assertTrue(formed.getOcclusionShape().isEmpty());
+                    assertEquals(0, formed.getLightDampening());
                     assertFalse(formed.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
                     assertEquals(StarPositionAnchorBlock.STAR_ORRERY_SHAPE,
                             formed.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
                     assertFalse(formed.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
-                    assertTrue(formed.propagatesSkylightDown(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
+                    assertTrue(formed.propagatesSkylightDown());
                     assertSame(loose.setValue(HorizontalDirectionalBlock.FACING, facing),
                             StarPositionAnchorBlock.unformedState(formed));
                     var legacy = StarPositionAnchorBlock.formedState(formed, facing, ring, false);
@@ -484,7 +456,7 @@ class StarComputationEngineStateTest {
         assertTrue(refresh.indexOf("migrateCoreState(state)") < refresh.indexOf("StarOrreryCoreStructure.scan("));
         assertTrue(refresh.indexOf("migrateCoreState(state)") < refresh.indexOf("StarOrreryFoundation.scan("));
         assertFalse(refresh.contains("restoreLegacyShell("), "Valid central members must not be unconditionally unhidden every refresh");
-        assertTrue(engine.contains("&& (level != null && level.isClientSide || structureValidated)"),
+        assertTrue(engine.contains("&& (level != null && level.isClientSide() || structureValidated)"),
                 "Saved formed flags do not expose central membership before server validation");
         var find = engine.substring(engine.indexOf("public static StarComputationEngineCoreBlockEntity findCore("),
                 engine.indexOf("private static StarComputationEngineCoreBlockEntity findStarOrreryCore("));
@@ -516,7 +488,7 @@ class StarComputationEngineStateTest {
                 engine.indexOf("public static void restoreLegacyChunks("));
         assertFalse(chunkLoad.contains("setBlock("));
         assertTrue(engine.contains("restoreLegacyChunks(LevelTickEvent.Post event)"));
-        assertTrue(engine.contains("getChunkNow(chunkPos.x, chunkPos.z)"), "Orphan repairs never load neighboring chunks");
+        assertTrue(engine.contains("getChunkNow(chunkPos.x(), chunkPos.z())"), "Orphan repairs never load neighboring chunks");
         assertTrue(engine.contains("if (!deferShellRepair(level, pos, state)) restoreLegacyMember(level, pos)"),
                 "Chunk repairs must not undo a valid or not-yet-validated central body's hidden states");
         var apply = engine.substring(engine.indexOf("private static void applyFormed("), engine.indexOf("private static void updateNetworkNeighbors("));

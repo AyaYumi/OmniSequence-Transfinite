@@ -1,13 +1,12 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.TestRecipes;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
@@ -20,19 +19,15 @@ import org.junit.jupiter.api.Test;
 /** Guards the actual 1.21.1 recipe-view identity used by the hot-path cache. */
 class MolecularAutoCraftRecipeReloadTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
     void recipeManagerReusesTheViewUntilSameIdRecipesAreReplaced() {
         var manager = new RecipeManager(RegistryAccess.EMPTY);
-        var id = ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "cache_reload_test");
+        var id = Identifier.fromNamespaceAndPath("molecularmanipulator", "cache_reload_test");
         var oldRecipe = recipe(id, new ItemStack(Items.OAK_PLANKS, 4));
-        manager.replaceRecipes(List.of(oldRecipe));
+        TestRecipes.replace(manager, List.of(oldRecipe));
         var source = manager.getRecipes();
         var cache = new MolecularAutoCraftPatternCache<String, RecipeHolder<?>>();
         var level = new Object();
@@ -42,32 +37,33 @@ class MolecularAutoCraftRecipeReloadTest {
             assertSame(source, manager.getRecipes(), "getRecipes must not rebuild a collection on each read");
             assertSame(oldRecipe, cache.get(0, "same_pattern", level, manager.getRecipes(), () -> {
                 decodes.incrementAndGet();
-                return manager.byKey(id).orElseThrow();
+                return manager.byKey(TestRecipes.key(id)).orElseThrow();
             }));
         }
         assertEquals(1, decodes.get());
 
         var newRecipe = recipe(id, new ItemStack(Items.OAK_PLANKS, 8));
-        manager.replaceRecipes(List.of(newRecipe));
+        TestRecipes.replace(manager, List.of(newRecipe));
         assertEquals(source.size(), manager.getRecipes().size());
         assertNotSame(source, manager.getRecipes(), "Same IDs/counts must still invalidate on replacement");
         assertSame(newRecipe, cache.get(0, "same_pattern", level, manager.getRecipes(), () -> {
             decodes.incrementAndGet();
-            return manager.byKey(id).orElseThrow();
+            return manager.byKey(TestRecipes.key(id)).orElseThrow();
         }));
         assertEquals(2, decodes.get());
 
-        manager.replaceRecipes(List.of());
+        TestRecipes.replace(manager, List.of());
         assertNull(cache.get(0, "same_pattern", level, manager.getRecipes(),
-                () -> manager.byKey(id).orElse(null)), "Removed recipes must not keep crafting from stale details");
+                () -> manager.byKey(TestRecipes.key(id)).orElse(null)), "Removed recipes must not keep crafting from stale details");
 
-        manager.replaceRecipes(List.of(newRecipe));
+        TestRecipes.replace(manager, List.of(newRecipe));
         assertSame(newRecipe, cache.get(0, "same_pattern", level, manager.getRecipes(),
-                () -> manager.byKey(id).orElseThrow()), "Restored recipes must retry a cached invalid pattern");
+                () -> manager.byKey(TestRecipes.key(id)).orElseThrow()), "Restored recipes must retry a cached invalid pattern");
     }
 
-    private static RecipeHolder<ShapelessRecipe> recipe(ResourceLocation id, ItemStack output) {
-        return new RecipeHolder<>(id, new ShapelessRecipe("", CraftingBookCategory.MISC,
-                output, NonNullList.of(Ingredient.EMPTY, Ingredient.of(Items.OAK_LOG))));
+    private static RecipeHolder<ShapelessRecipe> recipe(Identifier id, ItemStack output) {
+        return new RecipeHolder<>(TestRecipes.key(id), new ShapelessRecipe(new net.minecraft.world.item.crafting.Recipe.CommonInfo(true),
+                new net.minecraft.world.item.crafting.CraftingRecipe.CraftingBookInfo(CraftingBookCategory.MISC, ""),
+                net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(output), List.of(Ingredient.of(Items.OAK_LOG))));
     }
 }

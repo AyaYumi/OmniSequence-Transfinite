@@ -17,10 +17,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -47,16 +47,16 @@ public final class StarResearchCommands {
                 .requires(source -> source.getEntity() instanceof ServerPlayer)
                 .then(Commands.literal("list").executes(StarResearchCommands::list))
                 .then(Commands.literal("unlock")
-                        .then(Commands.argument("id", ResourceLocationArgument.id())
+                        .then(Commands.argument("id", IdentifierArgument.id())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
-                                        StarResearchNodes.nodes(context.getSource().getPlayerOrException().serverLevel())
+                                        StarResearchNodes.nodes(context.getSource().getPlayerOrException().level())
                                                 .keySet().stream().sorted(), builder))
                                 .executes(StarResearchCommands::unlock))));
     }
 
     private static StarComputationEngineCoreBlockEntity core(CommandSourceStack source) throws CommandSyntaxException {
         var player = source.getPlayerOrException();
-        var level = player.serverLevel();
+        var level = player.level();
         UUID team = FtbTeamOwnership.forPlayer(player);
         if (team == null) throw NOT_OWNED.create();
         var hit = player.pick(8, 1, false);
@@ -101,7 +101,7 @@ public final class StarResearchCommands {
             StarComputationEngineCoreBlockEntity core) throws CommandSyntaxException {
         if (!team.equals(core.getBoundTeam())) throw NOT_OWNED.create();
         if (core.isRemoved() || player.distanceToSqr(core.getBlockPos().getCenter()) > REACH_SQUARED
-                || !player.serverLevel().mayInteract(player, core.getBlockPos())) throw NO_CORE.create();
+                || !player.level().mayInteract(player, core.getBlockPos())) throw NO_CORE.create();
         core.refreshStructureNow();
         return core;
     }
@@ -134,7 +134,7 @@ public final class StarResearchCommands {
             else if (information < recipe.informationCost()) state = "情报不足";
             else state = "可购买";
             var line = Component.literal(id.toString()).withStyle(ChatFormatting.AQUA)
-                    .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND,
+                    .withStyle(style -> style.withClickEvent(new ClickEvent.SuggestCommand(
                             "/starresearch unlock " + id)))
                     .append(Component.literal(" | ").withStyle(ChatFormatting.GRAY))
                     .append(recipe.title() == null || recipe.title().isBlank()
@@ -154,7 +154,7 @@ public final class StarResearchCommands {
         var source = context.getSource();
         var player = source.getPlayerOrException();
         var core = core(source);
-        var id = ResourceLocationArgument.getId(context, "id");
+        var id = IdentifierArgument.getId(context, "id");
         var catalog = StarResearchNodes.catalog(core.getLevel());
         String error = catalog.error(id);
         if (error != null) throw INVALID_NODE.create(error);
@@ -172,8 +172,8 @@ public final class StarResearchCommands {
         return 1;
     }
 
-    private static String missing(StarResearchNodeRecipe recipe, Set<ResourceLocation> unlocked) {
+    private static String missing(StarResearchNodeRecipe recipe, Set<Identifier> unlocked) {
         return recipe.prerequisites().stream().filter(id -> !unlocked.contains(id)).distinct()
-                .sorted(Comparator.naturalOrder()).map(ResourceLocation::toString).collect(Collectors.joining(", "));
+                .sorted(Comparator.naturalOrder()).map(Identifier::toString).collect(Collectors.joining(", "));
     }
 }

@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.MenuOpener;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.InaccessibleSlot;
@@ -15,10 +19,10 @@ import net.minecraft.world.item.ItemStack;
 
 /** Detail menu opened from one of the standalone auto-crafter's pattern slots. */
 public final class MolecularAutoCrafterConfigMenu extends BuildingMenu {
-    private static final String ACTION_LIMIT = "set_auto_craft_limit";
-    private static final String ACTION_LIMIT_MODE = "toggle_auto_craft_limit_mode";
-    private static final String ACTION_RESERVE = "set_auto_craft_reserve";
-    private static final String ACTION_BACK = "return_to_auto_crafter";
+    private static final ClientActionKey<Long> ACTION_LIMIT = new ClientActionKey<>("set_auto_craft_limit");
+    private static final ClientActionKey<Void> ACTION_LIMIT_MODE = new ClientActionKey<>("toggle_auto_craft_limit_mode");
+    private static final ClientActionKey<ReserveRequest> ACTION_RESERVE = new ClientActionKey<>("set_auto_craft_reserve");
+    private static final ClientActionKey<Void> ACTION_BACK = new ClientActionKey<>("return_to_auto_crafter");
 
     public static final MenuType<MolecularAutoCrafterConfigMenu> TYPE = MenuTypeBuilder
             .create(MolecularAutoCrafterConfigMenu::new, MolecularAutoCrafterBlockEntity.class)
@@ -48,9 +52,9 @@ public final class MolecularAutoCrafterConfigMenu extends BuildingMenu {
             MolecularAutoCrafterBlockEntity machine) {
         super(TYPE, id, inventory, machine);
         this.machine = machine;
-        registerClientAction(ACTION_LIMIT, Long.class, this::setLimit);
+        registerClientAction(ACTION_LIMIT, ByteBufCodecs.VAR_LONG, this::setLimit);
         registerClientAction(ACTION_LIMIT_MODE, this::toggleOutputLimitMode);
-        registerClientAction(ACTION_RESERVE, ReserveRequest.class, this::setReserve);
+        registerClientAction(ACTION_RESERVE, ReserveRequest.CODEC, this::setReserve);
         registerClientAction(ACTION_BACK, this::back);
         selectedSlot = machine.getMenuSelectedSlot();
         // The block entity's private inventory is not synced to the client.
@@ -156,5 +160,10 @@ public final class MolecularAutoCrafterConfigMenu extends BuildingMenu {
         super.broadcastChanges();
     }
 
-    public record ReserveRequest(int index, long value) {}
+    public record ReserveRequest(int index, long value) {
+        private static final StreamCodec<FriendlyByteBuf, ReserveRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, ReserveRequest::index,
+                ByteBufCodecs.VAR_LONG, ReserveRequest::value,
+                ReserveRequest::new);
+    }
 }

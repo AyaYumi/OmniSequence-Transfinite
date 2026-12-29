@@ -4,9 +4,9 @@ import appeng.client.gui.StackWithBounds;
 import appeng.client.gui.style.ScreenStyle;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity.QuantumLinkState;
 import com.atir.molecularmanipulator.menu.MatterFabricationMenu;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -106,8 +106,8 @@ public final class MatterFabricationScreen extends ResponsiveContainerScreen<Mat
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (wirelessPanelOpen()) return;
         double x = logicalMouseX(mouseX) - leftPos, y = logicalMouseY(mouseY) - topPos;
         List<Component> tooltip = researchPage ? researchPanel.tooltipAt(x, y)
@@ -118,7 +118,7 @@ public final class MatterFabricationScreen extends ResponsiveContainerScreen<Mat
                 : x >= 213 && x < 384 && y >= 55 && y < 71
                         ? List.of(Component.translatable("gui.molecularmanipulator.fabrication.power", DisplayNumbers.exact(menu.aePerTick)))
                         : List.of();
-        if (!tooltip.isEmpty()) graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+        if (!tooltip.isEmpty()) graphics.setComponentTooltipForNextFrame(font, tooltip, mouseX, mouseY);
     }
 
     @Override
@@ -161,14 +161,14 @@ public final class MatterFabricationScreen extends ResponsiveContainerScreen<Mat
     }
 
     @Override
-    public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY,
+    public void drawBG(GuiGraphicsExtractor graphics, int x, int y, int mouseX, int mouseY,
             float partialTick) {
         if(ui==null)return;
         if(researchPage)researchPanel.drawBackground(graphics,x,y);else ui.background(graphics,font,x,y);
     }
 
     @Override
-    public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
+    public void drawFG(GuiGraphicsExtractor graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
         if(ui==null)return;
         if(researchPage){researchPanel.drawForeground(graphics);return;}
         ui.foreground(graphics,font);

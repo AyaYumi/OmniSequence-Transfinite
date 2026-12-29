@@ -19,7 +19,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /** JEI places custom side buttons above transfer/bookmark buttons, matching the recipe sheet. */
 public final class MatterFabricationUploadButton implements IRecipeButtonControllerFactory {
@@ -69,7 +69,7 @@ public final class MatterFabricationUploadButton implements IRecipeButtonControl
                     if (selected.isEmpty()) return false;
                     selections.add(selected.copyWithCount(1));
                 }
-                PacketDistributor.sendToServer(new MatterFabricationUploadPayload(screen.getMenu().containerId, holder.id(), selections));
+                ClientPacketDistributor.sendToServer(new MatterFabricationUploadPayload(screen.getMenu().containerId, holder.id().identifier(), selections));
                 return true;
             }
         };

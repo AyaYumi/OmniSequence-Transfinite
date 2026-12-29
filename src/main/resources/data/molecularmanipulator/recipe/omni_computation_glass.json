@@ -2,15 +2,11 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_structure"
-      },
+      "ingredient": "advanced_ae:quantum_structure",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "ae2:quartz_vibrant_glass"
-      },
+      "ingredient": "ae2:quartz_vibrant_glass",
       "count": 1
     }
   ],

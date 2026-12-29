@@ -22,8 +22,8 @@ class EndWarpTravelTest {
         assertTrue(data.prepareOnce(true, () -> { calls.incrementAndGet(); return true; }));
         assertTrue(data.isDirty());
         var islandOnly = data.save(new CompoundTag(), RegistryAccess.EMPTY);
-        assertTrue(islandOnly.getBoolean("IslandGenerated"));
-        assertFalse(islandOnly.getBoolean("LabGenerated"));
+        assertTrue(islandOnly.getBoolean("IslandGenerated").orElseThrow());
+        assertFalse(islandOnly.getBoolean("LabGenerated").orElseThrow());
         assertTrue(data.prepareOnce(true, () -> fail("An existing island must survive removal of its pad")));
         assertEquals(1, calls.get());
         assertTrue(data.prepareOnce(false, () -> { calls.incrementAndGet(); return true; }));
@@ -38,8 +38,8 @@ class EndWarpTravelTest {
             assertFalse(data.prepareOnce(returning, () -> false));
             assertFalse(data.isDirty());
             var saved = data.save(new CompoundTag(), RegistryAccess.EMPTY);
-            assertFalse(saved.getBoolean("IslandGenerated"));
-            assertFalse(saved.getBoolean("LabGenerated"));
+            assertFalse(saved.getBoolean("IslandGenerated").orElseThrow());
+            assertFalse(saved.getBoolean("LabGenerated").orElseThrow());
             assertTrue(data.prepareOnce(returning, () -> true));
             assertTrue(data.isDirty());
         }
@@ -68,8 +68,8 @@ class EndWarpTravelTest {
             assertTrue(restored.prepareOnce(!returning, () -> { calls.incrementAndGet(); return true; }));
             assertEquals(1, calls.get(), "The other site must still prepare on first use");
             var both = restored.save(new CompoundTag(), RegistryAccess.EMPTY);
-            assertTrue(both.getBoolean("IslandGenerated"));
-            assertTrue(both.getBoolean("LabGenerated"));
+            assertTrue(both.getBoolean("IslandGenerated").orElseThrow());
+            assertTrue(both.getBoolean("LabGenerated").orElseThrow());
         }
     }
 }

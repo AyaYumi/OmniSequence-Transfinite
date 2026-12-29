@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,7 +25,7 @@ public final class LanternInventoryLock {
     }
 
     public static boolean blocksSelection(Player player, int selected) {
-        return selected != player.getInventory().selected && locksMainHand(player);
+        return selected != player.getInventory().getSelectedSlot() && locksMainHand(player);
     }
 
     public static boolean isLantern(ItemStack stack) {
@@ -34,7 +34,7 @@ public final class LanternInventoryLock {
 
     private static boolean isLockedHand(Player player, int inventorySlot) {
         Inventory inventory = player.getInventory();
-        return (inventorySlot == inventory.selected || inventorySlot == Inventory.SLOT_OFFHAND)
+        return (inventorySlot == inventory.getSelectedSlot() || inventorySlot == Inventory.SLOT_OFFHAND)
                 && isLantern(inventory.getItem(inventorySlot));
     }
 
@@ -45,14 +45,14 @@ public final class LanternInventoryLock {
     }
 
     public static boolean blocksClick(Player player, AbstractContainerMenu menu,
-            int slotId, int button, ClickType type) {
+            int slotId, int button, ContainerInput type) {
         Slot slot = slotId >= 0 && slotId < menu.slots.size() ? menu.getSlot(slotId) : null;
         return blocksClick(player, menu, slot, button, type);
     }
 
     /** Creative screens pass the actual wrapper; its menu index may be unset. */
     public static boolean blocksClick(Player player, AbstractContainerMenu menu,
-            Slot slot, int button, ClickType type) {
+            Slot slot, int button, ContainerInput type) {
         if (!LanternSimulation.isActive(player)) {
             return false;
         }
@@ -60,7 +60,7 @@ public final class LanternInventoryLock {
         // Only the lantern already occupying a hand is locked. A spare or freshly
         // crafted lantern on the cursor must still be returnable to its source slot.
         boolean lockedSlot = isLockedSlot(player, slot);
-        if (type == ClickType.SWAP && (Inventory.isHotbarSlot(button) || button == Inventory.SLOT_OFFHAND)) {
+        if (type == ContainerInput.SWAP && (Inventory.isHotbarSlot(button) || button == Inventory.SLOT_OFFHAND)) {
             if (!lockedSlot && !isLockedHand(player, button)) {
                 return false;
             }
@@ -97,6 +97,6 @@ public final class LanternInventoryLock {
             }
             LAST_MESSAGE.put(player, now);
         }
-        player.displayClientMessage(Component.translatable(MESSAGE_KEY), true);
+        player.sendOverlayMessage(Component.translatable(MESSAGE_KEY));
     }
 }

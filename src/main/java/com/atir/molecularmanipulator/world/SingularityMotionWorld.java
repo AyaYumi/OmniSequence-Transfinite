@@ -39,7 +39,7 @@ public final class SingularityMotionWorld {
                 var origin = body.origin();
                 for (int x = region(origin.x - REACH); x <= region(origin.x + REACH); x++) {
                     for (int z = region(origin.z - REACH); z <= region(origin.z + REACH); z++) {
-                        regions.computeIfAbsent(ChunkPos.asLong(x, z), ignored -> new ArrayList<>()).add(body);
+                        regions.computeIfAbsent(ChunkPos.pack(x, z), ignored -> new ArrayList<>()).add(body);
                     }
                 }
             }
@@ -49,7 +49,7 @@ public final class SingularityMotionWorld {
             int x = region(box.minX), z = region(box.minZ);
             if (x != region(box.maxX) || z != region(box.maxZ)) return all;
             if (dirty) rebuild();
-            return regions.getOrDefault(ChunkPos.asLong(x, z), List.of());
+            return regions.getOrDefault(ChunkPos.pack(x, z), List.of());
         }
     }
     private static final ThreadLocal<SingularityAssemblyEntity> CARRIAGE = new ThreadLocal<>();
@@ -103,7 +103,7 @@ public final class SingularityMotionWorld {
         // The local player's ordinary movement packet transports its predicted carriage.
         // Applying the same displacement again on ServerPlayer would double it.
         if (rider instanceof net.minecraft.server.level.ServerPlayer && !(rider instanceof net.neoforged.neoforge.common.util.FakePlayer)) return;
-        if (rider.level().isClientSide() && !rider.isControlledByLocalInstance()) return;
+        if (rider.level().isClientSide() && !rider.isLocalInstanceAuthoritative()) return;
         for (var body : nearby(rider.level(), rider.getBoundingBox())) {
             if (body.isRemoved() || !body.configured() || !body.getBoundingBox().inflate(.3).intersects(rider.getBoundingBox()) || !body.supports(rider, -1)) continue;
             var delta = body.carriage(rider);

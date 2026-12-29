@@ -11,7 +11,7 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
@@ -33,23 +33,23 @@ public final class MatterResearchCommands {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("matter_research")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("unlock_all")
                         .executes(context -> unlockAll(context, false))
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(context -> unlockAll(context, true))))
                 .then(Commands.literal("complete")
-                        .then(Commands.argument("research", ResourceLocationArgument.id())
+                        .then(Commands.argument("research", IdentifierArgument.id())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
-                                        MatterResearchApi.definitions(context.getSource().getLevel()).stream().map(holder -> holder.id()), builder))
+                                        MatterResearchApi.definitions(context.getSource().getLevel()).stream().map(holder -> holder.id().identifier()), builder))
                                 .then(Commands.argument("completed", BoolArgumentType.bool())
                                         .executes(context -> setCompleted(context, false))
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                                 .executes(context -> setCompleted(context, true))))))
                 .then(Commands.literal("set")
-                        .then(Commands.argument("research", ResourceLocationArgument.id())
+                        .then(Commands.argument("research", IdentifierArgument.id())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
-                                        MatterResearchApi.definitions(context.getSource().getLevel()).stream().map(holder -> holder.id()), builder))
+                                        MatterResearchApi.definitions(context.getSource().getLevel()).stream().map(holder -> holder.id().identifier()), builder))
                                 .then(Commands.argument("count", LongArgumentType.longArg(0))
                                         .executes(context -> setCount(context, false))
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -71,8 +71,8 @@ public final class MatterResearchCommands {
     }
 
     private static String researchId(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var id = ResourceLocationArgument.getId(context, "research");
-        if (MatterResearchApi.definitions(context.getSource().getLevel()).stream().noneMatch(holder -> holder.id().equals(id)))
+        var id = IdentifierArgument.getId(context, "research");
+        if (MatterResearchApi.definitions(context.getSource().getLevel()).stream().noneMatch(holder -> holder.id().identifier().equals(id)))
             throw UNKNOWN_RESEARCH.create(id.toString());
         return id.toString();
     }
@@ -96,7 +96,7 @@ public final class MatterResearchCommands {
         var machine = controller(context, positioned);
         String id = researchId(context);
         int count = MatterResearchApi.setCompletionCount(machine, id, requested);
-        int max = MatterResearchApi.definitions(machine.getLevel()).stream().filter(holder -> holder.id().toString().equals(id))
+        int max = MatterResearchApi.definitions(machine.getLevel()).stream().filter(holder -> holder.id().identifier().toString().equals(id))
                 .findFirst().orElseThrow().value().depths().size();
         context.getSource().sendSuccess(() -> text("set", position(machine), id, count, max), false);
         return 1;

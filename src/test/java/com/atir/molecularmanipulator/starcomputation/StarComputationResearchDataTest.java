@@ -84,13 +84,13 @@ class StarComputationResearchDataTest {
         var data = StarComputationResearchData.load(tag, RegistryAccess.EMPTY);
         assertEquals(3, data.getUnlockMask(team));
         assertEquals(0, data.getUnlockMask(null));
-        assertEquals(1, data.save(new CompoundTag(), RegistryAccess.EMPTY).getList("teams", 10).size());
+        assertEquals(1, data.save(new CompoundTag(), RegistryAccess.EMPTY).getListOrEmpty("teams").size());
         assertFalse(data.isDirty());
     }
 
     private static CompoundTag entry(UUID team, int mask) {
         var entry = new CompoundTag();
-        entry.putUUID("team", team);
+        entry.store("team", net.minecraft.core.UUIDUtil.CODEC, team);
         entry.putInt("unlock_mask", mask);
         return entry;
     }

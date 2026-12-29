@@ -4,7 +4,6 @@ import com.atir.molecularmanipulator.world.gravity.*;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.*;
@@ -14,11 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(Entity.class)
 public abstract class GravityEntityMixin {
-    @Inject(method = "makeBoundingBox", at = @At("HEAD"), cancellable = true)
-    private void omnisequence$body(CallbackInfoReturnable<AABB> cir) {
+    @Inject(method = "makeBoundingBox(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/AABB;", at = @At("HEAD"), cancellable = true)
+    private void omnisequence$body(Vec3 position, CallbackInfoReturnable<AABB> cir) {
         var entity = (Entity) (Object) this;
         if (GravityController.rotated(entity)) cir.setReturnValue(GravityFrame.bounds(GravityController.direction(entity),
-                entity.position(), entity.getDimensions(entity.getPose())));
+                position, entity.getDimensions(entity.getPose())));
     }
 
     @Inject(method = "getEyePosition()Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
@@ -91,16 +90,17 @@ public abstract class GravityEntityMixin {
         } else entity.setPos(x, y, z);
     }
 
+    // Rotate the destination before vanilla records its swept path and applies block effects.
+    @ModifyArg(method = "move", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"), index = 0)
+    private Vec3 omnisequence$worldMovement(Vec3 delta) {
+        var entity = (Entity) (Object) this;
+        return GravityController.rotated(entity) ? GravityFrame.toWorld(GravityController.direction(entity), delta) : delta;
+    }
+
     @Inject(method = "collide", at = @At("HEAD"), cancellable = true)
     private void omnisequence$collision(Vec3 movement, CallbackInfoReturnable<Vec3> cir) {
         var entity = (Entity) (Object) this;
         if (GravityController.rotated(entity)) cir.setReturnValue(GravityCollision.collide((Player) entity, movement));
-    }
-
-    @Inject(method = "onSyncedDataUpdated(Lnet/minecraft/network/syncher/EntityDataAccessor;)V", at = @At("TAIL"))
-    private void omnisequence$syncBody(EntityDataAccessor<?> accessor, CallbackInfo ci) {
-        var entity = (Entity) (Object) this;
-        if (entity instanceof GravityPlayerAccess access && access.omnisequence$isGravityData(accessor))
-            entity.setPos(entity.position());
     }
 }

@@ -2,7 +2,7 @@ package com.atir.molecularmanipulator.client.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -199,6 +199,38 @@ class StarOrreryGpuComputeTest {
             MemoryUtil.memFree(source);
             MemoryUtil.memFree(generic);
             MemoryUtil.memFree(packed);
+        }
+    }
+
+    @Test void proceduralRainClearsUnusedVerticesWithoutOverrunningTheOutputBuffer() throws IOException {
+        int shader = compile("effect_attributes.comp", "#define PROCEDURAL_RAIN");
+        int[] buffers = new int[3];
+        GL15.glGenBuffers(buffers);
+        int quadBytes = 4 * 54;
+        try (var stack = MemoryStack.stackPush()) {
+            var source = stack.calloc(4 * 24);
+            var output = stack.malloc(65 * quadBytes + 8);
+            MemoryUtil.memSet(output, 0x77);
+            upload(buffers[0], source);
+            upload(buffers[1], output);
+            upload(buffers[2], stack.calloc(32).putInt(0, 6));
+            for (int i = 0; i < 3; i++) GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, i, buffers[i]);
+            GL20.glUseProgram(shader);
+            GL20.glUniform4i(uniform(shader, "Layout"), 54, 0, 12, 16);
+            GL20.glUniform4i(uniform(shader, "Attributes"), 24, 28, 32, 36);
+            GL20.glUniform2i(uniform(shader, "Extended"), 42, 50);
+            GL43.glDispatchCompute(2, 1, 1);
+            GL43.glMemoryBarrier(GL43.GL_BUFFER_UPDATE_BARRIER_BIT);
+            GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffers[1]);
+            GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, output);
+            assertEquals(0x00F000F0, output.getInt(28));
+            for (int i = quadBytes; i < 65 * quadBytes; i++) assertEquals(0, output.get(i));
+            for (int i = 65 * quadBytes; i < output.capacity(); i++) assertEquals(0x77, output.get(i));
+            assertEquals(GL11.GL_NO_ERROR, GL11.glGetError());
+        } finally {
+            GL20.glUseProgram(0);
+            GL20.glDeleteProgram(shader);
+            GL15.glDeleteBuffers(buffers);
         }
     }
 
@@ -412,11 +444,19 @@ class StarOrreryGpuComputeTest {
     }
 
     private static int compile(String resource) throws IOException {
+        return compile(resource, "");
+    }
+
+    private static int compile(String resource, String define) throws IOException {
         String source;
         try (var input = StarOrreryGpuComputeTest.class.getResourceAsStream(
                 "/assets/molecularmanipulator/shaders/core/" + resource)) {
             if (input == null) throw new IOException("Missing shader " + resource);
             source = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        if (!define.isEmpty()) {
+            int versionEnd = source.indexOf('\n') + 1;
+            source = source.substring(0, versionEnd) + define + "\n" + source.substring(versionEnd);
         }
         int shader = GL20.glCreateShader(GL43.GL_COMPUTE_SHADER), program = GL20.glCreateProgram();
         try {

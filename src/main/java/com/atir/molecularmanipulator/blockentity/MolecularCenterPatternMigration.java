@@ -47,8 +47,8 @@ public final class MolecularCenterPatternMigration {
      * remain separate physical items (one per destination slot).
      */
     public static Result migrate(MolecularCenterBlockEntity destination, ServerPlayer player) {
-        if (destination == null || player == null || destination.getLevel() != player.serverLevel()
-                || !player.serverLevel().getServer().isSameThread() || !destination.isFormed()
+        if (destination == null || player == null || destination.getLevel() != player.level()
+                || !player.level().getServer().isSameThread() || !destination.isFormed()
                 || !destination.canMutateExternalPatterns()) return new Result(0, 0, false, true);
         var grid = destination.getMainNode().getGrid();
         if (grid == null) return new Result(0, 0, false, true);

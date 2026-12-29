@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEFluidKey;
 import com.atir.molecularmanipulator.ae2.StarSignalKey;
@@ -14,21 +15,17 @@ import com.atir.molecularmanipulator.world.LabCrystallization;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Small, separately selectable native-server regressions for the research-stage migration. */
-@GameTestHolder("researchregression")
-@PrefixGameTestTemplate(false)
+
 public final class MatterResearchStagesGameTests {
-    @GameTest(template = "empty")
+
     public static void proliferationLoadsRealSignalAndWaterAndEncodesOnlyConsumedResources(GameTestHelper helper) {
         var index = MatterRecipeIndex.get(helper.getLevel());
         var holder = index.fabrication(id("fabrication/internal/star_marrow_crystal"));
@@ -54,33 +51,32 @@ public final class MatterResearchStagesGameTests {
                 "star_marrow_alloy_ingot", "star_signal_storage_component", "quantum_star_position_anchor", "terminal_star_position_anchor")) {
             var production = index.fabrication(id(product));
             helper.assertTrue(production != null && index.researchFor(id(product)).size() == 1
-                    && index.researchFor(id(product)).getFirst().id().equals(id("research/star_marrow_materials")),
+                    && index.researchFor(id(product)).getFirst().id().identifier().equals(id("research/star_marrow_materials")),
                     "Exclusive Star Marrow owner: " + product);
         }
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
     public static void completedLegacyMachineImportStillRequiresBothThirdCompletions(GameTestHelper helper) {
-        var manager = helper.getLevel().getRecipeManager();
+        var manager = helper.getLevel().recipeAccess();
         var original = List.copyOf(manager.getRecipes());
         try {
             // AAE is optional in the dev runtime. Supply only missing parent definitions to
             // test the live permission boundary independently of the installed addon set.
             var withParents = new ArrayList<RecipeHolder<?>>(original);
             for (var parent : List.of(MachineResearchGate.SEQUENCE, MachineResearchGate.COMPUTATION)) {
-                if (manager.byKey(parent).isEmpty()) withParents.add(new RecipeHolder<>(parent,
+                if (manager.byKey(GameTestRecipes.key(parent)).isEmpty()) withParents.add(new RecipeHolder<>(GameTestRecipes.key(parent),
                         new MatterResearchRecipe("test", List.of(), List.of(), 600, 0, List.of(), List.of(), 0, 3)));
             }
-            manager.replaceRecipes(withParents);
+            GameTestRecipes.replace(manager, withParents);
             var index = MatterRecipeIndex.get(helper.getLevel());
             var machineResearch = index.research(id("research/machine/eae_crystal_assembler"));
             helper.assertTrue(machineResearch != null, "Installed ExtendedAE supplies its real imported machine research");
             var recipeId = machineResearch.value().unlocks().getFirst();
             var pos = new BlockPos(1, 1, 1);
             helper.setBlock(pos, ModContent.MATTER_FABRICATION_CONTROLLER.get());
-            var machine = (MatterFabricationBlockEntity) helper.getBlockEntity(pos);
-            MatterResearchApi.setCompletionCount(machine, machineResearch.id().toString(), 1);
+            var machine = helper.getBlockEntity(pos, MatterFabricationBlockEntity.class);
+            MatterResearchApi.setCompletionCount(machine, machineResearch.id().identifier().toString(), 1);
             for (var pair : List.of(new int[] {2, 3}, new int[] {3, 2}, new int[] {3, 3})) {
                 MatterResearchApi.setCompletionCount(machine, MachineResearchGate.SEQUENCE.toString(), pair[0]);
                 MatterResearchApi.setCompletionCount(machine, MachineResearchGate.COMPUTATION.toString(), pair[1]);
@@ -89,20 +85,19 @@ public final class MatterResearchStagesGameTests {
             }
             helper.succeed();
         } finally {
-            manager.replaceRecipes(original);
+            GameTestRecipes.replace(manager, original);
         }
     }
 
-    @GameTest(template = "empty")
     public static void retiredBoardBatchReturnsItsCrystalAndKeepsFinishedOutput(GameTestHelper helper) {
         var pos = new BlockPos(1, 1, 1);
         helper.setBlock(pos, HighEnergyLabContent.INPUT_CRADLE.get());
-        var cradle = (HighEnergyLabCradleBlockEntity) helper.getBlockEntity(pos);
+        var cradle = helper.getBlockEntity(pos, HighEnergyLabCradleBlockEntity.class);
         var tag = new CompoundTag();
         var registries = helper.getLevel().registryAccess();
-        tag.put("Working", new ItemStack(ModContent.STAR_MARROW_CRYSTAL.get(), 16).saveOptional(registries));
+        tag.put("Working", MachineData.saveStack(registries, new ItemStack(ModContent.STAR_MARROW_CRYSTAL.get(), 16)));
         tag.putInt("Progress", 100);
-        cradle.loadWithComponents(tag, registries);
+        cradle.loadWithComponents(TagIo.input(registries, tag));
         cradle.serverTick();
         helper.assertTrue(cradle.working().isEmpty() && cradle.stored().is(ModContent.STAR_MARROW_CRYSTAL.get())
                 && cradle.stored().getCount() == 16 && cradle.progress() == 0, "Legacy locked crystals return intact");
@@ -113,5 +108,5 @@ public final class MatterResearchStagesGameTests {
         helper.succeed();
     }
 
-    private static ResourceLocation id(String path) { return ResourceLocation.parse("molecularmanipulator:" + path); }
+    private static Identifier id(String path) { return Identifier.parse("molecularmanipulator:" + path); }
 }

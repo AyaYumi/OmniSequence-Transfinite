@@ -31,6 +31,8 @@ public final class SmokeMixinService extends MixinServiceAbstract
     @Override public IClassBytecodeProvider getBytecodeProvider() { return this; }
     @Override public ITransformerProvider getTransformerProvider() { return null; }
     @Override public IClassTracker getClassTracker() { return null; }
+    @Override public IFeatureValidator getFeatureValidator() { return IFeatureValidator.ALLOW_ALL; }
+    @Override public IAdviceProvider getAdviceProvider() { return IAdviceProvider.GENERIC; }
     @Override public IMixinAuditTrail getAuditTrail() { return null; }
     @Override public List<String> getPlatformAgents() { return List.of(); }
     @Override public IContainerHandle getPrimaryContainer() {

@@ -20,7 +20,7 @@ public abstract class BuildingReservationMixin {
     @Unique private void folding$reject(CallbackInfo callback) { player.containerMenu.sendAllDataToRemote(); callback.cancel(); }
     @Inject(method = "handleContainerClick", at = @At(value = "INVOKE", target = FOLDING_THREAD, shift = At.Shift.AFTER), cancellable = true)
     private void folding$container(ServerboundContainerClickPacket packet, CallbackInfo callback) {
-        if (BuildingPackage.blocksClick(player, player.containerMenu, packet.getSlotNum(), packet.getButtonNum(), packet.getClickType())) folding$reject(callback);
+        if (BuildingPackage.blocksClick(player, player.containerMenu, packet.slotNum(), packet.buttonNum(), packet.containerInput())) folding$reject(callback);
     }
     @Inject(method = "handlePlayerAction", at = @At(value = "INVOKE", target = FOLDING_THREAD, shift = At.Shift.AFTER), cancellable = true)
     private void folding$drop(ServerboundPlayerActionPacket packet, CallbackInfo callback) {
@@ -38,7 +38,7 @@ public abstract class BuildingReservationMixin {
     @Mixin(AbstractContainerMenu.class)
     public abstract static class Menu {
         @Inject(method = "clicked", at = @At("HEAD"), cancellable = true)
-        private void folding$click(int id, int button, ClickType type, Player player, CallbackInfo callback) {
+        private void folding$click(int id, int button, ContainerInput type, Player player, CallbackInfo callback) {
             if (BuildingPackage.blocksClick(player, (AbstractContainerMenu) (Object) this, id, button, type)) callback.cancel();
         }
     }

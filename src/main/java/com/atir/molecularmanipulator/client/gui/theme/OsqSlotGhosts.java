@@ -1,12 +1,11 @@
 package com.atir.molecularmanipulator.client.gui.theme;
 
-import appeng.client.gui.Icon;
+import appeng.util.Icon;
 import com.atir.molecularmanipulator.diagnostics.RateLimitedLog;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,31 +21,22 @@ public final class OsqSlotGhosts {
                 || icon==Icon.BACKGROUND_SINGULARITY;
     }
     public static void clear() { CACHE.clear(); }
-    public static void draw(GuiGraphics graphics,Icon icon,int x,int y) {
+    public static void draw(GuiGraphicsExtractor graphics,Icon icon,int x,int y) {
         int sourceY=icon==Icon.BACKGROUND_SINGULARITY?160:icon==Icon.BACKGROUND_ENCODED_PATTERN?112:128;
         var runs = CACHE.computeIfAbsent(sourceY,OsqSlotGhosts::load);
         if (runs.isEmpty()) return;
-        // GuiGraphics.fill flushes each scanline separately outside drawManaged.
-        // Pattern pages contain dozens of empty slots: submit one buffer per icon instead.
-        var buffer = graphics.bufferSource().getBuffer(RenderType.gui());
-        var matrix = graphics.pose().last().pose();
         for (var run : runs) {
-            float left=x+run.x, top=y+run.y, right=left+run.width, bottom=top+1;
-            buffer.addVertex(matrix,left,top,0).setColor(run.color);
-            buffer.addVertex(matrix,left,bottom,0).setColor(run.color);
-            buffer.addVertex(matrix,right,bottom,0).setColor(run.color);
-            buffer.addVertex(matrix,right,top,0).setColor(run.color);
+            int left = x + run.x, top = y + run.y;
+            graphics.fill(left, top, left + run.width, top + 1, run.color);
         }
-        graphics.flush();
     }
     private static List<Run> load(int sourceY) {
-        var resource=ResourceLocation.fromNamespaceAndPath("ae2","textures/guis/states.png");
+        var resource=Identifier.fromNamespaceAndPath("ae2","textures/guis/states.png");
         try(var stream=Minecraft.getInstance().getResourceManager().open(resource);
                 var image=NativeImage.read(stream)) {
             int[] pixels=new int[256];
             for(int y=0;y<16;y++)for(int x=0;x<16;x++) {
-                int abgr=image.getPixelRGBA(240+x,sourceY+y);
-                pixels[y*16+x]=(abgr&0xFF00FF00)|((abgr&0xFF)<<16)|((abgr>>>16)&0xFF);
+                pixels[y*16+x] = image.getPixel(240+x,sourceY+y);
             }
             int[] outline=stripTile(pixels);
             var runs=new ArrayList<Run>();

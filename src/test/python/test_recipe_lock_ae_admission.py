@@ -4,7 +4,7 @@ Run: python -B src/test/python/test_recipe_lock_ae_admission.py -v
 No Gradle, Minecraft bootstrap or Mixin transformation. JDK 17+ compiles the actual fields
 and handlers (only annotations/imports and shadow initializers are adapted) against small
 native-job/inventory/NBT stand-ins. Exact-JAR instruction/descriptor/host-IO contracts live
-in test_recipe_lock_ae_adapters.py; the JDK 21 real-dependency compilation lives in
+in test_recipe_lock_ae_adapters.py; the JDK 25 real-dependency compilation lives in
 test_recipe_lock_ae_regressions.py. These do not replace server integration tests.
 """
 
@@ -41,7 +41,14 @@ public class AssemblyAdmissionHarness {
     static final class HolderLookup { static final class Provider {} }
     static final HolderLookup.Provider REGISTRIES = new HolderLookup.Provider();
     static final String MARKER = "molecularmanipulator:admitted_craft";
-    static final class CompoundTag {
+    interface ValueInput { Optional<ItemStack> read(String key, Object codec); }
+    interface ValueOutput { void store(String key, Object codec, ItemStack value); }
+    static final class CompoundTag implements ValueInput, ValueOutput {
+        public Optional<ItemStack> read(String key, Object codec) {
+            return values.get(key) instanceof CompoundTag tag
+                    ? Optional.of(ItemStack.parseOptional(REGISTRIES, tag)) : Optional.empty();
+        }
+        public void store(String key, Object codec, ItemStack value) { put(key, value.save(REGISTRIES)); }
         final Map<String, Object> values = new HashMap<>();
         void put(String key, CompoundTag value) { values.put(key, value); }
         void putInt(String key, int value) { values.put(key, value); }
@@ -53,6 +60,7 @@ public class AssemblyAdmissionHarness {
         void remove(String key) { values.remove(key); }
     }
     static final class ItemStack {
+        static final Object CODEC = new Object();
         static final ItemStack EMPTY = new ItemStack("", 0);
         final String item;
         final int count;
@@ -77,6 +85,7 @@ public class AssemblyAdmissionHarness {
         boolean isEmpty() { return Arrays.stream(items).allMatch(ItemStack::isEmpty); }
     }
     static final class Level {
+        boolean isClientSide() { return isClientSide; }
         boolean isClientSide, rules = true, grant = true;
         int checks, ruleScans;
     }
@@ -142,7 +151,7 @@ public class AssemblyAdmissionHarness {
             state.energy -= 25; state.progress += 25;
             if (state.progress < 100) return TickRateModulation.FASTER;
             var result = completeCraft();
-            if (state.matrix) assertAdmissionSpent();
+            if (state.extended) assertAdmissionSpent();
             return result;
         }
         default void assertAdmissionSpent() {
@@ -152,7 +161,7 @@ public class AssemblyAdmissionHarness {
         default TickRateModulation completeCraft() {
             var state = state(); state.progress = 0;
             var output = assemble(new CraftingInput());
-            if (!state.matrix) assertAdmissionSpent();
+            if (!state.extended) assertAdmissionSpent();
             if (!output.isEmpty()) {
                 state.completed++;
                 if (!state.reusable) state.grid.setItemDirect(0, ItemStack.EMPTY);
@@ -255,7 +264,7 @@ BRIDGE = r"""
         recipeLock$afterPlanChange(args -> { nativeRecalculate(); return null; });
     }
     public void readTag(CompoundTag tag) {
-        recipeLock$readAdmission(tag, REGISTRIES, args -> { nativeRead((CompoundTag) args[0]); return null; });
+        recipeLock$readAdmission(tag, args -> { nativeRead((CompoundTag) args[0]); return null; });
     }
 """
 
@@ -266,7 +275,7 @@ AE_BRIDGE = r"""
     }
     public CompoundTag writeTag() {
         var data = new CompoundTag();
-        recipeLock$writeAdmission(data, REGISTRIES, args -> { nativeWrite((CompoundTag) args[0]); return null; });
+        recipeLock$writeAdmission(data, args -> { nativeWrite((CompoundTag) args[0]); return null; });
         return data;
     }
 """
@@ -274,14 +283,15 @@ AE_BRIDGE = r"""
 EXTENDED_BRIDGE = r"""
     public TickRateModulation tick() { return recipeLock$beforeCachedExecution(0, 1, args -> nativeTick()); }
     public ItemStack assemble(CraftingInput input) {
-        return state().matrix ? nativeAssemble() : recipeLock$consumeAdmission(this, input, args -> nativeAssemble());
+        return nativeAssemble();
     }
     public TickRateModulation completeCraft() {
-        return state().matrix ? recipeLock$consumeAdmissionOnCompletion(this, args -> Driver.super.completeCraft())
-                : Driver.super.completeCraft();
+        return recipeLock$consumeAdmissionOnCompletion(this, args -> Driver.super.completeCraft());
     }
     public CompoundTag writeTag() {
-        return recipeLock$writeAdmission(REGISTRIES, args -> { var data = new CompoundTag(); nativeWrite(data); return data; });
+        var data = new CompoundTag();
+        recipeLock$writeAdmission(data, args -> { nativeWrite((CompoundTag) args[0]); return null; });
+        return data;
     }
 """
 

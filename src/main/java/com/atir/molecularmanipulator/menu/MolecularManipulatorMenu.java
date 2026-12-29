@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.inventories.InternalInventory;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
@@ -18,15 +22,14 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
 public final class MolecularManipulatorMenu extends BuildingMenu implements PatternSearchIndexReceiver {
-    private static final String ACTION_SET_PAGE = "set_page";
-    private static final String ACTION_REQUEST_PATTERN_SEARCH_INDEX = "request_pattern_search_index";
-    private static final String ACTION_SET_PATTERN_SEARCH_PAGE = "set_pattern_search_page";
+    private static final ClientActionKey<Integer> ACTION_SET_PAGE = new ClientActionKey<>("set_page");
+    private static final ClientActionKey<Void> ACTION_REQUEST_PATTERN_SEARCH_INDEX = new ClientActionKey<>("request_pattern_search_index");
+    private static final ClientActionKey<PatternSearchPageRequest> ACTION_SET_PATTERN_SEARCH_PAGE = new ClientActionKey<>("set_pattern_search_page");
 
     public static final MenuType<MolecularManipulatorMenu> TYPE = MenuTypeBuilder
             .create(MolecularManipulatorMenu::new, PatternProviderLogicHost.class)
@@ -66,10 +69,9 @@ public final class MolecularManipulatorMenu extends BuildingMenu implements Patt
         this.patternSlots = getSlots(SlotSemantics.ENCODED_PATTERN).stream()
                 .map(AppEngSlot.class::cast)
                 .toList();
-        registerClientAction(ACTION_SET_PAGE, Integer.class, this::applyPage);
+        registerClientAction(ACTION_SET_PAGE, ByteBufCodecs.VAR_INT, this::applyPage);
         registerClientAction(ACTION_REQUEST_PATTERN_SEARCH_INDEX, this::sendPatternSearchIndex);
-        registerClientAction(ACTION_SET_PATTERN_SEARCH_PAGE, PatternSearchPageRequest.class,
-                this::applyPatternSearchPage);
+        registerClientAction(ACTION_SET_PATTERN_SEARCH_PAGE, PatternSearchPageRequest.CODEC, this::applyPatternSearchPage);
         applyPage(0);
     }
 
@@ -243,6 +245,15 @@ public final class MolecularManipulatorMenu extends BuildingMenu implements Patt
     }
 
     public record PatternSearchPageRequest(int page, int resultCount, int[] sourceSlots) {
+        private static final StreamCodec<FriendlyByteBuf, PatternSearchPageRequest> CODEC = StreamCodec.of(
+                (buf, request) -> {
+                    buf.writeVarInt(request.page());
+                    buf.writeVarInt(request.resultCount());
+                    buf.writeVarIntArray(request.sourceSlots());
+                },
+                buf -> new PatternSearchPageRequest(buf.readVarInt(), buf.readVarInt(),
+                        buf.readVarIntArray(MolecularManipulatorBlockEntity.PATTERNS_PER_PAGE)));
+
         public PatternSearchPageRequest {
             sourceSlots = sourceSlots == null ? new int[0] : Arrays.copyOf(sourceSlots, sourceSlots.length);
         }

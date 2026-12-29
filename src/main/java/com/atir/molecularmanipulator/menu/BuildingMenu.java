@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.guisync.GuiSync;
@@ -15,7 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 /** Shared terminal navigation for the mod's existing building menus. Local block interaction is unchanged. */
 public abstract class BuildingMenu extends AEBaseMenu {
-    private static final String RETURN = "building_terminal_return";
+    private static final ClientActionKey<Void> RETURN = new ClientActionKey<>("building_terminal_return");
     @GuiSync(30000) public boolean terminalAccess;
     @GuiSync(30001) public boolean wirelessAvailable;
     @GuiSync(30002) public SequenceWirelessMenuState wirelessState = SequenceWirelessMenuState.EMPTY;
@@ -29,9 +31,9 @@ public abstract class BuildingMenu extends AEBaseMenu {
 
     protected BuildingMenu(MenuType<?> type, int id, Inventory inventory, Object host) {
         super(type, id, inventory, host);
-        registerClientAction(SequenceWirelessMenu.OPEN, Boolean.class, wireless::open);
-        registerClientAction(SequenceWirelessMenu.PAGE, Integer.class, wireless::page);
-        registerClientAction(SequenceWirelessMenu.CONNECT, String.class, wireless::connect);
+        registerClientAction(SequenceWirelessMenu.OPEN, ByteBufCodecs.BOOL, wireless::open);
+        registerClientAction(SequenceWirelessMenu.PAGE, ByteBufCodecs.VAR_INT, wireless::page);
+        registerClientAction(SequenceWirelessMenu.CONNECT, ByteBufCodecs.STRING_UTF8, wireless::connect);
         registerClientAction(SequenceWirelessMenu.DISCONNECT, wireless::disconnect);
         registerClientAction(RETURN, () -> {
             if (isServerSide() && getPlayer().containerMenu == this && getLocator() instanceof BuildingTerminalLocator locator

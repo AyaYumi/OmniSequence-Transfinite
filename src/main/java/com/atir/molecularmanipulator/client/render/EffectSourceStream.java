@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.client.render;
 
+import com.mojang.blaze3d.buffers.GpuBuffer;
 import java.nio.ByteBuffer;
 import org.lwjgl.opengl.*;
 import org.lwjgl.system.MemoryUtil;
@@ -57,6 +58,13 @@ final class EffectSourceStream implements AutoCloseable {
 
     int indexOffset() { return indexOffset; }
 
+    GpuBuffer indexBuffer() {
+        if (page.indices == null) {
+            page.indices = new ComputeLayer.GeneratedBuffer(GpuBuffer.USAGE_INDEX, MAX_SLOT_BYTES, page.buffer);
+        }
+        return page.indices;
+    }
+
     // The next upload happens after the previous draw. One fence covers all readers of this page.
     void seal() {
         if (page != null) {
@@ -77,6 +85,7 @@ final class EffectSourceStream implements AutoCloseable {
 
     private static final class Slot implements AutoCloseable {
         int buffer;
+        GpuBuffer indices;
         ByteBuffer mapping;
         long fence;
 
@@ -105,7 +114,9 @@ final class EffectSourceStream implements AutoCloseable {
             if (buffer == 0) return;
             GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
             if (mapping != null) { GL15.glUnmapBuffer(GL43.GL_SHADER_STORAGE_BUFFER); mapping = null; }
-            GL15.glDeleteBuffers(buffer); buffer = 0;
+            if (indices == null) GL15.glDeleteBuffers(buffer);
+            else { indices.close(); indices = null; }
+            buffer = 0;
         }
     }
 }

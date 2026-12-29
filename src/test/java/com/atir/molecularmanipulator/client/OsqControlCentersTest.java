@@ -24,9 +24,9 @@ class OsqControlCentersTest {
     @Test void unselectedTabsUseTheReferenceGreyFrameWithoutAnyExteriorBottomHighlight() {
         for(var palette:com.atir.molecularmanipulator.client.gui.theme.OsqPalette.values())
             for(String state:new String[]{"normal","hover","disabled"}){
-                var g=new UiRenderRecorder();var before=new org.joml.Matrix4f(g.pose().last().pose());
+                var g=new UiRenderRecorder();var before=new org.joml.Matrix4f(UiRenderRecorder.matrix(g));
                 com.atir.molecularmanipulator.client.gui.theme.OsqTabs.draw(g,20,30,80,22,palette,state,false,true);
-                assertEquals(3,g.rects.size());assertEquals(before,g.pose().last().pose());
+                assertEquals(3,g.rects.size());assertEquals(before,UiRenderRecorder.matrix(g));
                 for(var rect:g.rects)assertEquals(before,rect.transform(),"The frame does not move the label pose");
                 int border=palette.dark?palette.ink4:0xFF696D88;
                 int rim=palette.dark?palette.disT:0xFFADB0C4;

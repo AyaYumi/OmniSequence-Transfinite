@@ -1,6 +1,6 @@
 #version 150
 
-#moj_import <fog.glsl>
+#moj_import <molecularmanipulator:instance_fog.glsl>
 
 in float vertexDistance;
 in vec4 vertexColor;

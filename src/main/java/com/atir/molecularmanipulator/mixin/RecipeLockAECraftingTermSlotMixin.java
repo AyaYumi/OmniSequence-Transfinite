@@ -14,7 +14,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
@@ -28,7 +28,7 @@ public abstract class RecipeLockAECraftingTermSlotMixin {
     @WrapMethod(method = "craftItem")
     private ItemStack recipeLock$manualCraft(Player player, MEStorage inventory, KeyCounter available,
             Operation<ItemStack> original) {
-        if (player.level().isClientSide) {
+        if (player.level().isClientSide()) {
             return ItemStack.EMPTY;
         }
         var previous = this.recipeLock$executingRecipe;
@@ -41,16 +41,16 @@ public abstract class RecipeLockAECraftingTermSlotMixin {
     }
 
     @WrapMethod(method = "findRecipe")
-    private RecipeHolder<CraftingRecipe> recipeLock$beforeExtraction(CraftingInput input, Level level,
+    private RecipeHolder<CraftingRecipe> recipeLock$beforeExtraction(CraftingInput input, ServerLevel level,
             Operation<RecipeHolder<CraftingRecipe>> original) {
         var recipe = original.call(input, level);
-        if (level.isClientSide || !RecipeExecutionContext.active() || !RecipeLocks.hasRules(level)) {
+        if (level.isClientSide() || !RecipeExecutionContext.active() || !RecipeLocks.hasRules(level)) {
             return recipe;
         }
         // findRecipe may return terminalMenu.currentRecipe without consulting RecipeManager at all.
         // This check happens before extractItemsByRecipe, makeItem, and input/remainder consumption.
         if (recipe != null && !RecipeLocks.allowedInContext(level, recipe)) {
-            recipe = level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
+            recipe = com.atir.molecularmanipulator.crafting.PatternRecipeReloads.recipes(level).byType(RecipeType.CRAFTING).stream()
                     .filter(candidate -> candidate.value().matches(input, level))
                     .filter(candidate -> RecipeLocks.allowedInContext(level, candidate)).findFirst().orElse(null);
         }
@@ -63,9 +63,9 @@ public abstract class RecipeLockAECraftingTermSlotMixin {
     }
 
     @WrapMethod(method = "getRemainingItems")
-    private NonNullList<ItemStack> recipeLock$remaindersOfExecutedRecipe(CraftingInput input, Level level,
+    private NonNullList<ItemStack> recipeLock$remaindersOfExecutedRecipe(CraftingInput input, ServerLevel level,
             Operation<NonNullList<ItemStack>> original) {
-        if (!level.isClientSide && this.recipeLock$executingRecipe != null) {
+        if (!level.isClientSide() && this.recipeLock$executingRecipe != null) {
             // A permitted alternative must not use a denied terminalMenu.currentRecipe's remainders.
             return this.recipeLock$executingRecipe.value().getRemainingItems(input);
         }

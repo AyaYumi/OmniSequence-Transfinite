@@ -33,7 +33,7 @@ public final class SequenceWirelessInteraction {
         // Consume the interaction on both sides before AE2 imports unrelated machine settings
         // or the memory card clears itself on a sneak-click.
         event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide()));
+        event.setCancellationResult(level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (!player.mayBuild() || player.isSpectator() || !level.mayInteract(player, event.getPos())
                 || BuildingTransfer.locked(level, event.getPos())) {
@@ -65,7 +65,7 @@ public final class SequenceWirelessInteraction {
             return;
         }
         var binding = SequenceWirelessBinding.load(selected);
-        var hub = binding == null ? null : binding.resolve(player.getServer());
+        var hub = binding == null ? null : binding.resolve(player.level().getServer());
         if (hub == null) {
             message(player, "missing");
         } else if (!hub.canManage(player) || !SequenceWirelessAccess.sameTeam(host, hub)) {
@@ -78,6 +78,6 @@ public final class SequenceWirelessInteraction {
     }
 
     private static void message(ServerPlayer player, String key, Object... args) {
-        player.displayClientMessage(Component.translatable("message.molecularmanipulator.wireless_hub." + key, args), true);
+        player.sendOverlayMessage(Component.translatable("message.molecularmanipulator.wireless_hub." + key, args));
     }
 }

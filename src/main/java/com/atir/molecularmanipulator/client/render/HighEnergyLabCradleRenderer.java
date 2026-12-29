@@ -8,22 +8,18 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Visible stacks on the approved trays and the local negative-time experiment. */
-public final class HighEnergyLabCradleRenderer implements BlockEntityRenderer<HighEnergyLabCradleBlockEntity> {
+public final class HighEnergyLabCradleRenderer implements EffectBlockRenderer<HighEnergyLabCradleBlockEntity> {
     public HighEnergyLabCradleRenderer(BlockEntityRendererProvider.Context context) {}
 
     @Override
@@ -44,20 +40,19 @@ public final class HighEnergyLabCradleRenderer implements BlockEntityRenderer<Hi
             poses.pushPose();
             poses.translate(x, .95, .75);
             poses.mulPose(Axis.YP.rotationDegrees(yaw));
-            poses.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
+            poses.mulPose(EffectProgram.camera().orientation);
             poses.scale(1.6F, 1.6F, 1.6F);
-            Minecraft.getInstance().getItemRenderer().renderStatic(displayed, ItemDisplayContext.FIXED,
-                    light, OverlayTexture.NO_OVERLAY, poses, buffers, cradle.getLevel(), 0);
+            EffectModels.submitItem(displayed, poses, light, OverlayTexture.NO_OVERLAY);
             poses.popPose();
             String label = Integer.toString(cradle.stored().getCount() + (beforeIntake ? cradle.working().getCount() : 0));
             poses.pushPose();
             poses.translate(x, 1.35, .75);
             poses.mulPose(Axis.YP.rotationDegrees(yaw));
-            poses.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
+            poses.mulPose(EffectProgram.camera().orientation);
             poses.scale(.014F, -.014F, .014F);
             var font = Minecraft.getInstance().font;
             font.drawInBatch(label, -font.width(label) / 2F, 0, 0xFFF1F3FF, false, poses.last().pose(), buffers,
-                    Font.DisplayMode.NORMAL, 0x500A0E15, LightTexture.FULL_BRIGHT);
+                    Font.DisplayMode.NORMAL, 0x500A0E15, LightCoordsUtil.FULL_BRIGHT);
             poses.popPose();
         }
         boolean advancing = cradle.advancing();
@@ -69,11 +64,11 @@ public final class HighEnergyLabCradleRenderer implements BlockEntityRenderer<Hi
             poses.pushPose();
             poses.translate(x, 1.7, .75);
             poses.mulPose(Axis.YP.rotationDegrees(yaw));
-            poses.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
+            poses.mulPose(EffectProgram.camera().orientation);
             poses.scale(.012F, -.012F, .012F);
             var font = Minecraft.getInstance().font;
             font.drawInBatch(label, -font.width(label) / 2F, 0, color, false, poses.last().pose(), buffers,
-                    Font.DisplayMode.NORMAL, 0x700A0E15, LightTexture.FULL_BRIGHT);
+                    Font.DisplayMode.NORMAL, 0x700A0E15, LightCoordsUtil.FULL_BRIGHT);
             poses.popPose();
         }
         poses.popPose();
@@ -141,30 +136,32 @@ public final class HighEnergyLabCradleRenderer implements BlockEntityRenderer<Hi
     private static void item(PoseStack poses, MultiBufferSource buffers, ItemStack stack, Vec3 position,
             float scale, float opacity, float yaw) {
         var mc = Minecraft.getInstance();
-        var sprite = mc.getItemRenderer().getModel(stack, mc.level, null, 0).getParticleIcon();
+        var material = EffectModels.item(stack).pickParticleMaterial(net.minecraft.util.RandomSource.create(0));
+        if (material == null) return;
+        var sprite = material.sprite();
         poses.pushPose();
         poses.translate(position.x, position.y, position.z);
         poses.mulPose(Axis.YP.rotationDegrees(yaw));
-        poses.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+        poses.mulPose(EffectProgram.camera().orientation);
         poses.scale(scale, scale, scale);
-        var out = buffers.getBuffer(RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS));
+        var out = buffers.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(sprite.atlasLocation()));
         float[] xs = {-.5F, .5F, .5F, -.5F};
         float[] ys = {-.5F, -.5F, .5F, .5F};
         for (int i = 0; i < 4; i++) {
             out.addVertex(poses.last(), xs[i], ys[i], 0).setColor(255, 255, 255, (int)(opacity * 255))
                     .setUv(i == 0 || i == 3 ? sprite.getU0() : sprite.getU1(), i < 2 ? sprite.getV1() : sprite.getV0())
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(poses.last(), 0, 0, 1);
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(poses.last(), 0, 0, 1);
         }
         if (stack.getCount() > 1) {
             poses.translate(.12, -.12, .015);
             poses.scale(.024F, -.024F, .024F);
             mc.font.drawInBatch(Integer.toString(stack.getCount()), 0, 0, ((int)(opacity * 255) << 24) | 0xE7EEFF,
-                    false, poses.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+                    false, poses.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, LightCoordsUtil.FULL_BRIGHT);
         }
         poses.popPose();
     }
 
-    @Override public boolean shouldRenderOffScreen(HighEnergyLabCradleBlockEntity cradle) { return cradle.input(); }
+    @Override public boolean shouldRenderOffScreen() { return true; }
     @Override public int getViewDistance() { return 160; }
     @Override public AABB getRenderBoundingBox(HighEnergyLabCradleBlockEntity cradle) {
         return new AABB(cradle.getBlockPos()).inflate(cradle.input() ? 64 : 2);

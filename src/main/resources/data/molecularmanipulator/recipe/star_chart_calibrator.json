@@ -6,18 +6,10 @@
     "i  "
   ],
   "key": {
-    "i": {
-      "item": "minecraft:iron_ingot"
-    },
-    "q": {
-      "item": "ae2:certus_quartz_crystal"
-    },
-    "r": {
-      "item": "minecraft:redstone"
-    },
-    "p": {
-      "item": "ae2:calculation_processor"
-    }
+    "i": "minecraft:iron_ingot",
+    "q": "ae2:certus_quartz_crystal",
+    "r": "minecraft:redstone",
+    "p": "ae2:calculation_processor"
   },
   "result": {
     "id": "molecularmanipulator:star_chart_calibrator",

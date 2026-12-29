@@ -16,7 +16,9 @@ import java.util.Map;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
 /** Capacity proof for Applied Mekanistics keys and the sided input stores of known Mekanism machines. */
@@ -38,7 +40,7 @@ public final class MekanismBatchSupport {
     }
 
     /** Returns the number of complete copies receivable on this face, or -1 when unsupported. */
-    public static long limit(@Nullable BlockEntity target, @Nullable IItemHandler items, PatternProviderTarget adapter,
+    public static long limit(@Nullable BlockEntity target, @Nullable ResourceHandler<ItemResource> items, PatternProviderTarget adapter,
             List<GenericStack> unitInputs, long requestedCrafts) {
         AEItemKey item = null;
         AEFluidKey fluid = null;
@@ -107,7 +109,7 @@ public final class MekanismBatchSupport {
         }
     }
 
-    private static long limitItems(BlockEntity target, @Nullable IItemHandler items, PatternProviderTarget adapter,
+    private static long limitItems(BlockEntity target, @Nullable ResourceHandler<ItemResource> items, PatternProviderTarget adapter,
             Machine machine, AEItemKey item, long itemsPerCraft, @Nullable AEFluidKey fluid, long fluidPerCraft,
             AEKey chemical, long chemicalPerCraft, long copies) throws Throwable {
         // Inspect the handlers this adapter will actually insert into. Two positive probes cannot
@@ -195,14 +197,16 @@ public final class MekanismBatchSupport {
         long itemRoom = 0;
         for (int i = 0; i < slots.size(); i++) {
             if (hasClass(slots.get(i), machine.inputSlot)) {
-                itemRoom += offerSize - items.insertItem(i, offer, true).getCount();
+                try (var transaction = Transaction.open(null)) {
+                    itemRoom += items.insert(i, ItemResource.of(offer), offerSize, transaction);
+                }
                 if (itemRoom >= wanted) return copies;
             }
         }
         return itemRoom / itemsPerCraft;
     }
 
-    private static boolean factorySlotsStayValid(BlockEntity target, IItemHandler items, Machine machine,
+    private static boolean factorySlotsStayValid(BlockEntity target, ResourceHandler<ItemResource> items, Machine machine,
             List<?> slots, AEItemKey item, ItemStack unitItem, Object unitChemical, OptionalAccess access) throws Throwable {
         // A factory input consults its paired output. Chemistry can arrive before an empty
         // lane's first item, or between two native item offers into that lane.
@@ -220,7 +224,7 @@ public final class MekanismBatchSupport {
             if (!hasClass(outputSlot, machine.outputSlot)) return false;
             nextLane += 2;
 
-            var present = items.getStackInSlot(i);
+            var present = items.getResource(i).toStack(items.getAmountAsInt(i));
             if (!present.isEmpty() && (!item.matches(present)
                     || present.getCount() >= (int) access.slotLimit.invokeExact(slot, unitItem))) {
                 continue;

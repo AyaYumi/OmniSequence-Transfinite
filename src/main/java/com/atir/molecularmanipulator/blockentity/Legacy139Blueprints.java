@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
 
 /** Exact active blueprints from the official 1.3.9 release, commit 25dd485. */
 final class Legacy139Blueprints {
@@ -19,10 +18,10 @@ final class Legacy139Blueprints {
         try (var stream = Legacy139Blueprints.class.getResourceAsStream(path)) {
             if (stream == null) throw new IOException("Missing legacy blueprint " + path);
             var tag = NbtIo.readCompressed(stream, NbtAccounter.create(8L * 1024 * 1024));
-            if (!tag.getString("version").equals("1.3.9")) throw new IOException("Invalid legacy blueprint version");
+            if (!tag.getStringOr("version", "").equals("1.3.9")) throw new IOException("Invalid legacy blueprint version");
             var result = new ArrayList<T>();
-            for (var entry : tag.getList("parts", Tag.TAG_STRING)) {
-                var part = entry.getAsString().split(",", 4);
+            for (var entry : tag.getListOrEmpty("parts")) {
+                var part = entry.asString().orElseThrow().split(",", 4);
                 result.add(factory.create(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Integer.parseInt(part[2]), part[3]));
             }
             return List.copyOf(result);

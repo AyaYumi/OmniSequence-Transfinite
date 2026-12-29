@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.api.stacks.GenericStack;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
@@ -11,19 +13,19 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.FluidActionResult;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.RangedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 /** Menu shared by the four material service ports. */
 public final class MatterFabricationPortMenu extends BuildingMenu {
-    private static final String ACTION_TRANSFER_FLUID = "transfer_fluid";
-    private static final String ACTION_INTERACT_FLUID = "interact_fluid";
-    private static final String ACTION_RETURN = "return_inputs";
-    private static final String ACTION_AUTO = "toggle_auto_output";
-    private static final String ACTION_SIDE = "toggle_output_side";
+    private static final ClientActionKey<Integer> ACTION_TRANSFER_FLUID = new ClientActionKey<>("transfer_fluid");
+    private static final ClientActionKey<Integer> ACTION_INTERACT_FLUID = new ClientActionKey<>("interact_fluid");
+    private static final ClientActionKey<Void> ACTION_RETURN = new ClientActionKey<>("return_inputs");
+    private static final ClientActionKey<Void> ACTION_AUTO = new ClientActionKey<>("toggle_auto_output");
+    private static final ClientActionKey<Integer> ACTION_SIDE = new ClientActionKey<>("toggle_output_side");
 
     public static final MenuType<MatterFabricationPortMenu> TYPE = MenuTypeBuilder
             .create(MatterFabricationPortMenu::new, MatterFabricationPortBlockEntity.class)
@@ -59,7 +61,7 @@ public final class MatterFabricationPortMenu extends BuildingMenu {
             for (int slot = 0; slot < MatterFabricationPortBlockEntity.ITEM_SLOTS; slot++) {
                 int x = 27 + slot % 4 * 18;
                 int y = 70 + slot / 4 * 18;
-                addSlot(new SlotItemHandler(port.getInventory(), slot, x, y) {
+                addSlot(new ResourceHandlerSlot(port.getInventory(), port.getInventory()::set, slot, x, y) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return MatterFabricationPortMenu.this.port.getPortType().isInput()
@@ -68,11 +70,11 @@ public final class MatterFabricationPortMenu extends BuildingMenu {
                 }, semantic);
             }
         }
-        registerClientAction(ACTION_TRANSFER_FLUID, Integer.class, this::transferFluid);
-        registerClientAction(ACTION_INTERACT_FLUID, Integer.class, this::interactFluid);
+        registerClientAction(ACTION_TRANSFER_FLUID, ByteBufCodecs.VAR_INT, this::transferFluid);
+        registerClientAction(ACTION_INTERACT_FLUID, ByteBufCodecs.VAR_INT, this::interactFluid);
         registerClientAction(ACTION_RETURN, this::returnInputs);
         registerClientAction(ACTION_AUTO, this::toggleAutoOutput);
-        registerClientAction(ACTION_SIDE, Integer.class, this::toggleOutputSide);
+        registerClientAction(ACTION_SIDE, ByteBufCodecs.VAR_INT, this::toggleOutputSide);
     }
 
     public void returnInputs() {
@@ -133,28 +135,17 @@ public final class MatterFabricationPortMenu extends BuildingMenu {
         if (carried.isEmpty()) {
             return;
         }
-        var playerInventory = player.getCapability(Capabilities.ItemHandler.ENTITY);
-        if (playerInventory == null) {
-            return;
-        }
-        var singleTank = new SingleTankHandler(requestedTank);
-        boolean emptyContainer = port.getPortType().isInput();
-        if (bidirectional) {
-            var container = FluidUtil.getFluidHandler(carried.copyWithCount(1)).orElse(null);
-            if (container == null) return;
-            emptyContainer = false;
-            for (int tank = 0; tank < container.getTanks(); tank++) {
-                if (!container.getFluidInTank(tank).isEmpty()) { emptyContainer = true; break; }
-            }
-        }
-        // Right-click performs a real container exchange, including in creative mode. With no player fallback,
-        // a stacked result must fit in the inventory before fluid is moved; nothing is dropped on the ground.
-        var transferPlayer = bidirectional ? null : player;
-        FluidActionResult result = emptyContainer
-                ? FluidUtil.tryEmptyContainerAndStow(carried, singleTank, playerInventory, Integer.MAX_VALUE, transferPlayer, true)
-                : FluidUtil.tryFillContainerAndStow(carried, singleTank, playerInventory, Integer.MAX_VALUE, transferPlayer, true);
-        if (result.isSuccess()) {
-            setCarried(result.getResult());
+        var singleTank = RangedResourceHandler.ofSingleIndex(port.getInternalFluidHandler(), requestedTank);
+        var container = ItemAccess.forPlayerCursor(player, this).oneByOne().getCapability(Capabilities.Fluid.ITEM);
+        if (container == null) return;
+        boolean emptyContainer = bidirectional ? !FluidUtil.getFirstStackContained(carried).isEmpty()
+                : port.getPortType().isInput();
+        // The cursor and inventory participate in the same transaction as the tank.
+        var moved = emptyContainer
+                ? ResourceHandlerUtil.moveFirst(container, singleTank, fluid -> true, Integer.MAX_VALUE, null)
+                : ResourceHandlerUtil.moveFirst(singleTank, container, fluid -> true, Integer.MAX_VALUE, null);
+        if (moved != null) {
+            FluidUtil.triggerSoundAndGameEvent(moved.resource(), player.level(), player.position(), player, !emptyContainer);
             broadcastChanges();
         }
     }
@@ -179,54 +170,11 @@ public final class MatterFabricationPortMenu extends BuildingMenu {
             occupied = port.occupiedSlots(); totalAmount = port.totalAmount();
         }
         if (isServerSide() && port.getPortType().isFluid()) {
-            tank0 = GenericStack.fromFluidStack(port.getTank(0).getFluid());
-            tank1 = GenericStack.fromFluidStack(port.getTank(1).getFluid());
-            tank2 = GenericStack.fromFluidStack(port.getTank(2).getFluid());
-            tank3 = GenericStack.fromFluidStack(port.getTank(3).getFluid());
+            tank0 = GenericStack.fromFluidStack(FluidUtil.getStack(port.getInternalFluidHandler(), 0));
+            tank1 = GenericStack.fromFluidStack(FluidUtil.getStack(port.getInternalFluidHandler(), 1));
+            tank2 = GenericStack.fromFluidStack(FluidUtil.getStack(port.getInternalFluidHandler(), 2));
+            tank3 = GenericStack.fromFluidStack(FluidUtil.getStack(port.getInternalFluidHandler(), 3));
         }
         super.broadcastChanges();
-    }
-
-    private final class SingleTankHandler implements IFluidHandler {
-        private final int tankIndex;
-
-        private SingleTankHandler(int tankIndex) {
-            this.tankIndex = tankIndex;
-        }
-
-        @Override
-        public int getTanks() {
-            return 1;
-        }
-
-        @Override
-        public FluidStack getFluidInTank(int ignored) {
-            return port.getTank(tankIndex).getFluid().copy();
-        }
-
-        @Override
-        public int getTankCapacity(int ignored) {
-            return MatterFabricationPortBlockEntity.FLUID_CAPACITY;
-        }
-
-        @Override
-        public boolean isFluidValid(int ignored, FluidStack stack) {
-            return port.getTank(tankIndex).isFluidValid(stack);
-        }
-
-        @Override
-        public int fill(FluidStack resource, FluidAction action) {
-            return port.getTank(tankIndex).fill(resource, action);
-        }
-
-        @Override
-        public FluidStack drain(FluidStack resource, FluidAction action) {
-            return port.getTank(tankIndex).drain(resource, action);
-        }
-
-        @Override
-        public FluidStack drain(int maxDrain, FluidAction action) {
-            return port.getTank(tankIndex).drain(maxDrain, action);
-        }
     }
 }

@@ -40,7 +40,7 @@ public abstract class CPUSelectionListMixin {
         return fullName;
     }
 
-    // These final calls are shared by AE2 19.2.17 and 19.2.18; formatStorage is not.
+    // Only change the row labels, not the full values shown in the tooltip.
     @WrapOperation(method = "drawBackgroundLayer", at = @At(value = "INVOKE",
             target = "Lappeng/client/gui/widgets/InfoBar;add(Ljava/lang/String;IFII)V", ordinal = 1))
     private void molecularmanipulator$compactStorage(InfoBar bar, String text, int color,
@@ -97,8 +97,7 @@ public abstract class CPUSelectionListMixin {
 
     @Unique
     private static String molecularmanipulator$storageLabel(long bytes) {
-        // Binary storage units match AE2's tooltip. Unlike its 19.2.17 formatter,
-        // this also handles finite values above TiB without running out of units.
+        // Binary storage units match the tooltip, including finite capacities above TiB.
         String[] units = {"", "k", "M", "G", "T", "P", "E"};
         int unit = 0;
         long divisor = 1;

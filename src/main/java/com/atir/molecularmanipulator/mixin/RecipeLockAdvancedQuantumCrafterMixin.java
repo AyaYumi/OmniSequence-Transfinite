@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 
-/** Optional: AdvancedAE 1.6.12-1.21.1 executes cached pattern outputs without Recipe.assemble. */
+/** Optional: AdvancedAE 26.1.7 executes cached pattern outputs without Recipe.assemble. */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.entities.QuantumCrafterEntity", remap = false)
 public abstract class RecipeLockAdvancedQuantumCrafterMixin {
@@ -21,7 +21,7 @@ public abstract class RecipeLockAdvancedQuantumCrafterMixin {
     private AECraftingPattern recipeLock$beforeCachedCraft(@Coerce Object job, Operation<AECraftingPattern> original) {
         var machine = (BlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return null;
         }
         var pattern = original.call(job);

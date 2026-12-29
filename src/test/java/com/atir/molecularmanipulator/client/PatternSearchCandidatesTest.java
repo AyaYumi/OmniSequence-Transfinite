@@ -8,11 +8,9 @@ import com.atir.molecularmanipulator.network.PatternSearchIndexChunk;
 import com.atir.molecularmanipulator.network.PatternSearchIndexEntry;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.BeforeAll;
@@ -133,17 +131,17 @@ class PatternSearchCandidatesTest {
 
     /** Only string extraction is legal in these tests; codec/render operations would indicate leaked work. */
     private static final class CountingKey extends AEKey {
-        private final ResourceLocation id;
+        private final Identifier id;
         private final String name;
         int idReads;
-        CountingKey(String id, String name) { this.id = ResourceLocation.parse(id); this.name = name; }
-        @Override public ResourceLocation getId() { idReads++; return id; }
+        CountingKey(String id, String name) { this.id = Identifier.parse(id); this.name = name; }
+        @Override public Identifier getId() { idReads++; return id; }
         @Override protected Component computeDisplayName() { return Component.literal(name); }
         @Override public Object getPrimaryKey() { return id; }
         @Override public boolean hasComponents() { return false; }
         @Override public AEKey dropSecondary() { return this; }
         @Override public AEKeyType getType() { throw new AssertionError("Not needed for text search"); }
-        @Override public CompoundTag toTag(HolderLookup.Provider registries) { throw new AssertionError("No encoding"); }
+        @Override public void toTag(net.minecraft.world.level.storage.ValueOutput output) { throw new AssertionError("No encoding"); }
         @Override public void writeToPacket(RegistryFriendlyByteBuf buffer) { throw new AssertionError("No packets"); }
         @Override public void addDrops(long amount, List<ItemStack> drops, Level level, BlockPos pos) { throw new AssertionError("No world access"); }
     }

@@ -16,7 +16,7 @@ import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -32,12 +32,7 @@ import java.util.function.Function;
 /** Small deterministic recipe fixture; assembly uses the supplied real keys. */
 public final class EcoMolecularTestPattern implements IMolecularAssemblerSupportedPattern {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(),
-                    List.of(), java.util.Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     public static void bootstrap() { }
@@ -60,7 +55,7 @@ public final class EcoMolecularTestPattern implements IMolecularAssemblerSupport
             try {
                 var item = ItemDefinition.class.getDeclaredField("item");
                 item.setAccessible(true);
-                item.set(marker, DeferredItem.createItem(ResourceLocation.withDefaultNamespace("barrier")));
+                item.set(marker, DeferredItem.createItem(Identifier.withDefaultNamespace("barrier")));
             } catch (ReflectiveOperationException failure) {
                 throw new ExceptionInInitializerError(failure);
             }
@@ -101,7 +96,7 @@ public final class EcoMolecularTestPattern implements IMolecularAssemblerSupport
         stack.set(DataComponents.MAX_DAMAGE, maxDamage);
         stack.setDamageValue(initialDamage);
         var tag = new CompoundTag();
-        tag.putUUID("tool_identity", identity);
+        tag.store("tool_identity", net.minecraft.core.UUIDUtil.CODEC, identity);
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return AEItemKey.of(stack);
     }

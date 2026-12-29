@@ -6,39 +6,27 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:miniature_supernova"
-      },
+      "ingredient": "molecularmanipulator:miniature_supernova",
       "count": 1
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:infinite_crafting_storage"
-      },
+      "ingredient": "molecularmanipulator:infinite_crafting_storage",
       "count": 128
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:infinite_parallel_matrix"
-      },
+      "ingredient": "molecularmanipulator:infinite_parallel_matrix",
       "count": 128
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:universal_pattern_matrix"
-      },
+      "ingredient": "molecularmanipulator:universal_pattern_matrix",
       "count": 128
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:computation_energy_stabilizer"
-      },
+      "ingredient": "molecularmanipulator:computation_energy_stabilizer",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_processor"
-      },
+      "ingredient": "advanced_ae:quantum_processor",
       "count": 256
     }
   ],
@@ -63,39 +51,27 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 2
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 512
         }
       ]
@@ -105,39 +81,27 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 4
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 1024
         }
       ]
@@ -147,39 +111,27 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 8
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 2048
         }
       ]
@@ -189,39 +141,27 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 16
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 4096
         }
       ]
@@ -231,39 +171,27 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 32
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 8192
         }
       ]
@@ -273,39 +201,27 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 16384
         }
       ]
@@ -315,39 +231,27 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 32768
         }
       ]
@@ -357,39 +261,27 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:miniature_supernova"
-          },
+          "ingredient": "molecularmanipulator:miniature_supernova",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 32768
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_energy_stabilizer"
-          },
+          "ingredient": "molecularmanipulator:computation_energy_stabilizer",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "advanced_ae:quantum_processor"
-          },
+          "ingredient": "advanced_ae:quantum_processor",
           "count": 65536
         }
       ]

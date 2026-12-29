@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_unit"
-      },
+      "ingredient": "advanced_ae:quantum_unit",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "ae2:engineering_processor"
-      },
+      "ingredient": "ae2:engineering_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "advanced_ae:data_entangler"
-      },
+      "ingredient": "advanced_ae:data_entangler",
       "count": 1
     }
   ],

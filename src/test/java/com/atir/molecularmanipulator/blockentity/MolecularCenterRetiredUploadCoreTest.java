@@ -6,8 +6,6 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.util.inv.AppEngInternalInventory;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
-import java.util.List;
-import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -23,15 +21,11 @@ import org.junit.jupiter.api.Test;
 /** A retired functional slot must neither swallow unknown addon NBT nor replay a refunded item. */
 class MolecularCenterRetiredUploadCoreTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final HolderLookup.Provider REGISTRIES = HolderLookup.Provider.create(
-            BuiltInRegistries.REGISTRY.stream().map(registry -> registry.asLookup()));
+            BuiltInRegistries.REGISTRY.stream().<net.minecraft.core.HolderLookup.RegistryLookup<?>>map(registry -> registry));
 
     @Test void knownCoreReturnsItsExactComponentsAndMergesWithExistingEscrow() {
         var stack = core();
@@ -89,7 +83,7 @@ class MolecularCenterRetiredUploadCoreTest {
         var malformed = StringTag.valueOf("legacy data of an unknown format");
         assertEquals(malformed, MolecularCenterBlockEntity.migrateRetiredUploadCore(malformed, REGISTRIES, outputs));
         var unexpected = legacy(core());
-        unexpected.getCompound(0).putInt("Slot", 1);
+        unexpected.getCompoundOrEmpty(0).putInt("Slot", 1);
         assertEquals(unexpected, MolecularCenterBlockEntity.migrateRetiredUploadCore(unexpected, REGISTRIES, outputs));
         assertNull(MolecularCenterBlockEntity.migrateRetiredUploadCore(new ListTag(), REGISTRIES, outputs));
         assertTrue(outputs.isEmpty());
@@ -108,7 +102,7 @@ class MolecularCenterRetiredUploadCoreTest {
         var inventory = new AppEngInternalInventory(1);
         inventory.setItemDirect(0, core);
         var tag = new CompoundTag();
-        inventory.writeToNBT(tag, "matrix_upload_core_inventory", REGISTRIES);
-        return tag.getList("matrix_upload_core_inventory", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        tag.merge(MachineData.write(REGISTRIES, out -> inventory.writeToNBT(out, "matrix_upload_core_inventory")));
+        return tag.getListOrEmpty("matrix_upload_core_inventory");
     }
 }

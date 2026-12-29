@@ -138,8 +138,8 @@ public final class OmniComputationStructure {
         var bounds = LAYOUT_BOUNDS.get(layout);
         int worldMinY = controller.getY() + bounds.minY() - controllerY(layout);
         int worldMaxY = controller.getY() + bounds.maxY() - controllerY(layout);
-        return worldMinY >= level.getMinBuildHeight()
-                && worldMaxY < level.getMaxBuildHeight();
+        return worldMinY >= level.getMinY()
+                && worldMaxY < level.getMaxY() + 1;
     }
 
     public static Set<ChunkPos> chunkFootprint(

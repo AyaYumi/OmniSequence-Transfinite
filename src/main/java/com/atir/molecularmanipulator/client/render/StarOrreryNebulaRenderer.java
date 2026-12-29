@@ -5,9 +5,8 @@ import com.atir.molecularmanipulator.client.render.SingularityLensProjection.Scr
 import java.lang.ref.WeakReference;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
@@ -16,19 +15,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.GlStateBackup;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
-import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
 /** Depth-clipped volume integration, followed by a native-resolution, depth-aware composition. */
@@ -55,8 +49,8 @@ public final class StarOrreryNebulaRenderer {
         if (quality > 0 && visible(lit, distanceSqr)) {
             // AFTER_LEVEL runs after vanilla disables terrain fog. Capture its real values here.
             PENDING.add(new Volume(owner, new Matrix4f(poses.last().pose()), time,
-                    flowTime, quality, distanceSqr, RenderSystem.getShaderFogStart(),
-                    RenderSystem.getShaderFogEnd(), RenderSystem.getShaderFogShape().getIndex()));
+                    flowTime, quality, distanceSqr, EffectProgram.camera().fogData.renderDistanceStart,
+                    EffectProgram.camera().fogData.renderDistanceEnd, 1));
         }
     }
 
@@ -92,10 +86,14 @@ public final class StarOrreryNebulaRenderer {
     }
 
     @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
+    public static void beginFrame(RenderLevelStageEvent.AfterSky event) {
         if (EarlyFrameGeometry.shadowPass()) return;
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) { PENDING.clear(); return; }
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        PENDING.clear();
+    }
+
+    @SubscribeEvent
+    public static void render(RenderLevelStageEvent.AfterLevel event) {
+        if (EarlyFrameGeometry.shadowPass()) return;
         frame++;
         if (PENDING.isEmpty() || OmniShaders.starOrreryNebula() == null
                 || OmniShaders.starOrreryNebulaComposite() == null) {
@@ -105,31 +103,31 @@ public final class StarOrreryNebulaRenderer {
         }
         var target = Minecraft.getInstance().getMainRenderTarget();
         if (target.width <= 0 || target.height <= 0) { PENDING.clear(); return; }
-        try (var state = new SavedState()) {
+        try (var state = new EffectState()) {
             StarOrreryPerformance.NEBULA.begin();
-            RenderSystem.disableScissor();
-            GL11.glDisable(GL11.GL_STENCIL_TEST);
-            RenderSystem.disableColorLogicOp();
-            RenderSystem.colorMask(true, true, true, true);
+            GlStateManager._disableScissorTest();
+            GlStateManager._disableStencilTest();
+            GlStateManager._disableColorLogicOp();
+            GlStateManager._colorMask(15);
             boolean hardware = OmniShaders.starOrreryNebulaComposite().getUniform("HardwareBlend") != null;
             ScreenBounds shared = null;
             // One inverse projection/eye for every machine and both stages in this frame.
-            var inverse = SingularityLensProjection.inverseProjection(event.getProjectionMatrix());
+            var inverse = SingularityLensProjection.inverseProjection(event.getLevelRenderState().cameraRenderState.projectionMatrix);
             var eye = SingularityLensProjection.viewOrigin(inverse);
             PENDING.sort(Comparator.comparingDouble(Volume::distanceSqr).reversed());
             for (var volume : PENDING) {
-                var clipFromLocal = new Matrix4f(event.getProjectionMatrix())
-                        .mul(event.getModelViewMatrix()).mul(volume.pose);
+                var clipFromLocal = new Matrix4f(event.getLevelRenderState().cameraRenderState.projectionMatrix)
+                        .mul(new Matrix4f(event.getModelViewMatrix())).mul(volume.pose);
                 var bounds = SingularityLensProjection.screenBounds(clipFromLocal, FIELD_RADIUS,
                         target.width, target.height);
                 if (bounds.isEmpty()) continue;
                 if (VISIBLE.isEmpty()) {
                     ensureTargets(target);
                     lastUse = System.nanoTime();
-                    RenderSystem.disableDepthTest();
-                    RenderSystem.depthMask(false);
-                    RenderSystem.disableBlend();
-                    RenderSystem.disableCull();
+                    GlStateManager._disableDepthTest();
+                    GlStateManager._depthMask(false);
+                    GlStateManager._disableBlend();
+                    GlStateManager._disableCull();
                 }
                 boolean reduced = reducedResolution(bounds);
                 var marchBounds = scaleBounds(bounds, target.width, target.height, volumeTarget.width, volumeTarget.height)
@@ -148,7 +146,7 @@ public final class StarOrreryNebulaRenderer {
                 var bounds = projection.bounds;
                 var marchBounds = projection.march;
                 boolean reduced = reducedResolution(bounds);
-                var viewToLocal = viewToNebula(volume.pose, event.getModelViewMatrix());
+                var viewToLocal = viewToNebula(volume.pose, new Matrix4f(event.getModelViewMatrix()));
                 float detail = samplingDetail(volume.quality, volume.distanceSqr, bounds);
                 if (!hardware) copyScene(target, projection.source, GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
                 boolean temporal = hardware && index == VISIBLE.size() - 1 && reduced
@@ -165,21 +163,22 @@ public final class StarOrreryNebulaRenderer {
                     if (temporal && previous == null) {
                         previous = halfTarget(target);
                         // RenderTarget.resize enables depth testing even for color-only targets.
-                        RenderSystem.disableDepthTest();
+                        GlStateManager._disableDepthTest();
                     }
-                    RenderSystem.disableBlend();
-                    volumeTarget.bindWrite(true);
+                    GlStateManager._disableBlend();
+                    EffectProgram.bind(volumeTarget);
+                    shader.apply();
                     shader.safeGetUniform("PackedColumns").set(left, right);
                     configureVolume(shader, volume, viewToLocal, inverse, eye, detail);
                     configureHistory(shader, volume, temporal, detail);
-                    RenderSystem.setShader(() -> shader);
-                    drawQuad(marchBounds, volumeTarget.width, volumeTarget.height);
+                    drawQuad(shader, marchBounds, volumeTarget.width, volumeTarget.height);
                 }
-                target.bindWrite(true);
+                EffectProgram.bind(target);
+                composite.apply();
                 composite.safeGetUniform("PackedColumns").set(left, right);
                 configureVolume(composite, volume, viewToLocal, inverse, eye, detail);
-                composite.setSampler("SceneColor", scene.getColorTextureId());
-                composite.setSampler("VolumeColor", volumeTarget.getColorTextureId());
+                composite.setSampler("SceneColor", scene.getColorTexture());
+                composite.setSampler("VolumeColor", volumeTarget.getColorTexture());
                 composite.safeGetUniform("SceneSize").set((float) scene.width, (float) scene.height);
                 composite.safeGetUniform("MarchBounds").set((float) marchBounds.x(), (float) marchBounds.y(),
                         (float) (marchBounds.x() + marchBounds.width() - 1),
@@ -187,11 +186,10 @@ public final class StarOrreryNebulaRenderer {
                 composite.safeGetUniform("IntegrateDirect").set(reduced ? 0 : 1);
                 composite.safeGetUniform("HardwareBlend").set(hardware ? 1 : 0);
                 if (hardware) {
-                    RenderSystem.enableBlend();
-                    RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+                    GlStateManager._enableBlend();
+                    GlStateManager._blendFuncSeparate(GL11.GL_ONE, GL11.GL_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
                 }
-                RenderSystem.setShader(() -> composite);
-                drawQuad(bounds, target.width, target.height);
+                drawQuad(composite, bounds, target.width, target.height);
                 if (temporal) {
                     // Swap only after the last volume. Earlier machines share the scratch target.
                     var tmp = previous;
@@ -215,14 +213,14 @@ public final class StarOrreryNebulaRenderer {
                 Math.max(a.y() + a.height(), b.y() + b.height()) - y);
     }
 
-    private static void configureHistory(ShaderInstance shader, Volume v, boolean temporal, float detail) {
+    private static void configureHistory(EffectProgram shader, Volume v, boolean temporal, float detail) {
         var h = history;
         boolean reuse = temporal && h != null && h.frame == frame - 1 && h.owner.get() == v.owner
                 && h.detail == detail && h.shape == v.fogShape && h.fogStart == v.fogStart && h.fogEnd == v.fogEnd
                 && Math.abs(h.time - v.time) <= .075F && Math.abs(h.flowTime - v.flowTime) <= .25F
                 && h.pose.equals(v.pose, .12F);
         shader.safeGetUniform("HistoryMode").set(!temporal ? 0 : !reuse ? 1 : 2 + (frame & 1));
-        shader.setSampler("HistoryColor", temporal ? previous.getColorTextureId() : scene.getColorTextureId());
+        shader.setSampler("HistoryColor", temporal ? previous.getColorTexture() : scene.getColorTexture());
         if (!reuse) return;
         shader.safeGetUniform("LastClip").set(h.clip);
         shader.safeGetUniform("LastBounds").set((float) h.bounds.x(), (float) h.bounds.y(),
@@ -231,18 +229,16 @@ public final class StarOrreryNebulaRenderer {
 
     private static void ensureTargets(RenderTarget target) {
         if (scene != null && (scene.width != target.width || scene.height != target.height
-                || scene.isStencilEnabled() != target.isStencilEnabled())) destroyTargets();
+                || scene.useStencil != target.useStencil)) destroyTargets();
         if (scene == null) {
-            scene = new TextureTarget(target.width, target.height, true, Minecraft.ON_OSX);
-            if (target.isStencilEnabled()) scene.enableStencil();
-            scene.setFilterMode(GL11.GL_NEAREST);
+            scene = new TextureTarget("Omni scene", target.width, target.height, true, target.useStencil);
         }
         if (volumeTarget == null) volumeTarget = halfTarget(target);
     }
 
     private static RenderTarget halfTarget(RenderTarget target) {
-        var half = new TextureTarget(marchDimension(target.width), marchDimension(target.height), false, Minecraft.ON_OSX);
-        GlStateManager._bindTexture(half.getColorTextureId());
+        var half = new TextureTarget("Omni nebula", marchDimension(target.width), marchDimension(target.height), false);
+        GlStateManager._bindTexture(((com.mojang.blaze3d.opengl.GlTexture) half.getColorTexture()).glId());
         GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F,
                 half.width, half.height, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null);
         GlStateManager._bindTexture(0);
@@ -250,16 +246,16 @@ public final class StarOrreryNebulaRenderer {
     }
 
     private static void copyScene(RenderTarget target, ScreenBounds bounds, int mask) {
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target.frameBufferId);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, EffectProgram.fbo(target));
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, EffectProgram.fbo(scene));
         int right = bounds.x() + bounds.width(), top = bounds.y() + bounds.height();
         GlStateManager._glBlitFrameBuffer(bounds.x(), bounds.y(), right, top, bounds.x(), bounds.y(), right, top,
                 mask, GL11.GL_NEAREST);
     }
 
-    private static void configureVolume(ShaderInstance shader, Volume volume, Matrix4f viewToLocal,
+    private static void configureVolume(EffectProgram shader, Volume volume, Matrix4f viewToLocal,
             Matrix4f inverse, Vector3f eye, float detail) {
-        shader.setSampler("SceneDepth", scene.getDepthTextureId());
+        shader.setSampler("SceneDepth", scene.getDepthTexture());
         shader.safeGetUniform("MarchSize").set((float) volumeTarget.width, (float) volumeTarget.height);
         shader.safeGetUniform("InverseProjection").set(inverse);
         shader.safeGetUniform("ViewToNebula").set(viewToLocal);
@@ -275,14 +271,14 @@ public final class StarOrreryNebulaRenderer {
         shader.safeGetUniform("Dynamics").set(volume.quality > 0 ? 1F : 0F);
     }
 
-    private static void drawQuad(SingularityLensProjection.ScreenBounds bounds, int width, int height) {
+    private static void drawQuad(EffectProgram shader, SingularityLensProjection.ScreenBounds bounds, int width, int height) {
         float left = 2F * bounds.x() / width - 1F, bottom = 2F * bounds.y() / height - 1F;
         float right = 2F * (bounds.x() + bounds.width()) / width - 1F;
         float top = 2F * (bounds.y() + bounds.height()) / height - 1F;
         var mesh = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
         mesh.addVertex(left, bottom, 0); mesh.addVertex(right, bottom, 0);
         mesh.addVertex(right, top, 0); mesh.addVertex(left, top, 0);
-        BufferUploader.drawWithShader(mesh.buildOrThrow());
+        shader.drawRegion(mesh.buildOrThrow());
     }
 
     @SubscribeEvent
@@ -296,59 +292,10 @@ public final class StarOrreryNebulaRenderer {
     }
 
     public static void release() {
-        RenderSystem.assertOnRenderThreadOrInit();
+        RenderSystem.assertOnRenderThread();
         PENDING.clear();
         if (scene != null || volumeTarget != null) {
-            try (var state = new SavedState()) { destroyTargets(); }
-        }
-    }
-
-    /** Allocation/resize and the extra viewport/sampler must not escape into Iris or the next effect. */
-    private static final class SavedState implements AutoCloseable {
-        private final GlStateBackup flags = new GlStateBackup();
-        private final ShaderInstance shader = RenderSystem.getShader();
-        private final int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-        private final int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        private final int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        private final int array = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
-        private final int buffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
-        private final boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
-        private final int[] viewport = new int[4], textures = new int[3];
-        private final float[] clearColor = new float[4];
-        private final double clearDepth = GL11.glGetDouble(GL11.GL_DEPTH_CLEAR_VALUE);
-        private final int activeTexture = GlStateManager._getActiveTexture();
-        private final int activeBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-
-        SavedState() {
-            RenderSystem.backupGlState(flags);
-            GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-            GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColor);
-            for (int unit = 0; unit < textures.length; unit++) {
-                GlStateManager._activeTexture(GL13.GL_TEXTURE0 + unit);
-                textures[unit] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-            }
-            GlStateManager._activeTexture(activeTexture);
-        }
-
-        @Override public void close() {
-            RenderSystem.setShader(() -> shader);
-            GlStateManager._glUseProgram(program);
-            BufferUploader.invalidate();
-            GlStateManager._glBindVertexArray(array);
-            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, buffer);
-            for (int unit = 0; unit < textures.length; unit++) {
-                GlStateManager._activeTexture(GL13.GL_TEXTURE0 + unit);
-                GlStateManager._bindTexture(textures[unit]);
-            }
-            GlStateManager._activeTexture(activeTexture);
-            GlStateManager._bindTexture(activeBinding);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
-            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-            RenderSystem.clearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
-            RenderSystem.clearDepth(clearDepth);
-            if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST); else GL11.glDisable(GL11.GL_STENCIL_TEST);
-            RenderSystem.restoreGlState(flags);
+            try (var state = new EffectState()) { destroyTargets(); }
         }
     }
 }

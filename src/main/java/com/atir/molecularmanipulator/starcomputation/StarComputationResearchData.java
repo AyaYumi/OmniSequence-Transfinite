@@ -11,9 +11,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import org.jetbrains.annotations.Nullable;
 
 /** Permanent, server-wide unlocks keyed by the UUID bound through FtbTeamOwnership at placement. */
@@ -24,18 +25,20 @@ public final class StarComputationResearchData extends SavedData {
     private static final String MASK_TAG = "unlock_mask";
     private static final String NODES_TAG = "unlocked_nodes";
     /** Never reorder: these names are the ID representation of the five permanent legacy bits. */
-    public static final List<ResourceLocation> LEGACY_NODE_IDS = StarComputationRecipes.NODES.stream()
-            .map(node -> ResourceLocation.fromNamespaceAndPath("molecularmanipulator", node.id())).toList();
-    private static final SavedData.Factory<StarComputationResearchData> FACTORY =
-            new SavedData.Factory<>(StarComputationResearchData::new, StarComputationResearchData::load);
+    public static final List<Identifier> LEGACY_NODE_IDS = StarComputationRecipes.NODES.stream()
+            .map(node -> Identifier.fromNamespaceAndPath("molecularmanipulator", node.id())).toList();
+    public static final SavedDataType<StarComputationResearchData> FACTORY = new SavedDataType<>(
+            com.atir.molecularmanipulator.MolecularManipulator.id(DATA_NAME), StarComputationResearchData::new,
+            CompoundTag.CODEC.xmap(tag -> StarComputationResearchData.load(tag, net.minecraft.core.RegistryAccess.EMPTY),
+                    data -> data.save(new CompoundTag(), net.minecraft.core.RegistryAccess.EMPTY)));
 
-    private final Map<UUID, Set<ResourceLocation>> unlocks = new HashMap<>();
+    private final Map<UUID, Set<Identifier>> unlocks = new HashMap<>();
 
     public StarComputationResearchData() {}
 
     /** Every dimension resolves to the same save; destroying or unloading an engine never removes progress. */
     public static StarComputationResearchData get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY);
     }
 
     /** Null ownership is unresolved, never a shared anonymous team. */
@@ -50,16 +53,16 @@ public final class StarComputationResearchData extends SavedData {
     }
 
     /** Immutable snapshot, including IDs whose data pack is temporarily absent. No anonymous-team grants. */
-    public Set<ResourceLocation> getUnlockedNodes(@Nullable UUID team) {
+    public Set<Identifier> getUnlockedNodes(@Nullable UUID team) {
         return team == null ? Set.of() : Set.copyOf(unlocks.getOrDefault(team, Set.of()));
     }
 
-    public boolean isUnlocked(@Nullable UUID team, ResourceLocation id) {
+    public boolean isUnlocked(@Nullable UUID team, Identifier id) {
         return team != null && id != null && unlocks.getOrDefault(team, Set.of()).contains(id);
     }
 
     /** Persistence only: the server purchase entry point must validate and pay before calling this method. */
-    public boolean addUnlock(@Nullable UUID team, ResourceLocation id) {
+    public boolean addUnlock(@Nullable UUID team, Identifier id) {
         if (team == null || id == null) return false;
         if (!unlocks.computeIfAbsent(team, ignored -> new HashSet<>()).add(id)) return false;
         setDirty();
@@ -91,33 +94,32 @@ public final class StarComputationResearchData extends SavedData {
 
     public static StarComputationResearchData load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new StarComputationResearchData();
-        for (var value : tag.getList(TEAMS_TAG, Tag.TAG_COMPOUND)) {
+        for (var value : tag.getListOrEmpty(TEAMS_TAG)) {
             var entry = (CompoundTag) value;
-            if (!entry.hasUUID(TEAM_TAG)) continue;
-            var nodes = new HashSet<ResourceLocation>();
-            int mask = entry.getInt(MASK_TAG) & StarComputationRecipes.ALL_UNLOCKS;
+            if (!entry.read(TEAM_TAG, net.minecraft.core.UUIDUtil.CODEC).isPresent()) continue;
+            var nodes = new HashSet<Identifier>();
+            int mask = entry.getIntOr(MASK_TAG, 0) & StarComputationRecipes.ALL_UNLOCKS;
             for (int index = 0; index < LEGACY_NODE_IDS.size(); index++) {
                 if ((mask & (1 << index)) != 0) nodes.add(LEGACY_NODE_IDS.get(index));
             }
-            for (var valueId : entry.getList(NODES_TAG, Tag.TAG_STRING)) {
-                String name = valueId.getAsString();
+            for (var valueId : entry.getListOrEmpty(NODES_TAG)) {
+                String name = valueId.asString().orElse("");
                 if (name.isBlank()) continue;
-                var id = ResourceLocation.tryParse(name);
+                var id = Identifier.tryParse(name);
                 if (id != null) nodes.add(id);
             }
             if (!nodes.isEmpty()) {
-                data.unlocks.computeIfAbsent(entry.getUUID(TEAM_TAG), ignored -> new HashSet<>()).addAll(nodes);
+                data.unlocks.computeIfAbsent(entry.read(TEAM_TAG, net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), ignored -> new HashSet<>()).addAll(nodes);
             }
         }
         return data;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         var teams = new ListTag();
         unlocks.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(unlock -> {
             var entry = new CompoundTag();
-            entry.putUUID(TEAM_TAG, unlock.getKey());
+            entry.store(TEAM_TAG, net.minecraft.core.UUIDUtil.CODEC, unlock.getKey());
             // Write both representations: older readers still see the five built-in grants.
             entry.putInt(MASK_TAG, getUnlockMask(unlock.getKey()));
             var nodes = new ListTag();

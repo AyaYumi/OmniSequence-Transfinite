@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "extendedae:ex_pattern_provider"
-      },
+      "ingredient": "extendedae:ex_pattern_provider",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:concurrent_processor"
-      },
+      "ingredient": "extendedae:concurrent_processor",
       "count": 4
     },
     {
-      "ingredient": {
-        "item": "extendedae:ex_molecular_assembler"
-      },
+      "ingredient": "extendedae:ex_molecular_assembler",
       "count": 1
     }
   ],

@@ -1,11 +1,12 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.server.level.ServerLevel;
+import java.util.function.Consumer;
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
 import appeng.block.AEBaseEntityBlock;
 import com.atir.molecularmanipulator.blockentity.HighEnergyLabCradleBlockEntity;
 import com.atir.molecularmanipulator.blockentity.HighEnergyLabPowerInterfaceBlockEntity;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -29,8 +30,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /** The laboratory's cable inlet. Its lit state reports paid operating power. */
 public final class HighEnergyLabPowerInterfaceBlock
         extends AEBaseEntityBlock<HighEnergyLabPowerInterfaceBlockEntity> {
-    public HighEnergyLabPowerInterfaceBlock() {
-        super(Properties.of().strength(5.0F, 1200.0F).requiresCorrectToolForDrops()
+    public HighEnergyLabPowerInterfaceBlock(Properties properties) {
+        super(properties.strength(5.0F, 1200.0F).requiresCorrectToolForDrops()
                 .sound(SoundType.METAL).noOcclusion().lightLevel(state -> state.getValue(BlockStateProperties.LIT) ? 8 : 0));
         registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false));
     }
@@ -59,24 +60,22 @@ public final class HighEnergyLabPowerInterfaceBlock
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         var facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
         var inputPos = pos.offset(LabPlatformGeometry.rotateOffset(LabPlatformGeometry.INPUT, facing));
         if (level.getBlockEntity(inputPos) instanceof HighEnergyLabCradleBlockEntity cradle
                 && cradle.input() && cradle.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING) == facing) {
             cradle.start(player);
         } else {
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.lab.ready_required"), true);
+            player.sendOverlayMessage(Component.translatable("message.molecularmanipulator.lab.ready_required"));
         }
         return InteractionResult.CONSUME;
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!level.isClientSide && !state.is(newState.getBlock())) {
-            HighEnergyLabDecorationBlock.setPowered(level, pos, state.getValue(BlockStateProperties.HORIZONTAL_FACING), false);
-        }
-        super.onRemove(state, level, pos, newState, movedByPiston);
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        HighEnergyLabDecorationBlock.setPowered(level, pos, state.getValue(BlockStateProperties.HORIZONTAL_FACING), false);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 
     @Override
@@ -92,8 +91,8 @@ public final class HighEnergyLabPowerInterfaceBlock
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context,
-            List<Component> tooltip, TooltipFlag flag) {
+            Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
-        tooltip.add(Component.translatable("tooltip.molecularmanipulator.twin_singularity_observation_ring_power_interface"));
+        tooltip.accept(Component.translatable("tooltip.molecularmanipulator.twin_singularity_observation_ring_power_interface"));
     }
 }

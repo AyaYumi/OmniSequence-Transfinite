@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.mixin;
 
+import com.atir.molecularmanipulator.mixin.access.ExactExecutingJobAccessor;
+
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -30,7 +32,8 @@ import com.atir.molecularmanipulator.integration.eco.EcoOmniPlanCpuAccess;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.nbt.CompoundTag;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -94,10 +97,10 @@ public abstract class EcoOmniParentOrderMixin implements EcoOmniParentOrderCpu, 
         return submitted;
     }
 
-    @WrapOperation(method = "trySubmitJob", at = @At(value = "NEW", target = "(Lnet/minecraft/nbt/CompoundTag;Lappeng/api/networking/crafting/ICraftingCPU;)Lappeng/crafting/CraftingLink;"), require = 1)
-    private CraftingLink molecularmanipulator$reuseParentCpuLink(CompoundTag data, ICraftingCPU cpu,
+    @WrapOperation(method = "trySubmitJob", at = @At(value = "NEW", target = "(Ljava/util/UUID;ZLappeng/api/networking/crafting/ICraftingCPU;)Lappeng/crafting/CraftingLink;"), require = 1)
+    private CraftingLink molecularmanipulator$reuseParentCpuLink(java.util.UUID id, boolean standalone, ICraftingCPU cpu,
             Operation<CraftingLink> original) {
-        return molecularmanipulator$parentChildSubmission ? molecularmanipulator$parentLink : original.call(data, cpu);
+        return molecularmanipulator$parentChildSubmission ? molecularmanipulator$parentLink : original.call(id, standalone, cpu);
     }
 
     @WrapMethod(method = "tickCraftingLogic")
@@ -250,25 +253,27 @@ public abstract class EcoOmniParentOrderMixin implements EcoOmniParentOrderCpu, 
     }
 
     @WrapMethod(method = "writeToNBT")
-    private void molecularmanipulator$saveParent(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
-        original.call(data, registries);
-        if (molecularmanipulator$parentFailedTag != null)
-            data.put(EcoOmniParentOrder.NBT_KEY, molecularmanipulator$parentFailedTag.copy());
-        else if (molecularmanipulator$parent != null) data.put(EcoOmniParentOrder.NBT_KEY, molecularmanipulator$parent.write(registries));
-        else data.remove(EcoOmniParentOrder.NBT_KEY);
+    private void molecularmanipulator$saveParent(ValueOutput output, Operation<Void> original) {
+        original.call(output);
+        if (molecularmanipulator$parentFailedTag != null) {
+            output.store(EcoOmniParentOrder.NBT_KEY, CompoundTag.CODEC, molecularmanipulator$parentFailedTag.copy());
+        } else if (molecularmanipulator$parent != null) {
+            output.store(EcoOmniParentOrder.NBT_KEY, CompoundTag.CODEC,
+                    molecularmanipulator$parent.write(cluster.getLevel().registryAccess()));
+        } else output.discard(EcoOmniParentOrder.NBT_KEY);
     }
     @WrapMethod(method = "readFromNBT")
-    private void molecularmanipulator$loadParent(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
+    private void molecularmanipulator$loadParent(ValueInput input, Operation<Void> original) {
         if (molecularmanipulator$parent != null) molecularmanipulator$parent.stopPlanning();
         molecularmanipulator$parent = null;
         molecularmanipulator$parentLink = null;
         molecularmanipulator$parentProblem = "";
-        molecularmanipulator$parentFailedTag = data.contains(EcoOmniParentOrder.NBT_KEY)
-                ? data.getCompound(EcoOmniParentOrder.NBT_KEY).copy() : null;
-        original.call(data, registries);
+        molecularmanipulator$parentFailedTag = input.read(EcoOmniParentOrder.NBT_KEY, CompoundTag.CODEC)
+                .map(CompoundTag::copy).orElse(null);
+        original.call(input);
         if (molecularmanipulator$parentFailedTag == null) return;
         try {
-            var parent = EcoOmniParentOrder.read(molecularmanipulator$parentFailedTag, registries);
+            var parent = EcoOmniParentOrder.read(molecularmanipulator$parentFailedTag, input.lookup());
             var link = molecularmanipulator$logic().getLastLink();
             if (job == null || link == null || !parent.id().equals(link.getCraftingID()))
                 throw new IllegalArgumentException("Parent job/link identity missing or changed");

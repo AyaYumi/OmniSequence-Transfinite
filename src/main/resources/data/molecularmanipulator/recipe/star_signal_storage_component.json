@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_marrow_crystal"
-      },
+      "ingredient": "molecularmanipulator:star_marrow_crystal",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "minecraft:redstone"
-      },
+      "ingredient": "minecraft:redstone",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_chart_processor"
-      },
+      "ingredient": "molecularmanipulator:star_chart_processor",
       "count": 8
     }
   ],

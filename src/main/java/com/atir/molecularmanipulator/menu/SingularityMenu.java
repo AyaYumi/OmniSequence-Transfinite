@@ -1,5 +1,7 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
@@ -22,7 +24,6 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -99,22 +100,22 @@ public final class SingularityMenu extends BuildingMenu {
         blackHoleSlot.x = BLACK_HOLE_X;
         blackHoleSlot.y = DUPLICATION_Y;
         addSlot(blackHoleSlot, BLACK_HOLE_INPUT);
-        registerClientAction(MachineEffectMenuAccess.ACTION, Integer.class, value -> withAvailablePlayer(player -> {
+        registerClientAction(MachineEffectMenuAccess.ACTION, ByteBufCodecs.VAR_INT, value -> withAvailablePlayer(player -> {
             if (!machine.isSingleBlock()) MachineEffectMenuAccess.apply(this, machine, value);
         }));
         dynamicEffectOverride = machine.getMachineEffects().getOverride();
-        registerClientAction("pause", () -> withAvailablePlayer(machine::togglePause));
-        registerClientAction("cancel", () -> withPlayer(player -> {
+        registerClientAction(new ClientActionKey<>("pause"), () -> withAvailablePlayer(machine::togglePause));
+        registerClientAction(new ClientActionKey<>("cancel"), () -> withPlayer(player -> {
             dismantleArmedAt = Long.MIN_VALUE;
             machine.cancel(player);
         }));
-        registerClientAction("collection", () -> withAvailablePlayer(machine::toggleCollection));
-        registerClientAction("motion", () -> withAvailablePlayer(machine.motion()::toggle));
-        registerClientAction("refresh", () -> withAvailablePlayer(player -> {
+        registerClientAction(new ClientActionKey<>("collection"), () -> withAvailablePlayer(machine::toggleCollection));
+        registerClientAction(new ClientActionKey<>("motion"), () -> withAvailablePlayer(machine.motion()::toggle));
+        registerClientAction(new ClientActionKey<>("refresh"), () -> withAvailablePlayer(player -> {
             long now = machine.getLevel().getGameTime();
             if (lastRefresh == Long.MIN_VALUE || now - lastRefresh >= 20) { machine.requestInspection(player); lastRefresh = now; }
         }));
-        registerClientAction("dismantle", () -> withAvailablePlayer(this::reclaimPackage));
+        registerClientAction(new ClientActionKey<>("dismantle"), () -> withAvailablePlayer(this::reclaimPackage));
     }
     private void reclaimPackage(ServerPlayer player) {
         if (machine.isSingleBlock() || machine.operation() != SingularityBlockEntity.Operation.IDLE
@@ -142,7 +143,7 @@ public final class SingularityMenu extends BuildingMenu {
             sendClientAction(MachineEffectMenuAccess.ACTION, value);
         }
     }
-    public void request(String action) { if (isClientSide()) sendClientAction(action); }
+    public void request(String action) { if (isClientSide()) sendClientAction(new ClientActionKey<>(action)); }
     public SingularityBlockEntity getMachine() { return machine; }
     public List<ItemStack> collectionResources() { return collectionState.resources(); }
     public boolean acceptCollectionResources(SingularityCollectionPayload payload) {

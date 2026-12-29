@@ -6,18 +6,18 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Selection-derived order data. No localized text or live research progress is retained here. */
 final class MatterResearchOrders {
     static final View EMPTY = new View(List.of(), List.of(), 0, 0, 0, "idle");
 
     private List<Entry> source;
-    private ResourceLocation selection;
+    private Identifier selection;
     private View cached = EMPTY;
 
     /** The panel replaces the immutable source only when its order items actually change. */
-    View forSelection(List<Entry> entries, ResourceLocation selected) {
+    View forSelection(List<Entry> entries, Identifier selected) {
         if (source == entries && Objects.equals(selection, selected)) return cached;
         var filtered = new ArrayList<Entry>();
         var rows = new ArrayList<Row>();
@@ -42,7 +42,7 @@ final class MatterResearchOrders {
     }
 
     record Entry(GenericStack target, long queued, long active, String status,
-                 List<GenericStack> missing, ResourceLocation owner) {
+                 List<GenericStack> missing, Identifier owner) {
         Entry { missing = List.copyOf(missing); }
     }
 

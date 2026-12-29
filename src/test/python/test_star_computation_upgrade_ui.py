@@ -18,9 +18,14 @@ def rect(entry):
     return tuple(entry["rect"])
 
 
-def sprite_image(sprite):
+def sprite_path(sprite):
     namespace, path = sprite.split(":", 1)
-    return Image.open(ROOT / f"src/main/resources/assets/{namespace}/textures/gui/sprites/{path}.png").convert("RGBA")
+    return ROOT / f"src/main/resources/assets/{namespace}/textures/gui/sprites/{path}.png"
+
+
+def sprite_image(sprite):
+    with Image.open(sprite_path(sprite)) as image:
+        return image.convert("RGBA")
 
 
 def luminance(rgb):
@@ -40,6 +45,42 @@ class StarComputationUpgradeUiAssetsTest(unittest.TestCase):
             language: json.loads((ASSETS / f"lang/{language}.json").read_text(encoding="utf-8"))
             for language in ("zh_cn", "en_us")
         }
+
+    def frame(self, entry, width=None, height=None):
+        """Resolve the shared 4x nine-slice material as OsqSpriteGeometry.frame does."""
+        sprite = entry["sprite"]
+        meta = sprite_path(sprite).with_suffix(".png.mcmeta")
+        scaling = json.loads(meta.read_text(encoding="utf-8"))["gui"]["scaling"]
+        self.assertEqual("nine_slice", scaling["type"])
+        self.assertEqual(dict.fromkeys(("left", "top", "right", "bottom"), 4), scaling["border"])
+        pad = entry["pad"]
+        w = (width or entry["rect"][2] + pad[0] + pad[2]) * 4
+        h = (height or entry["rect"][3] + pad[1] + pad[3]) * 4
+        result = Image.new("RGBA", (w, h))
+        with sprite_image(sprite) as source:
+            self.assertEqual((scaling["width"] * 4, scaling["height"] * 4), source.size)
+            u, v = (0, 16, source.width - 16, source.width), (0, 16, source.height - 16, source.height)
+            x, y = (0, 16, w - 16, w), (0, 16, h - 16, h)
+            for row in range(3):
+                for col in range(3):
+                    patch = source.crop((u[col], v[row], u[col + 1], v[row + 1]))
+                    size = (x[col + 1] - x[col], y[row + 1] - y[row])
+                    result.paste(patch.resize(size, Image.Resampling.BILINEAR), (x[col], y[row]))
+        return result
+
+    def joined_surface(self, control):
+        """Clip the header's bottom bevel and open the body at the selected tab."""
+        surface = control["tab_surface"]
+        x, y, width, height = rect(surface)
+        tx, ty, tw, th = rect(control)
+        self.assertEqual(self.panels[control["tab_panel"]]["material"], surface["material"])
+        self.assertEqual(ty - 3, y)
+        left, top = tx - 3 - x, ty + th - 3 - y
+        image = Image.new("RGBA", (width * 4, height * 4))
+        with self.frame(surface, width, height - top) as body, self.frame(surface, tw + 6, top + 8) as header:
+            image.paste(body, (0, top * 4))
+            image.paste(header.crop((0, 0, header.width, header.height - 16)), (left * 4, 0))
+        return image
 
     def test_frame_inventory_and_nine_level_controls_keep_the_existing_geometry(self):
         self.assertEqual([400, 344], self.layout["size"])
@@ -84,29 +125,37 @@ class StarComputationUpgradeUiAssetsTest(unittest.TestCase):
         self.assertLessEqual(calibration[1] + calibration[3] + 6, self.controls["upgrade_start"]["rect"][1])
 
     def test_new_panel_assets_reuse_osq_four_x_material_and_closed_tab_joins(self):
+        with sprite_image(self.draw[0]["sprite"]) as window:
+            backing = window.getpixel((window.width // 2, window.height // 2))
         for name in ("up_target", "up_conditions", "up_calibration"):
             entry = self.panels[name]
-            with sprite_image(entry["sprite"]) as image:
+            with self.frame(entry) as image:
                 pad = entry["pad"]
                 self.assertEqual(((entry["rect"][2] + pad[0] + pad[2]) * 4,
                                   (entry["rect"][3] + pad[1] + pad[3]) * 4), image.size)
                 self.assertEqual(0, image.getpixel((0, 0))[3])
-                self.assertGreaterEqual(image.getpixel((image.width // 2, image.height // 2))[3], 230)
+                center = (image.width // 2, image.height // 2)
+                self.assertEqual(16, image.getpixel(center)[3])  # Glass transmits the window's light field.
+                composed = Image.alpha_composite(Image.new("RGBA", image.size, backing), image)
+                self.assertGreaterEqual(composed.getpixel(center)[3], 230)
         for name in ("overview", "upgrade", "recipes"):
             control = self.controls[name]
             surface = control["tab_surface"]
-            with sprite_image(surface["sprite"]) as image:
+            with self.joined_surface(control) as image:
+                composed = Image.alpha_composite(Image.new("RGBA", image.size, backing), image)
+                fill_alpha = 255 if surface["material"] == "feature" else 16
                 self.assertEqual((surface["rect"][2] * 4, surface["rect"][3] * 4), image.size)
                 center_x = round((control["rect"][0] + control["rect"][2] / 2 - surface["rect"][0]) * 4)
                 for logical_y in range(control["rect"][1] + 1, surface["rect"][1] + surface["rect"][3] - 4):
                     y = (logical_y - surface["rect"][1]) * 4
-                    self.assertGreaterEqual(image.getpixel((center_x, y))[3], 230, (name, logical_y))
+                    self.assertEqual(fill_alpha, image.getpixel((center_x, y))[3], (name, logical_y))
+                    self.assertGreaterEqual(composed.getpixel((center_x, y))[3], 230, (name, logical_y))
 
     def test_anchor_stat_material_still_touches_the_left_and_bottom_frame(self):
         bounds = {}
         for name in ("armillary", "ov_anchors"):
             entry = self.panels[name]
-            with sprite_image(entry["sprite"]) as image:
+            with self.frame(entry) as image:
                 alpha = image.getchannel("A").point(lambda value: 255 if value >= 230 else 0)
                 left, top, right, bottom = alpha.getbbox()
                 x, y, width, height = rect(entry)

@@ -1,20 +1,21 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.ResourceHandler;
 import appeng.api.stacks.AEItemKey;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import net.minecraft.world.item.Item;
-import net.neoforged.neoforge.items.IItemHandler;
 
 /** One read-only pass. Track only configured outputs, never an entire foreign inventory. */
 final class AdjacentOutputStock {
-    private final List<IItemHandler> targets;
+    private final List<ResourceHandler<ItemResource>> targets;
     private final IdentityHashMap<Item, List<Counter>> byItem = new IdentityHashMap<>();
     private int target, slot;
     private boolean failed;
 
-    AdjacentOutputStock(List<IItemHandler> targets) { this.targets = targets; }
+    AdjacentOutputStock(List<ResourceHandler<ItemResource>> targets) { this.targets = targets; }
 
     private static final class Counter {
         final AEItemKey key;
@@ -40,16 +41,16 @@ final class AdjacentOutputStock {
         try {
             while (target < targets.size()) {
                 var handler = targets.get(target);
-                int size = handler.getSlots();
+                int size = handler.size();
                 while (slot < size) {
-                    var stack = handler.getStackInSlot(slot++);
+                    var stack = handler.getResource(slot++);
                     if (stack.isEmpty()) continue;
                     var variants = byItem.get(stack.getItem());
                     if (variants == null) continue;
                     for (int i = 0; i < variants.size(); i++) {
                         var variant = variants.get(i);
-                        if (!variant.key.matches(stack)) continue;
-                        variant.amount = MolecularAutoCraftMath.saturatedAdd(variant.amount, stack.getCount());
+                        if (!stack.matches(variant.key.getReadOnlyStack())) continue;
+                        variant.amount = MolecularAutoCraftMath.saturatedAdd(variant.amount, handler.getAmountAsLong(slot - 1));
                         if (variant == requested && variant.amount >= limit) return limit;
                         break;
                     }

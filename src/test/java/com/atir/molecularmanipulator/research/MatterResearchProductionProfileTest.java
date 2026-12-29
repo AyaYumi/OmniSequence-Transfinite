@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -16,11 +16,7 @@ import org.objectweb.asm.tree.MethodNode;
 
 class MatterResearchProductionProfileTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final RecipeHolder<MatterResearchRecipe> FOUNDATION = research("ae_foundation",
@@ -40,13 +36,13 @@ class MatterResearchProductionProfileTest {
     @Test
     void lockedOrExplicitlyOwnedRecipesNeverBorrowFoundationProgress() {
         var owner = research("owner", List.of(depth(7), depth(31)));
-        var completed = Map.of(FOUNDATION.id(), 9);
+        var completed = Map.of(FOUNDATION.id().identifier(), 9);
         assertEquals(1, MatterResearchApi.productionParallel(true, List.of(), FOUNDATION,
                 id -> completed.getOrDefault(id, 0)));
         assertEquals(1, MatterResearchApi.productionParallel(false, List.of(owner), FOUNDATION,
                 id -> completed.getOrDefault(id, 0)), "An unfinished explicit owner still prevents fallback");
         assertEquals(31, MatterResearchApi.productionParallel(false, List.of(owner), FOUNDATION,
-                id -> id.equals(owner.id()) ? 2 : 9), "Explicit owner parallelism wins even over completed foundation");
+                id -> id.equals(owner.id().identifier()) ? 2 : 9), "Explicit owner parallelism wins even over completed foundation");
     }
 
     @Test
@@ -54,17 +50,17 @@ class MatterResearchProductionProfileTest {
         var first = research("first", List.of(depth(8), depth(64)));
         var second = research("second", List.of(depth(32)));
         var unfinished = research("unfinished", List.of(depth(Long.MAX_VALUE)));
-        var completed = Map.of(first.id(), 1, second.id(), Integer.MAX_VALUE, unfinished.id(), 0);
+        var completed = Map.of(first.id().identifier(), 1, second.id().identifier(), Integer.MAX_VALUE, unfinished.id().identifier(), 0);
         assertEquals(32, MatterResearchApi.productionParallel(true, List.of(first, second, unfinished), FOUNDATION,
                 id -> completed.getOrDefault(id, 0)));
     }
 
     @Test
     void progressChangesAndReplacementDefinitionsAreReadLive() {
-        var completed = new HashMap<ResourceLocation, Integer>();
+        var completed = new HashMap<Identifier, Integer>();
         assertEquals(1, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION,
                 id -> completed.getOrDefault(id, 0)));
-        completed.put(FOUNDATION.id(), 2);
+        completed.put(FOUNDATION.id().identifier(), 2);
         assertEquals(256, MatterResearchApi.productionParallel(false, List.of(), FOUNDATION,
                 id -> completed.getOrDefault(id, 0)));
         var replacement = research("ae_foundation", List.of(depth(13)));
@@ -105,7 +101,7 @@ class MatterResearchProductionProfileTest {
     }
 
     private static RecipeHolder<MatterResearchRecipe> research(String path, List<ResearchDepth> depths) {
-        return new RecipeHolder<>(ResourceLocation.fromNamespaceAndPath("molecularmanipulator", "research/" + path),
+        return new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(Identifier.fromNamespaceAndPath("molecularmanipulator", "research/" + path)),
                 new MatterResearchRecipe(path, List.of(), List.of(), 600, 0, List.of(), List.of(), 0, 0, depths));
     }
 

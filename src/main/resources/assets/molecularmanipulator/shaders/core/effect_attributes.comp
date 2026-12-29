@@ -81,7 +81,16 @@ void writePair(uint dst, uint src, uint u, uint v, uint normal, uint tangent) {
 }
 void main() {
     uint quad = gl_GlobalInvocationID.x;
-    if (quad >= EFFECT_QUAD_COUNT) return;
+    if (quad >= EFFECT_QUAD_COUNT) {
+#ifdef PROCEDURAL_RAIN
+        // Four vertices occupy Layout.x words. Clear complete quads only, including odd strides.
+        uint end = (quad + 1u) * uint(Layout.x);
+        if (end <= uint(outputWords.length())) {
+            for (uint i = quad * uint(Layout.x); i < end; ++i) outputWords[i] = 0u;
+        }
+#endif
+        return;
+    }
     uint first = quad * 4u, stride = uint(Layout.x), start = first * stride;
     vec3 a = position(first), b = position(first + 1u), c = position(first + 2u), d = position(first + 3u);
     vec3 diagonal = cross(c - a, d - b);

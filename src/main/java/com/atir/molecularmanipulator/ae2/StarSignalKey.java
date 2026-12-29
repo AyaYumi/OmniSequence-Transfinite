@@ -7,11 +7,10 @@ import com.atir.molecularmanipulator.MolecularManipulator;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
@@ -21,7 +20,7 @@ import java.util.List;
  * The single, NBT-free key used by the star signal storage cell.
  */
 public final class StarSignalKey extends AEKey {
-    public static final ResourceLocation ID =
+    public static final Identifier ID =
             MolecularManipulator.id("star_signal_flow");
     public static final StarSignalKey INSTANCE = new StarSignalKey();
     public static final MapCodec<StarSignalKey> MAP_CODEC = MapCodec.unit(INSTANCE);
@@ -41,8 +40,8 @@ public final class StarSignalKey extends AEKey {
     }
 
     @Override
-    public CompoundTag toTag(HolderLookup.Provider registries) {
-        return new CompoundTag();
+    public void toTag(ValueOutput output) {
+        // There is no per-key state.
     }
 
     @Override
@@ -51,7 +50,7 @@ public final class StarSignalKey extends AEKey {
     }
 
     @Override
-    public ResourceLocation getId() {
+    public Identifier getId() {
         return ID;
     }
 

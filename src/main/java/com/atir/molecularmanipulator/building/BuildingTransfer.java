@@ -1,5 +1,11 @@
 package com.atir.molecularmanipulator.building;
 
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.me.helpers.IGridConnectedBlockEntity;
 import com.atir.molecularmanipulator.MolecularManipulator;
@@ -14,7 +20,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,7 +35,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /** Server-owned write-ahead transfer journal. A sealed archive has exactly one deployment reservation. */
@@ -38,8 +43,6 @@ public final class BuildingTransfer {
     private static final Map<MinecraftServer, Map<UUID, Operation>> OPERATIONS = new WeakHashMap<>();
     private static final Map<ServerLevel, Set<BlockPos>> LOCKED = new WeakHashMap<>();
     private static final ThreadLocal<BlockPos> MUTATION = new ThreadLocal<>();
-    private static final net.minecraft.server.level.TicketType<UUID> TRANSFER_TICKET =
-            net.minecraft.server.level.TicketType.create("molecularmanipulator_building_transfer", UUID::compareTo);
     public static boolean mayMutate(BlockPos pos) { return pos.equals(MUTATION.get()); }
     private static void setBlock(ServerLevel level, BlockPos pos, net.minecraft.world.level.block.state.BlockState state) throws IOException {
         MUTATION.set(pos);
@@ -64,8 +67,8 @@ public final class BuildingTransfer {
             int end = 0;
             while (end < layout.size() && !layout.get(end).offset().equals(BlockPos.ZERO) && layout.get(end).offset().getY() <= minY + 1) end++;
             foundationEnd = end;
-            if (manifest.getString("phase").equals("BLOCKED")) {
-                int blocked = manifest.getInt("blocked_index");
+            if (manifest.getStringOr("phase", "").equals("BLOCKED")) {
+                int blocked = manifest.getIntOr("blocked_index", 0);
                 if (blocked >= 0 && blocked < layout.size()) blockedIndex = blocked;
             }
             // Replay from the beginning after a restart: chunk saves can lag the journal cursor.
@@ -76,7 +79,7 @@ public final class BuildingTransfer {
     }
     public static boolean restoring(BlockEntity entity) { return entity.getLevel() != null && locked(entity.getLevel(), entity.getBlockPos()); }
     private static void message(Player player, String key, Object... args) {
-        player.displayClientMessage(Component.translatable("message.molecularmanipulator.folding." + key, args), false);
+        player.sendSystemMessage(Component.translatable("message.molecularmanipulator.folding." + key, args));
     }
     public static void explainPackage(Player player, ItemStack stack) {
         if (!(player instanceof ServerPlayer server) || BuildingPackage.type(stack) == null) { message(player, "empty"); return; }
@@ -88,31 +91,31 @@ public final class BuildingTransfer {
             return;
         }
         try {
-            var store = BuildingArchiveStore.forServer(server.server);
+            var store = BuildingArchiveStore.forServer(server.level().getServer());
             if (!store.exists(id)) { message(player, "missing_archive"); return; }
             var manifest = store.readManifest(id);
-            message(player, "archive_status", manifest.getInt("blocks"), Component.translatable("folding.state." + manifest.getString("state")));
+            message(player, "archive_status", manifest.getIntOr("blocks", 0), Component.translatable("folding.state." + manifest.getStringOr("state", "")));
         } catch (IOException error) { fail(player, error); }
     }
     public static List<BuildingArchiveStore.Entry> layout(ServerPlayer player, ItemStack stack) throws IOException {
         var type = BuildingPackage.type(stack);
         if (type == null) throw new IOException("Package has no building template");
         var data = BuildingPackage.data(stack);
-        if (data.getInt("template") != BuildingType.TEMPLATE_VERSION) throw new IOException("Unsupported building template version");
+        if (data.getIntOr("template", 0) != BuildingType.TEMPLATE_VERSION) throw new IOException("Unsupported building template version");
         UUID id = BuildingPackage.archive(stack);
         if (id == null) {
             if (!BuildingType.orderable().contains(type)) throw new IOException("Retired engine template: order a star orrery L1-L3 package instead");
             return type.template();
         }
-        var store = BuildingArchiveStore.forServer(player.server);
+        var store = BuildingArchiveStore.forServer(player.level().getServer());
         if (!store.exists(id)) throw new IOException("Archive is absent from this world");
         var manifest = store.readManifest(id);
         requireSealed(manifest, type);
         return store.readLayout(id, player.registryAccess());
     }
     static void requireSealed(CompoundTag manifest, BuildingType type) throws IOException {
-        if (!manifest.getString("state").equals("SEALED")) throw new IOException("Archive is already reserved or deployed");
-        if (!manifest.getString("type").equals(type.id) || manifest.getInt("template") != BuildingType.TEMPLATE_VERSION)
+        if (!manifest.getStringOr("state", "").equals("SEALED")) throw new IOException("Archive is already reserved or deployed");
+        if (!manifest.getStringOr("type", "").equals(type.id) || manifest.getIntOr("template", 0) != BuildingType.TEMPLATE_VERSION)
             throw new IOException("Package type or template differs from its archive");
     }
     public static BlockPos controllerAtBase(List<BuildingArchiveStore.Entry> layout, BlockPos base) {
@@ -134,7 +137,7 @@ public final class BuildingTransfer {
     }
     public static SiteSurvey survey(ServerPlayer player, List<BuildingArchiveStore.Entry> layout,
             BlockPos controller, Direction facing) {
-        var level = player.serverLevel(); var rotation = BuildingType.rotation(facing); var conflicts = new ArrayList<BlockPos>();
+        var level = player.level(); var rotation = BuildingType.rotation(facing); var conflicts = new ArrayList<BlockPos>();
         int obstructions = 0, outsideHeight = 0, restricted = 0;
         for (var entry : layout) {
             var pos = controller.offset(entry.offset().rotate(rotation));
@@ -149,7 +152,7 @@ public final class BuildingTransfer {
                 conflicts.add(pos); obstructions++;
             }
         }
-        return new SiteSurvey(List.copyOf(conflicts), obstructions, outsideHeight, restricted, level.getMinBuildHeight(), level.getMaxBuildHeight());
+        return new SiteSurvey(List.copyOf(conflicts), obstructions, outsideHeight, restricted, level.getMinY(), level.getMaxY() + 1);
     }
     public static List<BlockPos> conflicts(ServerPlayer player, List<BuildingArchiveStore.Entry> layout, BlockPos controller, Direction facing) {
         return survey(player, layout, controller, facing).conflicts();
@@ -165,27 +168,27 @@ public final class BuildingTransfer {
         try {
             var layout = layout(player, stack); var controller = controllerAtBase(layout, base);
             var site = survey(player, layout, controller, facing);
-            if (!site.conflicts().isEmpty()) { player.displayClientMessage(site.detail(), false); return false; }
-            var store = BuildingArchiveStore.forServer(player.server); var id = BuildingPackage.archive(stack);
+            if (!site.conflicts().isEmpty()) { player.sendSystemMessage(site.detail()); return false; }
+            var store = BuildingArchiveStore.forServer(player.level().getServer()); var id = BuildingPackage.archive(stack);
             boolean fresh = id == null;
             if (fresh) id = UUID.randomUUID();
             var manifest = fresh ? new CompoundTag() : store.readManifest(id);
             if (!fresh) {
                 // Verify every native stream before reserving the item or changing the destination.
-                var descriptors = store.readIndex(id).getList("entries", Tag.TAG_COMPOUND);
-                for (int i = 0; i < descriptors.size(); i++) if (descriptors.getCompound(i).getInt("chunks") > 0)
-                    store.readEntry(id, i, descriptors.getCompound(i), player.registryAccess());
+                var descriptors = store.readIndex(id).getListOrEmpty("entries");
+                for (int i = 0; i < descriptors.size(); i++) if (descriptors.getCompoundOrEmpty(i).getIntOr("chunks", 0) > 0)
+                    store.readEntry(id, i, descriptors.getCompoundOrEmpty(i), player.registryAccess());
             }
             manifest.putString("type", BuildingPackage.type(stack).id);
             manifest.putInt("template", BuildingType.TEMPLATE_VERSION);
             manifest.putBoolean("fresh", fresh);
-            manifest.putUUID("owner", player.getUUID());
+            manifest.store("owner", UUIDUtil.CODEC, player.getUUID());
             if (fresh) {
                 manifest.putInt("ae_owner", appeng.api.features.IPlayerRegistry.getPlayerId(player));
                 var team = com.atir.molecularmanipulator.integration.FtbTeamOwnership.forPlayer(player);
-                if (team != null) manifest.putUUID("placement_team", team);
+                if (team != null) manifest.store("placement_team", UUIDUtil.CODEC, team);
             }
-            manifest.putString("target_dimension", player.level().dimension().location().toString());
+            manifest.putString("target_dimension", player.level().dimension().identifier().toString());
             manifest.putLong("target", controller.asLong()); manifest.putString("facing", facing.getName());
             manifest.putInt("blocks", (int) layout.stream().filter(entry -> !entry.state().isAir()).count());
             if (fresh) store.writeSnapshot(id, layout, player.registryAccess());
@@ -194,13 +197,13 @@ public final class BuildingTransfer {
             manifest.putString("state", "DEPLOYING"); manifest.putString("phase", "BLOCKS");
             manifest.putInt("cursor", 0); manifest.putInt("content_cursor", 0); manifest.remove("blocked_index");
             store.writeManifest(id, manifest);
-            add(player.server, id, manifest, layout, store.readIndex(id).getList("entries", Tag.TAG_COMPOUND));
+            add(player.level().getServer(), id, manifest, layout, store.readIndex(id).getListOrEmpty("entries"));
             message(player, "deploy_started"); return true;
         } catch (IOException | RuntimeException error) { fail(player, error); return false; }
     }
     public static boolean seal(ServerPlayer player, BlockEntity controller) {
         var type = BuildingType.forController(controller);
-        if (type == null || controller.getLevel() != player.serverLevel() || !player.mayBuild() || player.isSpectator()
+        if (type == null || controller.getLevel() != player.level() || !player.mayBuild() || player.isSpectator()
                 || controller.isRemoved() || locked(player.level(), controller.getBlockPos())) return false;
         try {
             if (controller instanceof SingularityBlockEntity singularity) {
@@ -217,14 +220,14 @@ public final class BuildingTransfer {
                     && networked.getMainNode().getGrid().getCraftingService().getCpus().stream().anyMatch(ICraftingCPU::isBusy)) {
                 message(player, "busy"); return false;
             }
-            var level = player.serverLevel(); var origin = controller.getBlockPos(); var facing = BuildingType.facing(controller.getBlockState());
+            var level = player.level(); var origin = controller.getBlockPos(); var facing = BuildingType.facing(controller.getBlockState());
             var candidates = new LinkedHashSet<BlockPos>();
             var air = new LinkedHashSet<BlockPos>();
             if (controller instanceof StarComputationEngineCoreBlockEntity engine) {
                 if (!engine.canInteract(player)) return false;
                 // Resolve the fixed L0-L9 footprint before classifying; an unloaded ring must not
                 // silently downgrade the package or disappear from the captured membership.
-                for (var chunk : StarOrreryRings.chunksFor(origin, facing, StarOrreryRings.RINGS)) level.getChunk(chunk.x, chunk.z);
+                for (var chunk : StarOrreryRings.chunksFor(origin, facing, StarOrreryRings.RINGS)) level.getChunk(chunk.x(), chunk.z());
                 engine.refreshStructureNow();
                 if (!engine.isFormed()) return false;
                 type = BuildingType.forController(engine);
@@ -280,7 +283,7 @@ public final class BuildingTransfer {
             }
             entries.sort(Comparator.comparingInt((BuildingArchiveStore.Entry entry) -> entry.offset().equals(BlockPos.ZERO) ? 1 : 0)
                     .thenComparingInt(entry -> entry.offset().getY()).thenComparingInt(entry -> entry.offset().getX()).thenComparingInt(entry -> entry.offset().getZ()));
-            var id = UUID.randomUUID(); var store = BuildingArchiveStore.forServer(player.server);
+            var id = UUID.randomUUID(); var store = BuildingArchiveStore.forServer(player.level().getServer());
             // Freeze each component through its native serializer, but keep only one component's NBT at a time.
             store.writeSnapshot(id, entries.size(), index -> {
                 var entry = entries.get(index);
@@ -291,13 +294,13 @@ public final class BuildingTransfer {
             }, level.registryAccess());
             var manifest = new CompoundTag(); manifest.putString("state", "SEALING"); manifest.putString("type", type.id);
             manifest.putInt("template", BuildingType.TEMPLATE_VERSION); manifest.putInt("blocks", (int) entries.stream().filter(entry -> !entry.state().isAir()).count());
-            manifest.putUUID("owner", player.getUUID()); manifest.putString("source_dimension", level.dimension().location().toString());
+            manifest.store("owner", UUIDUtil.CODEC, player.getUUID()); manifest.putString("source_dimension", level.dimension().identifier().toString());
             manifest.putLong("source", origin.asLong()); manifest.putString("source_facing", facing.getName()); manifest.putLong("sealed_tick", level.getGameTime());
             store.writeManifest(id, manifest);
-            add(player.server, id, manifest, entries.stream().map(entry -> new BuildingArchiveStore.Entry(entry.offset(), entry.state(), null)).toList(),
-                    store.readIndex(id).getList("entries", Tag.TAG_COMPOUND));
+            add(player.level().getServer(), id, manifest, entries.stream().map(entry -> new BuildingArchiveStore.Entry(entry.offset(), entry.state(), null)).toList(),
+                    store.readIndex(id).getListOrEmpty("entries"));
             // Source removal is a single server-thread operation; no inventory or machine tick can interleave.
-            finishSealing(player.server, OPERATIONS.get(player.server).get(id));
+            finishSealing(player.level().getServer(), OPERATIONS.get(player.level().getServer()).get(id));
             message(player, "sealed"); return true;
         } catch (IOException | RuntimeException error) { fail(player, error); return false; }
     }
@@ -326,32 +329,32 @@ public final class BuildingTransfer {
         OPERATIONS.computeIfAbsent(server, ignored -> new LinkedHashMap<>()).put(id, operation);
         var level = operationLevel(server, manifest);
         if (level == null) return;
-        var origin = BlockPos.of(manifest.getLong(manifest.getString("state").equals("SEALING") ? "source" : "target"));
-        var rotation = BuildingType.rotation(direction(manifest.getString(manifest.getString("state").equals("SEALING") ? "source_facing" : "facing")));
+        var origin = BlockPos.of(manifest.getLongOr(manifest.getStringOr("state", "").equals("SEALING") ? "source" : "target", 0L));
+        var rotation = BuildingType.rotation(direction(manifest.getStringOr(manifest.getStringOr("state", "").equals("SEALING") ? "source_facing" : "facing", "")));
         var locks = LOCKED.computeIfAbsent(level, ignored -> new HashSet<>());
         for (var entry : layout) {
             var pos = origin.offset(entry.offset().rotate(rotation));
             locks.add(pos);
-            operation.chunks.add(new net.minecraft.world.level.ChunkPos(pos));
+            operation.chunks.add(net.minecraft.world.level.ChunkPos.containing(pos));
         }
         // Only in-flight transfers keep chunks loaded (at FULL, not force-ticking). A SEALED archive has no tickets.
-        for (var chunk : operation.chunks) level.getChunkSource().addRegionTicket(TRANSFER_TICKET, chunk, 0, id);
+        for (var chunk : operation.chunks) level.getChunkSource().addTicketWithRadius(com.atir.molecularmanipulator.registry.ModContent.BUILDING_TRANSFER_TICKET.get(), chunk, 0);
         for (var entry : layout) {
             var pos = origin.offset(entry.offset().rotate(rotation));
             level.invalidateCapabilities(pos);
-            if (manifest.getString("state").equals("SEALING") && level.getBlockEntity(pos) instanceof IGridConnectedBlockEntity networked)
+            if (manifest.getStringOr("state", "").equals("SEALING") && level.getBlockEntity(pos) instanceof IGridConnectedBlockEntity networked)
                 networked.getMainNode().destroy();
         }
     }
     private static Direction direction(String name) { var direction = Direction.byName(name); return direction == null ? Direction.NORTH : direction; }
     private static ServerLevel operationLevel(MinecraftServer server, CompoundTag manifest) {
-        var id = manifest.getString(manifest.getString("state").equals("SEALING") ? "source_dimension" : "target_dimension");
-        return server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id)));
+        var id = manifest.getStringOr(manifest.getStringOr("state", "").equals("SEALING") ? "source_dimension" : "target_dimension", "");
+        return server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(id)));
     }
     private static void finishSealing(MinecraftServer server, Operation operation) throws IOException {
         var manifest = operation.manifest; var level = operationLevel(server, manifest);
         if (level == null) throw new IOException("Source dimension unavailable");
-        var origin = BlockPos.of(manifest.getLong("source")); var rotation = BuildingType.rotation(direction(manifest.getString("source_facing")));
+        var origin = BlockPos.of(manifest.getLongOr("source", 0L)); var rotation = BuildingType.rotation(direction(manifest.getStringOr("source_facing", "")));
         // Remove the controller first so neighbor callbacks cannot flush saved buffers into the ME network.
         var ordered = new ArrayList<>(operation.layout); ordered.sort(Comparator.comparingInt(entry -> entry.offset().equals(BlockPos.ZERO) ? 0 : 1));
         for (var entry : ordered) {
@@ -369,16 +372,16 @@ public final class BuildingTransfer {
         deliver(server, operation.id, operation.manifest);
     }
     private static void deliver(MinecraftServer server, UUID id, CompoundTag manifest) throws IOException {
-        if (manifest.getBoolean("delivered")) return;
-        var player = server.getPlayerList().getPlayer(manifest.getUUID("owner"));
+        if (manifest.getBooleanOr("delivered", false)) return;
+        var player = server.getPlayerList().getPlayer(manifest.read("owner", UUIDUtil.CODEC).orElseThrow());
         if (player == null) return;
         // The delivery handle is also a locked receipt until BOTH inventory save and journal acknowledgement succeed.
         ItemStack handle = ItemStack.EMPTY;
-        for (var stack : player.getInventory().items) if (id.equals(BuildingPackage.archive(stack))) { handle = stack; break; }
+        for (var stack : player.getInventory().getNonEquipmentItems()) if (id.equals(BuildingPackage.archive(stack))) { handle = stack; break; }
         if (handle.isEmpty()) {
             int slot = player.getInventory().getFreeSlot();
             if (slot < 0) { message(player, "inventory_full"); return; }
-            handle = BuildingPackage.sealed(BuildingType.byId(manifest.getString("type")), id, manifest.getInt("blocks"));
+            handle = BuildingPackage.sealed(BuildingType.byId(manifest.getStringOr("type", "")), id, manifest.getIntOr("blocks", 0));
             BuildingPackage.reserve(handle, id);
             player.getInventory().setItem(slot, handle);
         }
@@ -390,10 +393,10 @@ public final class BuildingTransfer {
     /** Restart-safe recovery of a package that could not be delivered to a full/offline owner. */
     public static void collect(ServerPlayer player) {
         try {
-            var store = BuildingArchiveStore.forServer(player.server);
+            var store = BuildingArchiveStore.forServer(player.level().getServer());
             for (var id : store.listArchives()) {
                 var manifest = store.readManifest(id);
-                if (manifest.hasUUID("owner") && manifest.getUUID("owner").equals(player.getUUID()) && manifest.getString("state").equals("SEALED")) deliver(player.server, id, manifest);
+                if (player.getUUID().equals(manifest.read("owner", UUIDUtil.CODEC).orElse(null)) && manifest.getStringOr("state", "").equals("SEALED")) deliver(player.level().getServer(), id, manifest);
             }
         } catch (IOException error) { fail(player, error); }
     }
@@ -403,8 +406,15 @@ public final class BuildingTransfer {
             for (var entry : operation.layout) locks.remove(origin.offset(entry.offset().rotate(rotation)));
             if (locks.isEmpty()) LOCKED.remove(level);
         }
-        for (var chunk : operation.chunks) level.getChunkSource().removeRegionTicket(TRANSFER_TICKET, chunk, 0, operation.id);
-        OPERATIONS.getOrDefault(server, Map.of()).remove(operation.id);
+        var remaining = OPERATIONS.getOrDefault(server, Map.of());
+        remaining.remove(operation.id);
+        // Tickets are keyed by type and chunk, not by individual transfer anymore.
+        for (var chunk : operation.chunks) {
+            if (remaining.values().stream().noneMatch(other -> other.chunks.contains(chunk)
+                    && operationLevel(server, other.manifest) == level)) {
+                level.getChunkSource().removeTicketWithRadius(com.atir.molecularmanipulator.registry.ModContent.BUILDING_TRANSFER_TICKET.get(), chunk, 0);
+            }
+        }
     }
     private static ConstructionEffectEmitter.Bounds boundsOf(Operation operation, BlockPos origin, Rotation rotation) {
         if (operation.effectBounds == null) {
@@ -415,7 +425,7 @@ public final class BuildingTransfer {
     private static void deployTick(MinecraftServer server, Operation operation) throws IOException {
         var manifest = operation.manifest; var level = operationLevel(server, manifest);
         if (level == null) return;
-        var origin = BlockPos.of(manifest.getLong("target")); var rotation = BuildingType.rotation(direction(manifest.getString("facing")));
+        var origin = BlockPos.of(manifest.getLongOr("target", 0L)); var rotation = BuildingType.rotation(direction(manifest.getStringOr("facing", "")));
         var bounds = boundsOf(operation, origin, rotation);
         operation.age++;
         if (operation.age <= 40) {
@@ -448,7 +458,7 @@ public final class BuildingTransfer {
             var current = level.getBlockState(pos);
             if (!current.isAir() && !current.canBeReplaced() && !current.is(state.getBlock())) {
                 operation.blockedIndex = operation.cursor;
-                if (!manifest.getString("phase").equals("BLOCKED") || manifest.getInt("blocked_index") != operation.cursor) {
+                if (!manifest.getStringOr("phase", "").equals("BLOCKED") || manifest.getIntOr("blocked_index", 0) != operation.cursor) {
                     manifest.putString("phase", "BLOCKED"); manifest.putInt("blocked_index", operation.cursor);
                     manifest.putInt("cursor", operation.cursor);
                     BuildingArchiveStore.forServer(server).writeManifest(operation.id, manifest);
@@ -480,19 +490,19 @@ public final class BuildingTransfer {
         int restored = 0; long bytes = 0;
         while (operation.contentCursor < operation.layout.size() && restored < 128 && (restored == 0 || bytes < 1024 * 1024)) {
             int i = operation.contentCursor;
-            var descriptor = operation.descriptors.getCompound(i);
+            var descriptor = operation.descriptors.getCompoundOrEmpty(i);
             var entry = store.readEntry(operation.id, i, descriptor, level.registryAccess());
             var pos = origin.offset(entry.offset().rotate(rotation));
             level.getChunkAt(pos);
             var entity = level.getBlockEntity(pos);
             if (entry.data() != null && entity == null) throw new IOException("Missing restored block entity at " + pos);
-            if (entry.data() != null || manifest.getBoolean("fresh") && entity instanceof IGridConnectedBlockEntity) {
+            if (entry.data() != null || manifest.getBooleanOr("fresh", false) && entity instanceof IGridConnectedBlockEntity) {
                 var data = entry.data() == null ? entity.saveWithFullMetadata(level.registryAccess())
-                        : rotatePorts(relocated(entry.data(), pos, origin, level.getGameTime() - manifest.getLong("sealed_tick")), rotation);
-                if (manifest.getBoolean("fresh")) data = freshOwnership(data, manifest, pos.equals(origin));
-                entity.loadWithComponents(data, level.registryAccess()); entity.setChanged();
+                        : rotatePorts(relocated(entry.data(), pos, origin, level.getGameTime() - manifest.getLongOr("sealed_tick", 0L)), rotation);
+                if (manifest.getBooleanOr("fresh", false)) data = freshOwnership(data, manifest, pos.equals(origin));
+                entity.loadWithComponents(TagIo.input(level.registryAccess(), data)); entity.setChanged();
             }
-            operation.contentCursor++; restored++; bytes += descriptor.getLong("bytes");
+            operation.contentCursor++; restored++; bytes += descriptor.getLongOr("bytes", 0L);
         }
         manifest.putString("phase", "CONTENTS"); manifest.putInt("content_cursor", operation.contentCursor);
         store.writeManifest(operation.id, manifest);
@@ -505,7 +515,7 @@ public final class BuildingTransfer {
         }
         BuildingTransferPersistence.checkpoint(level, operation.layout, origin, rotation);
         operation.manifest = store.updateManifest(operation.id, manifest, next -> next.putString("state", "DEPLOYED"));
-        var player = server.getPlayerList().getPlayer(manifest.getUUID("owner"));
+        var player = server.getPlayerList().getPlayer(manifest.read("owner", UUIDUtil.CODEC).orElseThrow());
         unlock(server, operation, level, origin, rotation);
         for (var entry : operation.layout) {
             var pos = origin.offset(entry.offset().rotate(rotation));
@@ -520,26 +530,25 @@ public final class BuildingTransfer {
     /** Cancel an unfinished deployment without ever making its archived contents available twice. */
     public static boolean cancelDeployment(ServerPlayer player, UUID id) {
         if (id == null || !player.mayBuild() || player.isSpectator()) return false;
-        var operation = OPERATIONS.getOrDefault(player.server, Map.of()).get(id);
-        if (operation == null || !operation.manifest.hasUUID("owner")
-                || !operation.manifest.getUUID("owner").equals(player.getUUID())) return false;
-        var state = operation.manifest.getString("state");
+        var operation = OPERATIONS.getOrDefault(player.level().getServer(), Map.of()).get(id);
+        if (operation == null || !player.getUUID().equals(operation.manifest.read("owner", UUIDUtil.CODEC).orElse(null))) return false;
+        var state = operation.manifest.getStringOr("state", "");
         if (state.equals("ROLLING_BACK")) { message(player, "rollback_started"); return true; }
         if (!state.equals("DEPLOYING")) return false;
         try {
             // Authorize rollback durably before deleting even the first destination block.
-            operation.manifest = BuildingArchiveStore.forServer(player.server).updateManifest(id, operation.manifest, next -> {
+            operation.manifest = BuildingArchiveStore.forServer(player.level().getServer()).updateManifest(id, operation.manifest, next -> {
                 next.putString("state", "ROLLING_BACK"); next.putString("phase", "ROLLBACK"); next.putInt("rollback_cursor", 0);
                 next.remove("blocked_index");
             });
             operation.cursor = 0; operation.blockedIndex = -1; operation.retryTicks = 0; operation.reportedError = null;
-            var level = operationLevel(player.server, operation.manifest);
+            var level = operationLevel(player.level().getServer(), operation.manifest);
             if (level != null) {
-                var target = BlockPos.of(operation.manifest.getLong("target"));
+                var target = BlockPos.of(operation.manifest.getLongOr("target", 0L));
                 ConstructionEffectEmitter.cancel(level, id, target);
                 net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
                         new com.atir.molecularmanipulator.network.BuildingPayloads.DeploymentCancelled(
-                                level.dimension().location(), target));
+                                level.dimension().identifier(), target));
             }
             message(player, "rollback_started");
             return true;
@@ -549,30 +558,30 @@ public final class BuildingTransfer {
     /** A panel can recover its own receipt after reopening or reconnecting, never another player's operation. */
     public static TransferState transferState(ServerPlayer player, UUID requested, int slot, BlockPos target) throws IOException {
         UUID id = requested;
-        if (id == null && slot >= 0 && slot < player.getInventory().items.size())
+        if (id == null && slot >= 0 && slot < player.getInventory().getNonEquipmentItems().size())
             id = BuildingPackage.reservation(player.getInventory().getItem(slot));
         if (id == null && locked(player.level(), target)) {
-            for (var operation : OPERATIONS.getOrDefault(player.server, Map.of()).values()) {
-                if (operationLevel(player.server, operation.manifest) != player.level() || !operation.manifest.getUUID("owner").equals(player.getUUID())
-                        || operation.manifest.getString("state").equals("SEALING")) continue;
-                var origin = BlockPos.of(operation.manifest.getLong("target"));
-                var rotation = BuildingType.rotation(direction(operation.manifest.getString("facing")));
+            for (var operation : OPERATIONS.getOrDefault(player.level().getServer(), Map.of()).values()) {
+                if (operationLevel(player.level().getServer(), operation.manifest) != player.level() || !operation.manifest.read("owner", UUIDUtil.CODEC).orElseThrow().equals(player.getUUID())
+                        || operation.manifest.getStringOr("state", "").equals("SEALING")) continue;
+                var origin = BlockPos.of(operation.manifest.getLongOr("target", 0L));
+                var rotation = BuildingType.rotation(direction(operation.manifest.getStringOr("facing", "")));
                 if (operation.layout.stream().anyMatch(entry -> origin.offset(entry.offset().rotate(rotation)).equals(target))) { id = operation.id; break; }
             }
         }
         if (id == null) return new TransferState(null, "");
-        var operation = OPERATIONS.getOrDefault(player.server, Map.of()).get(id);
+        var operation = OPERATIONS.getOrDefault(player.level().getServer(), Map.of()).get(id);
         CompoundTag manifest;
         if (operation != null) manifest = operation.manifest;
         else {
-            var store = BuildingArchiveStore.forServer(player.server);
+            var store = BuildingArchiveStore.forServer(player.level().getServer());
             if (!store.exists(id)) return new TransferState(null, "");
             manifest = store.readManifest(id);
         }
-        if (!manifest.hasUUID("owner") || !manifest.getUUID("owner").equals(player.getUUID())) return new TransferState(null, "");
-        var state = manifest.getString("state");
+        if (!player.getUUID().equals(manifest.read("owner", UUIDUtil.CODEC).orElse(null))) return new TransferState(null, "");
+        var state = manifest.getStringOr("state", "");
         if (state.equals("DEPLOYING")) {
-            if (manifest.getString("phase").equals("BLOCKED")) state = "BLOCKED";
+            if (manifest.getStringOr("phase", "").equals("BLOCKED")) state = "BLOCKED";
             else if (operation != null && operation.reportedError != null) state = "PAUSED";
         }
         return new TransferState(id, state);
@@ -580,8 +589,8 @@ public final class BuildingTransfer {
     private static void rollbackTick(MinecraftServer server, Operation operation) throws IOException {
         var manifest = operation.manifest; var level = operationLevel(server, manifest);
         if (level == null) throw new IOException("Destination dimension unavailable for rollback");
-        var origin = BlockPos.of(manifest.getLong("target"));
-        var rotation = BuildingType.rotation(direction(manifest.getString("facing")));
+        var origin = BlockPos.of(manifest.getLongOr("target", 0L));
+        var rotation = BuildingType.rotation(direction(manifest.getStringOr("facing", "")));
         int limit = Math.min(operation.layout.size(), operation.cursor + 128);
         for (; operation.cursor < limit; operation.cursor++) {
             // Layouts put the controller last; remove it first, before any other restored inventories.
@@ -601,11 +610,11 @@ public final class BuildingTransfer {
         BuildingTransferPersistence.checkpoint(level, operation.layout, origin, rotation);
         operation.manifest = BuildingArchiveStore.forServer(server).updateManifest(operation.id, manifest, next -> {
             // A fresh template already has its original item; publishing SEALED would mint an extra archive handle.
-            next.putString("state", next.getBoolean("fresh") ? "CANCELLED" : "SEALED");
+            next.putString("state", next.getBooleanOr("fresh", false) ? "CANCELLED" : "SEALED");
             next.remove("blocked_index");
         });
         unlock(server, operation, level, origin, rotation);
-        var player = server.getPlayerList().getPlayer(manifest.getUUID("owner"));
+        var player = server.getPlayerList().getPlayer(manifest.read("owner", UUIDUtil.CODEC).orElseThrow());
         if (player != null) { releaseReservation(player, operation.id); message(player, "rollback_finished"); }
     }
     private static void releaseReservation(ServerPlayer player, UUID id) throws IOException {
@@ -624,11 +633,11 @@ public final class BuildingTransfer {
     private static Operation obstruction(Level level, BlockPos pos) {
         if (!(level instanceof ServerLevel serverLevel) || !locked(level, pos)) return null;
         for (var operation : OPERATIONS.getOrDefault(serverLevel.getServer(), Map.of()).values()) {
-            if (operation.blockedIndex < 0 || !operation.manifest.getString("state").equals("DEPLOYING")
+            if (operation.blockedIndex < 0 || !operation.manifest.getStringOr("state", "").equals("DEPLOYING")
                     || operationLevel(serverLevel.getServer(), operation.manifest) != level) continue;
             var entry = operation.layout.get(operation.blockedIndex);
-            var at = BlockPos.of(operation.manifest.getLong("target")).offset(entry.offset().rotate(
-                    BuildingType.rotation(direction(operation.manifest.getString("facing")))));
+            var at = BlockPos.of(operation.manifest.getLongOr("target", 0L)).offset(entry.offset().rotate(
+                    BuildingType.rotation(direction(operation.manifest.getStringOr("facing", "")))));
             if (at.equals(pos) && !level.getBlockState(pos).is(entry.state().getBlock())) return operation;
         }
         return null;
@@ -636,14 +645,14 @@ public final class BuildingTransfer {
     /** New templates have no previous owner. Every AE component, not just the controller, belongs to the placing player. */
     static CompoundTag freshOwnership(CompoundTag original, CompoundTag manifest, boolean controller) {
         var data = original.copy();
-        var proxy = new CompoundTag(); proxy.putInt("p", manifest.getInt("ae_owner")); data.put("proxy", proxy);
+        var proxy = new CompoundTag(); proxy.putInt("p", manifest.getIntOr("ae_owner", 0)); data.put("proxy", proxy);
         if (controller) {
-            var type = BuildingType.byId(manifest.getString("type"));
+            var type = BuildingType.byId(manifest.getStringOr("type", ""));
             if (type == BuildingType.FABRICATION_WELL) {
                 data.putBoolean("fabrication_team_bound", true);
-                if (manifest.hasUUID("placement_team")) data.putUUID("fabrication_bound_team", manifest.getUUID("placement_team"));
-            } else if (type.isStarOrrery()) data.putUUID("entropy_team", manifest.hasUUID("placement_team")
-                    ? manifest.getUUID("placement_team") : manifest.getUUID("owner"));
+                manifest.read("placement_team", UUIDUtil.CODEC).ifPresent(team -> data.store("fabrication_bound_team", UUIDUtil.CODEC, team));
+            } else if (type.isStarOrrery()) data.store("entropy_team", UUIDUtil.CODEC, manifest.read("placement_team", UUIDUtil.CODEC)
+                    .or(() -> manifest.read("owner", UUIDUtil.CODEC)).orElseThrow());
         }
         return data;
     }
@@ -651,16 +660,16 @@ public final class BuildingTransfer {
     public static CompoundTag relocated(CompoundTag original, BlockPos position, BlockPos controller, long pausedTicks) {
         var data = original.copy();
         data.putInt("x", position.getX()); data.putInt("y", position.getY()); data.putInt("z", position.getZ());
-        if (data.contains("proxy", Tag.TAG_COMPOUND)) {
+        if (data.get("proxy") instanceof CompoundTag) {
             // Keep AE's native per-node data (owner, buffered energy, channel mode and service extensions).
             // Only an old grid-storage identity must not bind the relocated node back to its former grid.
-            data.getCompound("proxy").remove("g");
+            data.getCompoundOrEmpty("proxy").remove("g");
         }
         for (var key : List.of("fabrication_controller", "molecular_center_controller_pos"))
-            if (data.contains(key, Tag.TAG_LONG)) data.putLong(key, controller.asLong());
+            if (data.get(key) instanceof LongTag) data.putLong(key, controller.asLong());
         for (var key : List.of("molecular_center_output_ready_tick")) {
-            if (data.contains(key, Tag.TAG_LONG) && data.getLong(key) != Long.MIN_VALUE) {
-                try { data.putLong(key, Math.addExact(data.getLong(key), pausedTicks)); }
+            if (data.get(key) instanceof LongTag && data.getLongOr(key, 0L) != Long.MIN_VALUE) {
+                try { data.putLong(key, Math.addExact(data.getLongOr(key, 0L), pausedTicks)); }
                 catch (ArithmeticException overflow) { data.putLong(key, Long.MAX_VALUE); }
             }
         }
@@ -668,8 +677,8 @@ public final class BuildingTransfer {
     }
     public static CompoundTag rotatePorts(CompoundTag original, Rotation rotation) {
         var data = original.copy();
-        if (data.contains("port_output_sides", Tag.TAG_INT)) {
-            int sides = data.getInt("port_output_sides"), rotated = 0;
+        if (data.get("port_output_sides") instanceof IntTag) {
+            int sides = data.getIntOr("port_output_sides", 0), rotated = 0;
             for (var side : Direction.values()) if ((sides & (1 << side.ordinal())) != 0)
                 rotated |= 1 << rotation.rotate(side).ordinal();
             data.putInt("port_output_sides", rotated);
@@ -679,15 +688,15 @@ public final class BuildingTransfer {
     public static void settleReservation(ServerPlayer player, ItemStack stack) {
         var id = BuildingPackage.reservation(stack); if (id == null) return;
         try {
-            var store = BuildingArchiveStore.forServer(player.server);
+            var store = BuildingArchiveStore.forServer(player.level().getServer());
             if (!store.exists(id)) BuildingPackage.clearReservation(stack);
             else {
                 var manifest = store.readManifest(id);
-                if (manifest.getString("state").equals("SEALED")) {
-                    if (manifest.getBoolean("delivered")) BuildingPackage.clearReservation(stack);
-                    else if (manifest.hasUUID("owner") && manifest.getUUID("owner").equals(player.getUUID())) deliver(player.server, id, manifest);
-                } else if (manifest.getString("state").equals("CANCELLED")) BuildingPackage.clearReservation(stack);
-                else if (manifest.getString("state").equals("DEPLOYED")) { consumeReservation(player, id); return; }
+                if (manifest.getStringOr("state", "").equals("SEALED")) {
+                    if (manifest.getBooleanOr("delivered", false)) BuildingPackage.clearReservation(stack);
+                    else if (player.getUUID().equals(manifest.read("owner", UUIDUtil.CODEC).orElse(null))) deliver(player.level().getServer(), id, manifest);
+                } else if (manifest.getStringOr("state", "").equals("CANCELLED")) BuildingPackage.clearReservation(stack);
+                else if (manifest.getStringOr("state", "").equals("DEPLOYED")) { consumeReservation(player, id); return; }
             }
             if (BuildingPackage.reservation(stack) == null) BuildingTransferPersistence.savePlayer(player);
         } catch (IOException error) { RateLimitedLog.error("Could not settle building receipt {}", id, error); }
@@ -709,9 +718,9 @@ public final class BuildingTransfer {
         var server = event.getServer(); var store = BuildingArchiveStore.forServer(server);
         try {
             for (var id : store.listArchives()) {
-                var manifest = store.readManifest(id); var state = manifest.getString("state");
+                var manifest = store.readManifest(id); var state = manifest.getStringOr("state", "");
                 if (state.equals("SEALING") || state.equals("DEPLOYING") || state.equals("ROLLING_BACK")) add(server, id, manifest,
-                        store.readLayout(id, server.registryAccess()), store.readIndex(id).getList("entries", Tag.TAG_COMPOUND));
+                        store.readLayout(id, server.registryAccess()), store.readIndex(id).getListOrEmpty("entries"));
             }
         } catch (IOException error) { throw new IllegalStateException("Could not recover building folding journal", error); }
     }
@@ -719,7 +728,7 @@ public final class BuildingTransfer {
         var server = event.getServer();
         for (var operation : List.copyOf(OPERATIONS.getOrDefault(server, Map.of()).values())) try {
             if (operation.retryTicks > 0) { operation.retryTicks--; continue; }
-            switch (operation.manifest.getString("state")) {
+            switch (operation.manifest.getStringOr("state", "")) {
                 case "SEALING" -> finishSealing(server, operation);
                 case "ROLLING_BACK" -> rollbackTick(server, operation);
                 default -> deployTick(server, operation);
@@ -729,12 +738,12 @@ public final class BuildingTransfer {
             operation.retryTicks = 20;
             if (!Objects.equals(operation.reportedError, error.getMessage())) {
                 operation.reportedError = error.getMessage();
-                var player = server.getPlayerList().getPlayer(operation.manifest.getUUID("owner"));
+                var player = server.getPlayerList().getPlayer(operation.manifest.read("owner", UUIDUtil.CODEC).orElseThrow());
                 if (player != null) {
                     if (operation.blockedIndex >= 0) {
                         var entry = operation.layout.get(operation.blockedIndex);
-                        var pos = BlockPos.of(operation.manifest.getLong("target")).offset(entry.offset().rotate(
-                                BuildingType.rotation(direction(operation.manifest.getString("facing")))));
+                        var pos = BlockPos.of(operation.manifest.getLongOr("target", 0L)).offset(entry.offset().rotate(
+                                BuildingType.rotation(direction(operation.manifest.getStringOr("facing", "")))));
                         message(player, "blocked", pos.getX(), pos.getY(), pos.getZ());
                     } else message(player, "paused", error.getMessage());
                 }
@@ -745,7 +754,7 @@ public final class BuildingTransfer {
     @SubscribeEvent public static void login(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             collect(player);
-            for (var stack : player.getInventory().items) settleReservation(player, stack);
+            for (var stack : player.getInventory().getNonEquipmentItems()) settleReservation(player, stack);
         }
     }
     @SubscribeEvent public static void stop(ServerStoppedEvent event) {
@@ -763,17 +772,17 @@ public final class BuildingTransfer {
         if (locked(level, event.getFaceOffsetPos()) || resolver.getToPush().stream().anyMatch(pos -> locked(level, pos) || locked(level, pos.relative(movement)))
                 || resolver.getToDestroy().stream().anyMatch(pos -> locked(level, pos))) event.setCanceled(true);
     }
-    @SubscribeEvent public static void breakBlock(BlockEvent.BreakEvent event) {
+    @SubscribeEvent public static void breakBlock(BreakBlockEvent event) {
         if (!(event.getLevel() instanceof Level level) || !locked(level, event.getPos())) return;
         var operation = obstruction(level, event.getPos());
-        if (operation == null || !operation.manifest.getUUID("owner").equals(event.getPlayer().getUUID())) event.setCanceled(true);
+        if (operation == null || !operation.manifest.read("owner", UUIDUtil.CODEC).orElseThrow().equals(event.getPlayer().getUUID())) event.setCanceled(true);
     }
     @SubscribeEvent public static void useBlock(PlayerInteractEvent.RightClickBlock event) {
         if (!locked(event.getLevel(), event.getPos())) return;
         // The calibrator must reach its panel even when aimed at a locked, unfinished member.
         if (event.getItemStack().is(com.atir.molecularmanipulator.registry.BuildingContent.CALIBRATOR.get())) {
-            event.setUseBlock(net.neoforged.neoforge.common.util.TriState.FALSE);
-            event.setUseItem(net.neoforged.neoforge.common.util.TriState.TRUE);
+            event.setUseBlock(net.minecraft.util.TriState.FALSE);
+            event.setUseItem(net.minecraft.util.TriState.TRUE);
         } else event.setCanceled(true);
     }
 }

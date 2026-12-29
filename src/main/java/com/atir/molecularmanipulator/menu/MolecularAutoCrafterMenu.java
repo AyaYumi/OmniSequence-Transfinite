@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.menu;
 
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import appeng.menu.guisync.ClientActionKey;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
@@ -14,13 +18,13 @@ import net.minecraft.world.item.ItemStack;
 
 /** Configuration menu for the nine persistent passive-crafting slots. */
 public final class MolecularAutoCrafterMenu extends BuildingMenu {
-    private static final String ACTION_SELECT = "select_auto_craft_slot";
-    private static final String ACTION_TOGGLE = "toggle_auto_craft_slot";
-    private static final String ACTION_LIMIT = "set_auto_craft_limit";
-    private static final String ACTION_RESERVE = "set_auto_craft_reserve";
-    private static final String ACTION_CONFIG = "open_auto_craft_config";
-    private static final String ACTION_OUTPUT_MODE = "toggle_auto_craft_output_mode";
-    private static final String ACTION_OUTPUT_SIDE = "toggle_auto_craft_output_side";
+    private static final ClientActionKey<Integer> ACTION_SELECT = new ClientActionKey<>("select_auto_craft_slot");
+    private static final ClientActionKey<Integer> ACTION_TOGGLE = new ClientActionKey<>("toggle_auto_craft_slot");
+    private static final ClientActionKey<Long> ACTION_LIMIT = new ClientActionKey<>("set_auto_craft_limit");
+    private static final ClientActionKey<ReserveRequest> ACTION_RESERVE = new ClientActionKey<>("set_auto_craft_reserve");
+    private static final ClientActionKey<Integer> ACTION_CONFIG = new ClientActionKey<>("open_auto_craft_config");
+    private static final ClientActionKey<Void> ACTION_OUTPUT_MODE = new ClientActionKey<>("toggle_auto_craft_output_mode");
+    private static final ClientActionKey<Integer> ACTION_OUTPUT_SIDE = new ClientActionKey<>("toggle_auto_craft_output_side");
     public static final int GRID_X = 10;
     public static final int PATTERN_Y = 36;
     public static final int INVENTORY_Y = 88;
@@ -65,13 +69,13 @@ public final class MolecularAutoCrafterMenu extends BuildingMenu {
             pattern.y = PATTERN_Y;
             addSlot(pattern, SlotSemantics.ENCODED_PATTERN);
         }
-        registerClientAction(ACTION_SELECT, Integer.class, this::select);
-        registerClientAction(ACTION_TOGGLE, Integer.class, this::toggle);
-        registerClientAction(ACTION_LIMIT, Long.class, this::setLimit);
-        registerClientAction(ACTION_RESERVE, ReserveRequest.class, this::setReserve);
-        registerClientAction(ACTION_CONFIG, Integer.class, this::openConfig);
+        registerClientAction(ACTION_SELECT, ByteBufCodecs.VAR_INT, this::select);
+        registerClientAction(ACTION_TOGGLE, ByteBufCodecs.VAR_INT, this::toggle);
+        registerClientAction(ACTION_LIMIT, ByteBufCodecs.VAR_LONG, this::setLimit);
+        registerClientAction(ACTION_RESERVE, ReserveRequest.CODEC, this::setReserve);
+        registerClientAction(ACTION_CONFIG, ByteBufCodecs.VAR_INT, this::openConfig);
         registerClientAction(ACTION_OUTPUT_MODE, this::toggleOutputMode);
-        registerClientAction(ACTION_OUTPUT_SIDE, Integer.class, this::toggleOutputSide);
+        registerClientAction(ACTION_OUTPUT_SIDE, ByteBufCodecs.VAR_INT, this::toggleOutputSide);
     }
 
     public MolecularAutoCrafterBlockEntity getMachine() { return machine; }
@@ -207,5 +211,10 @@ public final class MolecularAutoCrafterMenu extends BuildingMenu {
         super.broadcastChanges();
     }
 
-    public record ReserveRequest(int index, long value) {}
+    public record ReserveRequest(int index, long value) {
+        private static final StreamCodec<FriendlyByteBuf, ReserveRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, ReserveRequest::index,
+                ByteBufCodecs.VAR_LONG, ReserveRequest::value,
+                ReserveRequest::new);
+    }
 }

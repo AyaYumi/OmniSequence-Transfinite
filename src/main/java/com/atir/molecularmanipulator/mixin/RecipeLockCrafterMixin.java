@@ -12,7 +12,6 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,16 +34,16 @@ public abstract class RecipeLockCrafterMixin {
     }
 
     @WrapOperation(method = "dispenseFrom", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/CrafterBlock;getPotentialResults(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/crafting/CraftingInput;)Ljava/util/Optional;"))
-    private Optional<RecipeHolder<CraftingRecipe>> recipeLock$recheckSharedCache(Level level, CraftingInput input,
+            target = "Lnet/minecraft/world/level/block/CrafterBlock;getPotentialResults(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/crafting/CraftingInput;)Ljava/util/Optional;"))
+    private Optional<RecipeHolder<CraftingRecipe>> recipeLock$recheckSharedCache(ServerLevel level, CraftingInput input,
             Operation<Optional<RecipeHolder<CraftingRecipe>>> original,
             BlockState state, ServerLevel serverLevel, BlockPos pos) {
-        if (!level.isClientSide && RecipeLocks.hasRules(level)
+        if (!level.isClientSide() && RecipeLocks.hasRules(level)
                 && level.getBlockEntity(pos) instanceof CrafterBlockEntity crafter) {
             // The static RecipeCache is keyed only by ingredients, not owner/team/unlock revision.
             // Bypass it only at execution: neither denied nor allowed team-specific answers enter it.
-            return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level)
-                    .filter(recipe -> RecipeLocks.allowed(crafter, recipe));
+            return com.atir.molecularmanipulator.crafting.PatternRecipeReloads.recipes(level).getRecipesFor(RecipeType.CRAFTING, input, level)
+                    .filter(recipe -> RecipeLocks.allowed(crafter, recipe)).findFirst();
         }
         return original.call(level, input);
     }

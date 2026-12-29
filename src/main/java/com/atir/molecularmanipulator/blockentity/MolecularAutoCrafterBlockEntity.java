@@ -1,5 +1,14 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.LongTag;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.security.IActionSource;
@@ -26,17 +35,13 @@ import com.atir.molecularmanipulator.block.MolecularAutoCrafterBlock;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.IItemHandler;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -192,14 +197,14 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         }
     }
 
-    private List<IItemHandler> adjacentTargets() {
-        var targets = new ArrayList<IItemHandler>();
+    private List<ResourceHandler<ItemResource>> adjacentTargets() {
+        var targets = new ArrayList<ResourceHandler<ItemResource>>();
         var level = getLevel();
         for (var side : Direction.values()) {
             if ((outputSides & 1 << side.get3DDataValue()) == 0) continue;
             BlockPos neighbor = worldPosition.relative(side);
             if (!level.hasChunkAt(neighbor)) continue;
-            var target = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, side.getOpposite());
+            var target = level.getCapability(Capabilities.Item.BLOCK, neighbor, side.getOpposite());
             if (target != null && !targets.contains(target)) targets.add(target);
         }
         return targets;
@@ -219,24 +224,28 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
                 // One bulk stack per container, never a loop per crafted item.
                 int requested = (int) Math.min(amount, Integer.MAX_VALUE);
                 int remaining = requested;
-                for (var target : targets) {
-                    if (remaining == 0) break;
-                    remaining = ItemHandlerHelper.insertItemStacked(target,
-                            itemKey.toStack(remaining), mode == Actionable.SIMULATE).getCount();
+                try (var tx = Transaction.openRoot()) {
+                    var resource = ItemResource.of(itemKey.toStack());
+                    for (var target : targets) {
+                        if (remaining == 0) break;
+                        remaining -= ResourceHandlerUtil.insertStacking(target, resource, remaining, tx);
+                    }
+                    if (mode == Actionable.MODULATE) tx.commit();
                 }
                 return requested - remaining;
             }
 
             @Override
             public long extract(AEKey key, long amount) {
+                if (!(key instanceof AEItemKey itemKey)) return 0;
                 long remaining = amount;
-                for (var target : targets) {
-                    for (int slot = 0; slot < target.getSlots() && remaining > 0; slot++) {
-                        if (!key.equals(AEItemKey.of(target.getStackInSlot(slot)))) continue;
-                        var recovered = target.extractItem(slot, (int) Math.min(remaining, Integer.MAX_VALUE), false);
-                        remaining -= recovered.getCount();
+                try (var tx = Transaction.openRoot()) {
+                    var resource = ItemResource.of(itemKey.toStack());
+                    for (var target : targets) {
+                        if (remaining == 0) break;
+                        remaining -= target.extract(resource, (int) Math.min(remaining, Integer.MAX_VALUE), tx);
                     }
-                    if (remaining == 0) break;
+                    tx.commit();
                 }
                 return amount - remaining;
             }
@@ -380,10 +389,9 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
                         if ((outputSides & 1 << side.get3DDataValue()) == 0) continue;
                         BlockPos neighbor = worldPosition.relative(side);
                         if (!level.hasChunkAt(neighbor)) continue;
-                        var target = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, side.getOpposite());
+                        var target = level.getCapability(Capabilities.Item.BLOCK, neighbor, side.getOpposite());
                         if (target == null) continue;
-                        var remainder = ItemHandlerHelper.insertItemStacked(target, itemKey.toStack(remaining), false);
-                        remaining = remainder.getCount();
+                        remaining -= ResourceHandlerUtil.insertStacking(target, ItemResource.of(itemKey.toStack()), remaining, null);
                     }
                     return requested - remaining;
                 });
@@ -399,7 +407,7 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         if (!hasRemovalRecovery()) return;
         var payload = new CompoundTag();
-        saveAdditional(payload, level.registryAccess());
+        payload.merge(MachineData.write(level.registryAccess(), this::saveAdditional));
         drops.add(RetainedBlockContents.createDrop(this, payload));
     }
 
@@ -415,14 +423,16 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = new CompoundTag();
         wirelessLink.save(tag);
         autoCrafter.save(tag, registries);
         var outputs = new ListTag();
         for (var entry : bufferedOutputs.object2LongEntrySet()) {
             if (entry.getKey() != null && entry.getLongValue() > 0) {
-                outputs.add(GenericStack.writeTag(registries,
+                outputs.add(TagIo.writeStack(registries,
                         new GenericStack(entry.getKey(), entry.getLongValue())));
             }
         }
@@ -430,24 +440,27 @@ public final class MolecularAutoCrafterBlockEntity extends PatternProviderBlockE
         tag.putLong(OUTPUT_READY_TAG, outputReadyTick);
         tag.putString(OUTPUT_MODE_TAG, outputMode.name());
         tag.putInt(OUTPUT_SIDES_TAG, outputSides);
+        output.store(tag);
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         tag = RetainedBlockContents.unpack(tag);
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         autoCrafter.load(tag, registries);
         bufferedOutputs.clear();
-        for (var element : tag.getList(OUTPUTS_TAG, Tag.TAG_COMPOUND)) {
-            var stack = GenericStack.readTag(registries, (CompoundTag) element);
+        for (var element : tag.getListOrEmpty(OUTPUTS_TAG)) {
+            var stack = GenericStack.readTag(TagIo.input(registries, (CompoundTag) element));
             if (stack != null && stack.amount() > 0) bufferedOutputs.addTo(stack.what(), stack.amount());
         }
-        outputReadyTick = tag.contains(OUTPUT_READY_TAG, Tag.TAG_LONG)
-                ? tag.getLong(OUTPUT_READY_TAG) : Long.MIN_VALUE;
-        outputMode = parseOutputMode(tag.getString(OUTPUT_MODE_TAG));
-        outputSides = tag.contains(OUTPUT_SIDES_TAG, Tag.TAG_INT)
-                ? tag.getInt(OUTPUT_SIDES_TAG) & 63 : 0;
+        outputReadyTick = tag.get(OUTPUT_READY_TAG) instanceof LongTag
+                ? tag.getLongOr(OUTPUT_READY_TAG, 0L) : Long.MIN_VALUE;
+        outputMode = parseOutputMode(tag.getStringOr(OUTPUT_MODE_TAG, ""));
+        outputSides = tag.get(OUTPUT_SIDES_TAG) instanceof IntTag
+                ? tag.getIntOr(OUTPUT_SIDES_TAG, 0) & 63 : 0;
     }
 
     @Override

@@ -36,9 +36,9 @@ public final class StarComputationNetwork {
     }
 
     /** Use permissions are a live union; permanent team saves are never merged by networking. */
-    public static java.util.Set<net.minecraft.resources.ResourceLocation> researchIds(@Nullable IGrid grid) {
+    public static java.util.Set<net.minecraft.resources.Identifier> researchIds(@Nullable IGrid grid) {
         if (grid == null) return java.util.Set.of();
-        var ids = new java.util.HashSet<net.minecraft.resources.ResourceLocation>();
+        var ids = new java.util.HashSet<net.minecraft.resources.Identifier>();
         for (var engine : grid.getMachines(StarComputationEngineCoreBlockEntity.class)) {
             if (!engine.isRemoved() && engine.isFormed() && engine.getMainNode().isActive()) {
                 ids.addAll(engine.getUnlockedResearchIds());

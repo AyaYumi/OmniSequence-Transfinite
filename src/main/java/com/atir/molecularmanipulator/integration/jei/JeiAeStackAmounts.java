@@ -1,6 +1,7 @@
 package com.atir.molecularmanipulator.integration.jei;
 
 import appeng.api.stacks.GenericStack;
+import java.util.List;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 
 /** Carries recipe quantities alongside native JEI ingredients that only describe an AE key. */
@@ -25,9 +26,11 @@ public final class JeiAeStackAmounts {
         }
     }
 
-    public static GenericStack restore(IRecipeSlotView slot, GenericStack stack) {
-        if (stack == null) return null;
-        long amount = amount(slot, stack.amount());
-        return amount == stack.amount() ? stack : new GenericStack(stack.what(), amount);
+    public static List<GenericStack> restore(IRecipeSlotView slot, List<GenericStack> stacks) {
+        long amount = amount(slot, 0);
+        if (amount == 0 || stacks.isEmpty()) return stacks;
+        return stacks.stream()
+                .map(stack -> stack.amount() == amount ? stack : new GenericStack(stack.what(), amount))
+                .toList();
     }
 }

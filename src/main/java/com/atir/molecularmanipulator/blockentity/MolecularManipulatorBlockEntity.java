@@ -1,5 +1,9 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.LongTag;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
@@ -38,7 +42,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -134,11 +137,11 @@ public final class MolecularManipulatorBlockEntity extends PatternProviderBlockE
             HolderLookup.Provider registries) {
         var payload = new CompoundTag();
         wirelessLink.save(payload);
-        getLogic().writeToNBT(payload, registries);
+        payload.merge(MachineData.write(registries, getLogic()::writeToNBT));
         var outputList = new ListTag();
         for (var entry : bufferedOutputs.object2LongEntrySet()) {
             if (entry.getKey() != null && entry.getLongValue() > 0) {
-                outputList.add(GenericStack.writeTag(registries,
+                outputList.add(TagIo.writeStack(registries,
                         new GenericStack(entry.getKey(),
                                 entry.getLongValue())));
             }
@@ -341,13 +344,15 @@ public final class MolecularManipulatorBlockEntity extends PatternProviderBlockE
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = new CompoundTag();
         wirelessLink.save(tag);
         var outputList = new ListTag();
         for (var entry : bufferedOutputs.object2LongEntrySet()) {
             if (entry.getKey() != null && entry.getLongValue() > 0) {
-                outputList.add(GenericStack.writeTag(registries,
+                outputList.add(TagIo.writeStack(registries,
                         new GenericStack(entry.getKey(), entry.getLongValue())));
             }
         }
@@ -360,28 +365,31 @@ public final class MolecularManipulatorBlockEntity extends PatternProviderBlockE
             tag.put(ACTIVE_REUSABLE_BATCH_TAG,
                     quarantinedReusableBatchTag.copy());
         }
+        output.store(tag);
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         tag = RetainedBlockContents.unpack(tag);
         wirelessLink.load(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         bufferedOutputs.clear();
-        var outputList = tag.getList(OUTPUT_BUFFER_TAG, Tag.TAG_COMPOUND);
+        var outputList = tag.getListOrEmpty(OUTPUT_BUFFER_TAG);
         for (var entryTag : outputList) {
-            var stack = GenericStack.readTag(registries, (CompoundTag) entryTag);
+            var stack = GenericStack.readTag(TagIo.input(registries, (CompoundTag) entryTag));
             if (stack != null && stack.amount() > 0) {
                 bufferedOutputs.addTo(stack.what(), stack.amount());
             }
         }
-        outputReadyTick = tag.contains(OUTPUT_READY_TICK_TAG, Tag.TAG_LONG)
-                ? tag.getLong(OUTPUT_READY_TICK_TAG)
+        outputReadyTick = tag.get(OUTPUT_READY_TICK_TAG) instanceof LongTag
+                ? tag.getLongOr(OUTPUT_READY_TICK_TAG, 0L)
                 : Long.MIN_VALUE;
         activeReusableBatch = null;
         quarantinedReusableBatchTag = null;
-        if (tag.contains(ACTIVE_REUSABLE_BATCH_TAG, Tag.TAG_COMPOUND)) {
-            var jobTag = tag.getCompound(ACTIVE_REUSABLE_BATCH_TAG);
+        if (tag.get(ACTIVE_REUSABLE_BATCH_TAG) instanceof CompoundTag) {
+            var jobTag = tag.getCompoundOrEmpty(ACTIVE_REUSABLE_BATCH_TAG);
             activeReusableBatch = MolecularReusableBatchJob.readFromTag(
                     jobTag, registries);
             if (activeReusableBatch == null) {

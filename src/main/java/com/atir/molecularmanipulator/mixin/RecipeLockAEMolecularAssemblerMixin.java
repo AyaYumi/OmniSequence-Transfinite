@@ -13,8 +13,8 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.level.Level;
@@ -43,7 +43,7 @@ public abstract class RecipeLockAEMolecularAssemblerMixin {
             Operation<Boolean> original) {
         var machine = (MolecularAssemblerBlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return false;
         }
         if (RecipeLocks.hasRules(level) && !RecipeLocks.allowedPattern(machine, pattern)) {
@@ -65,7 +65,7 @@ public abstract class RecipeLockAEMolecularAssemblerMixin {
             Operation<TickRateModulation> original) {
         var machine = (MolecularAssemblerBlockEntity) (Object) this;
         var level = machine.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return TickRateModulation.SLEEP;
         }
         if (this.recipeLock$admittedPlan != this.myPlan) {
@@ -105,24 +105,23 @@ public abstract class RecipeLockAEMolecularAssemblerMixin {
     }
 
     @WrapMethod(method = "saveAdditional")
-    private void recipeLock$writeAdmission(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
+    private void recipeLock$writeAdmission(ValueOutput data, Operation<Void> original) {
         this.recipeLock$bindRestoredAdmission();
-        original.call(data, registries);
-        data.remove(recipeLock$ADMITTED_CRAFT);
+        original.call(data);
         var pattern = this.recipeLock$admittedPlan != null && this.recipeLock$admittedPlan == this.myPlan
                 ? this.myPlan.getDefinition().toStack() : this.recipeLock$restoringAdmission;
         if (!pattern.isEmpty() && this.gridInv.getStackInSlot(9).isEmpty()) {
             // Native saveAdditional saves the forced myPlan OR installed pattern inventory, and the input grid.
-            data.put(recipeLock$ADMITTED_CRAFT, pattern.save(registries));
+            data.store(recipeLock$ADMITTED_CRAFT, ItemStack.CODEC, pattern);
         }
     }
 
     @WrapMethod(method = "loadTag")
-    private void recipeLock$readAdmission(CompoundTag data, HolderLookup.Provider registries, Operation<Void> original) {
+    private void recipeLock$readAdmission(ValueInput data, Operation<Void> original) {
         this.recipeLock$admittedPlan = null;
         this.recipeLock$restoringAdmission = ItemStack.EMPTY;
-        original.call(data, registries);
-        this.recipeLock$restoringAdmission = ItemStack.parseOptional(registries, data.getCompound(recipeLock$ADMITTED_CRAFT));
+        original.call(data);
+        this.recipeLock$restoringAdmission = data.read(recipeLock$ADMITTED_CRAFT, ItemStack.CODEC).orElse(ItemStack.EMPTY);
         this.recipeLock$bindRestoredAdmission();
     }
 

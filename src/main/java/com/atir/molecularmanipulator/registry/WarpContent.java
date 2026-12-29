@@ -32,19 +32,19 @@ public final class WarpContent {
     private static final DeferredRegister<StructurePlacementType<?>> STRUCTURE_PLACEMENTS = DeferredRegister.create(
             Registries.STRUCTURE_PLACEMENT, MolecularManipulator.MOD_ID);
 
-    public static final DeferredBlock<EndWarpPadBlock> WARP_PAD = ModContent.BLOCKS.register(
+    public static final DeferredBlock<EndWarpPadBlock> WARP_PAD = ModContent.BLOCKS.registerBlock(
             "end_warp_pad", EndWarpPadBlock::new);
-    public static final DeferredItem<BlockItem> WARP_PAD_ITEM = ModContent.ITEMS.register(
-            "end_warp_pad", () -> new EndWarpPadItem(WARP_PAD.get(), new Item.Properties()));
+    public static final DeferredItem<BlockItem> WARP_PAD_ITEM = ModContent.ITEMS.registerItem(
+            "end_warp_pad", props -> new EndWarpPadItem(WARP_PAD.get(), props.useBlockDescriptionPrefix()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EndWarpPadBlockEntity>> WARP_PAD_BE =
-            ModContent.BLOCK_ENTITIES.register("end_warp_pad", () -> BlockEntityType.Builder.of(
-                    EndWarpPadBlockEntity::new, WARP_PAD.get()).build(null));
+            ModContent.BLOCK_ENTITIES.register("end_warp_pad", () -> new BlockEntityType<>(
+                    EndWarpPadBlockEntity::new, WARP_PAD.get()));
 
-    public static final DeferredBlock<WarpCoordinateInscriptionBlock> COORDINATE_INSCRIPTION = ModContent.BLOCKS.register(
-            "warp_coordinate_inscription", () -> new WarpCoordinateInscriptionBlock(
-                    BlockBehaviour.Properties.ofFullCopy(Blocks.END_STONE_BRICKS)));
-    public static final DeferredItem<BlockItem> COORDINATE_INSCRIPTION_ITEM = ModContent.ITEMS.register(
-            "warp_coordinate_inscription", () -> new BlockItem(COORDINATE_INSCRIPTION.get(), new Item.Properties()));
+    public static final DeferredBlock<WarpCoordinateInscriptionBlock> COORDINATE_INSCRIPTION = ModContent.BLOCKS.registerBlock(
+            "warp_coordinate_inscription", props -> new WarpCoordinateInscriptionBlock(
+                    props), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.END_STONE_BRICKS));
+    public static final DeferredItem<BlockItem> COORDINATE_INSCRIPTION_ITEM = ModContent.ITEMS.registerItem(
+            "warp_coordinate_inscription", props -> new BlockItem(COORDINATE_INSCRIPTION.get(), props.useBlockDescriptionPrefix()));
 
     public static final DeferredHolder<StructureType<?>, StructureType<EndWarpRuinStructure>> RUIN_STRUCTURE_TYPE =
             STRUCTURE_TYPES.register("end_warp_ruin", () -> () -> EndWarpRuinStructure.CODEC);

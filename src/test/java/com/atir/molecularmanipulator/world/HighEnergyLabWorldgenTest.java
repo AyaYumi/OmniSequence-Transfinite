@@ -24,12 +24,7 @@ class HighEnergyLabWorldgenTest {
 
     @BeforeAll
     static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(java.util.List.of(), java.util.List.of(),
-                    java.util.List.of(), java.util.List.of(), java.util.Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
@@ -58,8 +53,8 @@ class HighEnergyLabWorldgenTest {
                     .getAsJsonObject().get("structure").getAsString());
             var json = set.getAsJsonObject("placement");
             assertEquals("molecularmanipulator:fixed", json.get("type").getAsString());
-            assertEquals(chunks[i].x, json.get("chunk_x").getAsInt());
-            assertEquals(chunks[i].z, json.get("chunk_z").getAsInt());
+            assertEquals(chunks[i].x(), json.get("chunk_x").getAsInt());
+            assertEquals(chunks[i].z(), json.get("chunk_z").getAsInt());
             assertFalse(json.has("spacing"));
             assertFalse(json.has("separation"));
             var placement = FixedStructurePlacement.CODEC.codec().parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -74,14 +69,14 @@ class HighEnergyLabWorldgenTest {
     @Test
     void onlyTheFixedChunkGeneratesForEverySeedAndLocateSearchRegion() {
         for (var chunk : new ChunkPos[] {new ChunkPos(512, 512), new ChunkPos(0, 14)}) {
-            var placement = new FixedStructurePlacement(chunk.x, chunk.z);
+            var placement = new FixedStructurePlacement(chunk.x(), chunk.z());
             assertInstanceOf(RandomSpreadStructurePlacement.class, placement,
                     "Vanilla locate only searches random-spread and concentric-ring placements");
             for (long seed : new long[] {0L, 42L, -1L, Long.MIN_VALUE, Long.MAX_VALUE}) {
                 var state = ChunkGeneratorStructureState.createForFlat(null, seed, null, Stream.empty());
-                assertTrue(placement.isStructureChunk(state, chunk.x, chunk.z));
+                assertTrue(placement.isStructureChunk(state, chunk.x(), chunk.z()));
                 for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
-                    if (dx != 0 || dz != 0) assertFalse(placement.isStructureChunk(state, chunk.x + dx, chunk.z + dz));
+                    if (dx != 0 || dz != 0) assertFalse(placement.isStructureChunk(state, chunk.x() + dx, chunk.z() + dz));
                 }
                 for (int x : new int[] {-1_000_000, -512, 0, 512, 1_000_000}) {
                     for (int z : new int[] {-1_000_000, -14, 0, 14, 1_000_000}) {

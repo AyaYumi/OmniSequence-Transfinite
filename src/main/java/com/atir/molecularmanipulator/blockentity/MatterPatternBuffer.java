@@ -1,5 +1,8 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.CompoundTag;
+import com.atir.molecularmanipulator.util.TagIo;
+import net.minecraft.core.UUIDUtil;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
@@ -15,7 +18,7 @@ import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import java.util.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 /** Job- and pattern-isolated input queues and an independent, long-valued output cache. */
@@ -93,7 +96,7 @@ public final class MatterPatternBuffer {
     boolean enqueue(IPatternDetails pattern, Map<AEKey, Long> supplied, long crafts, UUID craftingId) {
         QueuedWork merge = null;
         AEItemKey definition;
-        ResourceLocation recipeId;
+        Identifier recipeId;
         try {
             if (crafts <= 0 || isUnavailable() || !assembly.isOperational() || supplied.isEmpty()) return false;
             if (MolecularBatchCancellationData.isCanceled(assembly.getLevel(), craftingId)) return false;
@@ -107,11 +110,11 @@ public final class MatterPatternBuffer {
                 if (entry.getValue() > Long.MAX_VALUE - stored) return false;
             }
             definition = pattern.getDefinition();
-            recipeId = recipe.id();
+            recipeId = recipe.id().identifier();
             for (var work : queued) {
                 if (!work.canMerge(definition, recipeId, craftingId, crafts)) continue;
                 var existing = MatterFabricationBatch.match(controller, candidates, work.inputs, work.crafts);
-                if (existing == null || !existing.id().equals(work.recipe)) continue;
+                if (existing == null || !existing.id().identifier().equals(work.recipe)) continue;
                 long total = crafts + work.crafts;
                 if (total > MatterFabricationBatch.inputCapacity(recipe.value())) continue;
                 merge = work; break;
@@ -224,7 +227,7 @@ public final class MatterPatternBuffer {
     static RecipeHolder<MatterFabricationRecipe> runnableAlternative(MatterFabricationBlockEntity controller,
             Map<AEKey, Long> unitOutputs, QueuedWork work) {
         for (var candidate : MatterRecipeIndex.get(controller.getLevel()).candidates(unitOutputs)) {
-            if (candidate.id().equals(work.recipe)) continue;
+            if (candidate.id().identifier().equals(work.recipe)) continue;
             var recipe = candidate.value();
             if (MatterFabricationBatch.validInputs(recipe, work.inputs, work.crafts)
                     && MatterResearchApi.canUseRecipe(controller, candidate) && controller.hasCatalysts(recipe)
@@ -354,37 +357,37 @@ public final class MatterPatternBuffer {
         var tag = new CompoundTag(); tag.putInt("version", VERSION);
         var jobs = new ListTag();
         queued.forEach(work -> {
-            var job = new CompoundTag(); job.put("pattern", GenericStack.writeTag(registries, new GenericStack(work.pattern, 1)));
+            var job = new CompoundTag(); job.put("pattern", TagIo.writeStack(registries, new GenericStack(work.pattern, 1)));
             job.putString("recipe", work.recipe.toString());
-            if (work.craftingId != null) job.putUUID("crafting_id", work.craftingId);
+            if (work.craftingId != null) job.store("crafting_id", UUIDUtil.CODEC, work.craftingId);
             job.putLong("crafts", work.crafts); job.put("inputs", writeAmounts(work.inputs, registries)); jobs.add(job);
         });
         tag.put("queued", jobs); tag.put("refunds", writeAmounts(refunds, registries)); tag.put("outputs", writeAmounts(storedOutputs(), registries));
         if (active.hasWork()) tag.put("active", active.save(registries));
-        if (active.hasWork() && activeCraftingId != null) tag.putUUID("active_crafting_id", activeCraftingId);
+        if (active.hasWork() && activeCraftingId != null) tag.store("active_crafting_id", UUIDUtil.CODEC, activeCraftingId);
         parent.put("fabrication_pattern_buffer", tag);
     }
 
     void load(CompoundTag parent, HolderLookup.Provider registries) {
         clear();
-        if (!parent.contains("fabrication_pattern_buffer", Tag.TAG_COMPOUND)) return;
-        var tag = parent.getCompound("fabrication_pattern_buffer");
+        if (!(parent.get("fabrication_pattern_buffer") instanceof CompoundTag)) return;
+        var tag = parent.getCompoundOrEmpty("fabrication_pattern_buffer");
         try {
-            int version = tag.getInt("version");
+            int version = tag.getIntOr("version", 0);
             if (version != 1 && version != VERSION) throw new IllegalArgumentException("Unsupported buffer version");
-            for (var value : tag.getList("queued", Tag.TAG_COMPOUND)) {
-                var job = (CompoundTag) value; var definition = GenericStack.readTag(registries, job.getCompound("pattern"));
+            for (var value : tag.getListOrEmpty("queued")) {
+                var job = (CompoundTag) value; var definition = GenericStack.readTag(TagIo.input(registries, job.getCompoundOrEmpty("pattern")));
                 if (definition == null || !(definition.what() instanceof AEItemKey pattern)) throw new IllegalArgumentException("Missing buffered pattern");
-                long crafts = job.getLong("crafts"); var supplied = readAmounts(job.getList("inputs", Tag.TAG_COMPOUND), registries);
-                var recipe = ResourceLocation.tryParse(job.getString("recipe"));
+                long crafts = job.getLongOr("crafts", 0L); var supplied = readAmounts(job.getListOrEmpty("inputs"), registries);
+                var recipe = Identifier.tryParse(job.getStringOr("recipe", ""));
                 if (crafts <= 0 || supplied.isEmpty() || recipe == null || recipe.getPath().isEmpty()) throw new IllegalArgumentException("Invalid buffered inputs");
                 // Version 1 had no job IDs. Preserve those inputs; never guess ownership from a pattern.
                 queued.add(new QueuedWork(pattern, recipe, crafts, supplied, readCraftingId(job, "crafting_id")));
                 supplied.forEach((item, amount) -> inputs.put(item, Math.addExact(inputs.getLong(item), amount)));
             }
-            refunds.putAll(readAmounts(tag.getList("refunds", Tag.TAG_COMPOUND), registries));
-            stagedOutputs.restore(readAmounts(tag.getList("outputs", Tag.TAG_COMPOUND), registries));
-            active.load(tag.getCompound("active"), registries);
+            refunds.putAll(readAmounts(tag.getListOrEmpty("refunds"), registries));
+            stagedOutputs.restore(readAmounts(tag.getListOrEmpty("outputs"), registries));
+            active.load(tag.getCompoundOrEmpty("active"), registries);
             activeCraftingId = readCraftingId(tag, "active_crafting_id");
             contents(false); contents(true); // Validate totals across queued, refunded and active ownership.
         } catch (RuntimeException error) {
@@ -416,12 +419,12 @@ public final class MatterPatternBuffer {
     }
     private static void merge(Map<AEKey, Long> target, Map<AEKey, Long> source) { source.forEach((key, amount) -> target.merge(key, amount, Math::addExact)); }
     private static ListTag writeAmounts(Map<AEKey, Long> values, HolderLookup.Provider registries) {
-        var list = new ListTag(); values.forEach((key, amount) -> list.add(GenericStack.writeTag(registries, new GenericStack(key, amount)))); return list;
+        var list = new ListTag(); values.forEach((key, amount) -> list.add(TagIo.writeStack(registries, new GenericStack(key, amount)))); return list;
     }
     private static Map<AEKey, Long> readAmounts(ListTag values, HolderLookup.Provider registries) {
         var result = new LinkedHashMap<AEKey, Long>();
         for (var value : values) {
-            var stack = GenericStack.readTag(registries, (CompoundTag) value);
+            var stack = GenericStack.readTag(TagIo.input(registries, (CompoundTag) value));
             if (stack == null || stack.amount() <= 0) throw new IllegalArgumentException("Invalid buffered resource");
             result.merge(stack.what(), stack.amount(), Math::addExact);
         }
@@ -429,21 +432,20 @@ public final class MatterPatternBuffer {
     }
     private static UUID readCraftingId(CompoundTag tag, String key) {
         if (!tag.contains(key)) return null;
-        if (!tag.hasUUID(key)) throw new IllegalArgumentException("Invalid buffered crafting job ID");
-        return tag.getUUID(key);
+        return tag.read(key, UUIDUtil.CODEC).orElseThrow(() -> new IllegalArgumentException("Invalid buffered crafting job ID"));
     }
 
     static final class QueuedWork {
         private final AEItemKey pattern;
-        private final ResourceLocation recipe;
+        private final Identifier recipe;
         private final Map<AEKey, Long> inputs;
         private final UUID craftingId;
         private long crafts;
-        QueuedWork(AEItemKey pattern, ResourceLocation recipe, long crafts, Map<AEKey, Long> inputs, UUID craftingId) {
+        QueuedWork(AEItemKey pattern, Identifier recipe, long crafts, Map<AEKey, Long> inputs, UUID craftingId) {
             this.pattern = pattern; this.recipe = recipe; this.crafts = crafts; this.inputs = new LinkedHashMap<>(inputs);
             this.craftingId = craftingId;
         }
-        boolean canMerge(AEItemKey pattern, ResourceLocation recipe, UUID craftingId, long crafts) {
+        boolean canMerge(AEItemKey pattern, Identifier recipe, UUID craftingId, long crafts) {
             return this.pattern.equals(pattern) && this.recipe.equals(recipe)
                     && Objects.equals(this.craftingId, craftingId) && crafts <= Long.MAX_VALUE - this.crafts;
         }

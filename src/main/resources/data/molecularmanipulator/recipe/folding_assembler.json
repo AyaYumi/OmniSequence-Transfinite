@@ -6,21 +6,11 @@
     "iri"
   ],
   "key": {
-    "i": {
-      "item": "minecraft:iron_ingot"
-    },
-    "q": {
-      "item": "ae2:quartz_glass"
-    },
-    "p": {
-      "item": "ae2:engineering_processor"
-    },
-    "c": {
-      "item": "ae2:crafting_unit"
-    },
-    "r": {
-      "item": "minecraft:redstone"
-    }
+    "i": "minecraft:iron_ingot",
+    "q": "ae2:quartz_glass",
+    "p": "ae2:engineering_processor",
+    "c": "ae2:crafting_unit",
+    "r": "minecraft:redstone"
   },
   "result": {
     "id": "molecularmanipulator:folding_assembler",

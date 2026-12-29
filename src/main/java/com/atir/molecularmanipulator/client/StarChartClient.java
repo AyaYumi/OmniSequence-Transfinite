@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.MouseButtonEvent;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.building.BuildingPackage;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
@@ -11,18 +12,14 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
-import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.api.distmarker.Dist;
@@ -33,7 +30,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /** World-space survey geometry and OSQ-skinned controls for the reusable calibrator. */
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
@@ -74,7 +71,7 @@ public final class StarChartClient {
 
     private static void cancelled(BuildingPayloads.DeploymentCancelled result) {
         // Withdrawal removes only construction ghosts, never the pinned point or its panel.
-        if (surveyLevel != null && surveyLevel.dimension().location().equals(result.dimension())
+        if (surveyLevel != null && surveyLevel.dimension().identifier().equals(result.dimension())
                 && PROJECTION.stream().anyMatch(entry -> entry.position().equals(result.controller()))) {
             clearProjection(); deploying = false;
             if (surveyScreen != null) surveyScreen.transferState = "ROLLING_BACK";
@@ -97,7 +94,7 @@ public final class StarChartClient {
     }
 
     static void constructionProgress(BuildingPayloads.ConstructionEffect effect) {
-        if (deploying && surveyLevel != null && surveyLevel.dimension().location().equals(effect.dimension())) {
+        if (deploying && surveyLevel != null && surveyLevel.dimension().identifier().equals(effect.dimension())) {
             GEOMETRY.prioritize(effect.flashes());
         }
     }
@@ -122,20 +119,19 @@ public final class StarChartClient {
         SectionedGhostPreviewRenderer.beginFrame();
     }
 
-    @SubscribeEvent public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+    @SubscribeEvent public static void render(RenderLevelStageEvent.AfterTranslucentBlocks event) {
         var mc = Minecraft.getInstance();
         var bounds = GEOMETRY.bounds();
         if (mc.level != surveyLevel || bounds == null || CACHE.isEmpty()
-                || bounds.distanceToSqr(event.getCamera().getPosition()) > 256D * 256D) return;
+                || bounds.distanceToSqr(event.getLevelRenderState().cameraRenderState.pos) > 256D * 256D) return;
         CACHE.render(event);
         // Only one cached footprint box, rather than twelve new edges for every block every frame.
-        if (!deploying && event.getFrustum().isVisible(bounds)) {
-            var poses = event.getPoseStack(); var camera = event.getCamera().getPosition();
+        if (!deploying && event.getLevelRenderState().cameraRenderState.cullFrustum.isVisible(bounds)) {
+            var poses = event.getPoseStack(); var camera = event.getLevelRenderState().cameraRenderState.pos;
             poses.pushPose(); poses.translate(-camera.x, -camera.y, -camera.z);
             var buffers = mc.renderBuffers().bufferSource();
-            LevelRenderer.renderLineBox(poses, buffers.getBuffer(RenderType.lines()), bounds, .95F, .82F, .50F, .9F);
-            buffers.endBatch(RenderType.lines()); poses.popPose();
+            StructureGeometry.lineBox(poses, buffers.getBuffer(RenderTypes.lines()), bounds, .95F, .82F, .50F, .9F);
+            buffers.endBatch(RenderTypes.lines()); poses.popPose();
         }
     }
 
@@ -157,7 +153,7 @@ public final class StarChartClient {
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { clear(); }
 
-    @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid = MolecularManipulator.MOD_ID, value = Dist.CLIENT)
     public static final class Registration {
         @SubscribeEvent public static void setup(FMLClientSetupEvent event) {
             event.enqueueWork(() -> BuildingPayloads.handlers(StarChartClient::open, StarChartClient::receive,
@@ -209,54 +205,50 @@ public final class StarChartClient {
         final double logicalX(double x) { return (x - panelX()) / panelScale(); }
         final double logicalY(double y) { return (y - panelY()) / panelScale(); }
 
-        @Override public final void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        @Override public final void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
             int x = (int)Math.floor(logicalX(mouseX)), y = (int)Math.floor(logicalY(mouseY));
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(panelX(), panelY(), 0);
-                g.pose().scale(panelScale(), panelScale(), 1);
+                g.pose().translate(panelX(), panelY());
+                g.pose().scale(panelScale(), panelScale());
                 ui.background(g, font, 0, 0);
                 drawItems(g);
                 // Finish item depth/buffer changes before the shared layout paints labels.
-                g.flush();
                 ui.foreground(g, font);
                 drawContents(g, x, y);
-                super.render(g, x, y, partial);
+                super.extractRenderState(g, x, y, partial);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         }
 
-        void drawItems(GuiGraphics g) {}
-        void drawContents(GuiGraphics g, int mouseX, int mouseY) {}
+        void drawItems(GuiGraphicsExtractor g) {}
+        void drawContents(GuiGraphicsExtractor g, int mouseX, int mouseY) {}
 
-        final void tooltip(Component value) {
-            setTooltipForNextRenderPass(font.split(value, Math.min(300, Math.max(80, width - 16))),
-                    DefaultTooltipPositioner.INSTANCE, true);
-        }
-
-        @Override public void setTooltipForNextRenderPass(List<FormattedCharSequence> tooltip,
-                ClientTooltipPositioner positioner, boolean override) {
-            // Screen renders deferred tooltips outside the fitted pose, at the raw mouse position.
-            super.setTooltipForNextRenderPass(tooltip, DefaultTooltipPositioner.INSTANCE, override);
+        final void tooltip(GuiGraphicsExtractor graphics, Component value, int x, int y) {
+            graphics.setTooltipForNextFrame(font, font.split(value, Math.min(300, Math.max(80, width - 16))),
+                    Math.round(panelX() + x * panelScale()), Math.round(panelY() + y * panelScale()));
         }
 
         @Override public void mouseMoved(double x, double y) {
             for (var child : children()) child.mouseMoved(logicalX(x), logicalY(y));
         }
-        @Override public boolean mouseClicked(double x, double y, int button) {
-            return super.mouseClicked(logicalX(x), logicalY(y), button);
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            double x = event.x(), y = event.y();
+            return super.mouseClicked(new MouseButtonEvent(logicalX(x), logicalY(y), event.buttonInfo()), doubleClick);
         }
-        @Override public boolean mouseReleased(double x, double y, int button) {
-            return super.mouseReleased(logicalX(x), logicalY(y), button);
+        @Override public boolean mouseReleased(MouseButtonEvent event) {
+            double x = event.x(), y = event.y();
+            return super.mouseReleased(new MouseButtonEvent(logicalX(x), logicalY(y), event.buttonInfo()));
         }
-        @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-            return super.mouseDragged(logicalX(x), logicalY(y), button, dx / panelScale(), dy / panelScale());
+        @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+            double x = event.x(), y = event.y();
+            return super.mouseDragged(new MouseButtonEvent(logicalX(x), logicalY(y), event.buttonInfo()), dx / panelScale(), dy / panelScale());
         }
         @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
             return super.mouseScrolled(logicalX(x), logicalY(y), dx, dy);
         }
-        @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) {}
+        @Override public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {}
         @Override public boolean isPauseScreen() { return false; }
     }
 
@@ -290,7 +282,7 @@ public final class StarChartClient {
                 bind("target.name", () -> minecraft.level.getBlockState(open.target()).getBlock().getName());
                 bind("target.position", () -> text("position", open.target().getX(), open.target().getY(), open.target().getZ()));
                 var seal = button("seal", () -> text("seal"), () -> {
-                    PacketDistributor.sendToServer(new BuildingPayloads.Action(UUID.randomUUID(), BuildingPayloads.SEAL, 0, base, facing, open.target()));
+                    ClientPacketDistributor.sendToServer(new BuildingPayloads.Action(UUID.randomUUID(), BuildingPayloads.SEAL, 0, base, facing, open.target()));
                     onClose();
                 });
                 ui.state(seal, () -> "danger");
@@ -314,7 +306,7 @@ public final class StarChartClient {
                     for (int sign : new int[]{-1, 1}) {
                         var move = button(name + (sign < 0 ? ".minus" : ".plus"),
                                 () -> Component.literal(sign < 0 ? "−" : "+"), () -> {
-                                    int step = (hasShiftDown() ? 8 : 1) * sign;
+                                    int step = (minecraft.hasShiftDown() ? 8 : 1) * sign;
                                     base = base.offset(a == 0 ? step : 0, a == 1 ? step : 0, a == 2 ? step : 0);
                                     survey();
                                     refresh();
@@ -329,7 +321,7 @@ public final class StarChartClient {
                 });
                 deploy = button("deploy", () -> text("deploy"), () -> {
                     if (!canDeploy()) return;
-                    PacketDistributor.sendToServer(new BuildingPayloads.Action(request, BuildingPayloads.DEPLOY, slots.get(selected), base, facing, open.target()));
+                    ClientPacketDistributor.sendToServer(new BuildingPayloads.Action(request, BuildingPayloads.DEPLOY, slots.get(selected), base, facing, open.target()));
                     // Wait for the server reservation before hiding any newly built positions.
                     transferId = null; transferState = "";
                     awaitingDeployment = true;
@@ -376,14 +368,14 @@ public final class StarChartClient {
             int previous = slots.isEmpty() ? -1 : slots.get(Math.min(selected, slots.size() - 1));
             slots.clear();
             var inventory = minecraft.player.getInventory();
-            for (int i = 0; i < inventory.items.size(); i++) if (BuildingPackage.type(inventory.getItem(i)) != null) slots.add(i);
+            for (int i = 0; i < inventory.getNonEquipmentItems().size(); i++) if (BuildingPackage.type(inventory.getItem(i)) != null) slots.add(i);
             selected = Math.max(0, slots.indexOf(previous));
             if (previous < 0) for (int i = 0; i < slots.size(); i++)
                 if (BuildingPackage.reservation(inventory.getItem(slots.get(i))) != null) { selected = i; break; }
         }
         private void queryTransfer(boolean interrupt) {
             transferRequest = UUID.randomUUID(); statusTicks = 0;
-            PacketDistributor.sendToServer(new BuildingPayloads.TransferControl(transferRequest, transferId,
+            ClientPacketDistributor.sendToServer(new BuildingPayloads.TransferControl(transferRequest, transferId,
                     slots.isEmpty() ? -1 : slots.get(selected), open.target(), interrupt));
         }
         private void pollTransfer() {
@@ -420,7 +412,7 @@ public final class StarChartClient {
             conflicts = 0; received = expected = 0; error = ""; geometryDirty = false; request = UUID.randomUUID();
             siteSummary = siteDetail = Component.empty();
             if (slots.isEmpty()) return;
-            PacketDistributor.sendToServer(new BuildingPayloads.Action(request, BuildingPayloads.PREVIEW, slots.get(selected), base, facing, open.target()));
+            ClientPacketDistributor.sendToServer(new BuildingPayloads.Action(request, BuildingPayloads.PREVIEW, slots.get(selected), base, facing, open.target()));
         }
 
         private void refresh() {
@@ -441,17 +433,17 @@ public final class StarChartClient {
             refresh();
         }
 
-        @Override void drawItems(GuiGraphics g) {
-            if (!open.seal() && !slots.isEmpty()) g.renderItem(packageStack(), 18, 71);
+        @Override void drawItems(GuiGraphicsExtractor g) {
+            if (!open.seal() && !slots.isEmpty()) g.item(packageStack(), 18, 71);
         }
 
-        @Override void drawContents(GuiGraphics g, int mouseX, int mouseY) {
+        @Override void drawContents(GuiGraphicsExtractor g, int mouseX, int mouseY) {
             if (!open.seal() && mouseX >= 8 && mouseX < 304 && mouseY >= 244 && mouseY < 292) {
-                tooltip(!error.isEmpty() ? Component.literal(error) : transferActive() ? text("interrupt_help") : siteDetail);
+                tooltip(g, !error.isEmpty() ? Component.literal(error) : transferActive() ? text("interrupt_help") : siteDetail, mouseX, mouseY);
             } else if (!open.seal() && mouseX >= 18 && mouseX < 294 && mouseY >= 67 && mouseY < 91 && !slots.isEmpty()) {
-                tooltip(packageStack().getHoverName());
+                tooltip(g, packageStack().getHoverName(), mouseX, mouseY);
             } else if (open.seal() && mouseX >= 18 && mouseX < 294 && mouseY >= 69 && mouseY < 88) {
-                tooltip(minecraft.level.getBlockState(open.target()).getBlock().getName());
+                tooltip(g, minecraft.level.getBlockState(open.target()).getBlock().getName(), mouseX, mouseY);
             }
         }
 
@@ -491,7 +483,7 @@ public final class StarChartClient {
             pending = true;
             refresh();
             request = UUID.randomUUID();
-            PacketDistributor.sendToServer(new BuildingPayloads.DetailsQuery(request, slot, page));
+            ClientPacketDistributor.sendToServer(new BuildingPayloads.DetailsQuery(request, slot, page));
         }
 
         private void receive(BuildingPayloads.Details details) {
@@ -507,16 +499,16 @@ public final class StarChartClient {
             next.active = available && data.page() + 1 < data.pages();
         }
 
-        @Override void drawItems(GuiGraphics g) {
+        @Override void drawItems(GuiGraphicsExtractor g) {
             if (data == null || data.unavailable()) return;
             for (int i = 0; i < data.entries().size(); i++) {
                 var row = ui.layout.find("row." + i);
                 var item = new ItemStack(Block.stateById(data.entries().get(i).state()).getBlock());
-                if (!item.isEmpty()) g.renderItem(item, Math.round(row.x) + 4, Math.round(row.y) + 2);
+                if (!item.isEmpty()) g.item(item, Math.round(row.x) + 4, Math.round(row.y) + 2);
             }
         }
 
-        @Override void drawContents(GuiGraphics g, int mouseX, int mouseY) {
+        @Override void drawContents(GuiGraphicsExtractor g, int mouseX, int mouseY) {
             if (data == null || data.unavailable() || data.entries().isEmpty()) {
                 ui.centeredText(g, text(data == null ? "surveying" : data.unavailable() ? "unavailable" : "details_empty"),
                         18, 210, 364, color("muted"));
@@ -537,7 +529,7 @@ public final class StarChartClient {
                 label.color = ui.layout.find("color.muted").color; label.alignment = "right";
                 ui.layout.renderSingleLine(g, font, label, bytes, 0, 0);
                 if (mouseX >= row.x && mouseX < row.x + row.w && mouseY >= row.y && mouseY < row.y + row.h) {
-                    tooltip(name.copy().append("\n").append(offset).append(" · ").append(bytes));
+                    tooltip(g, name.copy().append("\n").append(offset).append(" · ").append(bytes), mouseX, mouseY);
                 }
             }
         }

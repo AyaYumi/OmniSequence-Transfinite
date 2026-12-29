@@ -4,7 +4,7 @@ import com.atir.molecularmanipulator.client.AeUiTheme;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.constants.VanillaTypes;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import java.util.List;
@@ -23,20 +23,20 @@ final class StructureJeiLayout {
             if (material.isEmpty()) continue;
             builder.addInputSlot(materialX(index), materialY(index))
                     .setStandardSlotBackground().setCustomRenderer(VanillaTypes.ITEM_STACK, StructureMaterialRenderer.INSTANCE)
-                    .addItemStack(material);
+                    .add(material);
             index++;
         }
-        builder.addOutputSlot(219, previewHeight() + 28).setOutputSlotBackground().addItemStack(controller);
+        builder.addOutputSlot(219, previewHeight() + 28).setOutputSlotBackground().add(controller);
     }
 
     static int materialX(int index) { return 12 + index % 7 * 27; }
     static int materialY(int index) { return previewHeight() + 18 + index / 7 * 20; }
 
-    static void drawMaterials(GuiGraphics graphics) {
+    static void drawMaterials(GuiGraphicsExtractor graphics) {
         drawMaterials(graphics, Component.translatable("gui.molecularmanipulator.jei_structure_controller"));
     }
 
-    static void drawMaterials(GuiGraphics graphics, Component outputTitle) {
+    static void drawMaterials(GuiGraphicsExtractor graphics, Component outputTitle) {
         int top = previewHeight();
         AeUiTheme.panel(graphics, 0, top, InteractiveStructurePreviewWidget.WIDTH, top + 58);
         AeUiTheme.insetPanel(graphics, 3, top + 2, 195, top + 57);

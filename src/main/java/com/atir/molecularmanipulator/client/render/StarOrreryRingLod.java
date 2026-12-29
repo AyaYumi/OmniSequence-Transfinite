@@ -6,9 +6,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.neoforged.neoforge.client.model.quad.BakedColors;
+import net.neoforged.neoforge.client.model.quad.BakedNormals;
 import org.joml.Vector3f;
 
 /** Synthetic keys stay inside the renderer's bake cache, never the resource manager. */
@@ -40,7 +45,7 @@ record StarOrreryRingLod(int ring, boolean far) {
         var rim = MolecularManipulator.id("block/star_orrery/" + form + "/metal");
         TextureAtlasSprite filigree = null, metal = null;
         for (var quad : original) {
-            var sprite = quad.getSprite();
+            var sprite = quad.materialInfo().sprite();
             var name = sprite.contents().name();
             if (name.equals(body)) filigree = sprite;
             else if (name.equals(rim)) metal = sprite;
@@ -88,22 +93,18 @@ record StarOrreryRingLod(int ring, boolean far) {
         normal.normalize();
         int packed = (Math.round(normal.x * 127) & 255) | (Math.round(normal.y * 127) & 255) << 8
                 | (Math.round(normal.z * 127) & 255) << 16;
-        int[] data = new int[32];
+        Vector3f[] positions = new Vector3f[4];
+        long[] uv = new long[4];
         for (int i = 0; i < 4; i++) {
             var axis = i < 2 ? a : b;
             boolean upper = i == 1 || i == 2;
             float r = upper ? r1 : r0;
-            int offset = i * 8;
-            data[offset] = Float.floatToRawIntBits(axis.x * r);
-            data[offset + 1] = Float.floatToRawIntBits(upper ? y1 : y0);
-            data[offset + 2] = Float.floatToRawIntBits(axis.z * r);
-            data[offset + 3] = -1;
-            if (sprite != null) {
-                data[offset + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
-                data[offset + 5] = Float.floatToRawIntBits(upper ? sprite.getV0() : sprite.getV1());
-            }
-            data[offset + 7] = packed;
+            positions[i] = new Vector3f(axis.x * r, upper ? y1 : y0, axis.z * r);
+            if (sprite != null) uv[i] = UVPair.pack(i < 2 ? sprite.getU0() : sprite.getU1(), upper ? sprite.getV0() : sprite.getV1());
         }
-        return new BakedQuad(data, -1, Direction.getNearest(normal.x, normal.y, normal.z), sprite, true);
+        var material = new BakedQuad.MaterialInfo(sprite, ChunkSectionLayer.CUTOUT,
+                sprite == null ? null : Sheets.cutoutBlockItemSheet(), -1, true, 0, true);
+        return new BakedQuad(positions[0], positions[1], positions[2], positions[3], uv[0], uv[1], uv[2], uv[3],
+                Direction.getApproximateNearest(normal.x, normal.y, normal.z), material, new BakedNormals.PerQuad(packed), BakedColors.DEFAULT);
     }
 }

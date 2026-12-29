@@ -17,7 +17,8 @@ import net.minecraft.world.item.ItemStack;
 
 /** Uploads newly encoded patterns to an enabled Sequence Array. */
 public final class SequenceArrayPatternUpload {
-    public static final String ENCODE_WITHOUT_UPLOAD = "molecularmanipulator:encode_without_upload";
+    public static final appeng.menu.guisync.ClientActionKey<Void> ENCODE_WITHOUT_UPLOAD =
+            new appeng.menu.guisync.ClientActionKey<>("molecularmanipulator:encode_without_upload");
 
     public interface EncodingMenu {
         boolean molecularmanipulator$isUploadSuppressed();
@@ -28,7 +29,7 @@ public final class SequenceArrayPatternUpload {
 
     /** A successful encode has already consumed its blank. Transfer, or recycle a duplicate. */
     public static boolean uploadFromEncodingMenu(ServerPlayer player, PatternEncodingTermMenu menu) {
-        if (player == null || menu == null || !player.serverLevel().getServer().isSameThread()
+        if (player == null || menu == null || !player.level().getServer().isSameThread()
                 || menu.isClientSide() || player.containerMenu != menu || menu.getPlayer() != player
                 || !menu.isValidMenu() || !menu.stillValid(player) || player.isSpectator()
                 || !(menu.getTarget() instanceof IActionHost host)
@@ -69,7 +70,7 @@ public final class SequenceArrayPatternUpload {
 
     private static boolean uploadToSequenceArray(ServerPlayer player, ItemStack pattern, IGrid grid,
             InternalInventory source, BooleanSupplier sourceValid) {
-        if (player == null || player.isSpectator() || !player.serverLevel().getServer().isSameThread()
+        if (player == null || player.isSpectator() || !player.level().getServer().isSameThread()
                 || grid == null || !MolecularCenterLogic.isSupportedPattern(pattern)) return false;
         for (var center : grid.getMachines(MolecularCenterBlockEntity.class)) {
             if (center == null || !center.isAutomaticPatternUploadEnabled()

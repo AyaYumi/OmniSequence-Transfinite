@@ -2,13 +2,13 @@ package com.atir.molecularmanipulator.client.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.google.gson.JsonParser;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -105,34 +105,29 @@ class StarOrreryWellEffectsTest {
 
     @Test
     void shaderUsesLocalUvsAndVanillaTimeWithoutTexturesOrPerMachineMutableUniforms() throws Exception {
-        var json = JsonParser.parseString(resource("json")).getAsJsonObject();
-        assertEquals("molecularmanipulator:star_orrery_well_ink", json.get("vertex").getAsString());
-        assertEquals("molecularmanipulator:star_orrery_well_ink", json.get("fragment").getAsString());
-        assertTrue(json.getAsJsonArray("samplers").isEmpty());
-        assertEquals(Set.of("ModelViewMat", "ProjMat", "ColorModulator", "GameTime", "FogStart", "FogEnd", "FogShape"),
-                json.getAsJsonArray("uniforms").asList().stream()
-                        .map(e -> e.getAsJsonObject().get("name").getAsString()).collect(Collectors.toSet()));
+        var pipeline = OmniRenderLayers.starOrreryWellInk().pipeline();
+        assertEquals("molecularmanipulator:core/star_orrery_well_ink", pipeline.getVertexShader().toString());
+        assertEquals(pipeline.getVertexShader(), pipeline.getFragmentShader());
+        assertTrue(pipeline.getSamplers().isEmpty());
+        assertEquals(Set.of("DynamicTransforms", "Projection", "Globals", "Fog"),
+                pipeline.getUniforms().stream().map(u -> u.name()).collect(Collectors.toSet()));
+        assertTrue(resource("fsh").contains("#moj_import <minecraft:globals.glsl>"));
         String vertex = resource("vsh").replaceAll("\\s+", "");
         assertTrue(vertex.contains("wellUV=UV0;"));
         assertTrue(vertex.contains("ProjMat*ModelViewMat*vec4(Position,1.0)"));
-        assertTrue(vertex.contains("fog_distance(Position,FogShape)"));
-        assertTrue(resource("fsh").contains("linear_fog_fade(vertexDistance, FogStart, FogEnd)"));
+        assertTrue(vertex.contains("fog_cylindrical_distance(Position)"));
+        assertTrue(resource("fsh").contains("linear_fog_value(vertexDistance, FogRenderDistanceStart, FogRenderDistanceEnd)"));
         assertFalse(vertex.contains("InverseView"), "Not a camera-facing billboard");
     }
 
     @Test
-    void inkLayerKeepsDepthTestingButNeverWritesAnOpaqueDiskIntoSceneDepth() throws Exception {
-        String layers = Files.readString(Path.of(
-                "src/main/java/com/atir/molecularmanipulator/client/render/OmniRenderLayers.java"));
-        String ink = layers.substring(layers.indexOf("private static final RenderType STAR_ORRERY_WELL_INK"),
-                layers.indexOf("private static final RenderType PLACEMENT_LINES"));
-        assertTrue(ink.contains("OmniShaders::starOrreryWellInk"));
-        assertTrue(ink.contains("POSITION_TEX_COLOR"));
-        assertTrue(ink.contains("TRANSLUCENT_TRANSPARENCY"));
-        assertTrue(ink.contains("LEQUAL_DEPTH_TEST"));
-        assertTrue(ink.contains("NO_CULL"));
-        assertTrue(ink.contains("setWriteMaskState(COLOR_WRITE)"));
-        assertFalse(ink.contains("COLOR_DEPTH_WRITE"));
+    void inkLayerKeepsDepthTestingButNeverWritesAnOpaqueDiskIntoSceneDepth() {
+        var pipeline = OmniRenderLayers.starOrreryWellInk().pipeline();
+        assertSame(DefaultVertexFormat.POSITION_TEX_COLOR, pipeline.getVertexFormat());
+        assertEquals(BlendFunction.TRANSLUCENT, pipeline.getColorTargetState().blendFunction().orElseThrow());
+        assertEquals(CompareOp.LESS_THAN_OR_EQUAL, pipeline.getDepthStencilState().depthTest());
+        assertFalse(pipeline.getDepthStencilState().writeDepth());
+        assertFalse(pipeline.isCull());
     }
 
     @Test
@@ -196,6 +191,9 @@ class StarOrreryWellEffectsTest {
             this.u = u; this.v = v; hasUv = true;
             return this;
         }
+        @Override public VertexConsumer setColor(int color) {
+            return setColor(color >>> 16 & 255, color >>> 8 & 255, color & 255, color >>> 24);
+        }
         @Override public VertexConsumer setColor(int r, int g, int b, int a) {
             assertTrue(pending && hasUv);
             vertices.add(new InkVertex(x, y, z, u, v, r << 16 | g << 8 | b, a));
@@ -204,6 +202,7 @@ class StarOrreryWellEffectsTest {
         }
         @Override public VertexConsumer setUv1(int u, int v) { throw new AssertionError("No overlay"); }
         @Override public VertexConsumer setUv2(int u, int v) { throw new AssertionError("No lightmap"); }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
         @Override public VertexConsumer setNormal(float x, float y, float z) { throw new AssertionError("No normal"); }
     }
 }

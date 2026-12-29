@@ -9,13 +9,12 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
 import cn.dancingsnow.neoecoae.api.me.bigorder.ECOExactInventory;
-import com.y271727uy.computatio.api.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.grid.crafting.pattern.ECOProcessingComponentMatching;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOExecutionRuntime;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.job.ECOExecutionRuntime.DispatchCandidate;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.compile.PlanIdentity;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionPlan;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.PlannedInputAllocation;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.crafting.ECOProcessingComponentMatching;
+import cn.dancingsnow.neoecoae.crafting.execution.ECOExecutionRuntime.DispatchCandidate;
+import cn.dancingsnow.neoecoae.crafting.planner.identity.PlanIdentity;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionPlan;
+import cn.dancingsnow.neoecoae.crafting.planner.result.PlannedInputAllocation;
 import com.atir.molecularmanipulator.crafting.MolecularReusableInputAdapters;
 import com.atir.molecularmanipulator.crafting.dispatch.OmniCpuDispatchLedger;
 import java.math.BigInteger;
@@ -37,8 +36,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
 /** Server-thread job attachment. ECO schedules; Omni owns physical inputs and exact accounting. */
@@ -52,17 +50,17 @@ public final class EcoOmniPlanExecution {
     private final Map<Integer, BigInteger> remaining;
     private final Map<AEKey, BigInteger> deferredStock;
     private final Map<AEKey, BigInteger> deferredEmitted;
-    private final Set<ResourceLocation> fuzzy;
+    private final Set<Identifier> fuzzy;
     private final BigInteger theoreticalBytes;
     private final UUID planningId;
-    private final ECOExecutionRuntime runtime;
+    private final EcoOmniPlanRuntime runtime;
     private long revision;
     private List<DispatchCandidate> candidates;
 
     EcoOmniPlanExecution(ECOExecutionPlan plan, Map<Integer, IPatternDetails> bindings,
             Map<Integer, BigInteger> totals, Map<Integer, BigInteger> remaining,
-            Map<AEKey, BigInteger> stock, Map<AEKey, BigInteger> emitted, Set<ResourceLocation> fuzzy,
-            BigInteger theoreticalBytes, UUID planningId, ECOExecutionRuntime runtime) {
+            Map<AEKey, BigInteger> stock, Map<AEKey, BigInteger> emitted, Set<Identifier> fuzzy,
+            BigInteger theoreticalBytes, UUID planningId, EcoOmniPlanRuntime runtime) {
         this.plan = plan;
         this.bindings = Map.copyOf(bindings);
         this.totals = Map.copyOf(totals);
@@ -80,12 +78,8 @@ public final class EcoOmniPlanExecution {
         var remaining = new LinkedHashMap<>(prepared.taskTotals());
         return new EcoOmniPlanExecution(prepared.execution(), bindings, prepared.taskTotals(), remaining,
                 prepared.deferredStock(), prepared.deferredEmitted(), prepared.fuzzyPlanningItemIds(),
-                prepared.theoreticalBytes(), prepared.planningId(), ECOExecutionRuntime.forExternalCpu(
-                        prepared.execution(), bindings, id -> boundedRemaining(remaining, id)));
-    }
-
-    static long boundedRemaining(Map<Integer, BigInteger> remaining, int taskId) {
-        return remaining.getOrDefault(taskId, BigInteger.ZERO).min(LONG_MAX).longValueExact();
+                prepared.theoreticalBytes(), prepared.planningId(), new EcoOmniPlanRuntime(
+                        prepared.execution(), bindings, prepared.taskTotals(), remaining, null, null));
     }
 
     private static Map<Integer, IPatternDetails> bind(ECOExecutionPlan plan, Iterable<IPatternDetails> submitted) {
@@ -103,7 +97,7 @@ public final class EcoOmniPlanExecution {
     public ECOExecutionPlan plan() { return plan; }
     public BigInteger theoreticalBytes() { return theoreticalBytes; }
     public UUID planningId() { return planningId; }
-    public Set<ResourceLocation> fuzzyPlanningItemIds() { return fuzzy; }
+    public Set<Identifier> fuzzyPlanningItemIds() { return fuzzy; }
     public Map<AEKey, BigInteger> deferredStock() { return Map.copyOf(deferredStock); }
     public Map<AEKey, BigInteger> deferredEmitted() { return Map.copyOf(deferredEmitted); }
     public Map<Integer, BigInteger> remainingByTask() { return Map.copyOf(remaining); }
@@ -117,7 +111,7 @@ public final class EcoOmniPlanExecution {
     }
 
     private List<DispatchCandidate> candidates() {
-        if (candidates == null) candidates = runtime.candidates(Map.of());
+        if (candidates == null) candidates = List.copyOf(runtime.scheduler.candidates());
         return candidates;
     }
 
@@ -180,20 +174,18 @@ public final class EcoOmniPlanExecution {
     public boolean isComplete() {
         return deferredStock.isEmpty() && deferredEmitted.isEmpty()
                 && remaining.values().stream().allMatch(value -> value.signum() == 0)
-                && runtime.isComplete(Map.of());
+                && runtime.scheduler.isComplete();
     }
 
     /** Re-evaluate after each acceptance: completed feedback tasks must release their last products. */
     public BigInteger reservedInputAmount(AEKey key) {
-        // This runtime binds exact progress through our task-ID hook, not ECO's native
-        // TaskProgress[]. Use the map overload, as with candidates/isComplete.
-        var reserve = BigInteger.valueOf(runtime.reservedInputAmount(key, Map.of()));
+        var reserve = runtime.scheduler.reservedInputQuantity(key).toBigInteger();
         var exactInputs = BigInteger.ZERO;
         for (var task : plan.tasks()) {
             var count = remaining.getOrDefault(task.id(), BigInteger.ZERO);
             exactInputs = exactInputs.add(OmniCpuDispatchLedger.reservedInput(bindings.get(task.id()), count, key));
         }
-        // Keep startup stock in addition to exact demand even when ECO's long sum saturates.
+        // Include startup stock alongside exact demand even for deferred inputs.
         var startup = runtime.exactProtectedStartupSeed(null).getOrDefault(key, BigInteger.ZERO);
         return reserve.max(exactInputs.add(startup));
     }
@@ -252,7 +244,7 @@ public final class EcoOmniPlanExecution {
         fuzzy.stream().sorted().forEach(id -> fuzzyTags.add(StringTag.valueOf(id.toString())));
         tag.put("fuzzy", fuzzyTags);
         tag.putString("bytes", theoreticalBytes.toString());
-        if (planningId != null) tag.putUUID("planningId", planningId);
+        if (planningId != null) tag.store("planningId", net.minecraft.core.UUIDUtil.CODEC, planningId);
         var runtimeTag = new CompoundTag();
         runtime.writeToNBT(runtimeTag, registries);
         tag.put("runtime", runtimeTag);
@@ -262,40 +254,40 @@ public final class EcoOmniPlanExecution {
     /** Call after Omni restores its exact ledger. Do not discard this tag on any restore error. */
     public static EcoOmniPlanExecution read(CompoundTag tag, HolderLookup.Provider registries,
             Level level, Iterable<IPatternDetails> submitted, Map<IPatternDetails, BigInteger> exactRemaining) {
-        if (tag.getInt("version") != VERSION) throw new IllegalArgumentException("Unsupported ECO Omni state version");
+        if (tag.getIntOr("version", 0) != VERSION) throw new IllegalArgumentException("Unsupported ECO Omni state version");
         var available = new LinkedHashMap<AEItemKey, IPatternDetails>();
         for (var pattern : submitted) {
             if (available.putIfAbsent(pattern.getDefinition(), pattern) != null) {
                 throw new IllegalArgumentException("Ambiguous restored ECO pattern definition");
             }
         }
-        var plan = EcoOmniPlanCodec.read(tag.getCompound("plan"), registries, level, available);
+        var plan = EcoOmniPlanCodec.read(tag.getCompoundOrEmpty("plan"), registries, level, available);
         // Finished tasks need their pattern binding too, though AE has removed their task rows.
         plan.tasks().forEach(task -> available.putIfAbsent(task.pattern().getDefinition(), task.pattern()));
         var bindings = bind(plan, available.values());
         var totals = new LinkedHashMap<Integer, BigInteger>();
         var remaining = new LinkedHashMap<Integer, BigInteger>();
-        var entries = tag.getList("tasks", Tag.TAG_COMPOUND);
+        var entries = tag.getListOrEmpty("tasks");
         if (entries.size() != plan.tasks().size()) throw new IllegalArgumentException("ECO task ledger shape changed");
         for (int id = 0; id < entries.size(); id++) {
-            var entry = entries.getCompound(id);
-            var total = new BigInteger(entry.getString("total"));
-            var rest = new BigInteger(entry.getString("remaining"));
-            if (entry.getInt("id") != id || total.signum() <= 0 || rest.signum() < 0 || rest.compareTo(total) > 0
+            var entry = entries.getCompoundOrEmpty(id);
+            var total = new BigInteger(entry.getStringOr("total", ""));
+            var rest = new BigInteger(entry.getStringOr("remaining", ""));
+            if (entry.getIntOr("id", 0) != id || total.signum() <= 0 || rest.signum() < 0 || rest.compareTo(total) > 0
                     || total.compareTo(plan.task(id).plannerTotalCount().toBigInteger()) < 0) {
                 throw new IllegalArgumentException("Invalid ECO exact task progress");
             }
             totals.put(id, total);
             remaining.put(id, rest);
         }
-        var fuzzy = new LinkedHashSet<ResourceLocation>();
-        for (var value : tag.getList("fuzzy", Tag.TAG_STRING)) fuzzy.add(ResourceLocation.parse(value.getAsString()));
-        var runtime = ECOExecutionRuntime.restoreExternalCpu(plan, bindings,
-                id -> boundedRemaining(remaining, id), tag.getCompound("runtime"), registries);
+        var fuzzy = new LinkedHashSet<Identifier>();
+        for (var value : tag.getListOrEmpty("fuzzy")) fuzzy.add(Identifier.parse(value.asString().orElse("")));
+        var runtime = new EcoOmniPlanRuntime(plan, bindings, totals, remaining,
+                tag.getCompoundOrEmpty("runtime"), registries);
         var restored = new EcoOmniPlanExecution(plan, bindings, totals, remaining,
-                EcoOmniPlanCodec.readAmounts(tag.getList("stock", Tag.TAG_COMPOUND), registries),
-                EcoOmniPlanCodec.readAmounts(tag.getList("emitted", Tag.TAG_COMPOUND), registries), fuzzy,
-                new BigInteger(tag.getString("bytes")), tag.hasUUID("planningId") ? tag.getUUID("planningId") : null, runtime);
+                EcoOmniPlanCodec.readAmounts(tag.getListOrEmpty("stock"), registries),
+                EcoOmniPlanCodec.readAmounts(tag.getListOrEmpty("emitted"), registries), fuzzy,
+                new BigInteger(tag.getStringOr("bytes", "")), tag.read("planningId", net.minecraft.core.UUIDUtil.CODEC).orElse(null), runtime);
         var expected = new LinkedHashMap<AEItemKey, BigInteger>();
         exactRemaining.forEach((pattern, count) -> { if (count.signum() > 0) expected.merge(pattern.getDefinition(), count, BigInteger::add); });
         var actual = new LinkedHashMap<AEItemKey, BigInteger>();
@@ -319,7 +311,7 @@ public final class EcoOmniPlanExecution {
         public IPatternDetails pattern() { return candidate.pattern(); }
         public boolean hasCycleProtection() {
             return owner.plan.phases().get(candidate.phaseIndex()).type()
-                    != cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionSchedule.Type.DAG;
+                    != cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionSchedule.Type.DAG;
         }
         private void check() {
             if (accepted || revision != owner.revision) throw new IllegalStateException("Stale ECO dispatch token");
@@ -463,7 +455,7 @@ public final class EcoOmniPlanExecution {
             var next = owner.remaining.get(taskId()).subtract(count);
             owner.remaining.put(taskId(), next);
             // ECO records bounded witness progress and startup seed consumption.
-            owner.runtime.onAcceptedExact(candidate, count, unitInputs);
+            owner.runtime.accepted(candidate, count, unitInputs, owner.totals.get(taskId()), next);
             owner.candidates = null;
             owner.revision++;
             accepted = true;

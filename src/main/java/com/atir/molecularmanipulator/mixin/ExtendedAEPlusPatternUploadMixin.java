@@ -35,7 +35,7 @@ public abstract class ExtendedAEPlusPatternUploadMixin {
     private static void molecularmanipulator$uploadToSequenceArray(
             ServerPlayer player, ItemStack pattern, IGrid grid,
             CallbackInfoReturnable<Boolean> callback) {
-        if (player == null || player.isSpectator() || !player.serverLevel().getServer().isSameThread()) return;
+        if (player == null || player.isSpectator() || !player.level().getServer().isSameThread()) return;
         if (player.containerMenu instanceof SequenceArrayPatternUpload.EncodingMenu encoding && encoding.molecularmanipulator$isUploadSuppressed()) {
             callback.setReturnValue(false);
             return;

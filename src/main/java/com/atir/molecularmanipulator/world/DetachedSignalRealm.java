@@ -13,7 +13,7 @@ import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -24,6 +24,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.level.storage.DerivedLevelData;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.level.storage.WorldData;
@@ -39,13 +40,16 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** A real, buildable void dimension. Its persistent clock never changes any other dimension's time. */
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID)
 public final class DetachedSignalRealm {
-    public static final ResourceLocation EFFECTS = MolecularManipulator.id("detached_signal_realm");
+    public static final Identifier EFFECTS = MolecularManipulator.id("detached_signal_realm");
     public static final ResourceKey<Level> DIMENSION = ResourceKey.create(Registries.DIMENSION, EFFECTS);
     public static final BlockPos ANCHOR = new BlockPos(0, 64, 0);
     public static final long MIDNIGHT = 18000L;
     private static final String DATA_NAME = "molecularmanipulator_detached_signal_realm";
     private static final String RETURN_TAG = "molecularmanipulator_detached_signal_return";
-    private static final SavedData.Factory<Clock> CLOCK_FACTORY = new SavedData.Factory<>(Clock::new, Clock::load);
+    private static final SavedDataType<Clock> CLOCK_FACTORY = new SavedDataType<>(
+            com.atir.molecularmanipulator.MolecularManipulator.id(DATA_NAME), Clock::new,
+            CompoundTag.CODEC.xmap(tag -> Clock.load(tag, net.minecraft.core.RegistryAccess.EMPTY),
+                    data -> data.save(new CompoundTag(), net.minecraft.core.RegistryAccess.EMPTY)));
 
     private DetachedSignalRealm() {}
 
@@ -54,7 +58,7 @@ public final class DetachedSignalRealm {
     }
 
     public static void initialize(ServerLevel level) {
-        ((LevelData) level.getLevelData()).clock = level.getDataStorage().computeIfAbsent(CLOCK_FACTORY, DATA_NAME);
+        ((LevelData) level.getLevelData()).clock = level.getDataStorage().computeIfAbsent(CLOCK_FACTORY);
     }
 
     /** Make one shared plan per global server tick, used by both the world and player connections. */
@@ -111,7 +115,7 @@ public final class DetachedSignalRealm {
 
     private static boolean inVoid(ServerPlayer player) {
         // Intercept before vanilla's minBuildHeight - 64 void damage, including low-health players.
-        return player.isAlive() && !player.isSpectator() && player.getY() < player.level().getMinBuildHeight() - 32D;
+        return player.isAlive() && !player.isSpectator() && player.getY() < player.level().getMinY() - 32D;
     }
 
     /** Any source dimension qualifies; its own minimum build height defines where its void begins. */
@@ -121,7 +125,7 @@ public final class DetachedSignalRealm {
     }
 
     public static boolean enter(ServerPlayer player) {
-        var destination = player.server.getLevel(DIMENSION);
+        var destination = player.level().getServer().getLevel(DIMENSION);
         if (destination == null || isRealm(player.level())) return false;
         // Changing dimensions ends the simulation and discards its transient last footing.
         var source = player.level().dimension();
@@ -131,7 +135,7 @@ public final class DetachedSignalRealm {
         int y = Math.max(ANCHOR.getY() + 1, destination.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 ANCHOR.getX(), ANCHOR.getZ()));
         player.stopRiding();
-        player.teleportTo(destination, .5D, y, .5D, player.getYRot(), player.getXRot());
+        player.teleportTo(destination, .5D, y, .5D, java.util.Set.of(), player.getYRot(), player.getXRot(), true);
         if (!isRealm(player.level())) return false;
         rememberSource(player, source, point);
         player.setDeltaMovement(Vec3.ZERO);
@@ -141,7 +145,9 @@ public final class DetachedSignalRealm {
                 "dimension.molecularmanipulator.detached_signal_realm.subtitle")));
         player.connection.send(new ClientboundSetTitleTextPacket(Component.translatable(
                 "dimension.molecularmanipulator.detached_signal_realm")));
-        player.playNotifySound(SoundEvents.AMBIENT_CAVE.value(), SoundSource.AMBIENT, .55F, .7F);
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                SoundEvents.AMBIENT_CAVE, SoundSource.AMBIENT,
+                player.getX(), player.getY(), player.getZ(), .55F, .7F, player.getRandom().nextLong()));
         return true;
     }
 
@@ -176,42 +182,45 @@ public final class DetachedSignalRealm {
 
     private static void rememberSource(ServerPlayer player, ResourceKey<Level> source, BlockPos point) {
         var data = new CompoundTag();
-        data.putString("Dimension", source.location().toString());
+        data.putString("Dimension", source.identifier().toString());
         if (point != null) data.putLong("Position", point.asLong());
         player.getPersistentData().put(RETURN_TAG, data);
     }
 
     private static void disconnectSignal(ServerPlayer player) {
-        var data = player.getPersistentData().getCompound(RETURN_TAG);
-        var id = ResourceLocation.tryParse(data.getString("Dimension"));
-        var source = id == null || EFFECTS.equals(id) ? null : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+        var data = player.getPersistentData().getCompoundOrEmpty(RETURN_TAG);
+        var id = Identifier.tryParse(data.getStringOr("Dimension", ""));
+        var source = id == null || EFFECTS.equals(id) ? null : player.level().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, id));
         BlockPos landing = null;
         if (source != null) {
-            if (data.contains("Position")) landing = safeLanding(source, BlockPos.of(data.getLong("Position")));
-            if (landing == null && source.dimension().equals(player.getRespawnDimension()) && player.getRespawnPosition() != null) {
-                landing = safeLanding(source, player.getRespawnPosition());
+            if (data.contains("Position")) landing = safeLanding(source, BlockPos.of(data.getLongOr("Position", 0L)));
+            if (landing == null && player.getRespawnConfig() != null
+                    && source.dimension().equals(player.getRespawnConfig().respawnData().dimension())) {
+                landing = safeLanding(source, player.getRespawnConfig().respawnData().pos());
             }
-            if (landing == null) landing = safeLanding(source, source.getSharedSpawnPos());
+            if (landing == null) landing = safeLanding(source, source.getRespawnData().pos());
         }
-        if (landing == null && source != player.server.overworld()) {
-            source = player.server.overworld();
-            landing = safeLanding(source, source.getSharedSpawnPos());
+        if (landing == null && source != player.level().getServer().overworld()) {
+            source = player.level().getServer().overworld();
+            landing = safeLanding(source, source.getRespawnData().pos());
         }
         player.stopRiding();
         if (landing != null) {
             player.teleportTo(source, landing.getX() + .5D, landing.getY(), landing.getZ() + .5D,
-                    player.getYRot(), player.getXRot());
+                    java.util.Set.of(), player.getYRot(), player.getXRot(), true);
         }
         if (isRealm(player.level())) {
             // Empty custom overworld or a canceled transfer: arrest the fall without erasing the return point.
-            int y = Math.max(ANCHOR.getY() + 1, player.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0));
+            int y = Math.max(ANCHOR.getY() + 1, player.level().getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0));
             player.teleportTo(.5D, y, .5D);
         } else {
             player.connection.send(new ClientboundSetTitlesAnimationPacket(5, 35, 15));
             player.connection.send(new ClientboundSetSubtitleTextPacket(Component.empty()));
             player.connection.send(new ClientboundSetTitleTextPacket(Component.translatable(
                     "dimension.molecularmanipulator.detached_signal_realm.disconnected")));
-            player.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, .5F, .75F);
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.BEACON_DEACTIVATE), SoundSource.PLAYERS,
+                player.getX(), player.getY(), player.getZ(), .5F, .75F, player.getRandom().nextLong()));
         }
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
@@ -229,9 +238,9 @@ public final class DetachedSignalRealm {
         for (var column : BlockPos.spiralAround(center, 4, Direction.EAST, Direction.SOUTH)) {
             if (!level.hasChunkAt(column) || !level.getWorldBorder().isWithinBounds(column)) continue;
             // A Nether heightmap would strand the player on the bedrock roof.
-            int top = ceiling ? level.getMinBuildHeight() + level.dimensionType().logicalHeight() - 2
+            int top = ceiling ? level.getMinY() + level.dimensionType().logicalHeight() - 2
                     : level.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
-            int bottom = ceiling ? level.getMinBuildHeight() + 1 : top;
+            int bottom = ceiling ? level.getMinY() + 1 : top;
             for (int y = top; y >= bottom; y--) {
                 var feet = column.atY(y);
                 if (safeFeet(level, feet)) return feet.immutable();
@@ -241,7 +250,7 @@ public final class DetachedSignalRealm {
     }
 
     private static boolean safeFeet(ServerLevel level, BlockPos feet) {
-        if (feet.getY() <= level.getMinBuildHeight() || feet.getY() + 1 >= level.getMaxBuildHeight()
+        if (feet.getY() <= level.getMinY() || feet.getY() + 1 >= level.getMaxY() + 1
                 || !level.getWorldBorder().isWithinBounds(feet) || !level.isEmptyBlock(feet)
                 || !level.isEmptyBlock(feet.above())) return false;
         var below = feet.below();
@@ -256,7 +265,7 @@ public final class DetachedSignalRealm {
         if (isRealm(player.level())) {
             // Also cover command/portal arrivals, which have no lantern session or known footing.
             rememberSource(player, event.getFrom(), null);
-            ensureAnchor(player.serverLevel());
+            ensureAnchor(player.level());
             syncTime(player);
         } else if (DIMENSION.equals(event.getFrom())) {
             player.getPersistentData().remove(RETURN_TAG);
@@ -289,12 +298,9 @@ public final class DetachedSignalRealm {
             clock.time = time;
             clock.setDirty();
         }
-        @Override public long getDayTime() { return MIDNIGHT; }
-        @Override public void setDayTime(long time) { }
-        @Override public boolean isRaining() { return false; }
-        @Override public boolean isThundering() { return false; }
-        @Override public BlockPos getSpawnPos() { return ANCHOR.above(); }
-        @Override public float getSpawnAngle() { return 0F; }
+        @Override public RespawnData getRespawnData() {
+            return RespawnData.of(DIMENSION, ANCHOR.above(), 0F, 0F);
+        }
     }
 
     private static final class Clock extends SavedData {
@@ -303,12 +309,12 @@ public final class DetachedSignalRealm {
 
         private static Clock load(CompoundTag tag, HolderLookup.Provider registries) {
             var clock = new Clock();
-            clock.time = tag.getLong("Time");
-            clock.anchorCreated = tag.getBoolean("AnchorCreated");
+            clock.time = tag.getLongOr("Time", 0L);
+            clock.anchorCreated = tag.getBooleanOr("AnchorCreated", false);
             return clock;
         }
 
-        @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
             tag.putLong("Time", time);
             tag.putBoolean("AnchorCreated", anchorCreated);
             return tag;

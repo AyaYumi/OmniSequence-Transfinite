@@ -21,11 +21,7 @@ import org.junit.jupiter.api.Test;
  */
 class PatternUploadIndexTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test void encoderOnlyCustomDataMatchesAStackWithNoCustomData() throws ReflectiveOperationException {
@@ -51,8 +47,8 @@ class PatternUploadIndexTest {
         assertTrue(ItemStack.matches(storedBefore, stored));
         assertTrue(ItemStack.matches(incomingBefore, incoming));
         assertEquals(32, stored.getCount());
-        assertEquals("Alice", stored.get(DataComponents.CUSTOM_DATA).copyTag().getString("encodePlayer"));
-        assertEquals("Bob", incoming.get(DataComponents.CUSTOM_DATA).copyTag().getString("encodePlayer"));
+        assertEquals("Alice", stored.get(DataComponents.CUSTOM_DATA).copyTag().getString("encodePlayer").orElseThrow());
+        assertEquals("Bob", incoming.get(DataComponents.CUSTOM_DATA).copyTag().getString("encodePlayer").orElseThrow());
     }
 
     @Test void recipeDataAndAllNonEncoderComponentsRemainSignificant() throws ReflectiveOperationException {
@@ -79,15 +75,15 @@ class PatternUploadIndexTest {
         first.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         var second = first.copy();
         var changed = second.get(DataComponents.CUSTOM_DATA).copyTag();
-        changed.getCompound("recipe_details").putString("encodePlayer", "a different recipe detail");
+        changed.getCompoundOrEmpty("recipe_details").putString("encodePlayer", "a different recipe detail");
         second.set(DataComponents.CUSTOM_DATA, CustomData.of(changed));
         assertFalse(matches(first, second));
         var normalized = withoutEncoder(first);
         var normalizedTag = normalized.get(DataComponents.CUSTOM_DATA).copyTag();
         assertFalse(normalizedTag.contains("encodePlayer"));
-        assertEquals("minecraft:oak_planks", normalizedTag.getString("recipe"));
-        assertEquals(4_294_967_296L, normalizedTag.getLong("recipe_output_amount"));
-        assertEquals(nested, normalizedTag.getCompound("recipe_details"));
+        assertEquals("minecraft:oak_planks", normalizedTag.getString("recipe").orElseThrow());
+        assertEquals(4_294_967_296L, normalizedTag.getLong("recipe_output_amount").orElseThrow());
+        assertEquals(nested, normalizedTag.getCompoundOrEmpty("recipe_details"));
     }
 
     @Test void emptyAndDifferentItemsAreNotDuplicates() throws ReflectiveOperationException {
@@ -109,7 +105,7 @@ class PatternUploadIndexTest {
         assertTrue(contains(inventory, incoming, 3));
         assertTrue(ItemStack.matches(stored, inventory.getStackInSlot(2)));
         assertTrue(inventory.getStackInSlot(1).isEmpty());
-        assertEquals("Bob", incoming.get(DataComponents.CUSTOM_DATA).copyTag().getString("encodePlayer"));
+        assertEquals("Bob", incoming.get(DataComponents.CUSTOM_DATA).copyTag().getString("encodePlayer").orElseThrow());
     }
 
     @Test void capacityPreflightUsesRealAe2SimulationAndNeverWritesOrConsumesItems() throws ReflectiveOperationException {

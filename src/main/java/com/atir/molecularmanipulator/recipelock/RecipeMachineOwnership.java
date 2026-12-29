@@ -27,7 +27,7 @@ public final class RecipeMachineOwnership {
         if (machine instanceof MatterFabricationBlockEntity matter) return matter.getBoundTeam();
         if (machine instanceof StarComputationEngineCoreBlockEntity engine) return engine.getBoundTeam();
         var data = machine.getPersistentData();
-        return data.hasUUID(TEAM) ? data.getUUID(TEAM) : null;
+        return data.read(TEAM, net.minecraft.core.UUIDUtil.CODEC).isPresent() ? data.read(TEAM, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
     }
 
     /** Placement or an explicit first bind only. Never changes an already-bound machine to the last user. */
@@ -39,7 +39,7 @@ public final class RecipeMachineOwnership {
         if (team == null) return false;
         // Native machines must keep their original ownership and migration policy.
         if (machine instanceof MatterFabricationBlockEntity || machine instanceof StarComputationEngineCoreBlockEntity) return false;
-        machine.getPersistentData().putUUID(TEAM, team);
+        machine.getPersistentData().store(TEAM, net.minecraft.core.UUIDUtil.CODEC, team);
         machine.setChanged();
         return true;
     }
@@ -64,9 +64,9 @@ public final class RecipeMachineOwnership {
         if (!(event.getEntity() instanceof ServerPlayer player) || event.getHand() != InteractionHand.MAIN_HAND
                 || !player.isShiftKeyDown() || !player.getMainHandItem().isEmpty()
                 || player.distanceToSqr(event.getPos().getCenter()) > 64) return;
-        var machine = player.serverLevel().getBlockEntity(event.getPos());
+        var machine = player.level().getBlockEntity(event.getPos());
         if (machine != null && bind(machine, player)) {
-            player.displayClientMessage(Component.literal("已将机器制作权限绑定至你的当前团队；不会复制 ME 共享研究进度。"), true);
+            player.sendOverlayMessage(Component.literal("已将机器制作权限绑定至你的当前团队；不会复制 ME 共享研究进度。"));
         }
     }
 }

@@ -16,19 +16,19 @@ import appeng.crafting.CraftingPlan;
 import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlannerOptions;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import com.y271727uy.computatio.api.amount.PlannerAmount;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialDemand;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialProvenance;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.provenance.MaterialSource;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ComponentPlanningResult;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExecutionDisposition;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.cycle.CycleExternalDemandStatus;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ExecutionMode;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.report.trace.ECOPlanTrace;
-import cn.dancingsnow.neoecoae.grid.crafting.planner.solve.supply.PlannerInventorySnapshot;
+import cn.dancingsnow.neoecoae.crafting.amount.PlannerAmount;
+import cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialDemand;
+import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialProvenance;
+import cn.dancingsnow.neoecoae.crafting.planner.provenance.MaterialSource;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ComponentPlanningResult;
+import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExecutionDisposition;
+import cn.dancingsnow.neoecoae.crafting.planner.result.CycleExternalDemandStatus;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
+import cn.dancingsnow.neoecoae.crafting.planner.result.ExecutionMode;
+import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.crafting.planner.trace.ECOPlanTrace;
+import cn.dancingsnow.neoecoae.crafting.planner.solve.PlannerInventorySnapshot;
 import com.google.common.collect.ImmutableSet;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
@@ -36,20 +36,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/** Runs the actual ECO 21.3.0 adapter, phase builder and metadata registry. */
+/** Runs the actual ECO 26.3.3 adapter, phase builder and metadata registry. */
 class EcoOmniPlanMenuTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
     private static final AEKey INPUT = AEItemKey.of(Items.IRON_INGOT);
     private static final AEKey OUTPUT = AEItemKey.of(Items.DIAMOND);
@@ -57,7 +53,7 @@ class EcoOmniPlanMenuTest {
     private static final AEKey EMITTED = AEItemKey.of(Items.COPPER_INGOT);
     private static final BigInteger HUGE = BigInteger.TEN.pow(35).add(BigInteger.valueOf(17));
     private static final BigInteger LIMIT = BigInteger.valueOf(Long.MAX_VALUE);
-    private static final Set<ResourceLocation> FUZZY = Set.of(ResourceLocation.withDefaultNamespace("iron_ingot"));
+    private static final Set<Identifier> FUZZY = Set.of(Identifier.withDefaultNamespace("iron_ingot"));
     private static final ECOPlannerOptions OPTIONS = new ECOPlannerOptions(true, true, FUZZY, true);
     private static final IPatternDetails PATTERN = new IPatternDetails() {
         public AEItemKey getDefinition() { return AEItemKey.of(Items.PAPER); }

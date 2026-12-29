@@ -6,5 +6,8 @@
   "automatic_culling": false,
   "emissive_ambient": false,
   "shade_quads": true,
-  "ambientocclusion": false
+  "ambientocclusion": false,
+  "textures": {
+    "molecularmanipulator:block/star_orrery/quantum/floating_gem_lit": "molecularmanipulator:block/star_orrery/quantum/floating_gem_lit"
+  }
 }

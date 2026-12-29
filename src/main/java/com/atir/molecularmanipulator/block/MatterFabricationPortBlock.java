@@ -57,6 +57,6 @@ public final class MatterFabricationPortBlock extends AEBaseEntityBlock<MatterFa
         if (!level.isClientSide()) {
             blockEntity.openMenu(player);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 }

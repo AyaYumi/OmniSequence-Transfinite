@@ -1,17 +1,18 @@
 package com.atir.molecularmanipulator.client;
 
-import appeng.client.gui.Icon;
+import net.minecraft.client.input.MouseButtonEvent;
+import appeng.util.Icon;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.SlotSemantics;
 import com.atir.molecularmanipulator.client.gui.theme.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import java.util.*;
@@ -103,7 +104,7 @@ final class OsqUi {
     }
     void slot(Slot slot, String id) { if (slot != null) slots(List.of(slot), id); }
     void hide(Predicate<OsqLayout.Entry> filter) { layout.draw.stream().filter(filter).forEach(hidden::add); }
-    void slotBackground(GuiGraphics g, float x, float y) {
+    void slotBackground(GuiGraphicsExtractor g, float x, float y) {
         var e = new OsqLayout.Entry(); e.sprite = sprite("slot"); e.x = x; e.y = y; e.w = e.h = 18;
         OsqLayout.drawSprite(g, e, 0, 0);
     }
@@ -168,14 +169,14 @@ final class OsqUi {
         var box = layout.findControl(id); own(box);
         return new SkinField(box, left, top, font, hint);
     }
-    void background(GuiGraphics g, Font font, int left, int top) {
+    void background(GuiGraphicsExtractor g, Font font, int left, int top) {
         sprites.forEach((entry, value) -> entry.sprite = value.get());
         progress.forEach((entry, ratio) -> entry.w = progressWidths.get(entry)
                 * (float)Math.clamp(ratio.getAsDouble(), 0, 1));
         layout.render(g, font, left, top,
                 e -> e.w > 0 && !"tip".equals(e.kind) && visible.test(e) && !hidden.contains(e) && !"text".equals(e.type) && !"item".equals(e.type), tabSurfaces());
     }
-    void foreground(GuiGraphics g, Font font) {
+    void foreground(GuiGraphicsExtractor g, Font font) {
         for (var e : layout.draw) {
             if (!"text".equals(e.type) || hidden.contains(e) || !visible.test(e)) continue;
             var supplied = values.get(e);
@@ -186,23 +187,23 @@ final class OsqUi {
                 layout.renderText(g, font, e, e.staticText(), 0, 0);
         }
     }
-    void smallText(GuiGraphics g, Component value, float x, float y, float maxWidth) {
+    void smallText(GuiGraphicsExtractor g, Component value, float x, float y, float maxWidth) {
         smallText(g, value, x, y, maxWidth, palette.ink);
     }
-    void smallText(GuiGraphics g, Component value, float x, float y, float maxWidth, int color) {
+    void smallText(GuiGraphicsExtractor g, Component value, float x, float y, float maxWidth, int color) {
         var e = new OsqLayout.Entry(); e.x=x; e.baseline=y; e.w=maxWidth; e.size=7.5f;
         e.fontId="minecraft:default"; e.color=String.format("#%08X", color);
         layout.renderSingleLine(g, Minecraft.getInstance().font, e, value, 0, 0);
     }
-    void centeredText(GuiGraphics g, Component value, float x, float centerY, float maxWidth, int color) {
+    void centeredText(GuiGraphicsExtractor g, Component value, float x, float centerY, float maxWidth, int color) {
         var e = new OsqLayout.Entry(); e.x=x; e.centerY=centerY; e.w=maxWidth; e.size=7.5f;
         e.fontId="minecraft:default"; e.color=String.format("#%08X", color);
         layout.renderSingleLine(g, Minecraft.getInstance().font, e, value, 0, 0);
     }
     static String compact(long number) { return DisplayNumbers.compact(number); }
     private static boolean spriteExists(String sprite) {
-        var id = ResourceLocation.parse(sprite);
-        return Minecraft.getInstance().getResourceManager().getResource(ResourceLocation.fromNamespaceAndPath(
+        var id = Identifier.parse(sprite);
+        return Minecraft.getInstance().getResourceManager().getResource(Identifier.fromNamespaceAndPath(
                 id.getNamespace(), "textures/gui/sprites/" + id.getPath() + ".png")).isPresent();
     }
     private final class PageTab extends Button {
@@ -219,7 +220,7 @@ final class OsqUi {
             text.size=7.5f;text.fontId=template==null?"minecraft:default":template.fontId;
             text.alignment="center";
         }
-        @Override protected void renderWidget(GuiGraphics graphics,int mx,int my,float pt) {
+        @Override protected void extractContents(GuiGraphicsExtractor graphics,int mx,int my,float pt) {
             setMessage(label.get());
             boolean chosen=selected.getAsBoolean();
             String state=!active?"disabled":chosen?"active":isHoveredOrFocused()?"hover":"normal";
@@ -269,6 +270,12 @@ final class OsqUi {
         private Supplier<String> iconName;
         private Supplier<ItemStack> itemIcon;
         private Tooltip overflowTooltip;
+        private Tooltip currentTooltip;
+
+        @Override public void setTooltip(Tooltip tooltip) {
+            currentTooltip = tooltip;
+            super.setTooltip(tooltip);
+        }
         private Component overflowMessage;
         SkinButton(OsqLayout.Entry box, int left, int top, Supplier<Component> label, Runnable action) {
             super(left+Math.round(box.x), top+Math.round(box.y), Math.round(box.w), Math.round(box.h),
@@ -297,8 +304,8 @@ final class OsqUi {
             if (visual == null) {
                 String sprite = kind.equals("edge_key") ? status.equals("active") ? "edge_key_active" : "edge_key" : kind+"_"+status;
                 var id = OsqSprites.resolve(palette, sprite);
-                id = ResourceLocation.fromNamespaceAndPath(OsqSprites.NS, id.getPath().replace("osq_dark/", "osq_light/"));
-                if (!spriteExists(id.toString())) id = ResourceLocation.parse(box.sprite);
+                id = Identifier.fromNamespaceAndPath(OsqSprites.NS, id.getPath().replace("osq_dark/", "osq_light/"));
+                if (!spriteExists(id.toString())) id = Identifier.parse(box.sprite);
                 int[] pad = OsqSprites.pad((palette.dark ? "osq_dark/" : "osq_light/")
                         + id.getPath().substring("osq_light/".length()));
                 visual = new ButtonVisual(id.toString(), pad);
@@ -318,7 +325,7 @@ final class OsqUi {
                     : box.sprite != null && box.sprite.endsWith("button_danger") ? "danger" : "normal";
             return active && "normal".equals(status) && isHoveredOrFocused() ? "hover" : status;
         }
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float pt) {
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float pt) {
             String kind=kind(), status=status();
             float center=controlCenter(kind,status,getHeight(),Set.of("prev","next").contains(box.id == null ? "" : box.id));
             var visual = visual(kind, status, OsqFonts.resourceGeneration());
@@ -328,19 +335,19 @@ final class OsqUi {
             renderContents(g,kind,status,center,visual);
         }
         /** Keep live content/typography separate from the GPU-backed frame. */
-        private void renderContents(GuiGraphics g, String kind, String status, float center, ButtonVisual visual) {
+        private void renderContents(GuiGraphicsExtractor g, String kind, String status, float center, ButtonVisual visual) {
             if (label != null) setMessage(label.get());
             boolean iconOnly=labelTemplate==null&&(nativeIcon!=null||itemIcon!=null||!icons.isEmpty());
             if(iconOnly)updateAutomaticTooltip(!getMessage().getString().isBlank());
             long generation=OsqFonts.resourceGeneration();
             if (itemIcon != null) {
                 int color = isHoveredOrFocused() || "active".equals(status) ? palette.acc : palette.ink4;
-                g.renderOutline(getX(),getY(),getWidth(),getHeight(),color);
+                g.outline(getX(),getY(),getWidth(),getHeight(),color);
             }
             if (itemIcon != null) {
                 ItemStack stack=itemIcon.get();
                 if (stack != null && !stack.isEmpty()) {
-                    g.renderItem(stack,getX()+(getWidth()-16)/2,Math.round(getY()+center-8));
+                    g.item(stack,getX()+(getWidth()-16)/2,Math.round(getY()+center-8));
                     return;
                 }
                 // Empty neighbors still show their localized direction; occupied
@@ -350,11 +357,11 @@ final class OsqUi {
                 var icon=!active&&nativeIcon==Icon.COG?Icon.COG_DISABLED:nativeIcon;
                 float size=Math.min(16,Math.min(getWidth(),getHeight())-6);
                 var ink=OsqIconInk.center(icon);
-                g.pose().pushPose();
-                g.pose().translate(getX()+getWidth()/2f-ink.x()*size,getY()+center-ink.y()*size,0);
-                g.pose().scale(size/icon.width,size/icon.height,1);
-                icon.getBlitter().dest(0,0).opacity(active||nativeIcon==Icon.COG?1:.5f).blit(g);
-                g.pose().popPose();
+                g.pose().pushMatrix();
+                g.pose().translate(getX()+getWidth()/2f-ink.x()*size,getY()+center-ink.y()*size);
+                g.pose().scale(size/icon.width,size/icon.height);
+                appeng.client.gui.style.Blitter.icon(icon).dest(0,0).opacity(active||nativeIcon==Icon.COG?1:.5f).blit(g);
+                g.pose().popMatrix();
                 return;
             }
             var renderedIcons=new ArrayList<ButtonIcon>(icons.size());
@@ -426,7 +433,7 @@ final class OsqUi {
             layout.renderSingleLine(g,Minecraft.getInstance().font,fallbackLabel,getMessage(),0,0);
         }
         private void updateAutomaticTooltip(boolean needed) {
-            if(getTooltip()!=null&&getTooltip()!=overflowTooltip)return;
+            if(currentTooltip!=null&&currentTooltip!=overflowTooltip)return;
             if(needed){
                 if(!getMessage().equals(overflowMessage)){
                     overflowMessage=getMessage();overflowTooltip=Tooltip.create(overflowMessage);
@@ -457,7 +464,7 @@ final class OsqUi {
         private final OsqLayout.Entry box;
         private final float inset;
         private final List<OsqLayout.Entry> icons;
-        private final ResourceLocation face = net.minecraft.network.chat.Style.DEFAULT_FONT;
+        private final Identifier face = net.minecraft.resources.Identifier.withDefaultNamespace("default");
         private final Component hint;
         private final OsqLayout.Entry background = new OsqLayout.Entry();
         private final OsqFieldMeasurements measurements = new OsqFieldMeasurements();
@@ -474,17 +481,17 @@ final class OsqUi {
             icons=layout.draw.stream().filter(e->e.sprite!=null&&e.sprite.contains("/icons/")&&layout.owns(box,e)).toList();
             setBordered(false);setMaxLength(64);setTextColor(palette.ink);
             setTextColorUneditable(palette.disT);setTextShadow(false);
-            setFormatter((text,position)->OsqFonts.styled(Component.literal(text),face).getVisualOrderText());
         }
         @Override public void setTextColor(int color) { super.setTextColor(color); this.color=color; }
         @Override public void setHighlightPos(int position) { super.setHighlightPos(position); highlight=position; }
-        @Override public void onClick(double mouseX, double mouseY) {
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            double mouseX = event.x();
             var font=Minecraft.getInstance().font; var splitter=font.getSplitter();
             int position=measurements.positionAt(getValue(),display,mouseX-getX(),font,splitter,
                     OsqFonts.metricsGeneration(font),fieldScaleKey(splitter),measure);
-            moveCursorTo(position,net.minecraft.client.gui.screens.Screen.hasShiftDown());
+            moveCursorTo(position,net.minecraft.client.Minecraft.getInstance().hasShiftDown());
         }
-        @Override public void renderWidget(GuiGraphics g,int mx,int my,float pt) {
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g,int mx,int my,float pt) {
             if (!visible) return;
             background.sprite=sprite(isFocused()?"field_focus":"field_normal");background.x=getX()-inset;background.y=getY()-3;
             background.w=box.w;background.h=box.h;background.pad=box.pad;OsqLayout.drawSprite(g,background,0,0);
@@ -499,7 +506,7 @@ final class OsqUi {
             }
             renderContents(g);
         }
-        private void renderContents(GuiGraphics g) {
+        private void renderContents(GuiGraphicsExtractor g) {
             var font=Minecraft.getInstance().font;String value=getValue();int cursor=getCursorPosition();
             var splitter=font.getSplitter();
             measurements.layout(value,cursor,display,getWidth(),font,splitter,
@@ -517,11 +524,11 @@ final class OsqUi {
             }else OsqFonts.draw(g,font,shownText,face,7.5f,getX(),baseline,active?color:palette.disT,0);
             int textTop=Math.round(center-4),textBottom=textTop+8;
             float cx=getX()+measurements.cursorWidth();
-            if(isFocused()&&net.minecraft.Util.getMillis()/300%2==0)g.fill(Math.round(cx),textTop,Math.round(cx)+1,textBottom,active?color:palette.disT);
+            if(isFocused()&&net.minecraft.util.Util.getMillis()/300%2==0)g.fill(Math.round(cx),textTop,Math.round(cx)+1,textBottom,active?color:palette.disT);
             int selected=Math.clamp(highlight,display,end);
             if(selected!=cursor&&!getHighlighted().isEmpty()) {
                 int hx=Math.round(getX()+measurements.widthTo(selected,measure));
-                g.fill(net.minecraft.client.renderer.RenderType.guiTextHighlight(),Math.min(hx,Math.round(cx)),textTop,Math.max(hx,Math.round(cx)),textBottom,0xFF6688FF);
+                g.fill(net.minecraft.client.renderer.RenderPipelines.GUI_TEXT_HIGHLIGHT,Math.min(hx,Math.round(cx)),textTop,Math.max(hx,Math.round(cx)),textBottom,0xFF6688FF);
             }
         }
     }

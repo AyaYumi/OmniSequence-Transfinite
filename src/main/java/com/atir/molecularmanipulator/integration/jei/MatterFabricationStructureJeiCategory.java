@@ -8,15 +8,15 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 public final class MatterFabricationStructureJeiCategory
         implements IRecipeCategory<MatterFabricationStructureJeiRecipe> {
-    public static final RecipeType<MatterFabricationStructureJeiRecipe> TYPE = new RecipeType<>(
+    public static final IRecipeType<MatterFabricationStructureJeiRecipe> TYPE = IRecipeType.create(
             MolecularManipulator.id("matter_fabrication_structure"),
             MatterFabricationStructureJeiRecipe.class);
     private final IDrawable icon;
@@ -27,7 +27,7 @@ public final class MatterFabricationStructureJeiCategory
     }
 
     @Override
-    public RecipeType<MatterFabricationStructureJeiRecipe> getRecipeType() {
+    public IRecipeType<MatterFabricationStructureJeiRecipe> getRecipeType() {
         return TYPE;
     }
 
@@ -66,7 +66,7 @@ public final class MatterFabricationStructureJeiCategory
     }
 
     @Override
-    public void draw(MatterFabricationStructureJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphics graphics,
+    public void draw(MatterFabricationStructureJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphicsExtractor graphics,
             double mouseX, double mouseY) {
         StructureJeiLayout.drawMaterials(graphics);
     }

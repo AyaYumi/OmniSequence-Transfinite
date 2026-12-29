@@ -1,5 +1,10 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
+import net.minecraft.world.level.redstone.Orientation;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
@@ -14,11 +19,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -39,14 +42,9 @@ public final class OmniComputationControllerBlock extends AbstractCraftingUnitBl
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!state.is(replacement.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            MultiblockChunkLoading.release(serverLevel, pos);
-            if (level.getBlockEntity(pos) instanceof OmniComputationCoreBlockEntity machine) {
-                machine.prepareRemovalRecovery();
-            }
-        }
-        super.onRemove(state, level, pos, replacement, moved);
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        MultiblockChunkLoading.release(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 
     @Override
@@ -67,8 +65,8 @@ public final class OmniComputationControllerBlock extends AbstractCraftingUnitBl
     }
 
     @Override
-    public BlockState updateShape(BlockState state, Direction facing, BlockState facingState,
-            LevelAccessor level, BlockPos currentPos, BlockPos facingPos) {
+    public BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos currentPos,
+            Direction facing, BlockPos facingPos, BlockState facingState, RandomSource random) {
         var blockEntity = getBlockEntity(level, currentPos);
         if (blockEntity != null) blockEntity.requestModelDataUpdate();
         // Deliberately skip super: AbstractCraftingUnitBlock#updateShape opens AE2's
@@ -83,7 +81,7 @@ public final class OmniComputationControllerBlock extends AbstractCraftingUnitBl
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hit) {
         if (InteractionUtil.canWrenchRotate(heldItem)) {
             if (!level.isClientSide()) {
@@ -94,7 +92,7 @@ public final class OmniComputationControllerBlock extends AbstractCraftingUnitBl
                     blockEntity.refreshStructureNow();
                 }
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         return super.useItemOn(heldItem, state, level, pos, player, hand, hit);
     }
@@ -109,11 +107,11 @@ public final class OmniComputationControllerBlock extends AbstractCraftingUnitBl
         if (!level.isClientSide()) {
             blockEntity.openMenu(player);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos,
+    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, Orientation fromPos,
             boolean isMoving) {
         if (!level.isClientSide()) {
             var blockEntity = getBlockEntity(level, pos);

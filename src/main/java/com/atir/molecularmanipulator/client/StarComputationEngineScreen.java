@@ -1,6 +1,8 @@
 package com.atir.molecularmanipulator.client;
 
-import appeng.api.client.AEKeyRendering;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import appeng.client.api.AEKeyRendering;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.GenericStack;
 import appeng.client.gui.style.ScreenStyle;
@@ -21,18 +23,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
-import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /** OSQ geometry and typography over synchronized AE2 state, with no simulated payments. */
@@ -46,13 +46,13 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     private static final int RESEARCH_ROWS = 5;
     private static final int BENEFIT_TOP = 135, BENEFIT_PITCH = 25;
     private static final int RING_CENTER_Y = 127;
-    private static final ResourceLocation CONTENTS_FONT = Style.DEFAULT_FONT;
+    private static final Identifier CONTENTS_FONT = net.minecraft.resources.Identifier.withDefaultNamespace("default");
     private OsqUi ui;
     // Local recipe-page navigation, mutually exclusive with the upgrade page.
     private boolean recipesPage;
     private boolean upgradePage;
     private int selectedNode;
-    private ResourceLocation selectedResearchId;
+    private Identifier selectedResearchId;
     private int researchScroll;
     private ResearchScrollbar researchScrollbar;
     private int selectedUpgradeLevel;
@@ -193,35 +193,39 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (wirelessPanelOpen()) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (wirelessPanelOpen()) return super.mouseDragged(event, dragX, dragY);
         // Container drag handling otherwise consumes native scrollbar drags as inventory input.
         if (recipesPage && researchScrollbar != null && button == 0 && isDragging()
                 && researchScrollbar.draggingScrollbar) {
-            return researchScrollbar.mouseDragged(logicalMouseX(mouseX), logicalMouseY(mouseY), button,
+            return researchScrollbar.mouseDragged(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()),
                     logicalMouseX(mouseX) - logicalMouseX(mouseX - dragX),
                     logicalMouseY(mouseY) - logicalMouseY(mouseY - dragY));
         }
         if (upgradePage && upgradeRequirements != null && button == 0 && isDragging()
                 && getFocused() == upgradeRequirements) {
-            return upgradeRequirements.mouseDragged(logicalMouseX(mouseX), logicalMouseY(mouseY), button,
+            return upgradeRequirements.mouseDragged(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()),
                     logicalMouseX(mouseX) - logicalMouseX(mouseX - dragX),
                     logicalMouseY(mouseY) - logicalMouseY(mouseY - dragY));
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         if (researchScrollbar != null && button == 0 && researchScrollbar.draggingScrollbar) {
             setDragging(false);
-            return researchScrollbar.mouseReleased(logicalMouseX(mouseX), logicalMouseY(mouseY), button);
+            return researchScrollbar.mouseReleased(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()));
         }
         if (upgradeRequirements != null && button == 0 && upgradeRequirements.draggingScrollbar) {
             setDragging(false);
-            return upgradeRequirements.mouseReleased(logicalMouseX(mouseX), logicalMouseY(mouseY), button);
+            return upgradeRequirements.mouseReleased(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()));
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     /** Local navigation only. Neither switching pages nor closing the screen changes calibration. */
@@ -270,8 +274,9 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
-        if (wirelessPanelOpen()) return super.keyPressed(key, scan, modifiers);
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (wirelessPanelOpen()) return super.keyPressed(event);
         if (recipesPage && (getFocused() == researchScrollbar || nodeButtons.contains(getFocused()))) {
             int index = selected().index();
             switch (key) {
@@ -281,19 +286,19 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                 case GLFW.GLFW_KEY_PAGE_DOWN -> index += RESEARCH_ROWS;
                 case GLFW.GLFW_KEY_HOME -> index = 0;
                 case GLFW.GLFW_KEY_END -> index = menu.nodes().size() - 1;
-                default -> { return super.keyPressed(key, scan, modifiers); }
+                default -> { return super.keyPressed(event); }
             }
             selectNode(Math.clamp(index, 0, menu.nodes().size() - 1));
             setFocused(nodeButtons.get(selectedNode - researchScroll));
             return true;
         }
-        return super.keyPressed(key, scan, modifiers);
+        return super.keyPressed(event);
     }
     private static Component tr(String key, Object... args) { return Component.translatable(PREFIX + key, args); }
     private static Component up(String key, Object... args) { return tr("upgrade." + key, args); }
     private static Component nodeName(Node node) { return researchTitle(node.id(), node.title(), false); }
     private static Component nodeLabel(Node node) { return researchTitle(node.id(), node.title(), true); }
-    private static Component researchTitle(ResourceLocation id, String title, boolean compact) {
+    private static Component researchTitle(Identifier id, String title, boolean compact) {
         // Keep the original short labels only for unchanged built-in titles, never for a data-pack override.
         return compact && id.getNamespace().equals("molecularmanipulator") && title.equals(PREFIX + "node." + id.getPath())
                 ? tr("node_short." + id.getPath()) : Component.translatable(title);
@@ -514,28 +519,25 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
 
     @Override
     @SuppressWarnings("deprecation")
-    public void drawBG(GuiGraphics g, int x, int y, int mx, int my, float pt) {
+    public void drawBG(GuiGraphicsExtractor g, int x, int y, int mx, int my, float pt) {
         if (ui == null) return;
         ui.background(g, font, x, y);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
         if (!recipesPage && !upgradePage) {
-            // Keep the overview rectangles in one batch instead of flushing after each fill.
-            g.drawManaged(() -> {
-                drawRings(g);
-                drawLevel(g);
-                if (!damaged() && !projecting()) drawBenefitIcons(g);
-            });
+            drawRings(g);
+            drawLevel(g);
+            if (!damaged() && !projecting()) drawBenefitIcons(g);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    private static void fill(GuiGraphics g, int x, int y, int w, int h, int color) {
+    private static void fill(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         g.fill(x, y, x + w, y + h, color);
     }
 
     @Override
-    public void drawFG(GuiGraphics g, int x, int y, int mx, int my) {
+    public void drawFG(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
         if (ui == null) return;
         ui.foreground(g, font);
         text(g, Component.translatable("block.molecularmanipulator.star_computation_engine_core"),
@@ -698,7 +700,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                 ? String.format(Locale.ROOT, "%.3g", value) : energy(value);
     }
 
-    private void drawUpgrade(GuiGraphics g) {
+    private void drawUpgrade(GuiGraphicsExtractor g) {
         int level = selectedUpgrade().level();
         label(g, up("route"), 17, 45, 104, "ink");
         small(g, Component.literal("L" + menu.benefitLevel + " → L" + level), 123, 45, 66, "accent", "right");
@@ -748,7 +750,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
 
     private int calibrationLevel() { return menu.upgradeTarget >= 4 ? menu.upgradeTarget : selectedUpgrade().level(); }
 
-    private void drawCalibration(GuiGraphics g) {
+    private void drawCalibration(GuiGraphicsExtractor g) {
         int task = calibrationLevel();
         var entry = upgradeCatalog().entry(task);
         boolean activeTask = menu.upgradeTarget == task;
@@ -830,7 +832,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         return List.of();
     }
 
-    private void drawOverview(GuiGraphics g) {
+    private void drawOverview(GuiGraphicsExtractor g) {
         label(g, tr("star_orrery"), 17, 45, 110, "ink2");
         if (menu.formed) small(g, tr("tier." + tier()), 119, 45, 75, "accent", "right");
         else small(g, tr("incomplete"), 17, 68, 172, "warning");
@@ -891,7 +893,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     /** Same nine-row skin for both engine types, without inferring physical ring progress. */
-    private void drawRingList(GuiGraphics g) {
+    private void drawRingList(GuiGraphicsExtractor g) {
         int lit = litRings();
         for (int ring = 0; ring < StarOrreryLayout.RINGS; ring++) {
             int center = RING_CENTER_Y + (StarOrreryLayout.RINGS / 2 - ring) * 12;
@@ -906,7 +908,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         }
     }
 
-    private void benefitRow(GuiGraphics g, int row, String title, Component value, Component detail) {
+    private void benefitRow(GuiGraphicsExtractor g, int row, String title, Component value, Component detail) {
         float center = BENEFIT_TOP + row * BENEFIT_PITCH + 6.5f;
         centeredText(g, tr(title), 232, center, 84, 7.5f, "ink2", "left");
         centeredText(g, value, 313, center, 70, 9, "accent", "right");
@@ -930,7 +932,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         return value == Math.floor(value) ? Long.toString((long) value) : String.format(Locale.ROOT, "%.2f", value);
     }
 
-    private void drawLevel(GuiGraphics g) {
+    private void drawLevel(GuiGraphicsExtractor g) {
         fill(g, 352, 43, 31, 25, color("accent_fill"));
         int level = menu.benefitLevel;
         for (int i = 0; i < 9; i++) fill(g, 213 + i * 19, 88, 17, 3,
@@ -942,7 +944,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         fill(g, 213, 107, (int) Math.round(170 * progress), 2, color("level"));
     }
 
-    private void drawRecipes(GuiGraphics g) {
+    private void drawRecipes(GuiGraphicsExtractor g) {
         label(g, tr("recipes"), 17, 45, 90, "ink");
         small(g, tr("permanent_unlock"), 137, 45, 52, "muted", "right");
         centeredText(g, tr("effective_entropy"), 24, 182, 156, 7.5f, "stat_muted", "left");
@@ -1064,15 +1066,15 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float pt) {
-        super.render(g, mx, my, pt);
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        super.extractRenderState(g, mx, my, pt);
         if (wirelessPanelOpen() || ui == null) return;
         double x = logicalMouseX(mx) - leftPos, y = logicalMouseY(my) - topPos;
         if (upgradePage) {
             List<Component> tooltip = upgradeTooltip(x, y);
             if (!tooltip.isEmpty()) {
                 var wrapped = tooltip.stream().flatMap(line -> font.split(line, Math.max(40, Math.min(320, width - 24))).stream()).toList();
-                g.renderTooltip(font, wrapped, mx, my);
+                g.setTooltipForNextFrame(font, wrapped, mx, my);
             }
             return;
         }
@@ -1081,7 +1083,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             // Full IDs, per-prerequisite ownership and configuration errors need not fit the fixed card's one-line summary.
             var wrapped = researchTooltip(selected()).stream()
                     .flatMap(line -> font.split(line, Math.max(40, Math.min(320, width - 24))).stream()).toList();
-            g.renderTooltip(font, wrapped, mx, my);
+            g.setTooltipForNextFrame(font, wrapped, mx, my);
             return;
         }
         if (x < 212 || x >= 384 || y < 154 || y >= 200) return;
@@ -1090,7 +1092,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         boolean icon = y >= RECIPE_Y - 1 && y < RECIPE_Y + 17
                 && column < Math.min(RECIPE_COLUMNS, recipePreviews.size())
                 && x < RECIPE_X - 1 + column * RECIPE_STEP + 18;
-        g.renderComponentTooltip(font, icon ? recipeTooltip(recipePreviews.get(column)) : contentsTooltip(), mx, my);
+        g.setComponentTooltipForNextFrame(font, icon ? recipeTooltip(recipePreviews.get(column)) : contentsTooltip(), mx, my);
     }
 
     /** Keep the output summary legible; hovering the card exposes every full name. */
@@ -1118,7 +1120,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             {".........", "+...#....", "++..##...", "+++.###..", "++++####.", "+++.###..", "++..##...", "+...#....", "........."},
     };
 
-    private void drawBenefitIcons(GuiGraphics g) {
+    private void drawBenefitIcons(GuiGraphicsExtractor g) {
         int main = color("accent");
         int detail = color("holo_line");
         int backing = color("soft");
@@ -1130,20 +1132,20 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             for(int iy=0;iy<icon.length;iy++)for(int ix=0;ix<icon[iy].length();ix++)if(icon[iy].charAt(ix)!='.'){
                 left=Math.min(left,ix);top=Math.min(top,iy);right=Math.max(right,ix+1);bottom=Math.max(bottom,iy+1);
             }
-            g.pose().pushPose();
-            g.pose().translate(219.5f-(left+right)/2f,y+6.5f-(top+bottom)/2f,0);
+            g.pose().pushMatrix();
+            g.pose().translate(219.5f-(left+right)/2f,y+6.5f-(top+bottom)/2f);
             for (int dy = 0; dy < icon.length; dy++) {
                 for (int dx = 0; dx < icon[dy].length(); dx++) {
                     char c = icon[dy].charAt(dx);
                     if (c != '.') fill(g, dx, dy, 1, 1, c == '#' ? main : detail);
                 }
             }
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
     /** Supplied nine-ring artwork: completed rings, a pale current track, then locked dots. */
-    private void drawRings(GuiGraphics g) {
+    private void drawRings(GuiGraphicsExtractor g) {
         int lit = litRings();
         int filled = currentRingFill();
         int completedColor = color("ring_full");
@@ -1174,22 +1176,22 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         fill(g, 66, RING_CENTER_Y - 1, 3, 3, color("accent_fill"));
     }
 
-    private static void ringDot(GuiGraphics g, int index, int count, int radius, int tint) {
+    private static void ringDot(GuiGraphicsExtractor g, int index, int count, int radius, int tint) {
         double angle = -Math.PI / 2 + 2 * Math.PI * index / count;
         fill(g, 67 + (int) Math.round(radius * Math.cos(angle)),
                 RING_CENTER_Y + (int) Math.round(radius * Math.sin(angle)), 1, 1, tint);
     }
 
-    private void label(GuiGraphics g, Component value, float x, float baseline, float width, String tint) {
+    private void label(GuiGraphicsExtractor g, Component value, float x, float baseline, float width, String tint) {
         text(g, value, x, baseline, width, 7.5f, tint, "left");
     }
-    private void small(GuiGraphics g, Component value, float x, float baseline, float width, String tint) {
+    private void small(GuiGraphicsExtractor g, Component value, float x, float baseline, float width, String tint) {
         small(g, value, x, baseline, width, tint, "left");
     }
-    private void small(GuiGraphics g, Component value, float x, float baseline, float width, String tint, String align) {
+    private void small(GuiGraphicsExtractor g, Component value, float x, float baseline, float width, String tint, String align) {
         text(g, value, x, baseline, width, 7.5f, tint, align);
     }
-    private void text(GuiGraphics g, Component value, float x, float baseline, float width,
+    private void text(GuiGraphicsExtractor g, Component value, float x, float baseline, float width,
             float size, String tint, String align) {
         var entry = new OsqLayout.Entry();
         entry.x = x; entry.baseline = baseline; entry.w = width; entry.size = size;
@@ -1199,7 +1201,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
         ui.layout.renderSingleLine(g, font, entry, value, 0, 0);
     }
 
-    private void centeredText(GuiGraphics g, Component value, float x, float centerY, float width,
+    private void centeredText(GuiGraphicsExtractor g, Component value, float x, float centerY, float width,
             float size, String tint, String align) {
         var entry = new OsqLayout.Entry();
         entry.x=x;entry.centerY=centerY;entry.w=width;entry.size=size;
@@ -1303,15 +1305,11 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                     : (int) Math.round((getHeight() - thumbHeight()) * viewport.scroll / viewport.maxScroll(getHeight()));
         }
 
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float pt) {
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
             syncRows();
-            g.pose().pushPose();
-            g.pose().translate(getX(), getY(), 0);
-            var matrix = g.pose().last().pose();
-            var from = matrix.transformPosition(new Vector3f(0, 0, 0));
-            var to = matrix.transformPosition(new Vector3f(getWidth(), getHeight(), 0));
-            g.flush();
-            g.enableScissor((int) Math.floor(from.x), (int) Math.floor(from.y), (int) Math.ceil(to.x), (int) Math.ceil(to.y));
+            g.pose().pushMatrix();
+            g.pose().translate(getX(), getY());
+            g.enableScissor(0, 0, getWidth(), getHeight());
             int hovered = isMouseOver(mx, my) && mx < getX() + getWidth() - 9
                     ? viewport.rowAt(my - getY() + viewport.scroll) : -1;
             for (int index = 0; index < viewport.rows.size(); index++) {
@@ -1326,7 +1324,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                     fill(g, markerX - 2, markerY + 3, 3, 1, color("hair"));
                 }
                 int ink = color(row.row().met() ? "accent" : "ink2");
-                g.renderOutline(markerX, markerY, 6, 6, ink);
+                g.outline(markerX, markerY, 6, 6, ink);
                 if (row.row().met()) {
                     fill(g, markerX + 1, markerY + 3, 2, 1, ink);
                     fill(g, markerX + 2, markerY + 4, 1, 1, ink);
@@ -1342,10 +1340,9 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                 fill(g, getWidth() - 4, thumbY(), 3, thumbHeight(), color("accent"));
             }
             if (isFocused() && minecraft.getLastInputType().isKeyboard())
-                g.renderOutline(0, 0, getWidth(), getHeight(), color("accent"));
-            g.flush();
+                g.outline(0, 0, getWidth(), getHeight(), color("accent"));
             g.disableScissor();
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
 
         List<Component> tooltipAt(double mouseX, double mouseY) {
@@ -1362,7 +1359,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             return true;
         }
 
-        @Override public void onClick(double x, double y) {
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            double x = event.x(), y = event.y();
             draggingScrollbar = viewport.maxScroll(getHeight()) > 0 && x >= getX() + getWidth() - 9;
             if (draggingScrollbar) {
                 double local = y - getY();
@@ -1371,7 +1369,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             }
         }
 
-        @Override protected void onDrag(double x, double y, double dx, double dy) {
+        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+            double y = event.y();
             if (draggingScrollbar) scrollFromMouse(y);
         }
 
@@ -1379,11 +1378,12 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             scrollTo((y - getY() - grabOffset) * viewport.maxScroll(getHeight()) / Math.max(1, getHeight() - thumbHeight()));
         }
 
-        @Override public void onRelease(double x, double y) {
+        @Override public void onRelease(MouseButtonEvent event) {
             draggingScrollbar = false;
         }
 
-        @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        @Override public boolean keyPressed(KeyEvent event) {
+            int key = event.key();
             if (!visible || !isFocused()) return false;
             switch (key) {
                 case GLFW.GLFW_KEY_UP -> scrollTo(viewport.scroll - RequirementViewport.LINE_HEIGHT);
@@ -1423,12 +1423,13 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             return maximum() == 0 ? 0 : (getHeight() - thumbHeight()) * researchScroll / maximum();
         }
 
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float pt) {
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
             fill(g, getX() + 1, getY(), 3, getHeight(), color("hair"));
             fill(g, getX() + 1, getY() + thumbY(), 3, thumbHeight(), color("accent"));
         }
 
-        @Override public void onClick(double x, double y) {
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            double y = event.y();
             draggingScrollbar = true;
             double local = y - getY();
             grabOffset = local >= thumbY() && local < thumbY() + thumbHeight()
@@ -1436,7 +1437,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             scrollFromMouse(y);
         }
 
-        @Override protected void onDrag(double x, double y, double dx, double dy) {
+        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+            double y = event.y();
             if (draggingScrollbar) scrollFromMouse(y);
         }
 
@@ -1445,7 +1447,8 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                     / Math.max(1, getHeight() - thumbHeight())));
         }
 
-        @Override public void onRelease(double x, double y) { draggingScrollbar = false; }
+        @Override public void onRelease(MouseButtonEvent event) {
+             draggingScrollbar = false; }
 
         @Override protected void updateWidgetNarration(NarrationElementOutput output) {
             output.add(NarratedElementType.TITLE, tr("research_range", researchScroll + 1,
@@ -1468,7 +1471,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             this.label = label;
         }
         @Override
-        protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
             String status = status();
             background.sprite = ui.sprite("button_" + status);
             background.x = getX(); background.y = getY(); background.w = getWidth(); background.h = getHeight();
@@ -1480,10 +1483,10 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
             if (id.equals("reclaim")) return menu.reclaimArmed ? "confirm" : "danger";
             return isHoveredOrFocused() ? "hover" : "normal";
         }
-        private void renderContents(GuiGraphics g, String status) {
+        private void renderContents(GuiGraphicsExtractor g, String status) {
             setMessage(label.get());
-            g.pose().pushPose();
-            g.pose().translate(getX(), getY(), 0);
+            g.pose().pushMatrix();
+            g.pose().translate(getX(), getY());
             var entry = new OsqLayout.Entry();
             entry.x = 4; entry.w = getWidth() - (id.equals("overclock") ? 34 : 8);
             entry.centerY = OsqUi.controlCenter("button", status, getHeight(), false); entry.size = 7.5f;
@@ -1501,7 +1504,7 @@ public final class StarComputationEngineScreen extends ResponsiveContainerScreen
                 fill(g, toggleX, toggleY, 17, 9, color(menu.overclocked ? "level" : "hair"));
                 fill(g, toggleX+(menu.overclocked?11:2), toggleY + 1, 6, 7, color("card"));
             }
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 }

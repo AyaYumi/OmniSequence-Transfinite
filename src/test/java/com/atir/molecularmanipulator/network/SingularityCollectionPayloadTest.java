@@ -20,11 +20,7 @@ import org.junit.jupiter.api.Test;
 /** Exercises the real wire codec without a game server, mod registrations, or dynamic registries. */
 class SingularityCollectionPayloadTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test

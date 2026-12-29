@@ -17,9 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Optional CLIENT registration. Every ordinary/foreign MeshData call passes through unchanged.
- * Iris 1.8.14's SegmentedBufferBuilder.getSegments builds each domain, calls sortQuads with
- * RenderSystem.getVertexSorting(), discards the SortState and later draws this same mesh.
- * Hooking that existing seal, rather than requesting extra buffers, preserves all Iris domains.
+ * The buffer source only requests indices and discards the SortState. All other callers
+ * still receive a reusable SortState for their mesh.
  */
 @Mixin(MeshData.class)
 public abstract class GpuEffectMeshDataMixin implements GpuEffectSorting.Segment {

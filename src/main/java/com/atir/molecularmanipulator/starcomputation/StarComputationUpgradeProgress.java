@@ -103,7 +103,7 @@ public final class StarComputationUpgradeProgress {
 
     public void load(CompoundTag root) {
         rate = 0;
-        if (!root.contains(TAG, Tag.TAG_COMPOUND)) {
+        if (!root.getCompound(TAG).isPresent()) {
             certified = 3;
             builtRingsHighWater = 0;
             target = 0;
@@ -112,14 +112,14 @@ public final class StarComputationUpgradeProgress {
             migrationPending = true;
             return;
         }
-        var tag = root.getCompound(TAG);
-        certified = Math.clamp(tag.getInt("certified_level"), 3, 9);
-        builtRingsHighWater = Math.clamp(tag.getInt("built_rings_high_water"), certified > 3 ? certified : 0, 9);
-        int savedTarget = tag.getInt("target_level");
+        var tag = root.getCompoundOrEmpty(TAG);
+        certified = Math.clamp(tag.getIntOr("certified_level", 0), 3, 9);
+        builtRingsHighWater = Math.clamp(tag.getIntOr("built_rings_high_water", 0), certified > 3 ? certified : 0, 9);
+        int savedTarget = tag.getIntOr("target_level", 0);
         target = savedTarget >= 4 && savedTarget <= 9 && savedTarget == certified + 1 ? savedTarget : 0;
-        double savedPaid = tag.getDouble("paid_ae");
+        double savedPaid = tag.getDoubleOr("paid_ae", 0D);
         paid = target != 0 && Double.isFinite(savedPaid) ? Math.max(0, savedPaid) : 0;
-        migrationPending = tag.getBoolean("migration_pending");
-        running = target != 0 && !migrationPending && tag.getBoolean("running");
+        migrationPending = tag.getBooleanOr("migration_pending", false);
+        running = target != 0 && !migrationPending && tag.getBooleanOr("running", false);
     }
 }

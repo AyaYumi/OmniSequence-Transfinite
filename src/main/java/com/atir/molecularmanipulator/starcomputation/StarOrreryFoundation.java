@@ -105,13 +105,13 @@ public final class StarOrreryFoundation {
 
     public static Set<ChunkPos> chunksFor(BlockPos core) {
         var chunks = new HashSet<ChunkPos>();
-        for (var member : MEMBERS) chunks.add(new ChunkPos(core.offset(member.offset())));
+        for (var member : MEMBERS) chunks.add(ChunkPos.containing(core.offset(member.offset())));
         return Set.copyOf(chunks);
     }
 
     public static Set<ChunkPos> restorationChunksFor(BlockPos core) {
         var chunks = new HashSet<ChunkPos>();
-        for (var offset : RESTORATION_OFFSETS) chunks.add(new ChunkPos(core.offset(offset)));
+        for (var offset : RESTORATION_OFFSETS) chunks.add(ChunkPos.containing(core.offset(offset)));
         return Set.copyOf(chunks);
     }
 }

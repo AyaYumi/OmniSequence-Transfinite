@@ -2,9 +2,7 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_marrow_crystal"
-      },
+      "ingredient": "molecularmanipulator:star_marrow_crystal",
       "count": 64
     }
   ],

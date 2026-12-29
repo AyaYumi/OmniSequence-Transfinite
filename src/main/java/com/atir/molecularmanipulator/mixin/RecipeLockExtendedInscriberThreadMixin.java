@@ -5,7 +5,9 @@ import appeng.recipes.handlers.InscriberRecipe;
 import com.atir.molecularmanipulator.crafting.PatternRecipeReloads;
 import com.atir.molecularmanipulator.recipelock.RecipeExecutionContext;
 import com.atir.molecularmanipulator.recipelock.RecipeLocks;
-import com.glodblock.github.extendedae.common.tileentities.TileExInscriber;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Dynamic;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import org.spongepowered.asm.mixin.Final;
@@ -14,16 +16,17 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 /** EAE uses four independent InscriberThreads; it does not extend InscriberBlockEntity. */
+@Pseudo
 @Mixin(targets = "com.glodblock.github.extendedae.common.me.InscriberThread", remap = false)
 public abstract class RecipeLockExtendedInscriberThreadMixin {
-    @Shadow @Final private TileExInscriber host;
+    @Dynamic @Shadow @Final private BlockEntity host;
     @Shadow private InscriberRecipe cachedTask;
     @Unique private long recipeLock$recipeGeneration = Long.MIN_VALUE;
 
     @WrapMethod(method = "getTask")
     private InscriberRecipe recipeLock$checkQueryAndCache(Operation<InscriberRecipe> original) {
         var level = this.host.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return original.call();
         }
         try (var scope = RecipeExecutionContext.open(this.host)) {
@@ -43,7 +46,7 @@ public abstract class RecipeLockExtendedInscriberThreadMixin {
     @WrapMethod(method = "tick")
     private TickRateModulation recipeLock$executeInHostContext(Operation<TickRateModulation> original) {
         var level = this.host.getLevel();
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return TickRateModulation.SLEEP;
         }
         try (var scope = RecipeExecutionContext.open(this.host)) {

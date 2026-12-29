@@ -15,12 +15,12 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
 import cn.dancingsnow.neoecoae.integration.ae2.AE2PatternIntrospection;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.batch.ECOBatchExecutor;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOCraftingFastPathCache;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOExtractedPatternExecution;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.classify.ECOFastPathKey;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.verify.ECOFastPathStacks;
-import cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state.ECOStatefulBatchCalculator;
+import cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchExecutor;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOCraftingFastPathCache;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOExtractedPatternExecution;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathKey;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOFastPathStacks;
+import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOStatefulBatchCalculator;
 import com.atir.molecularmanipulator.crafting.MolecularBatchDispatchContext;
 import com.atir.molecularmanipulator.crafting.MolecularRemainderContext;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
@@ -38,7 +38,7 @@ class EcoMolecularFastPathAdapterTest {
     static { EcoMolecularTestPattern.bootstrap(); }
     @Test
     void publicPreparationUsesActualEcoEligibilityAndSingleUseLease() throws Exception {
-        var registration = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+        var registration = net.minecraft.resources.Identifier.fromNamespaceAndPath(
                 "molecularmanipulator", "unit_molecular_assembler");
         ECOExecutionOptimizationRegistry.register(registration, 1000,
                 new ECOExecutionOptimizationAdapter() {
@@ -155,7 +155,7 @@ class EcoMolecularFastPathAdapterTest {
         assertEquals(5, finalTool.toStack().getDamageValue());
         assertEquals(1, counter(first.remainders()).get(finalTool));
         assertEquals(identity, finalTool.toStack().get(net.minecraft.core.component.DataComponents.CUSTOM_DATA)
-                .copyTag().getUUID("tool_identity"));
+                .copyTag().read("tool_identity", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         assertTrue(model.reusablePlan(7).matchesProvidedInputs(model.inputs(7)));
         var exhausted = calculator.prepareBatch(inventory(tool, 2, 100), 100);
         assertEquals(8, exhausted.craftCount());
@@ -171,7 +171,7 @@ class EcoMolecularFastPathAdapterTest {
         var pattern = new EcoMolecularTestPattern(selected, key -> worn(key, 5));
         var context = context(pattern);
         var model = model(pattern);
-        assertInstanceOf(cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state.ECODurabilityBatchModel.class,
+        assertInstanceOf(cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECODurabilityBatchModel.class,
                 model.calculatorModel());
         var inventory = inventory(selected, 1, 8);
         inventory.list.add(worn, 3);

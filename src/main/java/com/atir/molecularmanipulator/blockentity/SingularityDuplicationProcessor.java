@@ -96,13 +96,13 @@ public final class SingularityDuplicationProcessor {
     public CompoundTag save(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
         tag.putInt("refund", pendingRefund);
-        tag.put("output", pendingOutput.saveOptional(registries));
+        tag.put("output", MachineData.saveStack(registries, pendingOutput));
         return tag;
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
-        pendingRefund = Math.clamp(tag.getInt("refund"), 0, MATTER_PER_ITEM - 1);
-        pendingOutput = ItemStack.parseOptional(registries, tag.getCompound("output"));
+        pendingRefund = Math.clamp(tag.getIntOr("refund", 0), 0, MATTER_PER_ITEM - 1);
+        pendingOutput = MachineData.loadStack(registries, tag.getCompoundOrEmpty("output"));
     }
 
     public void clear() {

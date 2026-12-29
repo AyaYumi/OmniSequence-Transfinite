@@ -4,7 +4,7 @@ import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
-import cn.dancingsnow.neoecoae.grid.crafting.display.terminal.TerminalInventorySnapshot;
+import cn.dancingsnow.neoecoae.crafting.display.terminal.TerminalInventorySnapshot;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 

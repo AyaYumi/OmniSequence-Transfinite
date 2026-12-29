@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.InteractionResult;
 import appeng.block.AEBaseEntityBlock;
 import appeng.util.InteractionUtil;
 import com.atir.molecularmanipulator.blockentity.SingularityBlockEntity;
@@ -30,14 +31,14 @@ public final class SingularityControllerBlock extends AEBaseEntityBlock<Singular
         return state.setValue(HorizontalDirectionalBlock.FACING, rotation.rotate(state.getValue(HorizontalDirectionalBlock.FACING)));
     }
     @Override public BlockState mirror(BlockState state, Mirror mirror) { return rotate(state, mirror.getRotation(state.getValue(HorizontalDirectionalBlock.FACING))); }
-    @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                                        Player player, InteractionHand hand, BlockHitResult hit) {
         if (InteractionUtil.canWrenchRotate(stack)) {
             var machine = getBlockEntity(level, pos);
             if (!level.isClientSide() && player.mayBuild() && level.mayInteract(player, pos) && machine != null
                     && machine.operation() == SingularityBlockEntity.Operation.IDLE && (machine.isSingleBlock() || !machine.formed()) && !machine.motion().hasBodies())
                 level.setBlockAndUpdate(pos, rotate(state, Rotation.CLOCKWISE_90));
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         return super.useItemOn(stack, state, level, pos, player, hand, hit);
     }
@@ -45,11 +46,12 @@ public final class SingularityControllerBlock extends AEBaseEntityBlock<Singular
         var machine = getBlockEntity(level, pos);
         if (machine == null) return InteractionResult.PASS;
         if (!level.isClientSide()) machine.openMenu(player);
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
-    @Override public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!state.is(replacement.getBlock()) && level instanceof ServerLevel server) MultiblockChunkLoading.release(server, pos);
-        super.onRemove(state, level, pos, replacement, moved);
+    @Override
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        MultiblockChunkLoading.release(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
     @Override public java.util.List<ItemStack> getDrops(BlockState state, net.minecraft.world.level.storage.loot.LootParams.Builder builder) {
         var drops = new java.util.ArrayList<>(super.getDrops(state, builder));

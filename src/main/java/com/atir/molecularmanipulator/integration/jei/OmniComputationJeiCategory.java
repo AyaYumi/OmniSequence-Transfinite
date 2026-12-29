@@ -8,14 +8,14 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 public final class OmniComputationJeiCategory implements IRecipeCategory<OmniComputationJeiRecipe> {
-    public static final RecipeType<OmniComputationJeiRecipe> TYPE = new RecipeType<>(
+    public static final IRecipeType<OmniComputationJeiRecipe> TYPE = IRecipeType.create(
             MolecularManipulator.id("omni_computation"), OmniComputationJeiRecipe.class);
     private final IDrawable icon;
 
@@ -25,7 +25,7 @@ public final class OmniComputationJeiCategory implements IRecipeCategory<OmniCom
     }
 
     @Override
-    public RecipeType<OmniComputationJeiRecipe> getRecipeType() {
+    public IRecipeType<OmniComputationJeiRecipe> getRecipeType() {
         return TYPE;
     }
 
@@ -63,7 +63,7 @@ public final class OmniComputationJeiCategory implements IRecipeCategory<OmniCom
     }
 
     @Override
-    public void draw(OmniComputationJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphics graphics,
+    public void draw(OmniComputationJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphicsExtractor graphics,
             double mouseX, double mouseY) {
         StructureJeiLayout.drawMaterials(graphics);
     }

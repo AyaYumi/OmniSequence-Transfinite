@@ -9,13 +9,13 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 LIBS = ROOT / "libs"
 ARTIFACTS = (
-    ("neoecoae-21.3.1.jar", "NEOECO_API_JAR_URL",
-     "https://github.com/DancingSnow0517/NeoECOAEExtension/releases/download/21.3.1/neoecoae-21.3.1.jar",
-     "0d27a95d1ee584a15b8c14b3916af144fa1f703a9f90843cc6b30f8e8b170bdf",
-     "cn/dancingsnow/neoecoae/grid/crafting/pattern/ECOProcessingComponentMatching$Scope.class"),
-    ("thunderbolt-batch-api.jar", "THUNDERBOLT_API_JAR_URL",
-     "https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download/2.0.3-beta/thunderbolt-2.0.3-beta.jar",
-     "23c01714582514b37329d674539e0805095aefd9fc56a9bfa84de2f45c331890",
+    ("neoecoae-26.3.3.jar", "NEOECO_API_JAR_URL",
+     "https://cdn.modrinth.com/data/udZtKfzP/versions/AG9FG3c0/neoecoae-26.3.3.jar",
+     "1bb337bc58c6645fa4cf64eb01d40e562352e50e2b308403bcc0473ab930d652",
+     "cn/dancingsnow/neoecoae/crafting/ECOProcessingComponentMatching$Scope.class"),
+    ("thunderbolt-2.1.0-alpha+26.1.2.jar", "THUNDERBOLT_API_JAR_URL",
+     "https://github.com/AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn/releases/download/2.1.0-alpha%2B26.1.2/thunderbolt-2.1.0-alpha%2B26.1.2.jar",
+     "790905acce9c08affbc316ae6e17dd6781c3bec612ab364d8535647ce2dfebac",
      "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider.class"),
 )
 
@@ -27,8 +27,8 @@ def validate(path, required_class):
         if required_class.startswith("cn/dancingsnow/neoecoae/"):
             metadata = jar.read("META-INF/neoforge.mods.toml").decode("utf-8")
             if not re.search(r'(?m)^\s*modId\s*=\s*"neoecoae"\s*(?:#.*)?$', metadata) or not re.search(
-                    r'(?m)^\s*version\s*=\s*"21\.3\.1"\s*(?:#.*)?$', metadata):
-                raise RuntimeError(f"{path.name} must be the real Neo ECO AE Extension 21.3.1 JAR")
+                    r'(?m)^\s*version\s*=\s*"26\.3\.3"\s*(?:#.*)?$', metadata):
+                raise RuntimeError(f"{path.name} must be the real Neo ECO AE Extension 26.3.3 JAR")
 
 
 def main():

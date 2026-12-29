@@ -21,7 +21,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,19 +33,16 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Actual powered AE2 managed nodes, actual provider targeting and actual vanilla Crafter execution. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class RecipeLockNetworkGameTests {
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "recipe_lock_network_shared")
+
     public static void liveEngineUnionLicensesCraftingButNeverMergesPermanentTeamProgress(GameTestHelper helper) {
         onPoweredGrid(helper, fixture -> {
             var recipe = ordinary(fixture, "shared_network", Items.COMMAND_BLOCK, Items.QUARTZ);
             withTemporaryRecipes(fixture, List.of(recipe, node(NODE_A), node(NODE_B),
-                    lock(fixture, "shared_network_lock", recipe.id(), NODE_A, NODE_B)), data -> {
+                    lock(fixture, "shared_network_lock", recipe.id().identifier(), NODE_A, NODE_B)), data -> {
                 helper.assertTrue(!RecipeLocks.allowed(fixture.machine, recipe), "An active network without paid research grants nothing");
                 seedTeams(fixture, data);
                 var before = data.save(new CompoundTag(), fixture.level.registryAccess());
@@ -57,11 +53,11 @@ public final class RecipeLockNetworkGameTests {
                         "Both concrete production engines are registered as owners of real nodes on this AE2 grid");
                 helper.assertTrue(StarComputationNetwork.researchIds(grid).equals(Set.of(NODE_A, NODE_B)),
                         "Research authorization is the live union of both owning teams' online engines, not only the best engine");
-                helper.assertTrue(!RecipeLocks.allowed(fixture.level, recipe.id(), fixture.teamA, null)
-                                && !RecipeLocks.allowed(fixture.level, recipe.id(), fixture.teamB, null),
+                helper.assertTrue(!RecipeLocks.allowed(fixture.level, recipe.id().identifier(), fixture.teamA, null)
+                                && !RecipeLocks.allowed(fixture.level, recipe.id().identifier(), fixture.teamB, null),
                         "Neither team's distinct permanent progress alone satisfies the two-node rule");
-                helper.assertTrue(RecipeLocks.allowed(fixture.level, recipe.id(), fixture.teamA, grid)
-                                && RecipeLocks.allowed(fixture.level, recipe.id(), fixture.teamB, grid),
+                helper.assertTrue(RecipeLocks.allowed(fixture.level, recipe.id().identifier(), fixture.teamA, grid)
+                                && RecipeLocks.allowed(fixture.level, recipe.id().identifier(), fixture.teamB, grid),
                         "Either team can temporarily borrow the missing authorization from this same live grid");
                 helper.assertTrue(RecipeLocks.allowed(fixture.machine, recipe),
                         "A real adjacent, active, correctly facing Pattern Provider licenses the bound vanilla machine");
@@ -105,12 +101,11 @@ public final class RecipeLockNetworkGameTests {
         });
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "recipe_lock_network_disconnect")
     public static void losingTheLastFacingProviderRevokesTheNextCachedAdmissionWithoutPersistingBorrowedResearch(GameTestHelper helper) {
         onPoweredGrid(helper, fixture -> {
             var recipe = ordinary(fixture, "disconnected_network", Items.CHAIN_COMMAND_BLOCK, Items.PRISMARINE_SHARD);
             withTemporaryRecipes(fixture, List.of(recipe, node(NODE_A), node(NODE_B),
-                    lock(fixture, "disconnected_network_lock", recipe.id(), NODE_A, NODE_B)), data -> {
+                    lock(fixture, "disconnected_network_lock", recipe.id().identifier(), NODE_A, NODE_B)), data -> {
                 seedTeams(fixture, data);
                 fixture.machine.setItem(0, new ItemStack(Items.CHAIN_COMMAND_BLOCK, 4));
                 var before = data.save(new CompoundTag(), fixture.level.registryAccess());
@@ -139,7 +134,7 @@ public final class RecipeLockNetworkGameTests {
                 craft(fixture, fixture.machine);
                 helper.assertTrue(fixture.machine.getItem(0).getCount() == 3 && count(fixture.output, Items.PRISMARINE_SHARD) == 1,
                         "The next native redstone-craft tick neither consumes input nor emits output off-network");
-                helper.assertTrue(!RecipeLocks.allowed(fixture.level, recipe.id(), fixture.teamB, null),
+                helper.assertTrue(!RecipeLocks.allowed(fixture.level, recipe.id().identifier(), fixture.teamB, null),
                         "No historical network association is consulted when the bound team is evaluated without a live grid");
                 assertProgressUntouched(helper, fixture, data, before);
             });

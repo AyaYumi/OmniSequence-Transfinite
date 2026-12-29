@@ -7,39 +7,27 @@
   ],
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:molecular_center_coil"
-      },
+      "ingredient": "molecularmanipulator:molecular_center_coil",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:computation_crystal_pylon"
-      },
+      "ingredient": "molecularmanipulator:computation_crystal_pylon",
       "count": 64
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:infinite_crafting_storage"
-      },
+      "ingredient": "molecularmanipulator:infinite_crafting_storage",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:infinite_parallel_matrix"
-      },
+      "ingredient": "molecularmanipulator:infinite_parallel_matrix",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "molecularmanipulator:universal_pattern_matrix"
-      },
+      "ingredient": "molecularmanipulator:universal_pattern_matrix",
       "count": 32
     },
     {
-      "ingredient": {
-        "item": "ae2:singularity"
-      },
+      "ingredient": "ae2:singularity",
       "count": 1024
     }
   ],
@@ -74,39 +62,27 @@
       "speed_multiplier": 2,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 64
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 2048
         }
       ]
@@ -116,39 +92,27 @@
       "speed_multiplier": 4,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 128
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 4096
         }
       ]
@@ -158,39 +122,27 @@
       "speed_multiplier": 8,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 256
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 8192
         }
       ]
@@ -200,39 +152,27 @@
       "speed_multiplier": 16,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 512
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 16384
         }
       ]
@@ -242,39 +182,27 @@
       "speed_multiplier": 32,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 1024
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 32768
         }
       ]
@@ -284,39 +212,27 @@
       "speed_multiplier": 64,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 2048
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 65536
         }
       ]
@@ -326,39 +242,27 @@
       "speed_multiplier": 128,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 4096
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 131072
         }
       ]
@@ -368,39 +272,27 @@
       "processing_ticks": 1,
       "ingredients": [
         {
-          "ingredient": {
-            "item": "molecularmanipulator:molecular_center_coil"
-          },
+          "ingredient": "molecularmanipulator:molecular_center_coil",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:computation_crystal_pylon"
-          },
+          "ingredient": "molecularmanipulator:computation_crystal_pylon",
           "count": 16384
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_crafting_storage"
-          },
+          "ingredient": "molecularmanipulator:infinite_crafting_storage",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:infinite_parallel_matrix"
-          },
+          "ingredient": "molecularmanipulator:infinite_parallel_matrix",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "molecularmanipulator:universal_pattern_matrix"
-          },
+          "ingredient": "molecularmanipulator:universal_pattern_matrix",
           "count": 8192
         },
         {
-          "ingredient": {
-            "item": "ae2:singularity"
-          },
+          "ingredient": "ae2:singularity",
           "count": 262144
         }
       ]

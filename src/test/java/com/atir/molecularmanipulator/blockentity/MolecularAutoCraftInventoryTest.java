@@ -12,35 +12,32 @@ import appeng.crafting.execution.CraftingCpuHelper;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class MolecularAutoCraftInventoryTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final AEKey LOG = AEItemKey.of(Items.OAK_LOG);
 
     @Test void adjacentLimitsResumeOneScanAndNeverReuseStockAfterWrite() {
-        var handler = new net.neoforged.neoforge.items.ItemStackHandler(4096) {
+        var handler = new ItemStacksResourceHandler(4096) {
             int reads;
-            @Override public ItemStack getStackInSlot(int slot) { reads++; return super.getStackInSlot(slot); }
+            @Override public ItemResource getResource(int slot) { reads++; return super.getResource(slot); }
         };
-        handler.setStackInSlot(0, new ItemStack(Items.STICK, 4));
-        handler.setStackInSlot(1, new ItemStack(Items.OAK_LOG, 12));
-        handler.setStackInSlot(4095, new ItemStack(Items.STICK, 5));
+        handler.set(0, ItemResource.of(Items.STICK), 4);
+        handler.set(1, ItemResource.of(Items.OAK_LOG), 12);
+        handler.set(4095, ItemResource.of(Items.STICK), 5);
         var stock = new AdjacentOutputStock(List.of(handler));
         var stick = AEItemKey.of(Items.STICK);
         var log = AEItemKey.of(Items.OAK_LOG);
@@ -51,24 +48,36 @@ class MolecularAutoCraftInventoryTest {
         assertEquals(9, stock.count(stick, 100));
         assertEquals(12, stock.count(log, 100));
         assertEquals(4096, handler.reads);
-        handler.setStackInSlot(0, ItemStack.EMPTY);
+        handler.set(0, ItemResource.EMPTY, 0);
         var fresh = new AdjacentOutputStock(List.of(handler));
         fresh.track(stick);
         assertEquals(5, fresh.count(stick, 100));
     }
 
+    @Test void adjacentLimitsKeepLongAmountsFromResourceHandlers() {
+        long stored = (long) Integer.MAX_VALUE + 42;
+        var handler = new ItemStacksResourceHandler(1) {
+            @Override public long getAmountAsLong(int slot) { return stored; }
+        };
+        handler.set(0, ItemResource.of(Items.STICK), 1);
+        var stock = new AdjacentOutputStock(List.of(handler));
+        var stick = AEItemKey.of(Items.STICK);
+        stock.track(stick);
+        assertEquals(stored, stock.count(stick, Long.MAX_VALUE));
+    }
+
     @Test
     void adjacentLimitsDistinguishComponentsAndFailClosedOnBrokenHandlers() {
-        var handler = new net.neoforged.neoforge.items.ItemStackHandler(3) {
-            @Override public ItemStack getStackInSlot(int slot) {
+        var handler = new ItemStacksResourceHandler(3) {
+            @Override public ItemResource getResource(int slot) {
                 if (slot == 2) throw new IllegalStateException("Unavailable inventory");
-                return super.getStackInSlot(slot);
+                return super.getResource(slot);
             }
         };
         var named = new ItemStack(Items.STICK, 4);
         named.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("special"));
-        handler.setStackInSlot(0, named);
-        handler.setStackInSlot(1, new ItemStack(Items.STICK, 2));
+        handler.set(0, ItemResource.of(named), named.getCount());
+        handler.set(1, ItemResource.of(Items.STICK), 2);
         var stock = new AdjacentOutputStock(List.of(handler));
         var stick = AEItemKey.of(Items.STICK);
         var special = AEItemKey.of(named);

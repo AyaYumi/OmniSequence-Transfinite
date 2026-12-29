@@ -1,12 +1,13 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.KeyEvent;
 import appeng.api.crafting.*;
 import appeng.api.stacks.GenericStack;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.menu.SlotSemantics;
 import com.atir.molecularmanipulator.blockentity.MolecularAutoCrafter;
 import com.atir.molecularmanipulator.menu.MolecularAutoCrafterConfigMenu;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -88,13 +89,15 @@ public final class MolecularAutoCrafterConfigScreen extends ResponsiveContainerS
         super.updateBeforeRender();
         if(sync()||edited||displayedCount!=count()||ready!=(details()!=null))refresh();
     }
-    @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(key==257||key==335){if(limit.isFocused()){applyLimit();return true;}for(int i=0;i<count();i++)if(fields[i].visible&&fields[i].isFocused()){applyReserve(i);return true;}}return super.keyPressed(key,scan,mods);}
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if(wirelessPanelOpen())return super.keyPressed(event);if(key==257||key==335){if(limit.isFocused()){applyLimit();return true;}for(int i=0;i<count();i++)if(fields[i].visible&&fields[i].isFocused()){applyReserve(i);return true;}}return super.keyPressed(event);}
     private IPatternDetails details(){if(minecraft==null||minecraft.level==null)return null;var stack=menu.getSelectedPattern();if(!ItemStack.matches(decoded,stack)){
         decoded=stack.copy();try{pattern=stack.isEmpty()?null:PatternDetailsHelper.decodePattern(stack,minecraft.level);}catch(RuntimeException | LinkageError error){pattern=null;}}
         return pattern;
     }
-    @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
-    @Override public void drawFG(GuiGraphics g,int ox,int oy,int mx,int my){if(ui==null)return;ui.foreground(g,font);var d=details();if(d==null)return;
+    @Override public void drawBG(GuiGraphicsExtractor g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
+    @Override public void drawFG(GuiGraphicsExtractor g,int ox,int oy,int mx,int my){if(ui==null)return;ui.foreground(g,font);var d=details();if(d==null)return;
         AEStackIcon.draw(g,d.getPrimaryOutput(),17,39);ui.centeredText(g,d.getPrimaryOutput().what().getDisplayName(),39,47,112,ui.palette.ink);
         ui.centeredText(g,tr("state."+menu.state.name().toLowerCase(Locale.ROOT)),46,61,106,ui.palette.ink);
         for(int i=page*PAGE_SIZE;i<Math.min(count(),(page+1)*PAGE_SIZE);i++){if(i>=d.getInputs().length)break;var options=d.getInputs()[i].getPossibleInputs();if(options.length==0)continue;

@@ -29,11 +29,11 @@ class OsqFontInkTest {
                     for (int codepoint : text.codePoints().toArray()) {
                         var glyph = runtime.findGlyph(face, codepoint);
                         assertNotNull(glyph, text + " U+" + Integer.toHexString(codepoint));
-                        glyph.bake(sheet -> {
+                        var sheet = runtime.bitmap(glyph);
+                        if (sheet != null) {
                             bounds[0] = Math.min(bounds[0], draw.transform().m31() + sheet.getTop() * scale);
                             bounds[1] = Math.max(bounds[1], draw.transform().m31() + sheet.getBottom() * scale);
-                            return null;
-                        });
+                        }
                     }
                     assertTrue(Float.isFinite(bounds[0]) && Float.isFinite(bounds[1]), text);
                     assertEquals(bounds[0], 17 - bounds[1], .03f, text);

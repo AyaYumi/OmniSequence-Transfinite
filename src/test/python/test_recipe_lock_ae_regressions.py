@@ -3,11 +3,11 @@
 Run: python src/test/python/test_recipe_lock_ae_regressions.py -v
 No Gradle task, Mixin transformation, Minecraft bootstrap or GameTest is run.
 
-The JDK 21 check compiles all actual adapter sources against the exact dependency JARs
+The JDK 25 check compiles all actual adapter sources against the exact dependency JARs
 and API stubs generated from the current RecipeLocks/PatternRecipeReloads signatures;
 RecipeExecutionContext is compiled from its actual source. AdvancedAE is deliberately
-absent from that classpath. Set RECIPE_LOCK_JAVA_HOME and/or RECIPE_LOCK_AE_CLASSPATH
-if the local JDK/development classpath cannot be discovered. Missing inputs are skips.
+absent from that classpath. Generate the project classpath with gradlew writeJeiSmokeClasspath,
+or set RECIPE_LOCK_JAVA_HOME and/or RECIPE_LOCK_AE_CLASSPATH. Missing inputs are skips.
 
 The JDK 17+ executable check extracts the actual changed handlers and core raw-Recipe
 identity guard/playerGrid methods. Small inventory/lookup/network stand-ins exercise
@@ -24,7 +24,7 @@ import tempfile
 import unittest
 
 from test_recipe_lock_ae_adapters import (AAE, JARS, MIXINS, ROOT, TARGETS,
-                                         ClassContract, cached_jar, source)
+                                         ClassContract, source)
 
 
 MAIN = ROOT / "src/main/java/com/atir/molecularmanipulator"
@@ -63,7 +63,7 @@ def java_tools(minimum):
     if shutil.which("javac"):
         candidates.append(Path(shutil.which("javac")))
     if os.name == "nt":
-        candidates.append(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Java/jdk-21/bin/javac.exe")
+        candidates.append(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Java/jdk-25/bin/javac.exe")
     for candidate in candidates:
         executable = shutil.which(str(candidate))
         if executable:
@@ -78,23 +78,19 @@ def java_tools(minimum):
 
 class ActualAdapterCompilationTests(unittest.TestCase):
     def test_compile_all_adapters_with_real_ae_eae_glodium_but_without_optional_advancedae(self):
-        tools = java_tools(21)
+        tools = java_tools(25)
         if tools is None:
-            self.skipTest("JDK 21 required for actual Minecraft/AE dependency bytecode")
+            self.skipTest("JDK 25 required for actual Minecraft/AE dependency bytecode")
         missing = [key for key in ("ae2", "extendedae", "glodium") if JARS[key] is None]
         if missing:
             self.skipTest("Missing exact dependency artifacts: " + ", ".join(missing))
-        explicit_cp = os.environ.get("RECIPE_LOCK_AE_CLASSPATH")
-        legacy = ROOT / "build/moddev/clientLegacyClasspath.txt"
-        artifact = ROOT / "build/moddev/artifacts/neoforge-21.1.220.jar"
-        extras = cached_jar("io.github.llamalad7", "mixinextras-neoforge", "0.5.0")
-        annotations = cached_jar("org.jetbrains", "annotations", "24.1.0")
-        if explicit_cp:
-            entries = explicit_cp.split(os.pathsep)
-        else:
-            if not legacy.is_file() or not artifact.is_file() or not extras or not annotations:
-                self.skipTest("Development artifact/runtime classpath/MixinExtras/annotations unavailable")
-            entries = [str(artifact), str(extras), str(annotations)] + legacy.read_text().splitlines()
+        classpath = os.environ.get("RECIPE_LOCK_AE_CLASSPATH")
+        if not classpath:
+            generated = ROOT / "build/jei-smoke-classpath.txt"
+            if not generated.is_file():
+                self.skipTest("Run gradlew writeJeiSmokeClasspath or set RECIPE_LOCK_AE_CLASSPATH")
+            classpath = generated.read_text(encoding="utf-8").strip()
+        entries = classpath.split(os.pathsep)
         # No project build/classes dependency: a concurrent main build cannot change these API checks.
         entries = [entry for entry in entries if entry and Path(entry).is_file()]
         entries += [str(JARS[key]) for key in ("ae2", "extendedae", "glodium")]
@@ -110,7 +106,7 @@ import appeng.api.networking.IGrid;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -120,8 +116,13 @@ import org.jetbrains.annotations.Nullable;
 public final class RecipeLocks {
 """ + "\n".join(header + " }" for header in records) + "\n" + "\n".join(
             header + " throw new AssertionError(); }" for header in signatures) + "\n}\n"
-        generation = method(RELOADS.read_text(encoding="utf-8"), "generation").split("{", 1)[0]
-        reload_api = ("package com.atir.molecularmanipulator.crafting;\npublic final class PatternRecipeReloads {\n"
+        reloads = RELOADS.read_text(encoding="utf-8")
+        generation = method(reloads, "generation").split("{", 1)[0]
+        recipes = method(reloads, "recipes").split("{", 1)[0]
+        reload_api = ("package com.atir.molecularmanipulator.crafting;\n"
+                      "import net.minecraft.world.item.crafting.RecipeMap;\nimport net.minecraft.world.level.Level;\n"
+                      "public final class PatternRecipeReloads {\n"
+                      + recipes + "{ throw new AssertionError(); }\n"
                       + generation + "{ return 0L; }\n}\n")
         with tempfile.TemporaryDirectory(prefix="recipe-lock-actual-ae-javac-") as directory:
             base = Path(directory)
@@ -132,7 +133,7 @@ public final class RecipeLocks {
             reload_stub.parent.mkdir(parents=True)
             reload_stub.write_text(reload_api, encoding="utf-8")
             classes = base / "classes"
-            args = ["--release", "21", "-encoding", "UTF-8", "-proc:none", "-sourcepath", "",
+            args = ["--release", "25", "-encoding", "UTF-8", "-proc:none", "-sourcepath", "",
                     "-classpath", os.pathsep.join(entries), "-d", str(classes), str(stub), str(reload_stub), str(CONTEXT)]
             args += [str(MIXINS / (name + ".java")) for name in TARGETS]
             argfile = base / "compile.args"
@@ -160,15 +161,16 @@ public class AECacheHarness {
     interface Operation<T> { T call(Object... arguments); }
     interface Recipe<T> {}
     static class InscriberRecipe implements Recipe<Object> {}
-    record ResourceLocation(String id) {}
+    record Identifier(String id) {}
     static class MatterFabricationRecipe implements Recipe<Object> {
-        ResourceLocation sourceRecipeId() { return null; }
+        Identifier sourceRecipeId() { return null; }
     }
     static class Level {
+        boolean isClientSide() { return isClientSide; }
         boolean isClientSide, rules = true, grant = true, throwLookup;
         int lookups;
         Recipe<?> nextRecipe;
-        final Map<Recipe<?>, ResourceLocation> ids = new IdentityHashMap<>();
+        final Map<Recipe<?>, Identifier> ids = new IdentityHashMap<>();
         Recipe<?> lookup() {
             lookups++;
             if (throwLookup) throw new IllegalStateException("query failure");
@@ -218,16 +220,16 @@ public class AECacheHarness {
     static class RecipeLockIndex {
         final Level level;
         RecipeLockIndex(Level level) { this.level = level; }
-        ResourceLocation idOf(Recipe<?> recipe) { return level.ids.get(recipe); }
+        Identifier idOf(Recipe<?> recipe) { return level.ids.get(recipe); }
     }
     static class RecipeLocks {
         // The extracted core guard also recognizes generated name-press tasks. This cache harness
         // never creates one, but keeps those API fields available while exercising ordinary recipes.
-        static final ResourceLocation NAME_PRESS_RECIPE = new ResourceLocation("ae2:inscriber/name_press");
+        static final Identifier NAME_PRESS_RECIPE = new Identifier("ae2:inscriber/name_press");
         static final Set<Recipe<?>> NAME_PRESS_TASKS = Collections.newSetFromMap(new IdentityHashMap<>());
         static RecipeLockIndex index(Level level) { return new RecipeLockIndex(level); }
         static boolean hasRules(Level level) { return !level.isClientSide && level.rules; }
-        static boolean allowed(BlockEntity machine, ResourceLocation id) { return !machine.level.rules || machine.level.grant; }
+        static boolean allowed(BlockEntity machine, Identifier id) { return !machine.level.rules || machine.level.grant; }
         static boolean sourceAllowed(BlockEntity machine, Recipe<?> recipe) { return true; }
 """
 
@@ -279,7 +281,7 @@ HARNESS_MAIN = r"""
     static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
     static void exercise(Supplier<Recipe<?>> task, BlockEntity machine) {
         var level = machine.level;
-        var id = new ResourceLocation("test:inscribing_or_reaction");
+        var id = new Identifier("test:inscribing_or_reaction");
         var old = new InscriberRecipe();
         level.nextRecipe = old; level.ids.put(old, id);
         check(task.get() == old && level.lookups == 1, "Initial lookup must be accepted");

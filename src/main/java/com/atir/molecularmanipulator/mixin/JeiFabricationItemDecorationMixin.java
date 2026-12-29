@@ -3,7 +3,7 @@ package com.atir.molecularmanipulator.mixin;
 import com.atir.molecularmanipulator.integration.jei.SelfDecoratedJeiRenderer;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import mezz.jei.api.ingredients.IIngredientRenderer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -18,8 +18,8 @@ public abstract class JeiFabricationItemDecorationMixin {
     @Shadow @Final private IIngredientRenderer<?> delegate;
 
     @WrapWithCondition(method = "renderDecoration", at = @At(value = "INVOKE", target =
-            "Lmezz/jei/api/ingredients/rendering/IIngredientDecorator;render(Lnet/minecraft/client/gui/GuiGraphics;Ljava/lang/Object;IILmezz/jei/api/ingredients/rendering/IIngredientRenderContext;)V"))
-    private boolean molecularmanipulator$needsVanillaItemDecoration(@Coerce Object decorator, GuiGraphics graphics,
+            "Lmezz/jei/api/ingredients/rendering/IIngredientDecorator;render(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Ljava/lang/Object;IILmezz/jei/api/ingredients/rendering/IIngredientRenderContext;)V"))
+    private boolean molecularmanipulator$needsVanillaItemDecoration(@Coerce Object decorator, GuiGraphicsExtractor graphics,
             Object ingredient, int x, int y, @Coerce Object context) {
         return !(delegate instanceof SelfDecoratedJeiRenderer)
                 || !decorator.getClass().getName().equals("mezz.jei.library.render.ItemStackDecorator");

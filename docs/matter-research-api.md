@@ -2,7 +2,7 @@
 
 Add custom **Matter Fabrication Well** processing recipes, multi-round research trees, or whole-machine recipe imports via standard datapacks, KubeJS `ServerEvents.recipes`, or the Java API. For gameplay setup, see [README.md](../README.md) or press **G** on the controller.
 
-Current for **OmniSequence: Transfinite `21.3.1.4`** · **Minecraft `1.21.1` / NeoForge / Java 21** · AE2 **`19.2.18`** · AppliedEnhancements **`1.2.0`**. Mod ID: `molecularmanipulator`.
+Current for **OmniSequence: Transfinite `26.1.0.0`** · **Minecraft `26.1.2` / NeoForge / Java 25** · AE2 **`26.1.15-beta`** · AppliedEnhancements **`1.2.3-mc26.1.2`**. Mod ID: `molecularmanipulator`.
 [中文版](matter-research-api.zh-CN.md) · [API Index](README.md) · [Crafting Provider APIs](omni-provider-api.md)
 
 | Recipe Type | Role |
@@ -11,7 +11,9 @@ Current for **OmniSequence: Transfinite `21.3.1.4`** · **Minecraft `1.21.1` / N
 | `molecularmanipulator:matter_research` | Per-well research branch unlocking recipes and reducing processing time |
 | `molecularmanipulator:matter_machine_import` | Declares whole-machine recipe import, field mapping, and research generation |
 
-All three live under `data/<namespace>/recipe/` (singular in 1.21.1). Research progress is stored **per well controller**, not per player or global grid.
+All three live under `data/<namespace>/recipe/` (singular in 26.1.2). Research progress is stored **per well controller**, not per player or global grid.
+
+Minecraft 26.1.2 uses data pack format `101.1`. The KubeJS snippets illustrate the JSON declarations; script integration has not been verified on this platform.
 
 ---
 
@@ -27,7 +29,7 @@ ServerEvents.recipes(event => {
     stage: 3,
     sort_order: 100,
     prerequisites: ['molecularmanipulator:research/ae_foundation'],
-    ingredients: [{ ingredient: { item: 'ae2:fluix_crystal' }, count: '32' }],
+    ingredients: [{ ingredient: 'ae2:fluix_crystal', count: '32' }],
     duration: 1200,
     ae_per_tick: 128,
     unlocks: ['kubejs:stone_processing'],
@@ -36,8 +38,8 @@ ServerEvents.recipes(event => {
       { material_multiplier: '3', speed_multiplier: '2' },
       {
         ingredients: [
-          { ingredient: { item: 'ae2:fluix_crystal' }, count: '512' },
-          { ingredient: { item: 'minecraft:diamond' }, count: '64' }
+          { ingredient: 'ae2:fluix_crystal', count: '512' },
+          { ingredient: 'minecraft:diamond', count: '64' }
         ],
         processing_ticks: 1
       }
@@ -46,7 +48,7 @@ ServerEvents.recipes(event => {
 
   event.custom({
     type: 'molecularmanipulator:matter_fabrication',
-    ingredients: [{ ingredient: { item: 'minecraft:cobblestone' }, count: 1 }],
+    ingredients: [{ ingredient: 'minecraft:cobblestone', count: 1 }],
     results: [{ id: 'minecraft:stone', count: 1 }],
     processing_time: 200,
     ae_per_tick: 64,
@@ -67,7 +69,7 @@ Recipe unlock is binary (round 1 unlocks). To gate a recipe behind a deeper comp
   "prerequisite_levels": {
     "molecularmanipulator:research/omni_computation": "max"
   },
-  "ingredients": [{ "ingredient": { "item": "ae2:fluix_crystal" }, "count": "64" }],
+  "ingredients": [{ "ingredient": "ae2:fluix_crystal", "count": "64" }],
   "duration": 2400,
   "ae_per_tick": 512,
   "stage": 3,
@@ -167,7 +169,7 @@ ServerEvents.recipes(event => {
       stage: 4,
       sort_order: 1100,
       prerequisites: ['molecularmanipulator:research/ae_foundation'],
-      ingredients: [{ ingredient: { item: 'minecraft:furnace' }, count: '1' }],
+      ingredients: [{ ingredient: 'minecraft:furnace', count: '1' }],
       duration: 600,
       ae_per_tick: 512
     }
@@ -178,12 +180,13 @@ ServerEvents.recipes(event => {
 - **Mandatory gate (`MachineResearchGate`):** Every built-in and custom machine import automatically enforces **`sequence_array >= 3`**, **`omni_computation >= 3`**, and **`stage >= 4`** — both at research start and at recipe execution time (cannot be bypassed by legacy saves, admin commands, or custom prerequisites).
 - Generated IDs: research `molecularmanipulator:research/machine/<namespace>/<path>`, imported recipes under `molecularmanipulator:fabrication/import/machine/<namespace>/<path>/`. Keep declaration IDs stable.
 - **Fields (`inputs` / `outputs`):** JSON Pointers (`/path/0`, empty string = root; `~1` = `/`, `~0` = `~`) over the source recipe's **re-encoded serializer JSON**: `items`, `fluids`, `resources` (serialized `GenericStack` or `{ key_type, resource, amount }`), and `ae_keys` (`{ key_type, amount_path, amount_default, fields, field_paths }`, never overriding `#t`/`#`).
-- **12 built-in machine imports** (`MatterRecipeBridge.MACHINES`, overridden per serializer by custom declarations):
+- `inputs.fluids` can point to `{ "ingredient": "#minecraft:water", "amount": 200 }`. A tag resolves to one matching fluid, preferring source fluids; an unresolvable input skips the whole recipe. `outputs.fluids` requires concrete fluid stacks.
+- **12 built-in machine import definitions** (AE2LT and AE2CS unverified on 26.1.2) (`MatterRecipeBridge.MACHINES`, overridden per serializer by custom declarations):
   - `neoecoae`: `integrated_working_station`
   - `ae2lt`: `crystal_catalyzer`, `lightning_assembly_chamber`, `lightning_simulation_room`, `overload_processing_factory`, `firmament_conversion_core`
   - `ae2cs`: `crystal_aggregator`, `circuit_etcher`, `crystal_pulverizer`
   - `extendedae`: `crystal_assembler`, `circuit_cutter`
-  - `advanced_ae`: `reaction_chamber`
+  - `advanced_ae`: `reaction_chamber` (serializer: `advanced_ae:react`)
 
 ---
 
@@ -264,4 +267,4 @@ int processed = MatterResearchApi.unlockAll(controller);
 
 - `canUseRecipe` / `isRecipeUnlocked` enforce well research, global `RecipeLocks` (for both recipe ID and `sourceRecipeId`), and `MachineResearchGate`.
 - `productionProfile` returns `(parallel, ticks)` without checking recipe locks or reserving network materials.
-- `MatterResearchRecipe#withPrerequisiteLevels(Map<ResourceLocation, Integer>)` returns a new record replacing the level map (`0` = max depth in Java).
+- `MatterResearchRecipe#withPrerequisiteLevels(Map<Identifier, Integer>)` returns a new record replacing the level map (`0` = max depth in Java).

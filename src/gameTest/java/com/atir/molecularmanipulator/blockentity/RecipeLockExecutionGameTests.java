@@ -26,14 +26,13 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -53,25 +52,20 @@ import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Native menus, furnace ticks, dynamic AE tasks and real encoded-pattern execution on a powered grid. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class RecipeLockExecutionGameTests {
-    private static final ResourceLocation NODE_C = id("execution_research_c");
+    private static final Identifier NODE_C = id("execution_research_c");
     private static final Item MENU_INPUT = Items.BARRIER;
     private static final Item MENU_OUTPUT = Items.AMETHYST_SHARD;
     private static final Item ASSEMBLER_INPUT = Items.REPEATING_COMMAND_BLOCK;
     private static final Item ASSEMBLER_OUTPUT = Items.LAPIS_LAZULI;
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_execution_inventory")
     public static void inventoryResultSlotAndQuickMoveRevalidateStaleOutputAfterRuleReload(GameTestHelper helper) {
         exerciseVanillaMenu(helper, false);
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_execution_workbench")
     public static void craftingTableResultSlotAndQuickMoveRevalidateStaleOutputAfterRuleReload(GameTestHelper helper) {
         exerciseVanillaMenu(helper, true);
     }
@@ -95,7 +89,7 @@ public final class RecipeLockExecutionGameTests {
             var name = workbench ? "execution_table" : "execution_inventory";
             var recipe = ordinary(fixture, name, MENU_INPUT, MENU_OUTPUT);
             withTemporaryRecipes(fixture, List.of(recipe, node(NODE_A), node(NODE_B),
-                    lock(fixture, name + "_lock", recipe.id(), NODE_A)), data -> {
+                    lock(fixture, name + "_lock", recipe.id().identifier(), NODE_A)), data -> {
                 // Slot.set -> TransientCraftingContainer -> slotsChanged -> server result calculation.
                 menu.getSlot(1).set(new ItemStack(MENU_INPUT, 3));
                 helper.assertTrue(result.getItem().isEmpty() && count(inputs, MENU_INPUT) == 3,
@@ -103,7 +97,7 @@ public final class RecipeLockExecutionGameTests {
                 helper.assertTrue(menu.quickMoveStack(player, 0).isEmpty()
                                 && result.safeTake(64, 64, player).isEmpty(),
                         "Neither the real shift-click method nor safeTake can manufacture a denied result");
-                menu.clicked(0, 0, ClickType.PICKUP, player);
+                menu.clicked(0, 0, ContainerInput.PICKUP, player);
                 helper.assertTrue(menu.getCarried().isEmpty() && count(inputs, MENU_INPUT) == 3
                                 && count(player.getInventory(), MENU_OUTPUT) == 0,
                         "An ordinary denied result-slot click is also material-neutral");
@@ -115,7 +109,7 @@ public final class RecipeLockExecutionGameTests {
                 helper.assertTrue(result.getItem().is(MENU_OUTPUT) && result.getItem().getCount() == 1
                                 && results.getRecipeUsed() != null && results.getRecipeUsed().id().equals(recipe.id()),
                         "The existing menu refreshes to the real recipe result immediately after a grant");
-                menu.clicked(0, 0, ClickType.PICKUP, player);
+                menu.clicked(0, 0, ContainerInput.PICKUP, player);
                 helper.assertTrue(menu.getCarried().is(MENU_OUTPUT) && menu.getCarried().getCount() == 1
                                 && count(inputs, MENU_INPUT) == 2,
                         "Native pickup calls ResultSlot.onTake and consumes exactly one ingredient");
@@ -132,7 +126,7 @@ public final class RecipeLockExecutionGameTests {
                 helper.assertTrue(staleOutput.is(MENU_OUTPUT) && retainedRecipe != null,
                         "Leave an authentic positive result and recipeUsed in the open menu before changing the rule");
                 replaceAndNotify(fixture, List.of(recipe, node(NODE_A), node(NODE_B),
-                        lock(fixture, name + "_lock", recipe.id(), NODE_B)));
+                        lock(fixture, name + "_lock", recipe.id().identifier(), NODE_B)));
                 helper.assertTrue(ItemStack.matches(result.getItem(), staleOutput) && results.getRecipeUsed() == retainedRecipe
                                 && !RecipeLocks.allowedForPlayer(player, retainedRecipe),
                         "Reload revokes execution while the old, genuinely calculated result remains visible and unrefreshed");
@@ -141,10 +135,10 @@ public final class RecipeLockExecutionGameTests {
                 helper.assertTrue(menu.quickMoveStack(player, 0).isEmpty()
                                 && result.remove(1).isEmpty() && result.safeTake(64, 64, player).isEmpty(),
                         "Direct shift-click, direct ResultSlot.remove and safeTake cannot extract a stale denied result");
-                menu.clicked(0, 0, ClickType.PICKUP, player);
-                menu.clicked(0, 0, ClickType.QUICK_MOVE, player);
-                menu.clicked(0, 4, ClickType.SWAP, player);
-                menu.clicked(0, 1, ClickType.THROW, player);
+                menu.clicked(0, 0, ContainerInput.PICKUP, player);
+                menu.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+                menu.clicked(0, 4, ContainerInput.SWAP, player);
+                menu.clicked(0, 1, ContainerInput.THROW, player);
                 helper.assertTrue(count(inputs, MENU_INPUT) == 1 && count(player.getInventory(), MENU_INPUT) == 0
                                 && count(player.getInventory(), MENU_OUTPUT) == 2 && menu.getCarried().isEmpty()
                                 && ItemStack.matches(result.getItem(), staleOutput),
@@ -168,23 +162,24 @@ public final class RecipeLockExecutionGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_execution_furnace")
     public static void furnaceServerTickPreservesDeniedFuelAndResumesAfterUnlock(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var furnace = fixture.place(fixture.origin, Blocks.FURNACE.defaultBlockState(), FurnaceBlockEntity.class);
             var player = fixture.player("lock-furnace", fixture.origin);
             var owner = team(helper, player);
             helper.assertTrue(RecipeMachineOwnership.bind(furnace, player), "Bind the actual vanilla furnace to the owning team");
-            var recipe = new RecipeHolder<>(id("execution_smelting"), new SmeltingRecipe("", CookingBookCategory.MISC,
-                    Ingredient.of(Items.STRUCTURE_VOID), new ItemStack(Items.GOLD_NUGGET), 0, 4));
+            var recipe = new RecipeHolder<>(GameTestRecipes.key(id("execution_smelting")), new SmeltingRecipe(
+                    new net.minecraft.world.item.crafting.Recipe.CommonInfo(true),
+                    new net.minecraft.world.item.crafting.AbstractCookingRecipe.CookingBookInfo(CookingBookCategory.MISC, ""),
+                    Ingredient.of(Items.STRUCTURE_VOID), new net.minecraft.world.item.ItemStackTemplate(Items.GOLD_NUGGET), 0, 4));
             withTemporaryRecipes(fixture, List.of(recipe, node(NODE_A), node(NODE_B),
-                    lock(fixture, "execution_smelting_lock", recipe.id(), NODE_A)), data -> {
+                    lock(fixture, "execution_smelting_lock", recipe.id().identifier(), NODE_A)), data -> {
                 furnace.setItem(0, new ItemStack(Items.STRUCTURE_VOID, 3));
                 furnace.setItem(1, new ItemStack(Items.COAL, 2));
                 for (int tick = 0; tick < 12; tick++) tickFurnace(fixture, furnace);
                 var denied = furnace.saveWithoutMetadata(fixture.level.registryAccess());
                 helper.assertTrue(furnace.getItem(0).getCount() == 3 && furnace.getItem(1).getCount() == 2
-                                && furnace.getItem(2).isEmpty() && denied.getInt("BurnTime") == 0 && denied.getInt("CookTime") == 0
+                                && furnace.getItem(2).isEmpty() && denied.getIntOr("lit_time_remaining", -1) == 0 && denied.getIntOr("cooking_time_spent", -1) == 0
                                 && !furnace.getBlockState().getValue(AbstractFurnaceBlock.LIT),
                         "Real denied serverTick calls neither ignite the furnace, consume fuel/input nor emit output");
 
@@ -192,7 +187,7 @@ public final class RecipeLockExecutionGameTests {
                 tickFurnace(fixture, furnace);
                 var started = furnace.saveWithoutMetadata(fixture.level.registryAccess());
                 helper.assertTrue(furnace.getItem(0).getCount() == 3 && furnace.getItem(1).getCount() == 1
-                                && furnace.getItem(2).isEmpty() && started.getInt("BurnTime") > 0 && started.getInt("CookTime") == 1
+                                && furnace.getItem(2).isEmpty() && started.getIntOr("lit_time_remaining", -1) > 0 && started.getIntOr("cooking_time_spent", -1) == 1
                                 && furnace.getBlockState().getValue(AbstractFurnaceBlock.LIT),
                         "The very next native tick observes the live grant, consumes exactly one coal and begins cooking");
                 // setItem computed vanilla's denied fallback cook time (200). Do not reset its cached
@@ -203,11 +198,11 @@ public final class RecipeLockExecutionGameTests {
                         "Actual vanilla completion consumes one input and produces the recipe output, not just a positive lookup");
 
                 replaceAndNotify(fixture, List.of(recipe, node(NODE_A), node(NODE_B),
-                        lock(fixture, "execution_smelting_lock", recipe.id(), NODE_B)));
+                        lock(fixture, "execution_smelting_lock", recipe.id().identifier(), NODE_B)));
                 for (int tick = 0; tick < 12; tick++) tickFurnace(fixture, furnace);
                 helper.assertTrue(furnace.getItem(0).getCount() == 2 && furnace.getItem(1).getCount() == 1
                                 && furnace.getItem(2).getCount() == 1
-                                && furnace.saveWithoutMetadata(fixture.level.registryAccess()).getInt("CookTime") == 0,
+                                && furnace.saveWithoutMetadata(fixture.level.registryAccess()).getIntOr("cooking_time_spent", -1) == 0,
                         "Even a still-burning furnace and its positive CachedCheck cannot smelt the next input after rule reload");
                 helper.assertTrue(data.addUnlock(owner, NODE_B), "Grant the replacement rule while the same furnace is still burning");
                 for (int tick = 0; tick < 12 && furnace.getItem(2).getCount() < 2; tick++) tickFurnace(fixture, furnace);
@@ -221,7 +216,6 @@ public final class RecipeLockExecutionGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "recipe_lock_execution_name_press")
     public static void dynamicNamePressIsDefaultOpenAndHonorsItsVirtualRecipeId(GameTestHelper helper) {
         try (var fixture = new ServerRegressionFixture(helper)) {
             var machine = fixture.place(fixture.origin, AEBlocks.INSCRIBER.block().defaultBlockState(), InscriberBlockEntity.class);
@@ -229,7 +223,7 @@ public final class RecipeLockExecutionGameTests {
             var owner = team(helper, player);
             helper.assertTrue(RecipeMachineOwnership.bind(machine, player), "Bind the real AE2 inscriber");
             var unrelated = ordinary(fixture, "execution_unrelated", Items.JIGSAW, Items.EMERALD);
-            var unrelatedLock = lock(fixture, "execution_unrelated_lock", unrelated.id(), NODE_B);
+            var unrelatedLock = lock(fixture, "execution_unrelated_lock", unrelated.id().identifier(), NODE_B);
             var press = AEItems.NAME_PRESS.stack();
             var name = Component.literal("Execution name");
             press.set(AEComponents.NAME_PRESS_NAME, name);
@@ -242,12 +236,12 @@ public final class RecipeLockExecutionGameTests {
                 helper.assertTrue(RecipeLocks.hasRules(fixture.level) && !RecipeLocks.allowed(machine, unrelated),
                         "Keep an unrelated lock active so anonymous recipe identity would fail closed without the NamePress adapter");
                 var dynamic = InscriberRecipes.findRecipe(fixture.level, input, press, ItemStack.EMPTY, true);
-                helper.assertTrue(dynamic != null && fixture.level.getRecipeManager().getRecipes().stream()
+                helper.assertTrue(dynamic != null && fixture.level.recipeAccess().getRecipes().stream()
                                 .noneMatch(holder -> holder.value() == dynamic),
                         "The real AE2 finder synthesizes a NamePress task absent from the RecipeManager identity catalogue");
-                helper.assertTrue(RecipeLocks.allowed(machine, dynamic) && dynamic.getResultItem().is(Items.DIAMOND)
-                                && dynamic.getResultItem().getCount() == 1
-                                && name.equals(dynamic.getResultItem().get(DataComponents.CUSTOM_NAME)),
+                helper.assertTrue(RecipeLocks.allowed(machine, dynamic) && dynamic.result().create().is(Items.DIAMOND)
+                                && dynamic.result().create().getCount() == 1
+                                && name.equals(dynamic.result().create().get(DataComponents.CUSTOM_NAME)),
                         "An otherwise anonymous dynamic task remains default-open and actually carries the pressed name");
                 var nativeTask = machine.getTask(); // public in AE2 19.2.18; no reflected or substituted getTask implementation
                 helper.assertTrue(nativeTask != null && machine.getTask() == nativeTask && RecipeLocks.allowed(machine, nativeTask),
@@ -286,12 +280,10 @@ public final class RecipeLockExecutionGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "recipe_lock_execution_assembler_offline")
     public static void assemblerFinishesAdmittedPatternAfterSharedResearchGoesOffline(GameTestHelper helper) {
         exerciseAssembler(helper, false);
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "recipe_lock_execution_assembler_reload")
     public static void assemblerFinishesAdmittedPatternAfterLockRuleReload(GameTestHelper helper) {
         exerciseAssembler(helper, true);
     }
@@ -304,7 +296,7 @@ public final class RecipeLockExecutionGameTests {
         onPoweredGrid(helper, fixture, List.of(assembler.getMainNode()), ready -> {
             var name = reloadRule ? "execution_assembler_reload" : "execution_assembler_offline";
             var recipe = ordinary(ready, name, ASSEMBLER_INPUT, ASSEMBLER_OUTPUT);
-            var initialLock = lock(ready, name + "_lock", recipe.id(), NODE_A, NODE_B);
+            var initialLock = lock(ready, name + "_lock", recipe.id().identifier(), NODE_A, NODE_B);
             withTemporaryRecipes(ready, List.of(recipe, node(NODE_A), node(NODE_B), node(NODE_C), initialLock), data -> {
                 helper.assertTrue(data.addUnlock(ready.teamA, NODE_A) && data.addUnlock(ready.teamB, NODE_B),
                         "Give the two real engine teams distinct permanent grants, neither sufficient alone");
@@ -340,7 +332,7 @@ public final class RecipeLockExecutionGameTests {
 
                 if (reloadRule) {
                     replaceAndNotify(ready, List.of(recipe, node(NODE_A), node(NODE_B), node(NODE_C),
-                            lock(ready, name + "_lock", recipe.id(), NODE_C)));
+                            lock(ready, name + "_lock", recipe.id().identifier(), NODE_C)));
                 } else {
                     validated(ready.engineA, false);
                     helper.assertTrue(ready.engineA.getMainNode().isActive()

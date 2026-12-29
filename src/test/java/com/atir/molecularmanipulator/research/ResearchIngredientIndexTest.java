@@ -13,9 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class ResearchIngredientIndexTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null)
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
     @Test void ordinaryItemsMatchComponentVariantsAndIgnoreUnrelatedKeys() {
         var named = Items.QUARTZ.getDefaultInstance(); named.set(DataComponents.CUSTOM_NAME, Component.literal("named"));

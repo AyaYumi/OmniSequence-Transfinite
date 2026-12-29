@@ -1,19 +1,19 @@
 package com.atir.molecularmanipulator.client.gui.theme;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Shared frames and a separate, layout-space light field, including live connected tab contours. */
 final class OsqMaterialSurface {
     private static final int CARD_BORDER = 4, CARD_PAD = 3;
-    private static final ResourceLocation REFLECTION = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier REFLECTION = Identifier.fromNamespaceAndPath(
             OsqSprites.NS, "osq_light/common/glass_reflection");
 
     private OsqMaterialSurface() {}
 
-    static void draw(GuiGraphics graphics, OsqLayout.Entry entry, ResourceLocation sprite, int width, int height) {
+    static void draw(GuiGraphicsExtractor graphics, OsqLayout.Entry entry, Identifier sprite, int width, int height) {
         if (entry.joinedTab != null) {
             joined(graphics, entry, sprite, width, height);
             return;
@@ -23,15 +23,16 @@ final class OsqMaterialSurface {
         int top = "window".equals(entry.material) ? 2 : entry.pad[1] + 1;
         int right = "window".equals(entry.material) ? 2 : entry.pad[2] + 1;
         int bottom = "window".equals(entry.material) ? 2 : entry.pad[3] + 1;
-        var sprites = Minecraft.getInstance().getGuiSprites();
-        if (sprites.getSpriteScaling(sprites.getSprite(sprite)) instanceof GuiSpriteScaling.NineSlice slice) {
+        var sprites = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.GUI);
+        if (sprites.getSprite(sprite).contents().getAdditionalMetadata(net.minecraft.client.resources.metadata.gui.GuiMetadataSection.TYPE)
+                .orElse(net.minecraft.client.resources.metadata.gui.GuiMetadataSection.DEFAULT).scaling() instanceof GuiSpriteScaling.NineSlice slice) {
             left = slice.border().left(); top = slice.border().top();
             right = slice.border().right(); bottom = slice.border().bottom();
         }
         reflect(graphics, entry, left, top, width - right, height - bottom);
     }
 
-    private static void joined(GuiGraphics graphics, OsqLayout.Entry entry, ResourceLocation sprite,
+    private static void joined(GuiGraphicsExtractor graphics, OsqLayout.Entry entry, Identifier sprite,
             int width, int height) {
         var tab = entry.joinedTab;
         float hx = tab.x - CARD_PAD - entry.x, hy = tab.y - CARD_PAD - entry.y;
@@ -55,7 +56,7 @@ final class OsqMaterialSurface {
                 hx + hw - CARD_BORDER, bodyY + CARD_BORDER);
     }
 
-    private static void reflect(GuiGraphics graphics, OsqLayout.Entry entry,
+    private static void reflect(GuiGraphicsExtractor graphics, OsqLayout.Entry entry,
             float left, float top, float right, float bottom) {
         // Ordinary cards transmit the window's field; opaque features and popups sample that same field.
         if ("card".equals(entry.material)) return;

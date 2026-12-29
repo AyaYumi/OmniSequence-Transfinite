@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.nbt.LongTag;
 import com.atir.molecularmanipulator.MolecularManipulator;
 import com.atir.molecularmanipulator.block.StarOrreryFoundationBlock;
 import com.atir.molecularmanipulator.starcomputation.StarOrreryFoundation;
@@ -13,7 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -32,8 +32,9 @@ import org.jetbrains.annotations.Nullable;
 @EventBusSubscriber(modid = MolecularManipulator.MOD_ID)
 public final class StarOrreryFoundationVisuals extends SavedData {
     private static final String NAME = "molecularmanipulator_star_orrery_foundation_visuals";
-    private static final Factory<StarOrreryFoundationVisuals> FACTORY =
-            new Factory<>(StarOrreryFoundationVisuals::new, StarOrreryFoundationVisuals::load);
+    private static final net.minecraft.world.level.saveddata.SavedDataType<StarOrreryFoundationVisuals> TYPE =
+            new net.minecraft.world.level.saveddata.SavedDataType<>(net.minecraft.resources.Identifier.withDefaultNamespace(NAME),
+                    StarOrreryFoundationVisuals::new, CompoundTag.CODEC.xmap(tag -> load(tag, null), data -> data.save(new CompoundTag(), null)));
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final Map<ServerLevel, Set<ChunkPos>> LOADED_CHUNKS = new WeakHashMap<>();
 
@@ -54,7 +55,7 @@ public final class StarOrreryFoundationVisuals extends SavedData {
     public StarOrreryFoundationVisuals() {}
 
     private static StarOrreryFoundationVisuals get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(FACTORY, NAME);
+        return level.getDataStorage().computeIfAbsent(TYPE);
     }
 
     /** Called only after core/base validation, or to undo an earlier visual claim. */
@@ -92,7 +93,7 @@ public final class StarOrreryFoundationVisuals extends SavedData {
         // obsolete formed=true blocks invisible outside the new ring frame.
         for (var offset : StarOrreryFoundation.restorationOffsets()) {
             var pos = owner.core.offset(offset);
-            var chunk = new ChunkPos(pos);
+            var chunk = ChunkPos.containing(pos);
             if (onlyChunk != null && !onlyChunk.equals(chunk) || !owner.pending.contains(chunk)
                     || !level.hasChunkAt(pos)) continue;
             var state = level.getBlockState(pos);
@@ -136,9 +137,9 @@ public final class StarOrreryFoundationVisuals extends SavedData {
     }
 
     void chunkReady(ServerLevel level, ChunkPos chunk) {
-        if (!level.hasChunk(chunk.x, chunk.z)) return;
+        if (!level.hasChunk(chunk.x(), chunk.z())) return;
         for (var owner : List.copyOf(owners.values())) {
-            boolean controllerChunk = new ChunkPos(owner.core).equals(chunk);
+            boolean controllerChunk = ChunkPos.containing(owner.core).equals(chunk);
             if (!controllerChunk && !owner.pending.contains(chunk)) continue;
             if (owner.hidden && level.hasChunkAt(owner.core)) {
                 if (!(level.getBlockEntity(owner.core) instanceof StarComputationEngineCoreBlockEntity core)
@@ -158,16 +159,16 @@ public final class StarOrreryFoundationVisuals extends SavedData {
 
     public static StarOrreryFoundationVisuals load(CompoundTag tag, HolderLookup.Provider registries) {
         var data = new StarOrreryFoundationVisuals();
-        for (var value : tag.getList("owners", Tag.TAG_COMPOUND)) {
+        for (var value : tag.getListOrEmpty("owners")) {
             var entry = (CompoundTag) value;
-            if (!entry.contains("core", Tag.TAG_LONG)) continue;
-            var core = BlockPos.of(entry.getLong("core"));
-            boolean hidden = entry.getBoolean("hidden");
+            if (!(entry.get("core") instanceof LongTag)) continue;
+            var core = BlockPos.of(entry.getLongOr("core", 0L));
+            boolean hidden = entry.getBooleanOr("hidden", false);
             var footprint = StarOrreryFoundation.restorationChunksFor(core);
             var pending = new HashSet<ChunkPos>();
             if (hidden) pending.addAll(footprint);
-            else for (long packed : entry.getLongArray("pending")) {
-                var chunk = new ChunkPos(packed);
+            else for (long packed : entry.getLongArray("pending").orElseGet(() -> new long[0])) {
+                var chunk = ChunkPos.unpack(packed);
                 if (footprint.contains(chunk)) pending.add(chunk);
             }
             if (!pending.isEmpty()) data.owners.put(core, new Owner(core, hidden, pending));
@@ -175,14 +176,13 @@ public final class StarOrreryFoundationVisuals extends SavedData {
         return data;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         var list = new ListTag();
         owners.values().stream().sorted(java.util.Comparator.comparingLong(o -> o.core.asLong())).forEach(owner -> {
             var entry = new CompoundTag();
             entry.putLong("core", owner.core.asLong());
             entry.putBoolean("hidden", owner.hidden);
-            if (!owner.hidden) entry.putLongArray("pending", owner.pending.stream().mapToLong(ChunkPos::toLong).sorted().toArray());
+            if (!owner.hidden) entry.putLongArray("pending", owner.pending.stream().mapToLong(ChunkPos::pack).sorted().toArray());
             list.add(entry);
         });
         tag.put("owners", list);

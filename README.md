@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Configuration](docs/README.md#configuration) · [API & Author Reference](docs/README.md) · [Build Dependencies](libs/README.md)
 
-**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 1.21.1 (NeoForge, Java 21)**, version **21.3.1.4**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and resource collection and matter duplication.
+**OmniSequence: Transfinite** (`molecularmanipulator`) is a late-game **Applied Energistics 2** and **ExtendedAE** expansion for **Minecraft 26.1.2 (NeoForge, Java 25)**, version **26.1.0.0**. It introduces research-driven material fabrication, high-capacity sequence autocrafting, multi-order virtual crafting CPUs with capacity-based batch dispatch, the Nine-Ring Star Orrery network accelerator, cross-dimensional wireless ME links, foldable multiblocks, and resource collection and matter duplication.
 
 Hover over any item or block in your inventory or JEI and press **G** (default AE2 GuideME key) to open the in-game guide, available in English and Simplified Chinese.
 
@@ -10,34 +10,31 @@ Hover over any item or block in your inventory or JEI and press **G** (default A
 
 ## Installation & Compatibility
 
-Download the mod JAR from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite) and place it in `mods/` alongside the required dependencies. Use matching mod builds on both client and server in multiplayer.
+Build the `26.1.2` branch or use a matching [CurseForge](https://www.curseforge.com/minecraft/mc-mods/omnisequence-transfinite) release. Place the JAR in `mods/` alongside the required dependencies. Use matching mod builds on both client and server in multiplayer.
 
 ### Required Dependencies
 
 | Mod | Version Requirement | Notes |
 | --- | --- | --- |
-| Minecraft | `1.21.1` | Requires **Java 21** |
-| NeoForge | `21.1.220` or later | |
-| Applied Energistics 2 | `19.2.17` or later | Compiled and verified against `19.2.18` |
-| ExtendedAE | `1.21-2.2.32-neoforge` or later | Requires Glodium (`1.21-2.2-neoforge`) |
-| LDLib2 | `2.2.18` or later | Required for modular controller UIs |
-| AppliedEnhancements | `1.2.0` or later | Must include per-network `AelisPlannerControlApi` and 1.2.0 CPU/batch APIs |
+| Minecraft | `26.1.2` | Requires **Java 25** |
+| NeoForge | `26.1.2.130` or later | |
+| Applied Energistics 2 | `[26.1.15-beta,26.2)` | Includes AE2's JEI integration |
+| ExtendedAE | `26.1-1.1.3-neoforge` or later | Install Glodium (build target `26.1-1.2-neoforge`) |
+| AppliedEnhancements | `1.2.3-mc26.1.2` or later | Install the separate Minecraft 26.1.2 build |
 
 ### Recommended & Optional Compatibility
 
-| Mod | Supported Target | Integration |
+| Mod | Target | Integration |
 | --- | --- | --- |
-| **JEI** | `19.x` (`19.27.0.340` / `19.56.0.441` / `19.70.0.469`) | Recipe/structure previews, Well pattern upload, and Star Research lock tooltips |
-| **AdvancedAE** | `1.6.11` or later | Required for the default Quantum Materials → Omni-Computation → Event Horizon → Transfinite progression; Reaction Chamber & Quantum Crafter recipe locks strictly target `1.6.12-1.21.1` |
-| **Neo ECO AE Extension** | `21.3.1` or later (requires **LDLib2 2.2.40+** on client & server) | Fast-path batch providers, external crafting CPU/big-order bridge, and Integrated Working Station well import |
-| **Data Energistics** | Verified with `3.4.0` | Distinct persistent CPU identities for physical and virtual lanes, plus virtual-order completion |
-| **ExtendedAE Plus** | Any version (Sequence Array upload); strictly `1.6.4.1` (Well upload) | Sequence Array matrix upload routing; automatic Fabrication Well upload & target selection (`1.6.4.1`) |
-| **Thunderbolt Core / AE2LT** | Thunderbolt `2.0.3-beta` or later | Overloaded & Extended Overloaded Pattern Provider L7+ adaptive batch dispatch; 5 AE2LT machine well imports |
-| **MEGA Cells** | Strictly `4.11.0` | Direct exact-batch admission for Decompression Service patterns |
-| **MMCR** | Strictly `0.2.3` | Pattern reservation compatibility (`reserveSelectedPatternStart`) and bounded single-craft fallback |
-| **Mekanism / Applied Mekanistics** | Runtime bridge | Verified multi-input item + fluid + chemical L7+ capacity proofs for standard AE2 Pattern Providers (including PRC and chemical factories) |
-| **FTB Teams / FTB Quests** | FTB Teams `2101.1.0+`; FTB Quests verified with `v2101.1.38` | Team ownership for machines, research, wireless hubs, and holes; optional read-only Quest/Task Orrery upgrade conditions |
-| **ExpandedAE** | **`2.1.1` (Incompatible)** | Conflicting AE2 Pattern Provider Mixin — prevented from loading together |
+| **JEI** | `[29.54.0.123,30)`, client only | Recipe and structure previews, Well pattern uploads, Star Research lock tooltips. No separate AE2 JEI add-on is needed. |
+| **AdvancedAE** | `[26.1.7,26.2)` | Required for the default Quantum Materials through Transfinite progression. Install GeckoLib `5.5.1+`. Reaction Chamber and Quantum Crafter recipe locks target **only `26.1.7`**. |
+| **Neo ECO AE Extension** | `26.3.3` or later | Batch and large-order CPU integration. Only ECO requires **LDLib2 `26.1.2.53+`** on both sides. |
+| **Thunderbolt Core** | `2.1.0-alpha+26.1.2` | Batch dispatch API target. AE2LT overload and machine integrations are unverified. |
+| **FTB Teams** | `26.1.2.1+`; compiled against `26.1.2.5` | Team ownership of machines, research, wireless hubs, and holes. Uses player UUIDs when absent. |
+| **FTB Quests** | API checked against `26.1.2.1` and `26.1.2.10` | Quest and task completion conditions for Star Orrery upgrades. |
+| **ExpandedAE** | **`2.1.1` (incompatible)** | Conflicting AE2 Pattern Provider Mixin prevents loading together. |
+
+Older integrations such as ExtendedAE Plus, MMCR, Data Energistics, MEGA Cells and Mekanism have not been verified on 26.1.2. Their hooks are not a support guarantee.
 
 See [docs/README.md](docs/README.md) for the complete compatibility table and Java contracts.
 
@@ -101,7 +98,7 @@ Craft **Primordial Crystal Cores** and travel via the **End Warp Ruin** (`X 0, Z
 ### Notable Automation Details
 
 - **Per-network AELIS activation:** When at least one formed, active **Omni-Computation Core** or **Transfinite Compute Nexus** is online on an ME network, new crafting requests on that network automatically use AELIS. When the last one goes offline, new requests revert to vanilla AE2.
-- **L7+ Standard AE2 Pattern Provider batching:** At Star Orrery **L7+**, Omni CPUs can push multiple complete crafts at once through standard AE2 and ExtendedAE Pattern Providers (with blocking and crafting lock disabled, no remainders, and non-overlapping inputs/outputs). Single-ingredient patterns probe target insertion directly; multi-ingredient patterns also batch into verified storage layouts (vanilla Chests/Double Chests/Barrels/Hoppers/Dispensers/Droppers, `ItemStackHandler`, `FluidTank`, configured ME Interfaces, non-void Basic Cells in ME Chests, and verified Mekanism machines/factories/PRC). Breaking a provider with pending deliveries packs large or non-item remainders into a **Recovered Pattern Input** parcel.
+- **L7+ Standard AE2 Pattern Provider batching:** At Star Orrery **L7+**, Omni CPUs can push multiple complete crafts at once through standard AE2 and ExtendedAE Pattern Providers (with blocking and crafting lock disabled, no remainders, and non-overlapping inputs/outputs). Single-ingredient patterns probe target insertion directly; multi-ingredient patterns also batch into verified storage layouts (vanilla Chests/Double Chests/Barrels/Hoppers/Dispensers/Droppers, `ItemStacksResourceHandler`, `FluidStacksResourceHandler`, configured ME Interfaces, and non-void Basic Cells in ME Chests). Breaking a provider with pending deliveries packs large or non-item remainders into a **Recovered Pattern Input** parcel.
 - **Sequence Array pattern tools:** **Auto upload** (off by default) routes newly encoded crafting, smithing, and stonecutting patterns from same-network AE2 encoding terminals into the main library; hold **Shift** while clicking Encode to keep a pattern in the terminal. **Migrate patterns** synchronously moves existing physical patterns from public `PatternContainer` slots and mounted storage cells on click without moving processing patterns.
 
 ---
@@ -174,12 +171,12 @@ See [docs/README.md](docs/README.md) for:
 
 ### Building from Source
 
-Requires **Java 21** and local compile-only JARs under `libs/` (see [libs/README.md](libs/README.md)):
+Requires **Java 25** and local compile-only JARs under `libs/` (see [libs/README.md](libs/README.md)):
 
 ```sh
 ./gradlew build apiJavadoc
 ```
 
-On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-21.3.1.4.jar`. Generated public Javadoc: `build/docs/api/`.
+On Windows, run `gradlew.bat build apiJavadoc`. Output JAR: `build/libs/omnisequence-transfinite-26.1.0.0.jar`. Generated public Javadoc: `build/docs/api/`.
 
 [MIT License](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)

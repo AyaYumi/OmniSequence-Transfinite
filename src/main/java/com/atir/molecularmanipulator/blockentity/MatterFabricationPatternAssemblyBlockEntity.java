@@ -1,5 +1,8 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGridConnection;
@@ -14,7 +17,6 @@ import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.integration.MatterFabricationPatternUpload;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -79,7 +81,7 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
         }
         if (safeName.isBlank()) {
             safeName = ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_ITEM.get()
-                    .getDescription().getString();
+                    .getDefaultInstance().getHoverName().getString();
         }
         setName(safeName);
         saveChanges();
@@ -94,9 +96,9 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         if (!hasRemovalRecovery()) return;
         var contents = new CompoundTag();
-        getLogic().writeToNBT(contents, level.registryAccess());
+        contents.merge(MachineData.write(level.registryAccess(), getLogic()::writeToNBT));
         buffer.save(contents, level.registryAccess());
-        catalystInventory.writeToNBT(contents, CATALYST_TAG, level.registryAccess());
+        contents.merge(MachineData.write(level.registryAccess(), dataOut -> catalystInventory.writeToNBT(dataOut, CATALYST_TAG)));
         drops.add(RetainedBlockContents.createDrop(this, contents));
     }
 
@@ -258,22 +260,27 @@ public final class MatterFabricationPatternAssemblyBlockEntity extends PatternPr
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        var tag = new CompoundTag();
         buffer.save(tag, registries);
-        catalystInventory.writeToNBT(tag, CATALYST_TAG, registries);
+        tag.merge(MachineData.write(registries, dataOut -> catalystInventory.writeToNBT(dataOut, CATALYST_TAG)));
         if (controllerPos != null) {
             tag.putLong(CONTROLLER_TAG, controllerPos.asLong());
         }
+        output.store(tag);
     }
 
     @Override
-    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void loadTag(ValueInput input) {
+        var registries = input.lookup();
+        var tag = MachineData.read(input);
         tag = RetainedBlockContents.unpack(tag);
-        super.loadTag(tag, registries);
+        super.loadTag(TagIo.input(registries, tag));
         buffer.load(tag, registries);
-        catalystInventory.readFromNBT(tag, CATALYST_TAG, registries);
-        controllerPos = tag.contains(CONTROLLER_TAG) ? BlockPos.of(tag.getLong(CONTROLLER_TAG)) : null;
+        catalystInventory.readFromNBT(TagIo.input(registries, tag), CATALYST_TAG);
+        controllerPos = tag.contains(CONTROLLER_TAG) ? BlockPos.of(tag.getLongOr(CONTROLLER_TAG, 0L)) : null;
         invalidateControllerCatalysts();
     }
 }

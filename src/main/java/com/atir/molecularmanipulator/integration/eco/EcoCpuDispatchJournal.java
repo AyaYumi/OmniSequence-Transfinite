@@ -12,12 +12,12 @@ public record EcoCpuDispatchJournal(BigDecimal credit, @Nullable Tag held) {
 
     public static EcoCpuDispatchJournal read(@Nullable Tag tag) {
         if (tag == null) return EMPTY;
-        if (!(tag instanceof CompoundTag legacy) || legacy.getInt("version") != 1)
+        if (!(tag instanceof CompoundTag legacy) || legacy.getIntOr("version", 0) != 1)
             return new EcoCpuDispatchJournal(BigDecimal.ZERO, tag.copy());
         try {
-            var credit = legacy.contains("credit") ? new BigDecimal(legacy.getString("credit")) : BigDecimal.ZERO;
+            var credit = legacy.contains("credit") ? new BigDecimal(legacy.getStringOr("credit", "")) : BigDecimal.ZERO;
             if (credit.signum() < 0) throw new IllegalArgumentException("Negative ECO energy credit");
-            if (!legacy.getBoolean("suspended") && !legacy.contains("intent"))
+            if (!legacy.getBooleanOr("suspended", false) && !legacy.contains("intent"))
                 return new EcoCpuDispatchJournal(credit, null);
             // An interrupted submission is never replayed or converted into refundable CPU stock.
             var held = legacy.copy();

@@ -2,27 +2,23 @@ package com.atir.molecularmanipulator.client.render;
 
 import appeng.blockentity.crafting.CraftingCubeModelData;
 import appeng.block.crafting.AbstractCraftingUnitBlock;
-import appeng.client.render.cablebus.CubeBuilder;
+import appeng.client.render.CubeBuilder;
 import com.atir.molecularmanipulator.client.render.NexusFormedLayout.Box;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.ItemOverrides;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.model.IDynamicBakedModel;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.client.model.DynamicBlockStateModel;
 
-/** Powered nexus using AE2 crafting-storage rings, inner panel, and a full-bright overlay. */
-public final class NexusFormedBakedModel implements IDynamicBakedModel {
-    private static final ChunkRenderTypeSet RENDER_TYPES = ChunkRenderTypeSet.of(RenderType.CUTOUT);
+public final class NexusFormedBakedModel implements DynamicBlockStateModel {
     private final TextureAtlasSprite ringCorner;
     private final TextureAtlasSprite ringHor;
     private final TextureAtlasSprite ringVer;
@@ -38,14 +34,24 @@ public final class NexusFormedBakedModel implements IDynamicBakedModel {
         this.light = light;
     }
 
-    @Override
-    public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource rand,
-            ModelData extraData, RenderType renderType) {
-        if (side == null) return Collections.emptyList();
-        EnumSet<Direction> connections = extraData.get(CraftingCubeModelData.CONNECTIONS);
+    @Override public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random,
+            List<BlockStateModelPart> parts) {
+        var connections = level.getModelData(pos).get(CraftingCubeModelData.CONNECTIONS);
         if (connections == null) connections = EnumSet.noneOf(Direction.class);
-        List<BakedQuad> quads = new ArrayList<>();
-        var builder = new CubeBuilder(quads);
+        boolean powered = state.getValueOrElse(AbstractCraftingUnitBlock.POWERED, false);
+        parts.add(new SimpleModelWrapper(bake(connections, powered), false, particleMaterial()));
+    }
+
+    QuadCollection bake(EnumSet<Direction> connections, boolean powered) {
+        var quads = new QuadCollection.Builder();
+        for (var side : Direction.values()) {
+            var builder = new CubeBuilder(quad -> quads.addCulledFace(side, quad));
+            bakeSide(builder, connections, side, powered);
+        }
+        return quads.build();
+    }
+
+    private void bakeSide(CubeBuilder builder, EnumSet<Direction> connections, Direction side, boolean powered) {
         builder.setDrawFaces(EnumSet.of(side));
         builder.setTexture(ringCorner);
         for (Box box : NexusFormedLayout.corners(side, connections)) add(builder, box);
@@ -56,49 +62,16 @@ public final class NexusFormedBakedModel implements IDynamicBakedModel {
         Box inner = NexusFormedLayout.inner(side, connections);
         builder.setTexture(lightBase);
         add(builder, inner);
-        builder.setEmissiveMaterial(state != null && state.getValue(AbstractCraftingUnitBlock.POWERED));
+        builder.setEmissiveMaterial(powered);
         builder.setTexture(light);
         add(builder, inner);
         builder.setEmissiveMaterial(false);
-        return quads;
     }
 
     private static void add(CubeBuilder builder, Box box) {
         builder.addCube(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
     }
 
-    @Override
-    public boolean useAmbientOcclusion() {
-        return false;
-    }
-
-    @Override
-    public boolean isGui3d() {
-        return false;
-    }
-
-    @Override
-    public boolean isCustomRenderer() {
-        return false;
-    }
-
-    @Override
-    public TextureAtlasSprite getParticleIcon() {
-        return ringCorner;
-    }
-
-    @Override
-    public boolean usesBlockLight() {
-        return false;
-    }
-
-    @Override
-    public ItemOverrides getOverrides() {
-        return ItemOverrides.EMPTY;
-    }
-
-    @Override
-    public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource rand, ModelData data) {
-        return RENDER_TYPES;
-    }
+    @Override public Material.Baked particleMaterial() { return new Material.Baked(ringCorner, false); }
+    @Override public int materialFlags() { return light.contents().isAnimated() ? 2 : 0; }
 }

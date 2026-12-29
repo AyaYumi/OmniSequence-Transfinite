@@ -10,17 +10,12 @@ import com.atir.molecularmanipulator.ae2.StarSignalKey;
 import com.atir.molecularmanipulator.building.BuildingType;
 import com.atir.molecularmanipulator.registry.ModContent;
 import com.atir.molecularmanipulator.starcomputation.StarComputationNetwork;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
 public final class StarOrreryOverclockGameTests {
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "orrery_overclock")
+
     public static void savedOverclockResumesAfterStructureAndNetworkStartup(GameTestHelper helper) {
         var fixture = new ServerRegressionFixture(helper);
         for (var entry : BuildingType.STAR_ORRERY_L1.template()) {

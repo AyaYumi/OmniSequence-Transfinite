@@ -7,15 +7,9 @@
     "QBQ"
   ],
   "key": {
-    "Q": {
-      "item": "ae2:quartz_glass"
-    },
-    "B": {
-      "item": "ae2:import_bus"
-    },
-    "C": {
-      "item": "ae2:cell_component_1k"
-    }
+    "Q": "ae2:quartz_glass",
+    "B": "ae2:import_bus",
+    "C": "ae2:cell_component_1k"
   },
   "result": {
     "id": "molecularmanipulator:matter_fabrication_fluid_input",

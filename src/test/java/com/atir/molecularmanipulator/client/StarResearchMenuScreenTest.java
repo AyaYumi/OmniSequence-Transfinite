@@ -18,15 +18,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,15 +36,11 @@ import org.lwjgl.glfw.GLFW;
 
 /** Production labels and native list input without a game window, JavaScript or simulated payment. */
 class StarResearchMenuScreenTest {
-    private static final ResourceLocation MATERIAL = ResourceLocation.parse("molecularmanipulator:material");
+    private static final Identifier MATERIAL = Identifier.parse("molecularmanipulator:material");
 
     @BeforeAll
     static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
@@ -78,7 +73,7 @@ class StarResearchMenuScreenTest {
     void customPrerequisitesUseSyncedPermanentStateAndShowFullNamesIdsAndCommandHints() throws Exception {
         var menu = menu();
         var screen = screen(menu, 0);
-        var custom = ResourceLocation.parse("kubejs:first_contact");
+        var custom = Identifier.parse("kubejs:first_contact");
         var node = new Node(0, MATERIAL, "New material definition", 1, 0,
                 List.of(new Prerequisite(custom, "First contact", false)), "", false);
         replace(menu, node);
@@ -108,7 +103,7 @@ class StarResearchMenuScreenTest {
         var screen = screen(menu, 1);
         var parent = menu.node(13);
         replace(menu, new Node(1, menu.node(1).id(), "Material override", 1, 0, List.of(
-                new Prerequisite(ResourceLocation.parse("removed:node"), "Removed", false),
+                new Prerequisite(Identifier.parse("removed:node"), "Removed", false),
                 new Prerequisite(menu.node(2).id(), "Paid parent", true),
                 new Prerequisite(parent.id(), "Renamed custom parent", false)), "", false));
         call(screen, "selectPrerequisite");
@@ -121,7 +116,7 @@ class StarResearchMenuScreenTest {
     void invalidDefinitionsShowErrorsAndPermanentPurchasesUseTheSyncedFlagNotListOrLegacyBits() throws Exception {
         var menu = menu();
         var screen = screen(menu, 0);
-        var custom = ResourceLocation.parse("kubejs:broken_override");
+        var custom = Identifier.parse("kubejs:broken_override");
         var invalid = new Node(0, custom, "Broken override", 1, 0, List.of(), "Missing prerequisite: removed:node", false);
         replace(menu, invalid);
         menu.unlockMask = StarComputationEngineMenu.ALL_UNLOCKS;
@@ -166,7 +161,7 @@ class StarResearchMenuScreenTest {
     void syncedResearchWithoutRecipeLocksShowsAnEmptyStateRatherThanWaitingForever() throws Exception {
         var menu = menu();
         var screen = screen(menu, 0);
-        replace(menu, new Node(0, ResourceLocation.parse("kubejs:standalone"), "Standalone", 3, 0,
+        replace(menu, new Node(0, Identifier.parse("kubejs:standalone"), "Standalone", 3, 0,
                 List.of(), "", false));
         menu.catalog = StarComputationRecipeCatalog.EMPTY;
         var waiting = (Component) invoke(screen, "catalogPlaceholder", Node.class, menu.node(0));
@@ -203,7 +198,7 @@ class StarResearchMenuScreenTest {
             assertEquals(0, field(screen, "researchScroll"));
 
             screen.setFocused(input.guide);
-            var visited = new HashSet<ResourceLocation>();
+            var visited = new HashSet<Identifier>();
             for (int offset = 0; offset <= 9; offset++) {
                 assertEquals(offset, field(screen, "researchScroll"));
                 assertSame(input.guide, screen.getFocused());
@@ -214,12 +209,12 @@ class StarResearchMenuScreenTest {
                     double rawX = screen.responsiveScreenX(button.getX() + button.getWidth() / 2);
                     double rawY = screen.responsiveScreenY(button.getY() + button.getHeight() / 2);
                     assertTrue(button.isMouseOver(screen.logicalMouseX(rawX), screen.logicalMouseY(rawY)));
-                    button.onPress();
+                    button.onPress(UiRenderRecorder.mouse(0, 0));
                     var selected = (Node) call(screen, "selected");
                     assertEquals(offset + row, selected.index());
                     assertEquals(selected.id(), field(screen, "selectedResearchId"));
                     visited.add(selected.id());
-                    assertNotNull(button.getTooltip());
+                    assertNotNull(UiRenderRecorder.tooltip(button));
                 }
                 // The narrow scrollbar itself must also be a wheel target at responsive scale.
                 assertTrue(screen.mouseScrolled(screen.responsiveScreenX(input.scrollbar.getX() + 2), y, 0, -1));
@@ -259,7 +254,7 @@ class StarResearchMenuScreenTest {
             // As in the upgrade-input fixture, skip only the native click sound and reproduce native capture.
             assertTrue(bar.isMouseOver(screen.logicalMouseX(screen.responsiveScreenX(bar.getX() + 2)),
                     screen.logicalMouseY(screen.responsiveScreenY(grabY))));
-            bar.onClick(bar.getX() + 2, grabY);
+            bar.onClick(UiRenderRecorder.mouse(bar.getX() + 2, grabY), false);
             screen.setFocused(bar);
             screen.setDragging(true);
             assertEquals(true, field(bar, "draggingScrollbar"));
@@ -267,25 +262,25 @@ class StarResearchMenuScreenTest {
             double x = screen.responsiveScreenX(bar.getX() + 2);
             double start = screen.responsiveScreenY(grabY);
             double halfway = screen.responsiveScreenY(grabY + (bar.getHeight() - thumb) / 2);
-            assertTrue(screen.mouseDragged(x, halfway, 0, 0, halfway - start));
+            assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(x, halfway), 0, halfway - start));
             assertEquals(4.5, (int) field(screen, "researchScroll"), 1, "Drag transforms must use logical list coordinates");
             double outside = screen.responsiveScreenX(bar.getX() - 30);
             double bottom = screen.responsiveScreenY(bar.getBottom() + 30);
             double top = screen.responsiveScreenY(bar.getY() - 30);
-            assertTrue(screen.mouseDragged(outside, bottom, 0, outside - x, bottom - halfway));
+            assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(outside, bottom), outside - x, bottom - halfway));
             assertEquals(9, field(screen, "researchScroll"));
             var ink = new UiRenderRecorder();
-            var render = bar.getClass().getDeclaredMethod("renderWidget", GuiGraphics.class, int.class, int.class, float.class);
+            var render = bar.getClass().getDeclaredMethod("extractWidgetRenderState", GuiGraphicsExtractor.class, int.class, int.class, float.class);
             render.setAccessible(true);
             render.invoke(bar, ink, -1, -1, 0f);
             assertEquals(2, ink.rects.size(), "Render the real track and thumb, not a synthetic scrollbar");
             assertEquals(bar.getBottom(), ink.rects.getLast().bottom());
-            assertTrue(screen.mouseDragged(outside, top, 0, 0, top - bottom));
+            assertTrue(screen.mouseDragged(UiRenderRecorder.mouse(outside, top), 0, top - bottom));
             assertEquals(0, field(screen, "researchScroll"));
-            assertTrue(screen.mouseReleased(outside, top, 0));
+            assertTrue(screen.mouseReleased(UiRenderRecorder.mouse(outside, top)));
             assertFalse(screen.isDragging());
             assertEquals(false, field(bar, "draggingScrollbar"));
-            bar.mouseDragged(bar.getX(), bar.getBottom() + 40, 0, 0, 80);
+            bar.mouseDragged(UiRenderRecorder.mouse(bar.getX(), bar.getBottom() + 40), 0, 80);
             assertEquals(0, field(screen, "researchScroll"), "Released scrollbar callbacks cannot keep moving the list");
         }
     }
@@ -301,15 +296,15 @@ class StarResearchMenuScreenTest {
                     {GLFW.GLFW_KEY_END, 13}, {GLFW.GLFW_KEY_DOWN, 13}, {GLFW.GLFW_KEY_HOME, 0}, {GLFW.GLFW_KEY_UP, 0},
                     {GLFW.GLFW_KEY_DOWN, 1}, {GLFW.GLFW_KEY_UP, 0}, {GLFW.GLFW_KEY_PAGE_DOWN, 5},
                     {GLFW.GLFW_KEY_PAGE_DOWN, 10}, {GLFW.GLFW_KEY_PAGE_UP, 5}, {GLFW.GLFW_KEY_HOME, 0}}) {
-                assertTrue(screen.keyPressed(step[0], 0, 0));
+                assertTrue(screen.keyPressed(new net.minecraft.client.input.KeyEvent(step[0], 0, 0)));
                 assertRevealed(input, step[1]);
             }
             for (int index = 1; index < input.menu.nodes().size(); index++) {
-                assertTrue(screen.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0));
+                assertTrue(screen.keyPressed(new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_DOWN, 0, 0)));
                 assertRevealed(input, index);
             }
             for (int index = input.menu.nodes().size() - 2; index >= 0; index--) {
-                assertTrue(screen.keyPressed(GLFW.GLFW_KEY_UP, 0, 0));
+                assertTrue(screen.keyPressed(new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_UP, 0, 0)));
                 assertRevealed(input, index);
             }
         }
@@ -330,13 +325,13 @@ class StarResearchMenuScreenTest {
             var prerequisites = (Button) field(screen, "prerequisites");
             assertFalse(unlock.active);
             assertTrue(prerequisites.visible && prerequisites.active);
-            prerequisites.onPress();
+            prerequisites.onPress(UiRenderRecorder.mouse(0, 0));
             assertEquals(parent.id(), ((Node) call(screen, "selected")).id());
             assertEquals(9, field(screen, "researchScroll"));
             assertTrue(input.rows.getLast().visible);
             assertTrue(unlock.visible && unlock.active, "Custom IDs beyond row five are purchasable");
             assertArrayEquals(new Object[] {"7"}, label(screen).getArgs());
-            unlock.onPress(); // Real callback, with explicitly server-side/no-op headless transport.
+            unlock.onPress(UiRenderRecorder.mouse(0, 0)); // Real callback, with explicitly server-side/no-op headless transport.
             assertEquals(0, field(screen, "pendingVersion"));
             assertFalse(unlock.active);
             assertFalse(menu.node(13).unlocked(), "The client must never invent successful payment or ownership");
@@ -386,7 +381,7 @@ class StarResearchMenuScreenTest {
         menu.researchNodes = directory(14);
         var player = ResponsiveScreenTestFixture.allocate(net.minecraft.server.level.ServerPlayer.class);
         ResponsiveScreenTestFixture.set(player, "level", ResponsiveScreenTestFixture.allocate(net.minecraft.server.level.ServerLevel.class));
-        ResponsiveScreenTestFixture.set(menu, "playerInventory", new net.minecraft.world.entity.player.Inventory(player));
+        ResponsiveScreenTestFixture.set(menu, "playerInventory", new net.minecraft.world.entity.player.Inventory(player, new net.minecraft.world.entity.EntityEquipment()));
         var screen = screen(menu, 0);
         var ui = new OsqUi("star_computation_engine");
         for (String name : List.of("children", "renderables", "narratables", "screenWidgets", "nodeButtons", "levelButtons"))
@@ -429,7 +424,7 @@ class StarResearchMenuScreenTest {
         var nodes = new ArrayList<Node>();
         nodes.add(StarResearchMenuNodes.FALLBACK.node(0));
         for (int index = 1; index < count; index++) nodes.add(new Node(index,
-                ResourceLocation.parse("kubejs:research_" + index), "Custom study " + index, 1, 7, List.of(), "", false));
+                Identifier.parse("kubejs:research_" + index), "Custom study " + index, 1, 7, List.of(), "", false));
         return new StarResearchMenuNodes(nodes);
     }
 

@@ -1,21 +1,20 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import com.atir.molecularmanipulator.MolecularManipulator;
-import com.atir.molecularmanipulator.block.SequenceWirelessHubBlock;
 import com.atir.molecularmanipulator.blockentity.MolecularCenterBlockEntity.QuantumLinkState;
 import com.atir.molecularmanipulator.client.gui.theme.OsqLayout;
 import com.atir.molecularmanipulator.menu.BuildingMenu;
 import com.atir.molecularmanipulator.menu.SequenceWirelessMenuState;
 import com.atir.molecularmanipulator.menu.SequenceWirelessMenuState.Entry;
 import com.atir.molecularmanipulator.registry.WirelessContent;
-import com.mojang.blaze3d.platform.Lighting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
@@ -23,11 +22,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
@@ -133,14 +128,14 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
         }
     }
 
-    @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         updateControls();
         var state = menu.wirelessState;
         ui.background(g, font, x, y);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
         ui.foreground(g, font);
-        g.pose().popPose();
+        g.pose().popMatrix();
         renderHubThumbnail(g, x + 12, y + 10);
         text(g, menu.getBlockEntity() == null ? Component.empty() : menu.getBlockEntity().getBlockState().getBlock().getName(),
                 35, 30, 196, 7.5f, ui.palette.ink3);
@@ -156,20 +151,20 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
         }
         centered(g, tr("page", state.page() + 1, state.pages()), 38, 235, 204, 7.5f, ui.palette.ink3);
         text(g, tr(state.result().isEmpty() ? "hint" : "result." + state.result()), 12, 252, 256, 7.5f, ui.palette.ink3);
-        for (var button : buttons) button.render(g, mouseX, mouseY, partialTick);
+        for (var button : buttons) button.extractRenderState(g, mouseX, mouseY, partialTick);
         for (int i = 0; i < state.entries().size(); i++) {
             var entry = state.entries().get(i);
             if (rows.get(i).isHoveredOrFocused()) {
-                g.pose().pushPose();
-                g.pose().translate(0, 0, 20);
-                g.renderComponentTooltip(font, List.of(entry.name(), detail(entry), status(entry)), mouseX, mouseY);
-                g.pose().popPose();
+                g.pose().pushMatrix();
+                g.nextStratum();
+                g.setComponentTooltipForNextFrame(font, List.of(entry.name(), detail(entry), status(entry)), mouseX, mouseY);
+                g.pose().popMatrix();
                 break;
             }
         }
     }
 
-    private void renderRow(GuiGraphics g, PanelButton button, Entry entry) {
+    private void renderRow(GuiGraphicsExtractor g, PanelButton button, Entry entry) {
         int top = button.localY;
         String state = !button.active ? "disabled" : selected(entry) ? "active"
                 : button.isHoveredOrFocused() ? "hover" : "normal";
@@ -193,7 +188,7 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
 
     private static Component detail(Entry entry) {
         var location = entry.binding().target();
-        var id = location.dimension().location();
+        var id = location.dimension().identifier();
         Component dimension = switch (id.toString()) {
             case "minecraft:overworld" -> tr("overworld");
             case "minecraft:the_nether" -> tr("nether");
@@ -203,53 +198,36 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
         return Component.empty().append(dimension).append("  " + location.pos().toShortString());
     }
 
-    /** Selector thumbnails use the active model with the native inventory perspective. */
-    private void renderHubThumbnail(GuiGraphics g, int x, int y) {
-        var minecraft = Minecraft.getInstance();
-        var state = WirelessContent.HUB.get().defaultBlockState().setValue(SequenceWirelessHubBlock.ONLINE, true);
-        var model = minecraft.getBlockRenderer().getBlockModel(state);
-        g.flush();
-        g.pose().pushPose();
-        try {
-            g.pose().translate(x + 8, y + 8, 150);
-            g.pose().scale(16, -16, 16);
-            if (model.usesBlockLight()) Lighting.setupFor3DItems();
-            else Lighting.setupForFlatItems();
-            minecraft.getItemRenderer().render(hubIcon, ItemDisplayContext.GUI, false,
-                    g.pose(), g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
-            g.flush();
-        } finally {
-            g.pose().popPose();
-            Lighting.setupFor3DItems();
-        }
+    private void renderHubThumbnail(GuiGraphicsExtractor g, int x, int y) {
+        g.item(hubIcon, x, y);
     }
 
     private static boolean connected(QuantumLinkState state) {
         return state == QuantumLinkState.CONNECTED;
     }
 
-    private void text(GuiGraphics g, Component value, float left, float centerY, float width, float size, int color) {
+    private void text(GuiGraphicsExtractor g, Component value, float left, float centerY, float width, float size, int color) {
         text(g, value, left, centerY, width, size, color, "left");
     }
 
-    private void centered(GuiGraphics g, Component value, float left, float centerY, float width, float size, int color) {
+    private void centered(GuiGraphicsExtractor g, Component value, float left, float centerY, float width, float size, int color) {
         text(g, value, left, centerY, width, size, color, "center");
     }
 
-    private void right(GuiGraphics g, Component value, float right, float centerY, float width, float size, int color) {
+    private void right(GuiGraphicsExtractor g, Component value, float right, float centerY, float width, float size, int color) {
         text(g, value, right - width, centerY, width, size, color, "right");
     }
 
-    private void text(GuiGraphics g, Component value, float left, float centerY, float width, float size, int color, String align) {
+    private void text(GuiGraphicsExtractor g, Component value, float left, float centerY, float width, float size, int color, String align) {
         var entry = new OsqLayout.Entry();
         entry.x = left; entry.centerY = centerY; entry.w = width; entry.size = size;
-        entry.fontId = Style.DEFAULT_FONT.toString(); entry.color = String.format("#%08X", color); entry.alignment = align;
+        entry.fontId = net.minecraft.resources.Identifier.withDefaultNamespace("default").toString(); entry.color = String.format("#%08X", color); entry.alignment = align;
         ui.layout.renderSingleLine(g, font, entry, value, x, y);
     }
 
-    @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         updateControls();
-        super.mouseClicked(mouseX, mouseY, button);
+        super.mouseClicked(event, doubleClick);
         return true;
     }
 
@@ -258,7 +236,8 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
         return true;
     }
 
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key = event.key(), modifiers = event.modifiers();
         if (key == GLFW.GLFW_KEY_ESCAPE) { close.run(); return true; }
         if (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN) {
             changePage(key == GLFW.GLFW_KEY_PAGE_UP ? -1 : 1);
@@ -273,7 +252,7 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
             }
             return true;
         }
-        super.keyPressed(key, scan, modifiers);
+        super.keyPressed(event);
         return true;
     }
 
@@ -301,12 +280,12 @@ final class SequenceWirelessPanel extends AbstractContainerEventHandler implemen
             ui.hide(entry -> ui.layout.owns(box, entry));
         }
 
-        @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
             if (row >= 0) {
                 if (row < menu.wirelessState.entries().size()) renderRow(g, this, menu.wirelessState.entries().get(row));
                 return;
             }
-            super.renderWidget(g, mouseX, mouseY, partialTick);
+            super.extractContents(g, mouseX, mouseY, partialTick);
         }
     }
 }

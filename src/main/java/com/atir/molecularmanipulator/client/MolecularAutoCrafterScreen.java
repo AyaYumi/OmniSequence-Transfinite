@@ -1,10 +1,11 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.KeyEvent;
 import appeng.api.orientation.RelativeSide;
 import appeng.client.gui.style.ScreenStyle;
 import com.atir.molecularmanipulator.blockentity.MolecularAutoCrafterBlockEntity;
 import com.atir.molecularmanipulator.menu.MolecularAutoCrafterMenu;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.core.Direction;
@@ -77,9 +78,9 @@ public final class MolecularAutoCrafterScreen extends ResponsiveContainerScreen<
     private void openGuide(){
         OsqGuide.open("molecular_auto_crafter");
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float pt){
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx,int my,float pt){
         if(!adjacent()&&directionsOpen){directionsOpen=false;rebuildWidgets();}
-        super.render(g,mx,my,pt);
+        super.extractRenderState(g,mx,my,pt);
     }
     @Override protected void updateBeforeRender(){
         super.updateBeforeRender();
@@ -108,9 +109,11 @@ public final class MolecularAutoCrafterScreen extends ResponsiveContainerScreen<
     }
     @Override public void containerTick(){super.containerTick();refresh();}
     boolean directionsOpen(){return directionsOpen;}
-    @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(key==256&&directionsOpen){directionsOpen=false;rebuildWidgets();return true;}return super.keyPressed(key,scan,mods);}
-    @Override protected void slotClicked(Slot slot,int id,int button,ClickType type){int i=patternSlots.indexOf(slot);if(i>=0&&button==1&&type==ClickType.PICKUP){menu.requestConfig(i);return;}super.slotClicked(slot,id,button,type);}
-    @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
-    @Override public void drawFG(GuiGraphics g,int ox,int oy,int mx,int my){if(ui!=null)ui.foreground(g,font);}
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if(wirelessPanelOpen())return super.keyPressed(event);if(key==256&&directionsOpen){directionsOpen=false;rebuildWidgets();return true;}return super.keyPressed(event);}
+    @Override protected void slotClicked(Slot slot,int id,int button,ContainerInput type){int i=patternSlots.indexOf(slot);if(i>=0&&button==1&&type==ContainerInput.PICKUP){menu.requestConfig(i);return;}super.slotClicked(slot,id,button,type);}
+    @Override public void drawBG(GuiGraphicsExtractor g,int x,int y,int mx,int my,float pt){if(ui!=null)ui.background(g,font,x,y);}
+    @Override public void drawFG(GuiGraphicsExtractor g,int ox,int oy,int mx,int my){if(ui!=null)ui.foreground(g,font);}
     private static Component tr(String key,Object... args){return OsqUi.tr("gui.molecularmanipulator.auto_craft_"+key,args);}
 }

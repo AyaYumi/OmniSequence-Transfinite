@@ -1,16 +1,13 @@
-#version 150
+#version 330
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:globals.glsl>
 
-#moj_import <fog.glsl>
+#moj_import <minecraft:fog.glsl>
 
 in float vertexDistance;
 in vec2 seaUV;
 in vec3 worldOffset;
 in vec4 vertexColor;
-
-uniform vec4 ColorModulator;
-uniform float GameTime;
-uniform float FogStart;
-uniform float FogEnd;
 
 out vec4 fragColor;
 
@@ -108,7 +105,7 @@ vec3 diamondStars(vec2 uv, float scale, float time) {
 
 void main() {
     float open = clamp(vertexColor.a, 0.0, 1.0);
-    float fog = linear_fog_fade(vertexDistance, FogStart, FogEnd);
+    float fog = (1.0 - linear_fog_value(vertexDistance, FogRenderDistanceStart, FogRenderDistanceEnd));
     if (open <= 0.004 || fog < 0.004) discard;
     bool detailed = vertexColor.r > 0.5;
 

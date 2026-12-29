@@ -1,23 +1,21 @@
 package com.atir.molecularmanipulator.client;
 
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.StackWithBounds;
-import appeng.client.gui.Icon;
+import appeng.util.Icon;
 import appeng.client.gui.widgets.TabButton;
 import appeng.menu.AEBaseMenu;
 import com.atir.molecularmanipulator.menu.BuildingMenu;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
-import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
-
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -31,7 +29,6 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
     private static final int TERMINAL_BUTTON_SPACE = 24;
     private static final int BLOCKED_MOUSE = -10000;
     private boolean renderingScaledContent;
-    private boolean renderingWirelessPanel;
     private boolean dispatchingLogicalInput;
     private int rawMouseX;
     private int rawMouseY;
@@ -100,19 +97,17 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
 
     protected final boolean wirelessPanelOpen() { return wirelessPanel != null; }
 
-    private void renderWirelessPanel(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    private void renderWirelessPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (wirelessPanel == null) return;
-        graphics.pose().pushPose();
-        renderingWirelessPanel = true;
+        graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(0, 0, 600);
+            graphics.nextStratum();
             graphics.fill(0, 0, width, height, 0x66211E2E);
             float scale = responsiveScale();
             if (scale < 1) applyResponsiveTransform(graphics, scale);
-            wirelessPanel.render(graphics, (int) logicalMouseX(mouseX), (int) logicalMouseY(mouseY), partialTick);
+            wirelessPanel.extractRenderState(graphics, (int) logicalMouseX(mouseX), (int) logicalMouseY(mouseY), partialTick);
         } finally {
-            renderingWirelessPanel = false;
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
@@ -130,14 +125,14 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         restoreScreenWidgets();
         if (terminalButton != null && menu instanceof BuildingMenu building) {
             terminalButton.visible = building.terminalAccess;
         }
         if (wirelessButton != null && menu instanceof BuildingMenu building) wirelessButton.visible = hasWirelessHost(building);
         // Hover is recomputed by widget rendering, not just mouseMoved. The modal
-        // alone receives the real pointer, including LDLib's raw-coordinate renderer.
+        // alone receives the real pointer.
         rawMouseX = wirelessPanel == null ? mouseX : BLOCKED_MOUSE;
         rawMouseY = wirelessPanel == null ? mouseY : BLOCKED_MOUSE;
         if (wirelessPanel != null) {
@@ -148,22 +143,21 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
         }
         float scale = responsiveScale();
         if (scale >= 1.0F) {
-            super.render(graphics, rawMouseX, rawMouseY, partialTick);
+            super.extractRenderState(graphics, rawMouseX, rawMouseY, partialTick);
             renderWirelessPanel(graphics, mouseX, mouseY, partialTick);
             return;
         }
 
         int logicalMouseX = (int) Math.floor(toLogicalX(rawMouseX, scale));
         int logicalMouseY = (int) Math.floor(toLogicalY(rawMouseY, scale));
-        renderTransparentBackground(graphics);
         screenContent.render(graphics, renderables, rawMouseX, rawMouseY, partialTick, () -> {
             renderingScaledContent = true;
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try {
                 applyResponsiveTransform(graphics, scale);
-                super.render(graphics, logicalMouseX, logicalMouseY, partialTick);
+                super.extractRenderState(graphics, logicalMouseX, logicalMouseY, partialTick);
             } finally {
-                graphics.pose().popPose();
+                graphics.pose().popMatrix();
                 renderingScaledContent = false;
             }
         });
@@ -172,29 +166,20 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
 
     /** Native AE2 slot silhouettes, without the opaque tile behind them. */
     @Override
-    public void renderSlot(GuiGraphics graphics, Slot slot) {
+    public void extractSlot(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
         if (!(slot instanceof appeng.menu.slot.AppEngSlot nativeSlot) || !slot.getItem().isEmpty()
                 || !slot.isActive() || !nativeSlot.isSlotEnabled()) {
-            super.renderSlot(graphics, slot);
+            super.extractSlot(graphics, slot, mouseX, mouseY);
             return;
         }
         var icon=nativeSlot.getIcon();
         if (!com.atir.molecularmanipulator.client.gui.theme.OsqSlotGhosts.supports(icon)) {
-            super.renderSlot(graphics, slot); return;
+            super.extractSlot(graphics, slot, mouseX, mouseY); return;
         }
         nativeSlot.setIcon(null);
-        try { super.renderSlot(graphics, slot); }
+        try { super.extractSlot(graphics, slot, mouseX, mouseY); }
         finally { nativeSlot.setIcon(icon); }
         com.atir.molecularmanipulator.client.gui.theme.OsqSlotGhosts.draw(graphics,icon,slot.x,slot.y);
-    }
-
-    @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (renderingScaledContent) {
-            super.renderBg(graphics, partialTick, mouseX, mouseY);
-        } else {
-            super.renderBackground(graphics, mouseX, mouseY, partialTick);
-        }
     }
 
     @Override
@@ -213,47 +198,49 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (wirelessPanel != null) return wirelessPanel.mouseClicked(logicalMouseX(mouseX), logicalMouseY(mouseY), button);
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (wirelessPanel != null) return wirelessPanel.mouseClicked(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()), doubleClick);
         restoreScreenWidgets();
         if (responsiveScale() < 1.0F) {
             for (var child : externalChildren()) {
-                if (child.mouseClicked(mouseX, mouseY, button)) {
+                if (child.mouseClicked(event, doubleClick)) {
                     setFocused(child);
                     if (button == 0) setDragging(true);
                     return true;
                 }
             }
         }
-        return withLogicalInput(() -> super.mouseClicked(logicalMouseX(mouseX), logicalMouseY(mouseY), button));
+        return withLogicalInput(() -> super.mouseClicked(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()), doubleClick));
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
         if (wirelessPanel != null) {
-            wirelessPanel.mouseReleased(logicalMouseX(mouseX), logicalMouseY(mouseY), button);
+            wirelessPanel.mouseReleased(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()));
             setDragging(false);
             return true;
         }
         if (hasExternalFocus()) {
             setDragging(false);
-            return getFocused().mouseReleased(mouseX, mouseY, button);
+            return getFocused().mouseReleased(event);
         }
-        return withLogicalInput(() -> super.mouseReleased(logicalMouseX(mouseX), logicalMouseY(mouseY), button));
+        return withLogicalInput(() -> super.mouseReleased(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo())));
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button,
+    public boolean mouseDragged(MouseButtonEvent event,
             double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         if (wirelessPanel != null) return true;
         float scale = responsiveScale();
         if (hasExternalFocus()) {
-            return isDragging() && button == 0 && getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return isDragging() && button == 0 && getFocused().mouseDragged(event, dragX, dragY);
         }
-        return withLogicalInput(() -> super.mouseDragged(
-                logicalMouseX(mouseX),
-                logicalMouseY(mouseY),
-                button,
+        return withLogicalInput(() -> super.mouseDragged(new MouseButtonEvent(logicalMouseX(mouseX), logicalMouseY(mouseY), event.buttonInfo()),
                 dragX / scale,
                 dragY / scale));
     }
@@ -274,18 +261,18 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
-        return wirelessPanel != null ? wirelessPanel.keyPressed(key, scan, modifiers) : super.keyPressed(key, scan, modifiers);
+    public boolean keyPressed(KeyEvent event) {
+        return wirelessPanel != null ? wirelessPanel.keyPressed(event) : super.keyPressed(event);
     }
 
     @Override
-    public boolean keyReleased(int key, int scan, int modifiers) {
-        return wirelessPanel != null || super.keyReleased(key, scan, modifiers);
+    public boolean keyReleased(KeyEvent event) {
+        return wirelessPanel != null || super.keyReleased(event);
     }
 
     @Override
-    public boolean charTyped(char character, int modifiers) {
-        return wirelessPanel != null || super.charTyped(character, modifiers);
+    public boolean charTyped(CharacterEvent event) {
+        return wirelessPanel != null || super.charTyped(event);
     }
 
     @Override
@@ -316,21 +303,19 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
     }
 
     /** Container render events run inside the fitted panel, but JEI draws in screen space. */
-    public final void renderExternalOverlay(GuiGraphics graphics, int mouseX, int mouseY, Renderable overlay) {
+    public final void renderExternalOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, Renderable overlay) {
         if (wirelessPanel != null) return;
         if (!renderingScaledContent) {
-            overlay.render(graphics, mouseX, mouseY, 0);
+            overlay.extractRenderState(graphics, mouseX, mouseY, 0);
             return;
         }
-        float depth = graphics.pose().last().pose().m32();
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         renderingScaledContent = false;
         try {
-            graphics.pose().setIdentity();
-            graphics.pose().translate(0, 0, depth);
-            overlay.render(graphics, rawMouseX, rawMouseY, 0);
+            graphics.pose().identity();
+            overlay.extractRenderState(graphics, rawMouseX, rawMouseY, 0);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
             renderingScaledContent = true;
         }
     }
@@ -386,32 +371,15 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
     }
 
     @Override
-    protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (wirelessPanel == null) super.renderTooltip(graphics, mouseX, mouseY);
+    protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (wirelessPanel == null) super.extractTooltip(graphics, rawMouseX, rawMouseY);
     }
 
-    @Override
-    public void setTooltipForNextRenderPass(List<FormattedCharSequence> tooltip,
-            ClientTooltipPositioner positioner, boolean override) {
-        if (wirelessPanel != null && !renderingWirelessPanel) return;
-        super.setTooltipForNextRenderPass(
-                tooltip,
-                renderingScaledContent ? DefaultTooltipPositioner.INSTANCE : positioner,
-                override);
-    }
-
-    /**
-     * Registers an LDLib2 widget without passing the already transformed logical
-     * mouse coordinates back into LDLib2's pose-aware hit test.
-     *
-     * <p>Container input is dispatched through {@link #addWidget} and therefore
-     * still receives the logical coordinates produced by this screen. Rendering is
-     * registered separately so LDLib2 receives the original screen coordinates;
-     * its GUI context then applies the inverse responsive pose exactly once.</p>
-     */
-    protected final void addResponsiveModularWidget(ModularUI.ModularUIWidget widget) {
+    /** Pose-aware widgets already undo the panel transform when rendering. */
+    protected final <W extends GuiEventListener & Renderable & net.minecraft.client.gui.narration.NarratableEntry>
+            void addResponsiveModularWidget(W widget) {
         addScreenWidget(widget, (graphics, ignoredMouseX, ignoredMouseY, partialTick) ->
-                widget.render(graphics, rawMouseX, rawMouseY, partialTick));
+                widget.extractRenderState(graphics, rawMouseX, rawMouseY, partialTick));
     }
 
     private float responsiveScale() {
@@ -474,9 +442,9 @@ public abstract class ResponsiveContainerScreen<T extends AEBaseMenu>
         return Math.max(1, Math.round(logicalLength * responsiveScale()));
     }
 
-    private void applyResponsiveTransform(GuiGraphics graphics, float scale) {
-        graphics.pose().translate(visualLeft(scale), visualTop(scale), 0.0F);
-        graphics.pose().scale(scale, scale, 1.0F);
-        graphics.pose().translate(-leftPos, -topPos, 0.0F);
+    private void applyResponsiveTransform(GuiGraphicsExtractor graphics, float scale) {
+        graphics.pose().translate(visualLeft(scale), visualTop(scale));
+        graphics.pose().scale(scale, scale);
+        graphics.pose().translate(-leftPos, -topPos);
     }
 }

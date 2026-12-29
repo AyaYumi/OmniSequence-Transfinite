@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Recipe;
@@ -28,14 +28,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class RecipeLockIndexTest {
-    private static final ResourceLocation A = id("pack:research_a");
-    private static final ResourceLocation B = id("pack:research_b");
-    private static final ResourceLocation C = id("pack:research_c");
-    private static final ResourceLocation D = id("pack:research_d");
-    private static final ResourceLocation CRAFTING = id("minecraft:crafting");
-    private static final ResourceLocation SMELTING = id("minecraft:smelting");
-    private static final ResourceLocation BLASTING = id("minecraft:blasting");
-    private static final Set<ResourceLocation> VALID = Set.of(A, B, C, D);
+    private static final Identifier A = id("pack:research_a");
+    private static final Identifier B = id("pack:research_b");
+    private static final Identifier C = id("pack:research_c");
+    private static final Identifier D = id("pack:research_d");
+    private static final Identifier CRAFTING = id("minecraft:crafting");
+    private static final Identifier SMELTING = id("minecraft:smelting");
+    private static final Identifier BLASTING = id("minecraft:blasting");
+    private static final Set<Identifier> VALID = Set.of(A, B, C, D);
 
     @BeforeAll
     static void bootstrap() { RecipeLockRecipeTest.bootstrap(); }
@@ -148,7 +148,7 @@ class RecipeLockIndexTest {
                 selector(List.of(), List.of(), List.of(), List.of("pack"), List.of()));
         for (var rules : List.of(List.of(alternative, mandatory), List.of(mandatory, alternative))) {
             var index = RecipeLockIndex.build(Map.of(target, CRAFTING), rules, VALID);
-            for (var incomplete : List.of(Set.<ResourceLocation>of(), Set.of(A), Set.of(C, D), Set.of(B, C), Set.of(A, D))) {
+            for (var incomplete : List.of(Set.<Identifier>of(), Set.of(A), Set.of(C, D), Set.of(B, C), Set.of(A, D))) {
                 assertFalse(index.allowed(target, incomplete), incomplete.toString());
             }
             assertTrue(index.allowed(target, Set.of(A, C, D)));
@@ -194,7 +194,7 @@ class RecipeLockIndexTest {
                 rule("bad_regex", List.of(A), "all", selector(List.of(), List.of("["), List.of(), List.of(), List.of())))) {
             var error = assertThrows(IllegalArgumentException.class,
                     () -> RecipeLockIndex.build(Map.of(target, CRAFTING), List.of(invalid), VALID));
-            assertTrue(error.getMessage().contains(invalid.id().toString()));
+            assertTrue(error.getMessage().contains(invalid.id().identifier().toString()));
         }
     }
 
@@ -242,7 +242,7 @@ class RecipeLockIndexTest {
         recipes.clear();
         declarations.clear();
         nodes.clear();
-        var grants = new HashSet<ResourceLocation>();
+        var grants = new HashSet<Identifier>();
         assertFalse(index.allowed(target, grants));
         grants.add(A);
         assertTrue(index.allowed(target, grants));
@@ -264,8 +264,8 @@ class RecipeLockIndexTest {
         var firstLock = exact("valid", firstId, "all", A);
         var secondLock = exact("invalid_graph", secondId, "all", invalidId);
         var catalog = new StarResearchNodes.Catalog(Map.of(A, node, invalidId, node), Map.of(invalidId, "Cyclic prerequisites"));
-        var index = RecipeLockIndex.compile(List.of(new RecipeHolder<>(firstId, first), new RecipeHolder<>(secondId, second),
-                new RecipeHolder<>(A, node), firstLock, secondLock), catalog);
+        var index = RecipeLockIndex.compile(List.of(new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(firstId), first), new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(secondId), second),
+                new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(A), node), firstLock, secondLock), catalog);
         assertEquals(firstId, index.idOf(first));
         assertEquals(secondId, index.idOf(second));
         assertNull(index.idOf(new EqualRecipe(RecipeType.CRAFTING)), "Equal is not identical; stale copies must not acquire an ID");
@@ -286,13 +286,13 @@ class RecipeLockIndexTest {
         assertEquals(Set.of(material), defaults.nodes().keySet());
         for (var legacy : StarComputationResearchData.LEGACY_NODE_IDS) {
             var rule = exact("legacy_" + legacy.getPath(), target, "all", legacy);
-            var targetHolder = new RecipeHolder<>(target, new EqualRecipe(RecipeType.CRAFTING));
+            var targetHolder = new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(target), new EqualRecipe(RecipeType.CRAFTING));
             var original = RecipeLockIndex.compile(List.of(targetHolder, rule), defaults);
             assertEquals(legacy.equals(material), original.allowed(target, Set.of(legacy)),
                     "Retained paid IDs do not restore removed runtime definitions: " + legacy);
             if (legacy.equals(material)) continue;
             // A fixture/pack that intentionally uses a retired ID must declare it, not rely on a fallback grant.
-            var definition = new RecipeHolder<>(legacy, new StarResearchNodeRecipe("Explicit legacy fixture", 1, 0, List.of()));
+            var definition = new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(legacy), new StarResearchNodeRecipe("Explicit legacy fixture", 1, 0, List.of()));
             var manager = new RecipeManager(RegistryAccess.EMPTY) {
                 @Override public java.util.Collection<RecipeHolder<?>> getRecipes() { return List.of(definition); }
             };
@@ -304,25 +304,25 @@ class RecipeLockIndexTest {
         }
     }
 
-    private static RecipeLockIndex build(Map<ResourceLocation, ResourceLocation> recipes, RecipeHolder<RecipeLockRecipe> rule) {
+    private static RecipeLockIndex build(Map<Identifier, Identifier> recipes, RecipeHolder<RecipeLockRecipe> rule) {
         return RecipeLockIndex.build(recipes, List.of(rule), VALID);
     }
 
-    private static RecipeHolder<RecipeLockRecipe> exact(String name, ResourceLocation target, String mode, ResourceLocation... requires) {
+    private static RecipeHolder<RecipeLockRecipe> exact(String name, Identifier target, String mode, Identifier... requires) {
         return rule(name, List.of(requires), mode, selector(List.of(target), List.of(), List.of(), List.of(), List.of()));
     }
 
-    private static RecipeHolder<RecipeLockRecipe> rule(String name, List<ResourceLocation> requires, String mode,
+    private static RecipeHolder<RecipeLockRecipe> rule(String name, List<Identifier> requires, String mode,
                                                        RecipeLockRecipe.Selector selector) {
-        return new RecipeHolder<>(id("locks:" + name), new RecipeLockRecipe(requires, mode, selector));
+        return new RecipeHolder<>(com.atir.molecularmanipulator.TestRecipes.key(id("locks:" + name)), new RecipeLockRecipe(requires, mode, selector));
     }
 
-    private static RecipeLockRecipe.Selector selector(List<ResourceLocation> ids, List<String> regex,
-            List<ResourceLocation> types, List<String> namespaces, List<ResourceLocation> excludes) {
+    private static RecipeLockRecipe.Selector selector(List<Identifier> ids, List<String> regex,
+            List<Identifier> types, List<String> namespaces, List<Identifier> excludes) {
         return new RecipeLockRecipe.Selector(ids, regex, types, namespaces, excludes);
     }
 
-    private static void assertLockedOnly(RecipeLockIndex index, Set<ResourceLocation> locked, Set<ResourceLocation> open) {
+    private static void assertLockedOnly(RecipeLockIndex index, Set<Identifier> locked, Set<Identifier> open) {
         for (var target : locked) {
             assertTrue(index.locked(target), target.toString());
             assertFalse(index.allowed(target, Set.of()), target.toString());
@@ -335,14 +335,16 @@ class RecipeLockIndexTest {
     }
 
     /** Value equality is deliberate: the production identity map must not collapse these instances. */
-    private record EqualRecipe(RecipeType<?> type) implements Recipe<CraftingInput> {
+    private record EqualRecipe(RecipeType<net.minecraft.world.item.crafting.CraftingRecipe> type) implements Recipe<CraftingInput> {
         @Override public boolean matches(CraftingInput input, Level level) { return false; }
-        @Override public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) { return ItemStack.EMPTY; }
-        @Override public boolean canCraftInDimensions(int width, int height) { return false; }
-        @Override public ItemStack getResultItem(HolderLookup.Provider registries) { return ItemStack.EMPTY; }
-        @Override public RecipeSerializer<?> getSerializer() { return RecipeSerializer.SHAPELESS_RECIPE; }
-        @Override public RecipeType<?> getType() { return type; }
+        @Override public ItemStack assemble(CraftingInput input) { return ItemStack.EMPTY; }
+        @Override public boolean showNotification() { return false; }
+        @Override public String group() { return ""; }
+        @Override public net.minecraft.world.item.crafting.PlacementInfo placementInfo() { return net.minecraft.world.item.crafting.PlacementInfo.NOT_PLACEABLE; }
+        @Override public net.minecraft.world.item.crafting.RecipeBookCategory recipeBookCategory() { return net.minecraft.world.item.crafting.RecipeBookCategories.CRAFTING_MISC; }
+        @Override public RecipeSerializer<net.minecraft.world.item.crafting.ShapelessRecipe> getSerializer() { return net.minecraft.world.item.crafting.ShapelessRecipe.SERIALIZER; }
+        @Override public RecipeType<net.minecraft.world.item.crafting.CraftingRecipe> getType() { return type; }
     }
 
-    private static ResourceLocation id(String name) { return ResourceLocation.parse(name); }
+    private static Identifier id(String name) { return Identifier.parse(name); }
 }

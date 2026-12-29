@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -25,6 +25,8 @@ import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.crafting.CompoundIngredient;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
+import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 
 /** Converts supported addon machine recipes into Matter Fabrication recipes at runtime. */
 public final class MatterRecipeBridge {
@@ -52,7 +54,7 @@ public final class MatterRecipeBridge {
             machine("eae_circuit_slicer", "extendedae", "extendedae:circuit_cutter",
                     "extendedae:circuit_cutter"),
             machine("aae_reaction_chamber", "advanced_ae", "advanced_ae:reaction_chamber",
-                    "advanced_ae:reaction"));
+                    "advanced_ae:react"));
     private static final Set<String> LIGHTNING_RECIPE_TYPES = Set.of(
             "ae2lt:crystal_catalyzer", "ae2lt:lightning_assembly",
             "ae2lt:lightning_simulation", "ae2lt:overload_processing");
@@ -60,12 +62,12 @@ public final class MatterRecipeBridge {
     private MatterRecipeBridge() {}
 
     private static MachineSpec machine(String key, String modId, String itemId, String... recipeTypes) {
-        return new MachineSpec(key, modId, ResourceLocation.parse(itemId), List.of(recipeTypes), null);
+        return new MachineSpec(key, modId, Identifier.parse(itemId), List.of(recipeTypes), null);
     }
 
-    public record MachineSpec(String key, String modId, ResourceLocation machineItem, List<String> recipeTypes,
+    public record MachineSpec(String key, String modId, Identifier machineItem, List<String> recipeTypes,
             MatterMachineImportRecipe declaration) {
-        public MachineSpec(String key, String modId, ResourceLocation machineItem, List<String> recipeTypes) {
+        public MachineSpec(String key, String modId, Identifier machineItem, List<String> recipeTypes) {
             this(key, modId, machineItem, recipeTypes, null);
         }
     }
@@ -91,11 +93,11 @@ public final class MatterRecipeBridge {
     public static List<MachineSpec> machines(Collection<RecipeHolder<?>> source) {
         var result = new ArrayList<>(MACHINES);
         source.stream().filter(holder -> holder.value() instanceof MatterMachineImportRecipe)
-                .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(holder -> {
+                .sorted(Comparator.comparing(holder -> holder.id().identifier().toString())).forEach(holder -> {
                     var declaration = (MatterMachineImportRecipe) holder.value();
-                    var key = holder.id().getNamespace() + "/" + holder.id().getPath();
+                    var key = holder.id().identifier().getNamespace() + "/" + holder.id().identifier().getPath();
                     result.add(new MachineSpec(key, declaration.machine().getNamespace(), declaration.machine(),
-                            declaration.serializers().stream().map(ResourceLocation::toString).toList(), declaration));
+                            declaration.serializers().stream().map(Identifier::toString).toList(), declaration));
                 });
         return List.copyOf(result);
     }
@@ -115,7 +117,7 @@ public final class MatterRecipeBridge {
         }
         var grouped = new LinkedHashMap<String, List<Branch>>();
         var info = new LinkedHashMap<String, GroupInfo>();
-        var failures = new LinkedHashMap<String, List<ResourceLocation>>();
+        var failures = new LinkedHashMap<String, List<Identifier>>();
         for (var holder : source) {
             if (!(holder.value() instanceof Recipe<?> recipe) || recipe instanceof MatterFabricationRecipe
                     || recipe instanceof MatterMachineImportRecipe) continue;
@@ -125,7 +127,7 @@ public final class MatterRecipeBridge {
             if (machine == null) continue;
             var encoded = encode(level, recipe);
             if (encoded == null) {
-                recordFailure(failures, machine, holder.id());
+                recordFailure(failures, machine, holder.id().identifier());
                 continue;
             }
             var output = machine.declaration != null && machine.declaration.outputs().isPresent()
@@ -134,17 +136,17 @@ public final class MatterRecipeBridge {
             if (output == null || output.items().isEmpty() && output.fluids().isEmpty() && output.resources().isEmpty()
                     || output.items().size() > MatterFabricationRecipe.MAX_OUTPUTS
                     || output.resources().size() + Math.max(0, output.fluids().size() - 1) > MatterFabricationRecipe.MAX_OUTPUTS) {
-                recordFailure(failures, machine, holder.id());
+                recordFailure(failures, machine, holder.id().identifier());
                 continue;
             }
             var branch = convert(level, holder, output, encoded, type, machine);
             if (branch == null) {
-                recordFailure(failures, machine, holder.id());
+                recordFailure(failures, machine, holder.id().identifier());
                 continue;
             }
             // Distinct source IDs must remain distinct permission candidates, even
             // when their converted materials and outputs happen to be identical.
-            var key = machine.key + "|" + outputKey(output) + "|" + branch.signature + "|" + holder.id();
+            var key = machine.key + "|" + outputKey(output) + "|" + branch.signature + "|" + holder.id().identifier();
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(branch);
             info.putIfAbsent(key, new GroupInfo(machine, output, branch.signature));
         }
@@ -165,17 +167,17 @@ public final class MatterRecipeBridge {
                     .add(entry);
         }
         var result = new ArrayList<ImportedRecipe>();
-        var usedIds = new LinkedHashSet<ResourceLocation>();
+        var usedIds = new LinkedHashSet<Identifier>();
         for (var entries : byMachineOutput.values()) {
             entries.sort(Comparator.<Map.Entry<String, List<Branch>>, String>comparing(
                     entry -> info.get(entry.getKey()).signature)
-                    .thenComparing(entry -> entry.getValue().getFirst().source().id().toString()));
+                    .thenComparing(entry -> entry.getValue().getFirst().source().id().identifier().toString()));
             var first = info.get(entries.getFirst().getKey());
             var outputId = !first.output.items().isEmpty()
                     ? BuiltInRegistries.ITEM.getKey(first.output.items().getFirst().getItem())
                     : !first.output.fluids().isEmpty()
                     ? BuiltInRegistries.FLUID.getKey(first.output.fluids().getFirst().getFluid())
-                    : ResourceLocation.parse("resource");
+                    : Identifier.parse("resource");
             for (int index = 0; index < entries.size(); index++) {
                 var entry = entries.get(index);
                 var group = info.get(entry.getKey());
@@ -202,8 +204,8 @@ public final class MatterRecipeBridge {
                         outputFluids.isEmpty() ? FluidStack.EMPTY : outputFluids.getFirst(),
                         branch.aeInputs(), aeOutputs, declaration == null ? MatterFabricationRecipe.DEFAULT_PROCESSING_TIME : declaration.processingTime(),
                         declaration == null ? 256 : declaration.aePerTick(), true)
-                        .withSourceRecipeId(branch.source().id());
-                result.add(new ImportedRecipe(new RecipeHolder<>(id, fabrication), group.machine.key,
+                        .withSourceRecipeId(branch.source().id().identifier());
+                result.add(new ImportedRecipe(new RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id), fabrication), group.machine.key,
                         group.machine.modId,
                         group.output.items().isEmpty() ? ItemStack.EMPTY : group.output.items().getFirst(),
                         group.output.fluids().isEmpty() ? FluidStack.EMPTY : group.output.fluids().getFirst(),
@@ -213,7 +215,7 @@ public final class MatterRecipeBridge {
         return List.copyOf(result);
     }
 
-    private static void recordFailure(Map<String, List<ResourceLocation>> failures, MachineSpec machine, ResourceLocation id) {
+    private static void recordFailure(Map<String, List<Identifier>> failures, MachineSpec machine, Identifier id) {
         if (machine.declaration != null) failures.computeIfAbsent(machine.key, ignored -> new ArrayList<>()).add(id);
     }
 
@@ -237,7 +239,7 @@ public final class MatterRecipeBridge {
                 items.addAll(parsed);
             }
             for (var path : fields.fluids()) {
-                var parsed = readFluids(ops, atPath(encoded, path));
+                var parsed = readFluids(ops, atPath(encoded, path), null);
                 if (parsed.isEmpty()) return null;
                 fluids.addAll(parsed);
             }
@@ -255,7 +257,8 @@ public final class MatterRecipeBridge {
         } catch (RuntimeException ignored) { return null; }
     }
 
-    private static MappedInputs mappedInputs(Level level, JsonElement encoded, MatterMachineImportRecipe.Fields fields) {
+    private static MappedInputs mappedInputs(Level level, JsonElement encoded, String type,
+            MatterMachineImportRecipe.Fields fields) {
         try {
             var ops = level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
             var items = new ArrayList<Input>();
@@ -265,7 +268,7 @@ public final class MatterRecipeBridge {
                 items.addAll(readMappedItemInputs(ops, atPath(encoded, path)));
             }
             for (var path : fields.fluids()) {
-                var parsed = readFluids(ops, atPath(encoded, path));
+                var parsed = readFluids(ops, atPath(encoded, path), type);
                 if (parsed.isEmpty()) return null;
                 fluids.addAll(parsed);
             }
@@ -307,10 +310,9 @@ public final class MatterRecipeBridge {
             if (result.isEmpty()) throw new IllegalArgumentException("Empty item inputs");
             return List.copyOf(result);
         }
-        if (!(element instanceof JsonObject object)) throw new IllegalArgumentException("Item input must be an ingredient");
-        var ingredient = Ingredient.CODEC_NONEMPTY.parse(ops, object.has("ingredient") ? object.get("ingredient") : object)
-                .getOrThrow();
-        long count = strictAmount(object, 1);
+        var raw = element instanceof JsonObject object && object.has("ingredient") ? object.get("ingredient") : element;
+        var ingredient = decodeIngredient(ops, raw);
+        long count = element instanceof JsonObject object ? strictAmount(object, 1) : 1;
         if (count > Integer.MAX_VALUE) throw new IllegalArgumentException("Item input count exceeds integer range");
         return List.of(new Input(ingredient, (int) count));
     }
@@ -329,7 +331,7 @@ public final class MatterRecipeBridge {
         long count = strictAmount(normalized, 1);
         if (count > Integer.MAX_VALUE) throw new IllegalArgumentException("Item output count exceeds integer range");
         normalized.addProperty("count", 1);
-        return List.of(ItemStack.STRICT_CODEC.parse(ops, normalized).getOrThrow().copyWithCount((int) count));
+        return List.of(ItemStack.CODEC.parse(ops, normalized).getOrThrow().copyWithCount((int) count));
     }
 
     private static long strictAmount(JsonObject object, long fallback) {
@@ -346,18 +348,29 @@ public final class MatterRecipeBridge {
         return amount;
     }
 
-    private static List<FluidStack> readFluids(DynamicOps<JsonElement> ops, JsonElement element) {
+    // A non-null input type enables ingredient decoding. Outputs must be concrete stacks.
+    static List<FluidStack> readFluids(DynamicOps<JsonElement> ops, JsonElement element, String inputType) {
         if (element == null || element.isJsonNull()) return List.of();
         if (element.isJsonArray()) {
             var result = new ArrayList<FluidStack>();
             for (var child : element.getAsJsonArray()) {
-                var parsed = readFluids(ops, child);
+                var parsed = readFluids(ops, child, inputType);
                 if (parsed.isEmpty()) throw new IllegalArgumentException("Unreadable fluid stack");
                 result.addAll(parsed);
             }
             return List.copyOf(result);
         }
         if (!(element instanceof JsonObject object)) return List.of();
+        if (inputType != null && object.has("ingredient")) {
+            // Glodium and AE2AddonLib omit 1 mB amounts; NeoForge defaults to one bucket.
+            int fallback = switch (inputType) {
+                case "extendedae:crystal_assembler", "advanced_ae:react" -> 1;
+                default -> net.neoforged.neoforge.fluids.FluidType.BUCKET_VOLUME;
+            };
+            var ingredient = FluidIngredient.CODEC.parse(ops, object.get("ingredient")).getOrThrow();
+            var amount = Math.toIntExact(strictAmount(object, fallback));
+            return List.of(resolveFluid(new SizedFluidIngredient(ingredient, amount)));
+        }
         var normalized = object.deepCopy();
         if (normalized.has("fluid") && !normalized.has("id")) normalized.add("id", normalized.remove("fluid"));
         long amount = strictAmount(normalized, 0);
@@ -438,6 +451,12 @@ public final class MatterRecipeBridge {
         } catch (RuntimeException ignored) { return null; }
     }
 
+    public static ItemStack displayResult(Level level, Recipe<?> recipe) {
+        var context = net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(level);
+        return recipe.display().stream().map(display -> display.result().resolveForFirstStack(context))
+                .filter(stack -> !stack.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
+    }
+
     private static Output output(Level level, Recipe<?> recipe, JsonElement encoded) {
         var fluid = findOutputFluid(encoded);
         if (encoded instanceof JsonObject object) {
@@ -449,13 +468,13 @@ public final class MatterRecipeBridge {
             }
         }
         try {
-            var stack = recipe.getResultItem(level.registryAccess());
+            var stack = displayResult(level, recipe);
             if (!stack.isEmpty()) return singleOutput(stack.copy(), fluid);
         } catch (RuntimeException ignored) {}
         if (!(encoded instanceof JsonObject object)) return singleOutput(ItemStack.EMPTY, fluid);
         var id = findOutputItem(object);
         var item = id == null || !BuiltInRegistries.ITEM.containsKey(id) ? ItemStack.EMPTY
-                : new ItemStack(BuiltInRegistries.ITEM.get(id), (int) Math.max(1, Math.min(64, findOutputCount(object))));
+                : new ItemStack(BuiltInRegistries.ITEM.getValue(id), (int) Math.max(1, Math.min(64, findOutputCount(object))));
         return singleOutput(item, fluid);
     }
 
@@ -476,14 +495,14 @@ public final class MatterRecipeBridge {
             var id = findItemId(object);
             long count = number(object, "#", 0);
             if (id != null && count > 0 && count <= Integer.MAX_VALUE)
-                return List.of(new ItemStack(BuiltInRegistries.ITEM.get(id), (int) count));
+                return List.of(new ItemStack(BuiltInRegistries.ITEM.getValue(id), (int) count));
         }
         if (findItemId(object) == null) return List.of();
-        var decoded = ItemStack.STRICT_CODEC.parse(ops, object).result().orElse(ItemStack.EMPTY);
+        var decoded = ItemStack.CODEC.parse(ops, object).result().orElse(ItemStack.EMPTY);
         if (!decoded.isEmpty()) return List.of(decoded);
         long count = number(object, "count", number(object, "#", 1));
         if (count <= 0 || count > Integer.MAX_VALUE) return List.of();
-        return List.of(new ItemStack(BuiltInRegistries.ITEM.get(findItemId(object)), (int) count));
+        return List.of(new ItemStack(BuiltInRegistries.ITEM.getValue(findItemId(object)), (int) count));
     }
 
     private static Output singleOutput(ItemStack item, FluidStack fluid) {
@@ -491,7 +510,7 @@ public final class MatterRecipeBridge {
                 fluid.isEmpty() ? List.of() : List.of(fluid), List.of());
     }
 
-    private static ResourceLocation findOutputItem(JsonElement element) {
+    private static Identifier findOutputItem(JsonElement element) {
         if (element == null || element.isJsonNull()) return null;
         if (element.isJsonObject()) {
             var object = element.getAsJsonObject();
@@ -518,12 +537,12 @@ public final class MatterRecipeBridge {
         return null;
     }
 
-    private static ResourceLocation findItemId(JsonElement element) {
+    private static Identifier findItemId(JsonElement element) {
         if (!(element instanceof JsonObject object)) return null;
         for (var key : List.of("item", "id")) {
             var value = object.get(key);
             if (value != null && value.isJsonPrimitive()) {
-                var id = ResourceLocation.tryParse(value.getAsString());
+                var id = Identifier.tryParse(value.getAsString());
                 if (id != null && BuiltInRegistries.ITEM.containsKey(id)) return id;
             }
         }
@@ -557,14 +576,14 @@ public final class MatterRecipeBridge {
             var catalysts = new ArrayList<MatterFabricationRecipe.CountedIngredient>();
             var aeInputs = new ArrayList<appeng.api.stacks.GenericStack>();
             var mapped = machine.declaration != null && machine.declaration.inputs().isPresent()
-                    ? mappedInputs(level, encoded, machine.declaration.inputs().get()) : null;
+                    ? mappedInputs(level, encoded, type, machine.declaration.inputs().get()) : null;
             if (machine.declaration != null && machine.declaration.inputs().isPresent() && mapped == null) return null;
             // Field mappings describe consumed inputs, never optional machine prerequisites.
             // Keep the catalyzer requirement even when a data pack supplies an explicit mapping.
             if (type.equals("ae2lt:crystal_catalyzer") && encoded instanceof JsonObject object) {
                 var catalyst = object.get("catalyst");
                 if (catalyst != null && !catalyst.isJsonNull()) {
-                    var ingredient = parseIngredient(level, catalyst, 1).orElse(null);
+                    var ingredient = decodeIngredient(level.registryAccess().createSerializationContext(JsonOps.INSTANCE), catalyst);
                     long count = number(object, "catalystCount", 1);
                     if (ingredient == null || count < 1 || count > Integer.MAX_VALUE) return null;
                     catalysts.add(new MatterFabricationRecipe.CountedIngredient(ingredient, (int) count));
@@ -585,7 +604,7 @@ public final class MatterRecipeBridge {
                 }
             }
             if (parsed.isEmpty() && mapped == null && !type.equals("ae2lt:crystal_catalyzer")) {
-                for (var ingredient : recipe.getIngredients()) if (ingredient != null && !ingredient.isEmpty()) {
+                for (var ingredient : recipe.placementInfo().ingredients()) if (ingredient != null && !ingredient.isEmpty()) {
                     parsed.add(new Input(ingredient, 1));
                 }
             }
@@ -602,7 +621,8 @@ public final class MatterRecipeBridge {
                 ingredients.add(new MatterFabricationRecipe.CountedIngredient(
                         examples.get(entry.getKey()), entry.getValue().intValue()));
             }
-            var fluids = mapped == null ? findFluidInputs(encoded) : mapped.fluids();
+            var fluids = mapped == null ? readFluidInputs(level.registryAccess().createSerializationContext(JsonOps.INSTANCE),
+                    type, encoded) : mapped.fluids();
             // The catalyzer's fixed water cost is machine logic, absent from its recipe codec.
             if (mapped == null && type.equals("ae2lt:crystal_catalyzer") && fluids.isEmpty()) {
                 fluids = List.of(new FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000));
@@ -633,44 +653,37 @@ public final class MatterRecipeBridge {
     }
 
     private static void collectInputs(DynamicOps<JsonElement> ops, JsonElement element, List<Input> result,
-            boolean outputContext) {
+            boolean inputField) {
         if (element == null || element.isJsonNull()) return;
         if (element.isJsonArray()) {
-            for (var child : element.getAsJsonArray()) collectInputs(ops, child, result, outputContext);
+            for (var child : element.getAsJsonArray()) collectInputs(ops, child, result, inputField);
             return;
         }
-        if (!(element instanceof JsonObject object)) return;
-        if (!outputContext && object.has("type") && !object.has("fluid")) {
-            // Flat sized ingredients encode alternatives as a custom ingredient after recipe sync.
-            var ingredient = parseIngredient(ops, object);
-            if (ingredient.isPresent()) {
-                result.add(new Input(ingredient.get(), amount(object)));
-                return;
-            }
-            var ingredientType = ResourceLocation.tryParse(text(object, "type"));
-            if (ResourceLocation.parse("neoforge:compound").equals(ingredientType)
-                    || ingredientType != null && net.neoforged.neoforge.registries.NeoForgeRegistries.INGREDIENT_TYPES
-                            .containsKey(ingredientType)) {
-                throw new IllegalArgumentException("Unreadable custom ingredient: " + ingredientType);
-            }
-        }
-        if (!outputContext && (object.has("item") || object.has("tag")) && !object.has("fluid")) {
-            parseIngredient(ops, object).ifPresent(value -> result.add(new Input(value, amount(object))));
+        if (!(element instanceof JsonObject object)) {
+            if (inputField && element.getAsJsonPrimitive().isString()) result.add(new Input(decodeIngredient(ops, element), 1));
             return;
         }
-        if (!outputContext && object.has("ingredient")) {
+        if (object.has("fluid") || object.has("#t")) return;
+        if (object.has("ingredient")) {
             var ingredient = object.get("ingredient");
-            if (!(ingredient instanceof JsonObject ingredientObject && ingredientObject.has("fluid"))) {
-                // An ingredient array is one slot with alternatives, not several required slots.
-                parseIngredient(ops, ingredient)
-                        .ifPresent(value -> result.add(new Input(value, amount(object))));
-                return;
+            if (!(ingredient instanceof JsonObject nested && nested.has("fluid"))) {
+                // An array inside a sized ingredient is one slot with alternatives.
+                result.add(new Input(decodeIngredient(ops, ingredient), amount(object)));
             }
+            return;
+        }
+        var typeName = text(object, "type");
+        var type = typeName == null ? null : Identifier.tryParse(typeName);
+        if (object.has("item") || object.has("tag") || object.has("neoforge:ingredient_type")
+                || type != null && net.neoforged.neoforge.registries.NeoForgeRegistries.INGREDIENT_TYPES.containsKey(type)) {
+            result.add(new Input(decodeIngredient(ops, object), amount(object)));
+            return;
         }
         for (var entry : object.entrySet()) {
-            var key = entry.getKey().toLowerCase();
-            boolean childOutput = outputContext || isOutputField(key);
-            if (!key.contains("fluid")) collectInputs(ops, entry.getValue(), result, childOutput);
+            var key = entry.getKey().toLowerCase(java.util.Locale.ROOT);
+            if (isOutputField(key) || key.contains("fluid")) continue;
+            collectInputs(ops, entry.getValue(), result, key.equals("input") || key.equals("inputs")
+                    || key.equals("input_items") || key.matches("input_?[a-z0-9]") || key.equals("ingredients"));
         }
     }
 
@@ -731,25 +744,55 @@ public final class MatterRecipeBridge {
         } catch (RuntimeException ignored) { return null; }
     }
 
-    private static java.util.Optional<Ingredient> parseIngredient(Level level, JsonElement element, int ignored) {
-        return parseIngredient(level.registryAccess().createSerializationContext(JsonOps.INSTANCE), element);
-    }
-
-    private static java.util.Optional<Ingredient> parseIngredient(DynamicOps<JsonElement> ops, JsonElement element) {
-        try {
-            if (element instanceof JsonObject object
-                    && "neoforge:compound".equals(text(object, "type"))) {
-                return CompoundIngredient.CODEC.codec().parse(ops, object).result()
-                        .map(CompoundIngredient::toVanilla);
+    // Legacy machine serializers still emit item/tag objects and compound alternatives.
+    private static Ingredient decodeIngredient(DynamicOps<JsonElement> ops, JsonElement element) {
+        if (element instanceof JsonObject object && !object.has("neoforge:ingredient_type")) {
+            if ("neoforge:compound".equals(text(object, "type"))) {
+                element = object.has("children") ? object.get("children") : object.get("ingredients");
+            } else if (object.has("type")) {
+                var normalized = object.deepCopy();
+                normalized.add("neoforge:ingredient_type", normalized.remove("type"));
+                element = normalized;
+            } else if (object.has("item")) {
+                element = object.get("item");
+            } else if (text(object, "tag") != null) {
+                element = new com.google.gson.JsonPrimitive("#" + text(object, "tag"));
             }
-            return Ingredient.CODEC_NONEMPTY.parse(ops, element).result();
-        } catch (RuntimeException ignoredError) { return java.util.Optional.empty(); }
+        }
+        if (element == null) throw new IllegalArgumentException("Missing ingredient");
+        if (element.isJsonArray()) {
+            var alternatives = new ArrayList<Ingredient>();
+            for (var child : element.getAsJsonArray()) alternatives.add(decodeIngredient(ops, child));
+            return CompoundIngredient.of(alternatives.toArray(Ingredient[]::new));
+        }
+        return Ingredient.CODEC.parse(ops, element).getOrThrow();
     }
 
-    private static List<FluidStack> findFluidInputs(JsonElement element) {
+    static List<FluidStack> readFluidInputs(DynamicOps<JsonElement> ops, String type, JsonElement element) {
+        var field = switch (type) {
+            case "advanced_ae:react", "extendedae:crystal_assembler" -> "input_fluid";
+            case "neoecoae:integrated_working_station" -> "inputFluid";
+            default -> null;
+        };
+        if (field != null) {
+            var input = element.getAsJsonObject().get(field);
+            if (input == null && !type.equals("advanced_ae:react")) return List.of();
+            var fluids = readFluids(ops, input, type);
+            if (fluids.isEmpty()) throw new IllegalArgumentException("Missing machine fluid input");
+            return fluids;
+        }
         var result = new ArrayList<FluidStack>();
         collectFluidInputs(element, result, false, false, 0);
         return result;
+    }
+
+    private static FluidStack resolveFluid(SizedFluidIngredient input) {
+        // The well takes one concrete fluid. Reject unresolved tags and component
+        // predicates that no default stack satisfies rather than dropping the cost.
+        return input.ingredient().fluids().stream().map(fluid -> new FluidStack(fluid, input.amount()))
+                .filter(stack -> !stack.isEmpty() && input.test(stack))
+                .min(Comparator.comparing(stack -> !stack.getFluid().defaultFluidState().isSource()))
+                .orElseThrow(() -> new IllegalArgumentException("Unresolvable machine fluid input"));
     }
 
     private static void collectFluidInputs(JsonElement element, List<FluidStack> result, boolean outputContext,
@@ -763,17 +806,17 @@ public final class MatterRecipeBridge {
         if (!outputContext && fluidContext) {
             var id = text(object, "fluid");
             if (id == null) id = text(object, "id");
-            var fluidId = id == null ? null : ResourceLocation.tryParse(id);
+            var fluidId = id == null ? null : Identifier.tryParse(id);
             var tagId = text(object, "tag");
             if (fluidId == null && tagId != null) {
-                var tag = ResourceLocation.tryParse(tagId);
-                if (tag != null) fluidId = BuiltInRegistries.FLUID.getTag(TagKey.create(Registries.FLUID, tag))
+                var tag = Identifier.tryParse(tagId);
+                if (tag != null) fluidId = BuiltInRegistries.FLUID.get(TagKey.create(Registries.FLUID, tag))
                         .flatMap(holders -> holders.stream().findFirst())
                         .map(holder -> BuiltInRegistries.FLUID.getKey(holder.value())).orElse(null);
             }
             long amount = number(object, "amount", number(object, "count", number(object, "#", inheritedAmount)));
             if (fluidId != null && BuiltInRegistries.FLUID.containsKey(fluidId) && amount > 0 && amount <= Integer.MAX_VALUE) {
-                result.add(new FluidStack(BuiltInRegistries.FLUID.get(fluidId), (int) amount));
+                result.add(new FluidStack(BuiltInRegistries.FLUID.getValue(fluidId), (int) amount));
                 return;
             }
         }
@@ -804,10 +847,10 @@ public final class MatterRecipeBridge {
         if (outputContext) {
             var id = text(object, "fluid");
             if (id == null) id = text(object, "id");
-            var fluidId = id == null ? null : ResourceLocation.tryParse(id);
+            var fluidId = id == null ? null : Identifier.tryParse(id);
             long amount = number(object, "amount", number(object, "count", number(object, "#", 0)));
             if (fluidId != null && BuiltInRegistries.FLUID.containsKey(fluidId) && amount > 0 && amount <= Integer.MAX_VALUE)
-                return new FluidStack(BuiltInRegistries.FLUID.get(fluidId), (int) amount);
+                return new FluidStack(BuiltInRegistries.FLUID.getValue(fluidId), (int) amount);
         }
         for (var entry : object.entrySet()) {
             var key = entry.getKey();
@@ -829,7 +872,7 @@ public final class MatterRecipeBridge {
 
     private static String ingredientKey(Ingredient ingredient) {
         var set = new LinkedHashSet<String>();
-        for (var stack : ingredient.getItems()) set.add(stackKey(stack));
+        for (var stack : ingredient.items().map(net.minecraft.world.item.ItemStack::new).toArray(net.minecraft.world.item.ItemStack[]::new)) set.add(stackKey(stack));
         return String.join(";", set);
     }
 

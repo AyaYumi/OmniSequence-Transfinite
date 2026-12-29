@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.level.redstone.Orientation;
 import com.atir.molecularmanipulator.blockentity.GravityCrystalBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,7 +30,7 @@ public final class GravityCrystalBlock extends Block implements EntityBlock {
     public static final BooleanProperty POWERED = BooleanProperty.create("powered");
     private static final Map<Direction, VoxelShape> SHAPES = shapes();
     private static final DustParticleOptions FIELD_PARTICLE =
-            new DustParticleOptions(new Vector3f(.43F, .38F, 1F), .65F);
+            new DustParticleOptions(0x6E61FF, .65F);
 
     public GravityCrystalBlock(Properties properties) {
         super(properties);
@@ -50,7 +51,7 @@ public final class GravityCrystalBlock extends Block implements EntityBlock {
 
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor,
-            BlockPos neighborPos, boolean moved) {
+            Orientation neighborPos, boolean moved) {
         if (!level.isClientSide()) {
             boolean powered = level.hasNeighborSignal(pos);
             if (state.getValue(POWERED) != powered) level.setBlock(pos, state.setValue(POWERED, powered), 3);
@@ -64,10 +65,10 @@ public final class GravityCrystalBlock extends Block implements EntityBlock {
         if (!level.isClientSide()) {
             boolean repel = !state.getValue(REPEL);
             level.setBlock(pos, state.setValue(REPEL, repel), 3);
-            player.displayClientMessage(Component.translatable("message.molecularmanipulator.gravity_crystal."
-                    + (repel ? "repel" : "attract")), true);
+            player.sendOverlayMessage(Component.translatable("message.molecularmanipulator.gravity_crystal."
+                    + (repel ? "repel" : "attract")));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override

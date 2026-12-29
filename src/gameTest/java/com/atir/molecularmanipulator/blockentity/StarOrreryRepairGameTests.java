@@ -16,7 +16,6 @@ import com.atir.molecularmanipulator.starcomputation.StarOrreryFoundation;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,11 +26,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
 public final class StarOrreryRepairGameTests {
     private static StarComputationEngineCoreBlockEntity build(ServerRegressionFixture site, BuildingType type) {
         for (var entry : type.template()) site.place(site.origin.offset(entry.offset()), entry.state());
@@ -40,7 +35,6 @@ public final class StarOrreryRepairGameTests {
         return core;
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 400, batch = "orrery_repair")
     public static void incompleteShellOpensAndUsesWirelessStorageOnlyForRepairs(GameTestHelper helper) {
         var site = new ServerRegressionFixture(helper);
         var core = build(site, BuildingType.STAR_ORRERY_L3);
@@ -67,13 +61,21 @@ public final class StarOrreryRepairGameTests {
                     StarComputationInteraction.open(site.level, casing, player);
                     helper.assertTrue(player.containerMenu instanceof StarComputationEngineMenu, "Loose shell opens the core");
                     menu[0] = (StarComputationEngineMenu) player.containerMenu;
-                    menu[0].receiveClientAction("entropy_reclaim", "");
+                    menu[0].receiveClientAction("entropy_reclaim", new byte[0]);
                     helper.assertTrue(menu[0].actionResult == StarComputationEngineMenu.ActionResult.STRUCTURE_INCOMPLETE
                             && !menu[0].reclaimArmed, "Incomplete core cannot arm reclaim");
                     var storage = drive.getMainNode().getGrid().getStorageService().getInventory();
                     helper.assertTrue(storage.insert(key, 2, Actionable.MODULATE, source) == 2, "Seed a finite disk");
-                    menu[0].receiveClientAction("wireless_open", "true");
-                    menu[0].receiveClientAction("wireless_connect", "\"" + hub.getHubId() + "\"");
+                    menu[0].receiveClientAction("wireless_open", new byte[] {1});
+                    var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+                    try {
+                        buffer.writeUtf(hub.getHubId().toString());
+                        byte[] payload = new byte[buffer.readableBytes()];
+                        buffer.readBytes(payload);
+                        menu[0].receiveClientAction("wireless_connect", payload);
+                    } finally {
+                        buffer.release();
+                    }
                     helper.assertTrue(core.getWirelessLink().isBound(), "Menu binds the team hub while damaged");
                 }).thenWaitUntil(() -> helper.assertTrue(core.getMainNode().isActive()
                         && core.getMainNode().getGrid() == drive.getMainNode().getGrid(), "Wireless repair grid connects"))
@@ -83,18 +85,17 @@ public final class StarOrreryRepairGameTests {
                             && StarComputationNetwork.researchIds(grid).isEmpty(), "No benefits while incomplete");
                     player.getInventory().setItem(0, new ItemStack(ModContent.STAR_COMPUTATION_ENGINE_CASING.get()));
                     player.getInventory().setItem(1, new ItemStack(ModContent.STAR_COMPUTATION_OBSERVATION_PORT.get()));
-                    menu[0].receiveClientAction("entropy_refresh", "");
+                    menu[0].receiveClientAction("entropy_refresh", new byte[0]);
                     var scope = menu[0].repairSummary.scope(3);
                     helper.assertTrue(scope.body() == 2 && scope.base() == 1 && scope.available() == 3,
                             "The summary includes the permitted ME shortfall");
-                    menu[0].receiveClientAction("orrery_repair", "3");
+                    menu[0].receiveClientAction("orrery_repair", new byte[] {3});
                     helper.assertTrue(core.isFormed() && core.getLitRings() == 3 && player.getInventory().isEmpty()
                             && grid.getStorageService().getInventory().extract(key, 2, Actionable.SIMULATE, source) == 1,
                             "Exactly one plinth and both backpack blocks restore the original engine");
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "orrery_repair")
     public static void alignmentAndFullCreativeInventoryRollback(GameTestHelper helper) {
         var site = new ServerRegressionFixture(helper);
         var core = build(site, BuildingType.STAR_ORRERY_L3);
@@ -119,7 +120,7 @@ public final class StarOrreryRepairGameTests {
                     player.getInventory().setItem(0, new ItemStack(item));
                     Consumer<BlockEvent.EntityPlaceEvent> deny = event -> {
                         if (event.getEntity() != player || !pos.equals(event.getPos())) return;
-                        for (int i = 0; i < player.getInventory().items.size(); i++) {
+                        for (int i = 0; i < player.getInventory().getNonEquipmentItems().size(); i++) {
                             player.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
                         }
                         event.setCanceled(true);
@@ -145,7 +146,6 @@ public final class StarOrreryRepairGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "orrery_repair")
     public static void alignmentRecoversRotatedCoreEvenWithLitInnerRings(GameTestHelper helper) {
         var site = new ServerRegressionFixture(helper);
         var core = build(site, BuildingType.STAR_ORRERY_L3);
@@ -168,7 +168,6 @@ public final class StarOrreryRepairGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 300, batch = "orrery_repair")
     public static void certifiedRingsAndAtomicBatches(GameTestHelper helper) {
         var site = new ServerRegressionFixture(helper);
         var core = build(site, BuildingType.STAR_ORRERY_L3);

@@ -89,13 +89,13 @@ public final class StarOrreryRings {
      */
     public static Set<ChunkPos> chunksFor(BlockPos core, Direction facing, int rings) {
         var chunks = new HashSet<ChunkPos>(StarOrreryFoundation.chunksFor(core));
-        chunks.add(new ChunkPos(core));
-        for (var member : StarOrreryCoreStructure.members()) chunks.add(new ChunkPos(core.offset(member.offset())));
+        chunks.add(ChunkPos.containing(core));
+        for (var member : StarOrreryCoreStructure.members()) chunks.add(ChunkPos.containing(core.offset(member.offset())));
         int limit = Math.clamp(rings, 0, RINGS);
         for (int ring = 0; ring < limit; ring++) {
             int count = slotCount(ring);
             for (int slot = 0; slot < count; slot++) {
-                chunks.add(new ChunkPos(slot(core, facing, ring, slot)));
+                chunks.add(ChunkPos.containing(slot(core, facing, ring, slot)));
             }
         }
         return chunks;

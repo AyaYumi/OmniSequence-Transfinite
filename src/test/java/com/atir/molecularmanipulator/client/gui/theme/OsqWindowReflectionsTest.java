@@ -73,8 +73,8 @@ class OsqWindowReflectionsTest {
         }
         var layer = source("client/gui/theme/OsqReflectionLayer");
         assertTrue(layer.contains("FIELD_WIDTH=512,FIELD_HEIGHT=640"));
-        assertTrue(layer.contains("OsqSpriteRenderer.drawReflection(graphics,sprite,FIELD_WIDTH,FIELD_HEIGHT,layoutX,layoutY,x,y,width,height)"));
-        assertTrue(layer.contains("RenderSystem.setShaderColor(1,1,1,opacity*LIGHT_STRENGTH)"));
+        assertTrue(layer.contains("OsqSpriteRenderer.drawReflection(graphics,sprite,FIELD_WIDTH,FIELD_HEIGHT,layoutX,layoutY,x,y,width,height,(alpha<<24)|0xFFFFFF)"));
+        assertTrue(layer.contains("Math.clamp(Math.round(opacity*LIGHT_STRENGTH*255),0,255)"));
         var surface = source("client/gui/theme/OsqMaterialSurface");
         assertTrue(surface.contains("if(\"card\".equals(entry.material))return;"), "Ordinary cards transmit the window field");
         assertTrue(surface.contains("Math.round(originX+left),Math.round(originY+top)"));

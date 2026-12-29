@@ -6,7 +6,6 @@ import com.atir.molecularmanipulator.starcomputation.StarOrreryFoundation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
@@ -42,24 +41,24 @@ class StarOrreryFoundationVisualsTest {
 
     @Test void pendingRestorationNeverHidesBlocksAndRejectsUnrelatedChunks() {
         var core = new BlockPos(10,100,20);
-        var pending = new ChunkPos(core.offset(0,-38,0));
-        var original = data(owner(core,false,pending.toLong(),new ChunkPos(500,500).toLong()));
+        var pending = ChunkPos.containing(core.offset(0,-38,0));
+        var original = data(owner(core,false,pending.pack(),new ChunkPos(500,500).pack()));
         assertFalse(original.hiddenAt(core.offset(0,-38,0)));
-        var entries = original.save(new CompoundTag(),null).getList("owners",Tag.TAG_COMPOUND);
+        var entries = original.save(new CompoundTag(),null).getListOrEmpty("owners");
         assertEquals(1,entries.size());
-        assertArrayEquals(new long[]{pending.toLong()},entries.getCompound(0).getLongArray("pending"));
-        assertTrue(data(owner(core,false)).save(new CompoundTag(),null).getList("owners",Tag.TAG_COMPOUND).isEmpty());
+        assertArrayEquals(new long[]{pending.pack()},entries.getCompoundOrEmpty(0).getLongArray("pending").orElseGet(() -> new long[0]));
+        assertTrue(data(owner(core,false)).save(new CompoundTag(),null).getListOrEmpty("owners").isEmpty());
     }
 
     @Test void retiredOuterChunksStayQueuedUntilTheirOldHiddenBlocksCanBeRestored() {
         var core = new BlockPos(8,100,8);
-        var retired = new ChunkPos(core.offset(0,-38,-30));
+        var retired = ChunkPos.containing(core.offset(0,-38,-30));
         assertFalse(StarOrreryFoundation.chunksFor(core).contains(retired));
-        var original = data(owner(core,false,retired.toLong()));
+        var original = data(owner(core,false,retired.pack()));
         var saved = original.save(new CompoundTag(),null);
-        var entries = saved.getList("owners",Tag.TAG_COMPOUND);
+        var entries = saved.getListOrEmpty("owners");
         assertEquals(1,entries.size());
-        assertArrayEquals(new long[]{retired.toLong()},entries.getCompound(0).getLongArray("pending"));
+        assertArrayEquals(new long[]{retired.pack()},entries.getCompoundOrEmpty(0).getLongArray("pending").orElseGet(() -> new long[0]));
         assertEquals(saved,StarOrreryFoundationVisuals.load(saved,null).save(new CompoundTag(),null));
     }
 
@@ -67,7 +66,7 @@ class StarOrreryFoundationVisualsTest {
         var first = new BlockPos(0,100,0);
         var second = new BlockPos(10,100,0);
         var shared = first.offset(16,-37,0);
-        var data = data(owner(first,false,new ChunkPos(shared).toLong()),owner(second,true));
+        var data = data(owner(first,false,ChunkPos.containing(shared).pack()),owner(second,true));
         assertTrue(data.hiddenAt(shared));
         assertFalse(data.hiddenAt(first.offset(-18,-37,0)),"An inactive owner must not hide its private area");
     }

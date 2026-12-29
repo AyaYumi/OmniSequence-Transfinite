@@ -6,5 +6,9 @@
   "automatic_culling": false,
   "emissive_ambient": false,
   "shade_quads": false,
-  "ambientocclusion": false
+  "ambientocclusion": false,
+  "textures": {
+    "molecularmanipulator:block/star_orrery/reference/beam_flat": "molecularmanipulator:block/star_orrery/reference/beam_flat",
+    "molecularmanipulator:block/star_orrery/reference/metal": "molecularmanipulator:block/star_orrery/reference/metal"
+  }
 }

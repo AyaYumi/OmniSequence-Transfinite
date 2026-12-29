@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.atir.molecularmanipulator.network.BuildingPayloads;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -13,13 +12,8 @@ import org.junit.jupiter.api.Test;
 
 class StarChartProjectionTest {
     @BeforeAll static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null)
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
-        // NeoForge populates network state IDs during registry freeze, which plain JUnit does not run.
-        for (var block : net.minecraft.core.registries.BuiltInRegistries.BLOCK)
-            for (var state : block.getStateDefinition().getPossibleStates())
-                if (Block.BLOCK_STATE_REGISTRY.getId(state) < 0) Block.BLOCK_STATE_REGISTRY.add(state);
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
+        assertTrue(Block.BLOCK_STATE_REGISTRY.getId(Blocks.STONE.defaultBlockState()) >= 0);
     }
 
     @Test void completedBlocksDisappearAndUnchangedGeometryKeepsItsCachedList() {

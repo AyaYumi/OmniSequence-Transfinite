@@ -15,7 +15,7 @@ import appeng.api.AECapabilities;
 import appeng.api.storage.StorageCells;
 import com.atir.molecularmanipulator.ae2.CreativeStarSignalDiskHandler;
 import com.mojang.logging.LogUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -34,6 +34,7 @@ public final class MolecularManipulator {
     public MolecularManipulator(IEventBus modEventBus, ModContainer modContainer) {
         ModConfig.register(modContainer);
         ModContent.register(modEventBus);
+        com.atir.molecularmanipulator.world.gravity.GravityAttachment.TYPES.register(modEventBus);
         com.atir.molecularmanipulator.registry.HighEnergyLabContent.register(modEventBus);
         com.atir.molecularmanipulator.registry.WarpContent.register(modEventBus);
         StorageCells.addCellHandler(CreativeStarSignalDiskHandler.INSTANCE);
@@ -56,7 +57,7 @@ public final class MolecularManipulator {
         event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST,
                 com.atir.molecularmanipulator.registry.HighEnergyLabContent.POWER_INTERFACE_BE.get(),
                 (blockEntity, context) -> blockEntity);
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,
+        event.registerBlockEntity(Capabilities.Energy.BLOCK,
                 com.atir.molecularmanipulator.registry.HighEnergyLabContent.POWER_INTERFACE_BE.get(),
                 (blockEntity, side) -> blockEntity.getEnergyStorage(side));
         event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST,
@@ -84,16 +85,16 @@ public final class MolecularManipulator {
         event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST,
                 ModContent.MATTER_FABRICATION_PATTERN_ASSEMBLY_BE.get(),
                 (blockEntity, context) -> blockEntity);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
+        event.registerBlockEntity(Capabilities.Item.BLOCK,
                 ModContent.MOLECULAR_CENTER_CONTROLLER_BE.get(),
                 (blockEntity, side) -> com.atir.molecularmanipulator.building.BuildingTransfer.restoring(blockEntity) ? null : blockEntity.getExternalPatternInventory());
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
+        event.registerBlockEntity(Capabilities.Item.BLOCK,
                 ModContent.MATTER_FABRICATION_CONTROLLER_BE.get(),
                 (blockEntity, side) -> com.atir.molecularmanipulator.building.BuildingTransfer.restoring(blockEntity) ? null : blockEntity.getExposedItemHandler(side));
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
+        event.registerBlockEntity(Capabilities.Item.BLOCK,
                 ModContent.MATTER_FABRICATION_PORT_BE.get(),
                 (blockEntity, side) -> com.atir.molecularmanipulator.building.BuildingTransfer.restoring(blockEntity) ? null : blockEntity.getExternalItemHandler());
-        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK,
+        event.registerBlockEntity(Capabilities.Fluid.BLOCK,
                 ModContent.MATTER_FABRICATION_PORT_BE.get(),
                 (blockEntity, side) -> com.atir.molecularmanipulator.building.BuildingTransfer.restoring(blockEntity) ? null : blockEntity.getExternalFluidHandler());
     }
@@ -137,7 +138,7 @@ public final class MolecularManipulator {
         target.getDeclaredMethods();
     }
 
-    public static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 }

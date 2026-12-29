@@ -2,21 +2,15 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "molecularmanipulator:star_chart_circuit_board"
-      },
+      "ingredient": "molecularmanipulator:star_chart_circuit_board",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "minecraft:redstone"
-      },
+      "ingredient": "minecraft:redstone",
       "count": 16
     },
     {
-      "ingredient": {
-        "item": "ae2:printed_silicon"
-      },
+      "ingredient": "ae2:printed_silicon",
       "count": 16
     }
   ],

@@ -1,12 +1,12 @@
 package com.atir.molecularmanipulator.block;
 
+import net.minecraft.world.InteractionResult;
 import com.atir.molecularmanipulator.blockentity.StarComputationEngineCoreBlockEntity;
 import com.atir.molecularmanipulator.world.MultiblockChunkLoading;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -52,13 +52,13 @@ public final class StarComputationEngineCoreBlock extends Block implements Entit
     }
 
     @Override
-    public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(FORMED) ? Shapes.empty() : super.getOcclusionShape(state, level, pos);
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return state.getValue(FORMED) ? Shapes.empty() : super.getOcclusionShape(state);
     }
 
     @Override
-    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(FORMED) ? 0 : super.getLightBlock(state, level, pos);
+    public int getLightDampening(BlockState state) {
+        return state.getValue(FORMED) ? 0 : super.getLightDampening(state);
     }
 
     @Override
@@ -89,7 +89,7 @@ public final class StarComputationEngineCoreBlock extends Block implements Entit
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.LivingEntity placer,
             net.minecraft.world.item.ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof StarComputationEngineCoreBlockEntity core) {
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof StarComputationEngineCoreBlockEntity core) {
             core.importUpgradeItem(stack);
             if (placer instanceof net.minecraft.server.level.ServerPlayer player) core.bindOwner(player);
         }
@@ -102,21 +102,17 @@ public final class StarComputationEngineCoreBlock extends Block implements Entit
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock())) {
-            if (level instanceof ServerLevel server) {
-                MultiblockChunkLoading.release(server, pos);
-            }
-            StarComputationEngineCoreBlockEntity.resetShell(level, pos);
-        }
-        super.onRemove(state, level, pos, newState, isMoving);
+    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean isMoving) {
+        MultiblockChunkLoading.release(level, pos);
+        StarComputationEngineCoreBlockEntity.resetShell(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, isMoving);
     }
 
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return null;
         }
         return (tickLevel, pos, tickState, blockEntity) -> {

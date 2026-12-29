@@ -12,18 +12,14 @@ import java.util.Map;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class RecipeLockRecipeTest {
     @BeforeAll
     static void bootstrap() {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test
@@ -41,9 +37,9 @@ class RecipeLockRecipeTest {
         assertEquals(List.of(), recipe.match().excludeIds());
         assertNull(recipe.error());
         assertFalse(recipe.matches(null, null));
-        assertFalse(recipe.canCraftInDimensions(3, 3));
-        assertTrue(recipe.assemble(null, RegistryAccess.EMPTY).isEmpty());
-        assertTrue(recipe.getResultItem(RegistryAccess.EMPTY).isEmpty());
+        assertSame(net.minecraft.world.item.crafting.PlacementInfo.NOT_PLACEABLE, recipe.placementInfo());
+        assertTrue(recipe.assemble(null).isEmpty());
+        assertTrue(recipe.display().isEmpty());
         assertTrue(recipe.isSpecial());
     }
 
@@ -68,7 +64,7 @@ class RecipeLockRecipeTest {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
         try {
-            var serializer = new RecipeLockRecipe.Serializer();
+            var serializer = RecipeLockRecipe.serializer();
             assertSame(RecipeLockRecipe.CODEC, serializer.codec());
             serializer.streamCodec().encode(buffer, recipe);
             assertEquals(recipe, serializer.streamCodec().decode(buffer));
@@ -135,7 +131,7 @@ class RecipeLockRecipeTest {
 
     @Test
     void constructorsDefensivelyCopyEveryListAndRequirementsAreNotLimitedToAMask() {
-        var requirements = new ArrayList<ResourceLocation>();
+        var requirements = new ArrayList<Identifier>();
         for (int index = 0; index < 96; index++) requirements.add(id("pack:research_" + index));
         var ids = new ArrayList<>(List.of(id("pack:target")));
         var regex = new ArrayList<>(List.of("pack:.*"));
@@ -188,5 +184,5 @@ class RecipeLockRecipeTest {
         assertTrue(result.error().isPresent(), json);
     }
 
-    private static ResourceLocation id(String name) { return ResourceLocation.parse(name); }
+    private static Identifier id(String name) { return Identifier.parse(name); }
 }

@@ -42,7 +42,7 @@ public final class SequenceWirelessAccess {
                 || !player.mayBuild() || player.isSpectator()
                 || !level.mayInteract(player, entity.getBlockPos())
                 || BuildingTransfer.locked(level, entity.getBlockPos())) return false;
-        if (player.hasPermissions(2)) return true;
+        if (player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) return true;
         var team = team(host);
         return team != null && team.equals(FtbTeamOwnership.forPlayer(player));
     }

@@ -3,7 +3,7 @@ package com.atir.molecularmanipulator.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
-import com.mojang.blaze3d.font.SheetGlyphInfo;
+import com.mojang.blaze3d.font.GlyphBitmap;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -36,7 +36,7 @@ class StarComputationEngineFontTest {
             var space = runtime.findGlyph(face, ' ');
             assertNotNull(space);
             assertEquals(4, space.getAdvance());
-            space.bake(unused -> fail("The native space provider must not draw a glyph cell"));
+            assertNull(runtime.bitmap(space), "The native space provider must not draw a glyph cell");
         }
     }
 
@@ -61,12 +61,11 @@ class StarComputationEngineFontTest {
         }
     }
 
-    private static SheetGlyphInfo sheet(VanillaFontTestFixture runtime, int codepoint) {
+    private static GlyphBitmap sheet(VanillaFontTestFixture runtime, int codepoint) {
         var glyph = runtime.findGlyph(VanillaFontTestFixture.DEFAULT_FONT, codepoint);
         assertNotNull(glyph, "Missing actual U+" + Integer.toHexString(codepoint));
-        var sheet = new SheetGlyphInfo[1];
-        glyph.bake(info -> { sheet[0] = info; return null; });
-        assertNotNull(sheet[0], "U+" + Integer.toHexString(codepoint) + " must have a drawable glyph cell");
-        return sheet[0];
+        var sheet = runtime.bitmap(glyph);
+        assertNotNull(sheet, "U+" + Integer.toHexString(codepoint) + " must have a drawable glyph cell");
+        return sheet;
     }
 }

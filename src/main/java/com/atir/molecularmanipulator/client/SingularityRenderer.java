@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.client;
 
+import com.atir.molecularmanipulator.client.render.EffectBlockRenderer;
 import com.atir.molecularmanipulator.blockentity.SingularityBlockEntity;
 import com.atir.molecularmanipulator.blockentity.SingularityStructure;
 import com.atir.molecularmanipulator.blockentity.SingularityMotionGeometry;
@@ -22,7 +23,7 @@ import net.minecraft.world.phys.*;
 import net.minecraft.core.BlockPos;
 
 /** One bounded renderer for the formed structure; no additional ticking beam blocks. */
-public final class SingularityRenderer implements BlockEntityRenderer<SingularityBlockEntity>,
+public final class SingularityRenderer implements EffectBlockRenderer<SingularityBlockEntity>,
         EarlyFrameGeometry.Source<SingularityBlockEntity, SingularityRenderer.Snapshot> {
     private static final int[] PASS_ENDS = {1, 2, 3, 9};
     // Start the center and tower groups first without changing any output/pass ordering.
@@ -97,7 +98,7 @@ public final class SingularityRenderer implements BlockEntityRenderer<Singularit
                 age = body.motionAge(partialTick);
             }
         }
-        var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
         var relativeEye = camera.subtract(Vec3.atCenterOf(machine.getBlockPos().offset(center)));
         boolean detailed = detail > 1 && relativeEye.lengthSqr() < 160D * 160D;
         var poses = localPose(base, center, machine.facing());
@@ -196,7 +197,7 @@ public final class SingularityRenderer implements BlockEntityRenderer<Singularit
         SingularityStructureEffects.render(poses, out, time, detailed, null);
     }
     @Override public int getViewDistance() { return 256; }
-    @Override public boolean shouldRenderOffScreen(SingularityBlockEntity machine) { return true; }
+    @Override public boolean shouldRenderOffScreen() { return true; }
     @Override public AABB getRenderBoundingBox(SingularityBlockEntity machine) {
         var center = machine.worldPos(new BlockPos(0, 64, 0));
         return new AABB(center.getX() - 54, center.getY() - 47, center.getZ() - 54,

@@ -15,42 +15,42 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.jetbrains.annotations.Nullable;
 
 /** Immutable recipe-ID index. Selectors run at reload, not at every machine tick. No team authorization cache. */
 final class RecipeLockIndex {
-    private final Map<ResourceLocation, List<Requirement>> requirements;
-    private final Map<Recipe<?>, ResourceLocation> identities;
+    private final Map<Identifier, List<Requirement>> requirements;
+    private final Map<Recipe<?>, Identifier> identities;
 
-    record Requirement(Set<ResourceLocation> nodes, boolean any, boolean valid) {
+    record Requirement(Set<Identifier> nodes, boolean any, boolean valid) {
         Requirement { nodes = Set.copyOf(nodes); }
 
-        boolean satisfied(Set<ResourceLocation> grants) {
+        boolean satisfied(Set<Identifier> grants) {
             return valid && (any ? nodes.stream().anyMatch(grants::contains) : grants.containsAll(nodes));
         }
     }
 
-    private RecipeLockIndex(Map<ResourceLocation, List<Requirement>> requirements,
-                            Map<Recipe<?>, ResourceLocation> identities) {
-        var immutable = new HashMap<ResourceLocation, List<Requirement>>();
+    private RecipeLockIndex(Map<Identifier, List<Requirement>> requirements,
+                            Map<Recipe<?>, Identifier> identities) {
+        var immutable = new HashMap<Identifier, List<Requirement>>();
         requirements.forEach((id, rules) -> immutable.put(id, List.copyOf(rules)));
         this.requirements = Map.copyOf(immutable);
         this.identities = Collections.unmodifiableMap(new IdentityHashMap<>(identities));
     }
 
     boolean hasRules() { return !requirements.isEmpty(); }
-    boolean locked(ResourceLocation id) { return requirements.containsKey(id); }
-    @Nullable ResourceLocation idOf(Recipe<?> recipe) { return identities.get(recipe); }
+    boolean locked(Identifier id) { return requirements.containsKey(id); }
+    @Nullable Identifier idOf(Recipe<?> recipe) { return identities.get(recipe); }
 
-    List<RecipeLocks.ResearchRequirement> requirements(ResourceLocation id) {
+    List<RecipeLocks.ResearchRequirement> requirements(Identifier id) {
         return requirements.getOrDefault(id, List.of()).stream()
                 .map(rule -> new RecipeLocks.ResearchRequirement(rule.nodes(), rule.any(), rule.valid())).toList();
     }
 
-    boolean allowed(ResourceLocation id, Set<ResourceLocation> grants) {
+    boolean allowed(Identifier id, Set<Identifier> grants) {
         for (var rule : requirements.getOrDefault(id, List.of())) {
             if (!rule.satisfied(grants)) return false;
         }
@@ -58,19 +58,19 @@ final class RecipeLockIndex {
     }
 
     static RecipeLockIndex compile(Collection<RecipeHolder<?>> recipes, StarResearchNodes.Catalog nodes) {
-        var types = new LinkedHashMap<ResourceLocation, ResourceLocation>();
+        var types = new LinkedHashMap<Identifier, Identifier>();
         var declarations = new ArrayList<RecipeHolder<RecipeLockRecipe>>();
-        var identities = new IdentityHashMap<Recipe<?>, ResourceLocation>();
+        var identities = new IdentityHashMap<Recipe<?>, Identifier>();
         for (var holder : recipes) {
             if (holder.value() instanceof RecipeLockRecipe lock) {
                 declarations.add(new RecipeHolder<>(holder.id(), lock));
             } else if (!(holder.value() instanceof StarResearchNodeRecipe)) {
-                types.put(holder.id(), BuiltInRegistries.RECIPE_TYPE.getKey(holder.value().getType()));
-                identities.put(holder.value(), holder.id());
+                types.put(holder.id().identifier(), BuiltInRegistries.RECIPE_TYPE.getKey(holder.value().getType()));
+                identities.put(holder.value(), holder.id().identifier());
             }
         }
         // The name press has no registered holder, but namespace/type/exact-ID locks must cover it too.
-        types.put(RecipeLocks.NAME_PRESS_RECIPE, ResourceLocation.parse("ae2:inscriber"));
+        types.put(RecipeLocks.NAME_PRESS_RECIPE, Identifier.parse("ae2:inscriber"));
         var valid = new HashSet<>(nodes.nodes().keySet());
         valid.removeAll(nodes.errors().keySet());
         var built = build(types, declarations, valid);
@@ -78,21 +78,21 @@ final class RecipeLockIndex {
     }
 
     /** Pure expansion boundary for rule/selector/permission regression tests. */
-    static RecipeLockIndex build(Map<ResourceLocation, ResourceLocation> recipes,
+    static RecipeLockIndex build(Map<Identifier, Identifier> recipes,
                                  List<RecipeHolder<RecipeLockRecipe>> declarations,
-                                 Set<ResourceLocation> validNodes) {
-        var result = new LinkedHashMap<ResourceLocation, List<Requirement>>();
+                                 Set<Identifier> validNodes) {
+        var result = new LinkedHashMap<Identifier, List<Requirement>>();
         int invalid = 0, unmatched = 0;
-        var invalidExamples = new ArrayList<ResourceLocation>();
-        var unmatchedExamples = new ArrayList<ResourceLocation>();
+        var invalidExamples = new ArrayList<Identifier>();
+        var unmatchedExamples = new ArrayList<Identifier>();
         for (var holder : declarations) {
             var rule = holder.value();
             String error = rule.error();
-            if (error != null) throw new IllegalArgumentException("Invalid recipe lock " + holder.id() + ": " + error);
+            if (error != null) throw new IllegalArgumentException("Invalid recipe lock " + holder.id().identifier() + ": " + error);
             boolean valid = validNodes.containsAll(rule.requires());
             if (!valid) {
                 invalid++;
-                if (invalidExamples.size() < 3) invalidExamples.add(holder.id());
+                if (invalidExamples.size() < 3) invalidExamples.add(holder.id().identifier());
             }
             var requirement = new Requirement(new HashSet<>(rule.requires()), "any".equals(rule.mode()), valid);
             var selector = rule.match();
@@ -109,7 +109,7 @@ final class RecipeLockIndex {
             }
             if (matched == 0) {
                 unmatched++;
-                if (unmatchedExamples.size() < 3) unmatchedExamples.add(holder.id());
+                if (unmatchedExamples.size() < 3) unmatchedExamples.add(holder.id().identifier());
             }
         }
         if (invalid > 0) RateLimitedLog.warn("{} recipe locks reference missing or invalid research nodes; matching recipes stay locked. Examples: {}", invalid, invalidExamples);
@@ -119,7 +119,7 @@ final class RecipeLockIndex {
 
     /** Within a selector list: OR; between nonempty selector fields: AND; exclusions always win. */
     private static boolean matches(RecipeLockRecipe.Selector selector, List<Pattern> patterns,
-                                   ResourceLocation id, @Nullable ResourceLocation type) {
+                                   Identifier id, @Nullable Identifier type) {
         return !selector.excludeIds().contains(id)
                 && (selector.recipeIds().isEmpty() || selector.recipeIds().contains(id))
                 && (patterns.isEmpty() || patterns.stream().anyMatch(pattern -> pattern.matcher(id.toString()).matches()))

@@ -15,21 +15,21 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
+
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
 /** Data-pack/KubeJS declaration for importing every recipe of an addon machine. */
-public record MatterMachineImportRecipe(ResourceLocation machine, List<ResourceLocation> serializers,
+public record MatterMachineImportRecipe(Identifier machine, List<Identifier> serializers,
         MatterResearchRecipe research, Optional<Fields> inputs, Optional<Fields> outputs,
         int processingTime, double aePerTick)
-        implements Recipe<MatterFabricationRecipeInput> {
+        implements MachineRecipe {
     public static final MapCodec<MatterMachineImportRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-            ResourceLocation.CODEC.fieldOf("machine").forGetter(MatterMachineImportRecipe::machine),
-            ResourceLocation.CODEC.listOf().fieldOf("serializers").forGetter(MatterMachineImportRecipe::serializers),
+            Identifier.CODEC.fieldOf("machine").forGetter(MatterMachineImportRecipe::machine),
+            Identifier.CODEC.listOf().fieldOf("serializers").forGetter(MatterMachineImportRecipe::serializers),
             MatterResearchRecipe.CODEC.codec().fieldOf("research").forGetter(MatterMachineImportRecipe::research),
             Fields.CODEC.optionalFieldOf("inputs").forGetter(MatterMachineImportRecipe::inputs),
             Fields.CODEC.optionalFieldOf("outputs").forGetter(MatterMachineImportRecipe::outputs),
@@ -70,12 +70,12 @@ public record MatterMachineImportRecipe(ResourceLocation machine, List<ResourceL
         }
     }
 
-    public record ResourceRule(ResourceLocation keyType, String amountPath, long amountDefault,
+    public record ResourceRule(Identifier keyType, String amountPath, long amountDefault,
             Map<String, JsonElement> fields, Map<String, String> fieldPaths) {
         private static final Codec<JsonElement> JSON = Codec.PASSTHROUGH.xmap(
                 value -> value.convert(JsonOps.INSTANCE).getValue(), value -> new Dynamic<>(JsonOps.INSTANCE, value));
         public static final Codec<ResourceRule> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ResourceLocation.CODEC.fieldOf("key_type").forGetter(ResourceRule::keyType),
+                Identifier.CODEC.fieldOf("key_type").forGetter(ResourceRule::keyType),
                 Codec.STRING.optionalFieldOf("amount_path", "").forGetter(ResourceRule::amountPath),
                 Codec.LONG.optionalFieldOf("amount_default", 0L).forGetter(ResourceRule::amountDefault),
                 Codec.unboundedMap(Codec.STRING, JSON).optionalFieldOf("fields", Map.of())
@@ -103,17 +103,12 @@ public record MatterMachineImportRecipe(ResourceLocation machine, List<ResourceL
     }
 
     @Override public boolean matches(MatterFabricationRecipeInput input, Level level) { return false; }
-    @Override public ItemStack assemble(MatterFabricationRecipeInput input, HolderLookup.Provider registries) { return ItemStack.EMPTY; }
-    @Override public boolean canCraftInDimensions(int width, int height) { return false; }
-    @Override public ItemStack getResultItem(HolderLookup.Provider registries) { return ItemStack.EMPTY; }
+    @Override public ItemStack assemble(MatterFabricationRecipeInput input) { return ItemStack.EMPTY; }
     @Override public boolean isSpecial() { return true; }
-    @Override public RecipeSerializer<?> getSerializer() { return ModContent.MATTER_MACHINE_IMPORT_RECIPE_SERIALIZER.get(); }
-    @Override public RecipeType<?> getType() { return ModContent.MATTER_MACHINE_IMPORT_RECIPE_TYPE.get(); }
+    @Override public RecipeSerializer<MatterMachineImportRecipe> getSerializer() { return ModContent.MATTER_MACHINE_IMPORT_RECIPE_SERIALIZER.get(); }
+    @Override public RecipeType<MatterMachineImportRecipe> getType() { return ModContent.MATTER_MACHINE_IMPORT_RECIPE_TYPE.get(); }
 
-    public static final class Serializer implements RecipeSerializer<MatterMachineImportRecipe> {
-        @Override public MapCodec<MatterMachineImportRecipe> codec() { return CODEC; }
-        @Override public StreamCodec<RegistryFriendlyByteBuf, MatterMachineImportRecipe> streamCodec() {
-            return ByteBufCodecs.fromCodecWithRegistries(CODEC.codec());
-        }
+    public static RecipeSerializer<MatterMachineImportRecipe> serializer() {
+        return new RecipeSerializer<>(CODEC, ByteBufCodecs.fromCodecWithRegistries(CODEC.codec()));
     }
 }

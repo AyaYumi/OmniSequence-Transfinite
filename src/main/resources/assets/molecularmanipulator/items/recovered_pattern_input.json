@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "molecularmanipulator:item/recovered_pattern_input"
+  }
+}

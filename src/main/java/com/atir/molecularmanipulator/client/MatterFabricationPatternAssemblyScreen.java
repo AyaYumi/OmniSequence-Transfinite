@@ -1,11 +1,12 @@
 package com.atir.molecularmanipulator.client;
 
-import appeng.api.client.AEKeyRendering;
+import net.minecraft.client.input.KeyEvent;
+import appeng.client.api.AEKeyRendering;
 import appeng.api.stacks.AEFluidKey;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.menu.SlotSemantics;
 import com.atir.molecularmanipulator.menu.MatterFabricationPatternAssemblyMenu;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -78,13 +79,15 @@ public final class MatterFabricationPatternAssemblyScreen extends ResponsiveCont
     private void saveName(){menu.requestRename(nameField.getValue());nameField.setFocused(false);}
     @Override public void containerTick(){super.containerTick();syncView();
         if(!initializedName&&!menu.assemblyName.isBlank()&&!nameField.isFocused()){nameField.setValue(menu.assemblyName);initializedName=true;}refreshControls();}
-    @Override public boolean keyPressed(int key,int scan,int mods){if(wirelessPanelOpen())return super.keyPressed(key,scan,mods);if(nameField.isFocused()&&(key==257||key==335)){saveName();return true;}return super.keyPressed(key,scan,mods);}
-    @Override public void drawBG(GuiGraphics g,int x,int y,int mx,int my,float pt){if(ui==null)return;
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if(wirelessPanelOpen())return super.keyPressed(event);if(nameField.isFocused()&&(key==257||key==335)){saveName();return true;}return super.keyPressed(event);}
+    @Override public void drawBG(GuiGraphicsExtractor g,int x,int y,int mx,int my,float pt){if(ui==null)return;
         centerMetadata("assembly_catalyst_count", "assembly_catalyst_count_icon",
                 OsqUi.tr("gui.molecularmanipulator.fabrication.buffer.catalyst_types",menu.sharedCatalystTypes));
         ui.background(g,font,x,y);
     }
-    @Override public void drawFG(GuiGraphics g,int ox,int oy,int mx,int my){if(ui==null)return;ui.foreground(g,font);
+    @Override public void drawFG(GuiGraphicsExtractor g,int ox,int oy,int mx,int my){if(ui==null)return;ui.foreground(g,font);
         if(menu.view!=1&&menu.view!=2)return;
         var state=menu.bufferState;
         if(state.unavailable()||state.contents().isEmpty()){
@@ -122,14 +125,14 @@ public final class MatterFabricationPatternAssemblyScreen extends ResponsiveCont
         if((menu.view==1||menu.view==2)&&x>=8&&x<182&&y>=112&&y<202&&sy!=0){menu.requestPage(menu.bufferState.page()+(sy<0?1:-1));return true;}
         return super.mouseScrolled(mx,my,sx,sy);
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float pt){
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx,int my,float pt){
         // Switch layouts before responsive rendering snapshots the current widgets.
         syncView();
-        super.render(g,mx,my,pt);
+        super.extractRenderState(g,mx,my,pt);
         if(wirelessPanelOpen())return;
         double x=logicalMouseX(mx)-leftPos,y=logicalMouseY(my)-topPos;
         if((menu.view==1||menu.view==2)&&!menu.bufferState.unavailable()&&x>=14&&x<176&&y>=112&&y<202){int row=(int)((y-112)/22);
-            if(row<menu.bufferState.contents().size()){var s=menu.bufferState.contents().get(row);g.renderComponentTooltip(font,List.of(s.what().getDisplayName(),Component.literal(DisplayNumbers.exact(s.amount()))),mx,my);}}
+            if(row<menu.bufferState.contents().size()){var s=menu.bufferState.contents().get(row);g.setComponentTooltipForNextFrame(font,List.of(s.what().getDisplayName(),Component.literal(DisplayNumbers.exact(s.amount()))),mx,my);}}
     }
     private static Component buffer(String key){return OsqUi.tr("gui.molecularmanipulator.fabrication.buffer."+key);}
     private static Component text(String key){return OsqUi.tr("gui.molecularmanipulator.fabrication.pattern."+key);}

@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -12,7 +13,6 @@ import com.atir.molecularmanipulator.crafting.MolecularReusableBatchPlan.InputMo
 import com.atir.molecularmanipulator.crafting.MolecularReusableBatchPlan.InputPlan;
 import com.atir.molecularmanipulator.integration.eco.EcoMolecularTestPattern;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MolecularReusableBatchOwnershipTest {
     static { EcoMolecularTestPattern.bootstrap(); }
-    private static HolderLookup.Provider testRegistries;
     @Test
     void realBatcherAcceptsFullReusableOwnershipAndJobRoundTrips() throws Exception {
         var id = UUID.randomUUID();
@@ -100,11 +99,11 @@ class MolecularReusableBatchOwnershipTest {
         var malformed = saved.copy();
         long impossibleUses = durability + 2L;
         malformed.putLong("total_crafts", impossibleUses);
-        var inputs = malformed.getList("inputs", 10);
-        var group = inputs.getCompound(0).getList("damage_groups", 10).getCompound(0);
+        var inputs = malformed.getListOrEmpty("inputs");
+        var group = inputs.getCompoundOrEmpty(0).getListOrEmpty("damage_groups").getCompoundOrEmpty(0);
         group.putLong("uses_per_tool", impossibleUses);
         group.remove("final_key");
-        inputs.getCompound(1).putLong("remaining_amount", impossibleUses - completed);
+        inputs.getCompoundOrEmpty(1).putLong("remaining_amount", impossibleUses - completed);
         assertNull(MolecularReusableBatchJob.readFromTag(malformed, regs));
     }
 
@@ -219,22 +218,22 @@ class MolecularReusableBatchOwnershipTest {
         var registries = registries();
         var valid = job.writeToTag(registries);
         var unreadableFinal = valid.copy();
-        unreadableFinal.getList("inputs", 10).getCompound(0).getList("damage_groups", 10)
-                .getCompound(1).put("final_key", new net.minecraft.nbt.CompoundTag());
+        unreadableFinal.getListOrEmpty("inputs").getCompoundOrEmpty(0).getListOrEmpty("damage_groups")
+                .getCompoundOrEmpty(1).put("final_key", new net.minecraft.nbt.CompoundTag());
         assertNull(MolecularReusableBatchJob.readFromTag(unreadableFinal, registries));
         var emptyGroups = valid.copy();
-        emptyGroups.getList("inputs", 10).getCompound(0).put("damage_groups", new net.minecraft.nbt.ListTag());
+        emptyGroups.getListOrEmpty("inputs").getCompoundOrEmpty(0).put("damage_groups", new net.minecraft.nbt.ListTag());
         assertNull(MolecularReusableBatchJob.readFromTag(emptyGroups, registries));
         var wrongCount = valid.copy();
-        wrongCount.getList("inputs", 10).getCompound(0).getList("damage_groups", 10)
-                .getCompound(0).putLong("count", 2);
+        wrongCount.getListOrEmpty("inputs").getCompoundOrEmpty(0).getListOrEmpty("damage_groups")
+                .getCompoundOrEmpty(0).putLong("count", 2);
         assertNull(MolecularReusableBatchJob.readFromTag(wrongCount, registries));
         var overflow = valid.copy();
         overflow.putLong("completed_crafts", 6);
-        overflow.getList("inputs", 10).getCompound(1).putLong("remaining_amount", 1);
-        var huge = appeng.api.stacks.GenericStack.writeTag(registries,
+        overflow.getListOrEmpty("inputs").getCompoundOrEmpty(1).putLong("remaining_amount", 1);
+        var huge = TagIo.writeStack(registries,
                 new appeng.api.stacks.GenericStack(OUTPUT, Long.MAX_VALUE));
-        overflow.getList("primary_outputs", 10).set(0, huge);
+        overflow.getListOrEmpty("primary_outputs").set(0, huge);
         assertNull(MolecularReusableBatchJob.readFromTag(overflow, registries),
                 "Full projected primary output must fit, even near the last checkpoint");
         assertNotNull(MolecularReusableBatchJob.readFromTag(valid, registries));
@@ -250,12 +249,12 @@ class MolecularReusableBatchOwnershipTest {
         job.advance(1);
         var registries = registries();
         var legacy = job.writeToTag(registries);
-        var input = legacy.getList("inputs", 10).getCompound(0);
+        var input = legacy.getListOrEmpty("inputs").getCompoundOrEmpty(0);
         input.remove("damage_groups");
         input.putLong("remaining_amount", 1);
-        input.put("current_key", appeng.api.stacks.GenericStack.writeTag(registries,
+        input.put("current_key", TagIo.writeStack(registries,
                 new appeng.api.stacks.GenericStack(worn(initial, 6), 1)));
-        input.put("final_key", appeng.api.stacks.GenericStack.writeTag(registries,
+        input.put("final_key", TagIo.writeStack(registries,
                 new appeng.api.stacks.GenericStack(worn(worn(worn(initial, 6), 6), 6), 1)));
         var restored = MolecularReusableBatchJob.readFromTag(legacy, registries);
         assertNotNull(restored);
@@ -267,8 +266,8 @@ class MolecularReusableBatchOwnershipTest {
                 level(), UUID.randomUUID(), invariant.plan(3));
         assertNotNull(invariantJob);
         var corrupt = invariantJob.writeToTag(registries);
-        corrupt.getList("inputs", 10).getCompound(0).put("current_key",
-                appeng.api.stacks.GenericStack.writeTag(registries,
+        corrupt.getListOrEmpty("inputs").getCompoundOrEmpty(0).put("current_key",
+                TagIo.writeStack(registries,
                         new appeng.api.stacks.GenericStack(AEItemKey.of(Items.BONE), 1)));
         assertNull(MolecularReusableBatchJob.readFromTag(corrupt, registries));
     }
@@ -343,25 +342,8 @@ class MolecularReusableBatchOwnershipTest {
         assertEquals(1, restored.completedRemainders().getLong(catalyst));
     }
 
-    private static HolderLookup.Provider registries() throws Exception {
-        if (testRegistries != null) return testRegistries;
-        try { appeng.api.stacks.AEKeyTypesInternal.getRegistry(); }
-        catch (IllegalStateException uninitialized) {
-            var keyTypes = new net.minecraft.core.MappedRegistry<appeng.api.stacks.AEKeyType>(
-                    appeng.api.stacks.AEKeyType.REGISTRY_KEY,
-                    com.mojang.serialization.Lifecycle.stable(), false);
-            appeng.api.stacks.AEKeyTypesInternal.setRegistry(keyTypes);
-            appeng.api.stacks.AEKeyTypesInternal.register(appeng.api.stacks.AEKeyType.items());
-            appeng.api.stacks.AEKeyTypesInternal.register(appeng.api.stacks.AEKeyType.fluids());
-            keyTypes.freeze();
-        }
-        var itemField = appeng.core.definitions.ItemDefinition.class.getDeclaredField("item");
-        itemField.setAccessible(true);
-        itemField.set(appeng.core.definitions.AEItems.MISSING_CONTENT,
-                net.neoforged.neoforge.registries.DeferredItem.createItem(
-                        net.minecraft.resources.ResourceLocation.withDefaultNamespace("barrier")));
-        return testRegistries = HolderLookup.Provider.create(
-                BuiltInRegistries.REGISTRY.stream().map(registry -> registry.asLookup()));
+    private static HolderLookup.Provider registries() {
+        return net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer().registryAccess();
     }
 
     @Test

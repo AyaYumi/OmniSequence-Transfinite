@@ -9,7 +9,8 @@ import net.minecraft.client.Camera;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -28,8 +29,9 @@ public abstract class GravityCameraMixin {
     @Shadow @Final private Vector3f left;
     @Shadow private float eyeHeight;
     @Shadow private float eyeHeightOld;
-    @Shadow private float partialTickTime;
-    @Shadow private BlockGetter level;
+    @Shadow private Level level;
+    @Shadow @Final private Minecraft minecraft;
+    @Unique private float omnisequence$partialTick;
     @Unique private final GravityViewTransition omnisequence$transition = new GravityViewTransition();
     @Unique private Entity omnisequence$trackedEntity;
     @Unique private boolean omnisequence$baseRotation;
@@ -38,9 +40,9 @@ public abstract class GravityCameraMixin {
     @Unique private boolean omnisequence$externalView;
     @Unique private double omnisequence$renderTime;
 
-    @Inject(method = "setup", at = @At("HEAD"))
-    private void omnisequence$frame(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
-            float partialTick, CallbackInfo ci) {
+    @Inject(method = "alignWithEntity", at = @At("HEAD"))
+    private void omnisequence$frame(float partialTick, CallbackInfo ci) {
+        omnisequence$partialTick = partialTick;
         if (omnisequence$trackedEntity != entity) {
             omnisequence$transition.reset();
             omnisequence$trackedEntity = entity;
@@ -54,13 +56,12 @@ public abstract class GravityCameraMixin {
                 || omnisequence$transition.active(omnisequence$renderTime));
     }
 
-    @Inject(method = "setup", at = @At("TAIL"))
-    private void omnisequence$endFrame(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
-            float partialTick, CallbackInfo ci) {
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void omnisequence$endFrame(float partialTick, CallbackInfo ci) {
         omnisequence$anchorPending = false;
         if (omnisequence$externalView) {
             // Store the base view, as beginFrame runs before the front-view reversal in our own frames.
-            var base = detached && mirrored ? new Quaternionf(rotation).rotateY((float) Math.PI) : rotation;
+            var base = minecraft.options.getCameraType().isMirrored() ? new Quaternionf(rotation).rotateY((float) Math.PI) : rotation;
             omnisequence$transition.beginFrame(Direction.DOWN, base, omnisequence$renderTime);
         }
     }
@@ -78,19 +79,19 @@ public abstract class GravityCameraMixin {
         new Vector3f(-1, 0, 0).rotate(rotation, left);
     }
 
-    @WrapMethod(method = "setPosition(DDD)V")
-    private void omnisequence$eye(double x, double y, double z, Operation<Void> original) {
-        // The first position in setup is the eye anchor, including calls redirected by other gravity mods.
+    @WrapMethod(method = "setPosition(Lnet/minecraft/world/phys/Vec3;)V")
+    private void omnisequence$eye(Vec3 position, Operation<Void> original) {
+        // The first position in alignWithEntity is the eye anchor, including calls redirected by other gravity mods.
         // Later positions belong to third-person movement and must retain the caller's coordinates.
         boolean anchor = omnisequence$anchorPending;
         omnisequence$anchorPending = false;
         if (!anchor || !omnisequence$ownsAnchor) {
-            original.call(x, y, z);
-            if (anchor) omnisequence$transition.recordEye(new Vec3(x, y, z));
+            original.call(position);
+            if (anchor) omnisequence$transition.recordEye(position);
             return;
         }
-        var target = entity.getPosition(partialTickTime).add(GravityFrame.up(GravityController.direction(entity))
-                .scale(Mth.lerp(partialTickTime, eyeHeightOld, eyeHeight)));
+        var target = entity.getPosition(omnisequence$partialTick).add(GravityFrame.up(GravityController.direction(entity))
+                .scale(Mth.lerp(omnisequence$partialTick, eyeHeightOld, eyeHeight)));
         var eye = omnisequence$transition.eye(target, omnisequence$renderTime);
         // A delayed viewpoint must never pass through the surface while the physical body turns at a corner.
         if (eye.distanceToSqr(target) > 1.0E-8) {
@@ -102,7 +103,7 @@ public abstract class GravityCameraMixin {
             }
         }
         omnisequence$transition.recordEye(eye);
-        original.call(eye.x, eye.y, eye.z);
+        original.call(eye);
     }
 
     @Inject(method = "reset", at = @At("TAIL"))

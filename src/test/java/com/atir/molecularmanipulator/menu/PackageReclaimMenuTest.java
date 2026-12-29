@@ -247,9 +247,11 @@ class PackageReclaimMenuTest {
                     Map.entry(ROOT + "blockentity/StarComputationEngineCoreBlockEntity", name(Machine.class)),
                     Map.entry(ROOT + "blockentity/SingularityBlockEntity", name(Machine.class)),
                     Map.entry("net/minecraft/world/level/block/entity/BlockEntity", name(Machine.class)),
+                    Map.entry("net/minecraft/world/entity/Entity", name(ParentPlayer.class)),
                     Map.entry("net/minecraft/world/entity/player/Player", name(ParentPlayer.class)),
                     Map.entry("net/minecraft/server/level/ServerPlayer", name(Player.class)),
                     Map.entry("net/minecraft/world/level/Level", name(World.class)),
+                    Map.entry("net/minecraft/server/level/ServerLevel", name(World.class)),
                     Map.entry(ROOT + "building/BuildingTransfer", name(Transfer.class)));
             var type = new ClassNode(); new ClassReader(input).accept(type, ClassReader.SKIP_DEBUG);
             type.name = target; type.superName = name(Menu.class); type.signature = null;

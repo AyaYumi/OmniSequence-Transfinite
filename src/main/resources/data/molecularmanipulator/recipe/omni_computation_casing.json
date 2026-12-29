@@ -2,15 +2,11 @@
   "type": "molecularmanipulator:matter_fabrication",
   "ingredients": [
     {
-      "ingredient": {
-        "item": "advanced_ae:quantum_alloy_block"
-      },
+      "ingredient": "advanced_ae:quantum_alloy_block",
       "count": 8
     },
     {
-      "ingredient": {
-        "item": "ae2:fluix_block"
-      },
+      "ingredient": "ae2:fluix_block",
       "count": 1
     }
   ],

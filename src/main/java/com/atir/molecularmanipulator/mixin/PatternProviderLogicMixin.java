@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.mixin;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.config.Settings;
@@ -41,10 +42,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import com.mojang.serialization.Codec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -60,6 +60,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -74,6 +75,10 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
     @Unique private static final Direction[] NEIGHBOR_SIDES = Direction.values();
     @Unique private static final String LEGACY_REFUND_TAG = "molecularmanipulatorLegacyBatchRefund";
 
+    // AE2 now writes direction names. Only valid legacy ids may resume a queued transfer.
+    @Unique private static final Codec<Direction> molecularmanipulator$sendSide = Codec.withAlternative(
+            Direction.CODEC, Codec.intRange(0, 5).xmap(Direction::from3DDataValue, Direction::get3DDataValue));
+
     @Shadow @Final private List<GenericStack> sendList;
     @Shadow @Final private List<IPatternDetails> patterns;
     @Shadow @Final private IManagedGridNode mainNode;
@@ -82,9 +87,14 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
     @Shadow private Direction sendDirection;
     @Shadow public abstract void saveChanges();
 
-    @Unique private List<GenericStack> molecularmanipulator$legacyRefund = List.of();
+    @Unique private @Nullable List<GenericStack> molecularmanipulator$legacyRefund;
     @Unique private long molecularmanipulator$sendQueueRevision;
     @Unique private IGrid molecularmanipulator$singleGrid;
+
+    @Unique
+    private List<GenericStack> molecularmanipulator$refunds() {
+        return molecularmanipulator$legacyRefund == null ? List.of() : molecularmanipulator$legacyRefund;
+    }
 
     @Shadow
     private PatternProviderTarget findAdapter(Direction direction) {
@@ -279,7 +289,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
 
     @Unique
     private boolean molecularmanipulator$ready(PatternProviderLogic provider, IPatternDetails pattern) {
-        return sendList.isEmpty() && molecularmanipulator$legacyRefund.isEmpty() && mainNode.isActive()
+        return sendList.isEmpty() && molecularmanipulator$refunds().isEmpty() && mainNode.isActive()
                 && patterns.contains(pattern) && provider.getCraftingLockedReason() == LockCraftingMode.NONE;
     }
 
@@ -465,24 +475,32 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
         }
     }
 
+    @ModifyArg(method = "readFromNBT", index = 1, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/storage/ValueInput;read(Ljava/lang/String;Lcom/mojang/serialization/Codec;)Ljava/util/Optional;"))
+    private Codec<Direction> molecularmanipulator$readSendSide(Codec<Direction> codec) {
+        return codec == Direction.CODEC ? molecularmanipulator$sendSide : codec;
+    }
+
     @Inject(method = "readFromNBT", at = @At("TAIL"))
-    private void molecularmanipulator$loadLegacyQueue(CompoundTag tag, HolderLookup.Provider registries,
-            CallbackInfo callback) {
+    private void molecularmanipulator$loadLegacyQueue(ValueInput input, CallbackInfo callback) {
+        var tag = TagIo.read(input, "molecularmanipulatorSmartQueueVersion", "molecularmanipulatorBatchRecipe",
+                LEGACY_REFUND_TAG);
+        var registries = input.lookup();
         // The old recipe list stores per-craft metadata. Only AE2's sendList and the
         // separate refund list contain owned materials. Version 2 committed its sendList.
         boolean oldAdaptiveQueue = ((Object) this).getClass() == PatternProviderLogic.class
-                && tag.getInt("molecularmanipulatorSmartQueueVersion") < 2
-                && !tag.getList("molecularmanipulatorBatchRecipe", Tag.TAG_COMPOUND).isEmpty();
+                && tag.getIntOr("molecularmanipulatorSmartQueueVersion", 0) < 2
+                && !tag.getListOrEmpty("molecularmanipulatorBatchRecipe").isEmpty();
         boolean recoverQueue = !sendList.isEmpty() && (oldAdaptiveQueue || sendDirection == null);
-        var savedRefund = tag.getList(LEGACY_REFUND_TAG, Tag.TAG_COMPOUND);
+        var savedRefund = tag.getListOrEmpty(LEGACY_REFUND_TAG);
         if (savedRefund.isEmpty() && !recoverQueue) {
-            molecularmanipulator$legacyRefund = List.of();
+            molecularmanipulator$legacyRefund = null;
             return;
         }
 
         var refund = new ArrayList<GenericStack>(savedRefund.size() + (recoverQueue ? sendList.size() : 0));
         for (int index = 0; index < savedRefund.size(); index++) {
-            var stack = GenericStack.readTag(registries, savedRefund.getCompound(index));
+            var stack = GenericStack.readTag(TagIo.input(registries, savedRefund.getCompoundOrEmpty(index)));
             if (stack != null && stack.amount() > 0) refund.add(stack);
         }
         if (recoverQueue) {
@@ -491,7 +509,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
             sendDirection = null;
         }
         if (refund.isEmpty()) {
-            molecularmanipulator$legacyRefund = List.of();
+            molecularmanipulator$legacyRefund = null;
         } else {
             molecularmanipulator$legacyRefund = refund;
             mainNode.ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
@@ -499,31 +517,29 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
     }
 
     @Inject(method = "writeToNBT", at = @At("TAIL"))
-    private void molecularmanipulator$saveLegacyRefund(CompoundTag tag, HolderLookup.Provider registries,
-            CallbackInfo callback) {
-        if (molecularmanipulator$legacyRefund.isEmpty()) {
-            tag.remove(LEGACY_REFUND_TAG);
+    private void molecularmanipulator$saveLegacyRefund(ValueOutput output, CallbackInfo callback) {
+        if (molecularmanipulator$refunds().isEmpty()) {
+            output.discard(LEGACY_REFUND_TAG);
             return;
         }
-        var refund = new ListTag();
-        for (var stack : molecularmanipulator$legacyRefund) refund.add(GenericStack.writeTag(registries, stack));
-        tag.put(LEGACY_REFUND_TAG, refund);
+        var refund = output.childrenList(LEGACY_REFUND_TAG);
+        for (var stack : molecularmanipulator$refunds()) GenericStack.writeTag(refund.addChild(), stack);
     }
 
     @Inject(method = "hasWorkToDo", at = @At("RETURN"), cancellable = true)
     private void molecularmanipulator$keepTickingForRefund(CallbackInfoReturnable<Boolean> callback) {
-        if (!callback.getReturnValueZ() && !molecularmanipulator$legacyRefund.isEmpty()) callback.setReturnValue(true);
+        if (!callback.getReturnValueZ() && !molecularmanipulator$refunds().isEmpty()) callback.setReturnValue(true);
     }
 
     @Inject(method = "doWork", at = @At("RETURN"), cancellable = true)
     private void molecularmanipulator$refundLegacyStock(CallbackInfoReturnable<Boolean> callback) {
-        if (molecularmanipulator$legacyRefund.isEmpty()) return;
+        if (molecularmanipulator$refunds().isEmpty()) return;
         var grid = mainNode.getGrid();
         if (grid == null) return;
         var storage = grid.getStorageService().getInventory();
         boolean moved = false;
         try {
-            for (var it = molecularmanipulator$legacyRefund.listIterator(); it.hasNext();) {
+            for (var it = molecularmanipulator$refunds().listIterator(); it.hasNext();) {
                 var stack = it.next();
                 long amount = storage.insert(stack.what(), stack.amount(), Actionable.MODULATE, actionSource);
                 if (amount >= stack.amount()) {
@@ -537,7 +553,7 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
         } finally {
             if (moved) saveChanges();
         }
-        if (molecularmanipulator$legacyRefund.isEmpty()) molecularmanipulator$legacyRefund = List.of();
+        if (molecularmanipulator$refunds().isEmpty()) molecularmanipulator$legacyRefund = null;
         if (moved && !callback.getReturnValueZ()) callback.setReturnValue(true);
     }
 
@@ -550,13 +566,13 @@ public abstract class PatternProviderLogicMixin implements OmniCapacityTarget, P
 
     @Inject(method = "addDrops", at = @At("TAIL"))
     private void molecularmanipulator$dropLegacyStock(List<ItemStack> drops, CallbackInfo callback) {
-        for (var input : molecularmanipulator$legacyRefund) {
+        for (var input : molecularmanipulator$refunds()) {
             RecoveredPatternInputItem.addDrop(input.what(), input.amount(), drops);
         }
     }
 
     @Inject(method = "clearContent", at = @At("TAIL"))
     private void molecularmanipulator$clearLegacyStock(CallbackInfo callback) {
-        molecularmanipulator$legacyRefund = List.of();
+        molecularmanipulator$legacyRefund = null;
     }
 }

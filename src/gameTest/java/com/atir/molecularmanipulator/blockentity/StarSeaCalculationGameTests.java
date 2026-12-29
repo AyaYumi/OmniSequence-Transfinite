@@ -1,5 +1,6 @@
 package com.atir.molecularmanipulator.blockentity;
 
+import com.atir.molecularmanipulator.util.TagIo;
 import appeng.api.AECapabilities;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.blockentity.networking.CableBusBlockEntity;
@@ -21,7 +22,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,29 +31,24 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
-import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Native item/protection/removal hooks and real world/AE2 gates, outside the published mod JAR. */
-@GameTestHolder("molecularmanipulator")
-@PrefixGameTestTemplate(false)
+
 public final class StarSeaCalculationGameTests {
     private static final List<Direction> FACINGS = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
     private static final int ROOF_COLUMNS = 25;
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void oneItemPlaces225CellsAndOneBlockEntityInEveryFacing(GameTestHelper helper) {
         var fixture = fixture(helper);
         var player = fixture.player("star-sea-place", fixture.origin);
@@ -76,7 +71,6 @@ public final class StarSeaCalculationGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 600)
     public static void onlyTheBottomCenterFrontSocketConnectsRealMeCablesInAllFourFacings(GameTestHelper helper) {
         var fixture = fixture(helper);
         var player = fixture.player("star-sea-white-port", fixture.origin);
@@ -125,7 +119,6 @@ public final class StarSeaCalculationGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void farTopObstructionRejectsTheWholePlacementWithoutItemLoss(GameTestHelper helper) {
         var fixture = fixture(helper);
         var player = fixture.player("star-sea-blocked", fixture.origin);
@@ -147,7 +140,6 @@ public final class StarSeaCalculationGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void oneUnsupportedFarFoundationCellRejectsPlacementWithoutItemLoss(GameTestHelper helper) {
         var fixture = fixture(helper);
         var player = fixture.player("star-sea-support", fixture.origin);
@@ -169,7 +161,6 @@ public final class StarSeaCalculationGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void canceledNeoForgeMultiPlaceRestoresEveryCellAndTheItemWithoutDrops(GameTestHelper helper) {
         var fixture = fixture(helper);
         var origin = siteOrigin(fixture, 0);
@@ -222,17 +213,14 @@ public final class StarSeaCalculationGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void survivalIronPickaxeMemberBreakDropsExactlyOneWholeBuilding(GameTestHelper helper) {
         memberBreak(helper, GameType.SURVIVAL);
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void creativeMemberBreakRemovesTheWholeBuildingWithoutDrops(GameTestHelper helper) {
         memberBreak(helper, GameType.CREATIVE);
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, timeoutTicks = 200)
     public static void commandRemovalOfTheCoreCleansEveryTransformedMember(GameTestHelper helper) {
         var fixture = fixture(helper);
         var player = fixture.player("star-sea-command", fixture.origin);
@@ -255,7 +243,7 @@ public final class StarSeaCalculationGameTests {
     }
 
     // Separate batches keep these world-time owners from running concurrently with each other or other tests.
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "star_sea_status", timeoutTicks = 800)
+
     public static void realServerTimeAndSkyAndBlockLightGateStatusBeforeNetworkReadiness(GameTestHelper helper) {
         var fixture = fixture(helper);
         controlEnvironment(fixture);
@@ -284,7 +272,7 @@ public final class StarSeaCalculationGameTests {
             canopy(fixture, origin, facing, true);
             environment(fixture, 6_000, true);
         }).thenWaitUntil(() -> assertDarkRoof(fixture, origin, facing)).thenExecute(() -> {
-            helper.assertTrue(fixture.level.isThundering() && !fixture.level.isDay() && !fixture.level.canSeeSky(sample),
+            helper.assertTrue(fixture.level.isThundering() && !fixture.level.isBrightOutside() && !fixture.level.canSeeSky(sample),
                     "A real daytime thunderstorm and an opaque cover leave all roof samples dark");
             assertStatus(fixture, core, player, Status.DAYTIME);
             environment(fixture, 15_000, false);
@@ -293,7 +281,6 @@ public final class StarSeaCalculationGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "star_sea_live_production", timeoutTicks = 3_000)
     public static void liveAeCellProductionStopsAtDayAndAtEachOf25RoofSamples(GameTestHelper helper) {
         var fixture = fixture(helper);
         controlEnvironment(fixture);
@@ -332,7 +319,7 @@ public final class StarSeaCalculationGameTests {
                     stopAndRecord(fixture, core, chest, Status.DAYTIME, stoppedAt, credit);
                 }).thenWaitUntil(() -> assertDarkRoof(fixture, origin, facing))
                 .thenExecuteFor(5, () -> {
-                    helper.assertTrue(fixture.level.isThundering() && !fixture.level.isDay()
+                    helper.assertTrue(fixture.level.isThundering() && !fixture.level.isBrightOutside()
                                     && !fixture.level.canSeeSky(roof(origin, facing, 12)),
                             "Weather-darkened server daytime and a dark roof cannot bypass the real night-time gate");
                     assertStopped(fixture, core, chest, facing, Status.DAYTIME, stoppedAt[0], credit[0]);
@@ -370,7 +357,6 @@ public final class StarSeaCalculationGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "star_sea_running_sync", timeoutTicks = 800)
     public static void actualProductionSyncsInitialAndChangedRunningStateWithoutStatusProbeSideEffects(GameTestHelper helper) {
         var fixture = fixture(helper);
         controlEnvironment(fixture);
@@ -380,7 +366,7 @@ public final class StarSeaCalculationGameTests {
         var player = fixture.player("star-sea-running-sync", origin);
         var core = placeBuilding(fixture, player, origin, facing);
         var receiver = new StarSeaCalculationMainframeBlockEntity(origin, core.getBlockState());
-        receiver.loadAdditional(core.getUpdateTag(fixture.level.registryAccess()), fixture.level.registryAccess());
+        receiver.loadWithComponents(TagIo.input(fixture.level.registryAccess(), core.getUpdateTag(fixture.level.registryAccess())));
         helper.assertTrue(!core.isRunning() && !receiver.isRunning(), "A newly placed core and its initial chunk update start stopped");
         var cablePos = origin.relative(facing);
         placeCable(fixture, cablePos, player);
@@ -397,10 +383,10 @@ public final class StarSeaCalculationGameTests {
             helper.assertTrue(core.isRunning() && stored(chest) > 0, "A real paid insertion starts the effect");
         }).thenExecute(() -> {
             // The initial chunk snapshot also covers a player arriving after production began.
-            receiver.loadAdditional(core.getUpdateTag(fixture.level.registryAccess()), fixture.level.registryAccess());
+            receiver.loadWithComponents(TagIo.input(fixture.level.registryAccess(), core.getUpdateTag(fixture.level.registryAccess())));
             helper.assertTrue(receiver.isRunning(), "An already-running building reaches a newly tracking client");
             var reloaded = new StarSeaCalculationMainframeBlockEntity(origin, core.getBlockState());
-            reloaded.loadAdditional(core.saveWithoutMetadata(fixture.level.registryAccess()), fixture.level.registryAccess());
+            reloaded.loadWithComponents(TagIo.input(fixture.level.registryAccess(), core.saveWithoutMetadata(fixture.level.registryAccess())));
             helper.assertTrue(!reloaded.isRunning(), "Disk loading revalidates production instead of restoring stale visual activity");
             environment(fixture, 6_000, false);
             core.serverTick();
@@ -431,7 +417,6 @@ public final class StarSeaCalculationGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = ServerRegressionFixture.TEMPLATE, batch = "star_sea_realm_bonus", timeoutTicks = 800)
     public static void detachedSignalRealmProducesEightfoldAndUsesConfiguredOutputAndEnergy(GameTestHelper helper) {
         var realm = helper.getLevel().getServer().getLevel(DetachedSignalRealm.DIMENSION);
         helper.assertTrue(realm != null, "The Detached Signal Realm exists");
@@ -498,7 +483,7 @@ public final class StarSeaCalculationGameTests {
         var packet = (ClientboundBlockEntityDataPacket) core.getUpdatePacket();
         fixture.helper.assertTrue(packet.getPos().equals(core.getBlockPos()) && packet.getType() == core.getType(),
                 "The standard AE2 block-entity update targets the existing bottom-front core");
-        receiver.loadAdditional(packet.getTag(), fixture.level.registryAccess());
+        receiver.loadWithComponents(TagIo.input(fixture.level.registryAccess(), packet.getTag()));
         fixture.helper.assertTrue(core.isRunning() == expected && receiver.isRunning() == expected,
                 "Actual production and the decoded client update agree: running=" + expected);
     }
@@ -754,8 +739,8 @@ public final class StarSeaCalculationGameTests {
     }
 
     private static void environment(ServerRegressionFixture fixture, long time, boolean thunder) {
-        fixture.level.setDayTime(time);
-        fixture.level.setWeatherParameters(thunder ? 0 : 12_000, 12_000, thunder, thunder);
+        fixture.level.clockManager().setTotalTicks(fixture.level.dimensionType().defaultClock().orElseThrow(), time);
+        fixture.level.getServer().setWeatherParameters(thunder ? 0 : 12_000, 12_000, thunder, thunder);
         fixture.level.setRainLevel(thunder ? 1 : 0);
         fixture.level.setThunderLevel(thunder ? 1 : 0);
         fixture.level.updateSkyBrightness();
@@ -763,17 +748,15 @@ public final class StarSeaCalculationGameTests {
 
     private static void controlEnvironment(ServerRegressionFixture fixture) {
         var level = fixture.level;
-        var data = (ServerLevelData) level.getLevelData();
-        long dayTime = level.getDayTime();
-        float fraction = data.getDayTimeFraction();
-        boolean daylight = level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT);
-        boolean weather = level.getGameRules().getBoolean(GameRules.RULE_WEATHER_CYCLE);
+        var data = level.getWeatherData();
+        long dayTime = level.getDefaultClockTime();
+        boolean daylight = level.getGameRules().get(GameRules.ADVANCE_TIME);
+        boolean weather = level.getGameRules().get(GameRules.ADVANCE_WEATHER);
         boolean raining = data.isRaining(), thundering = data.isThundering();
         int clearTime = data.getClearWeatherTime(), rainTime = data.getRainTime(), thunderTime = data.getThunderTime();
         float rain = level.getRainLevel(1), thunder = level.getThunderLevel(1);
         fixture.onCleanup(() -> {
-            level.setDayTime(dayTime);
-            data.setDayTimeFraction(fraction);
+            level.clockManager().setTotalTicks(level.dimensionType().defaultClock().orElseThrow(), dayTime);
             data.setClearWeatherTime(clearTime);
             data.setRainTime(rainTime);
             data.setThunderTime(thunderTime);
@@ -781,11 +764,11 @@ public final class StarSeaCalculationGameTests {
             data.setThundering(thundering);
             level.setRainLevel(rain);
             level.setThunderLevel(thunder);
-            level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(daylight, level.getServer());
-            level.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(weather, level.getServer());
+            level.getGameRules().set(GameRules.ADVANCE_TIME, daylight, level.getServer());
+            level.getGameRules().set(GameRules.ADVANCE_WEATHER, weather, level.getServer());
             level.updateSkyBrightness();
         });
-        level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, level.getServer());
-        level.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, level.getServer());
+        level.getGameRules().set(GameRules.ADVANCE_TIME, false, level.getServer());
+        level.getGameRules().set(GameRules.ADVANCE_WEATHER, false, level.getServer());
     }
 }

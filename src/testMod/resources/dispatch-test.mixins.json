@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "com.atir.molecularmanipulator.mixin.access",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["ExactExecutingJobAccessor"]
+}

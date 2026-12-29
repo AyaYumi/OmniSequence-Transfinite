@@ -12,11 +12,7 @@ import org.junit.jupiter.api.Test;
 /** One menu-owned receiver; container-id admission is deliberately the menu's separate responsibility. */
 class SingularityCollectionStateTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     @Test

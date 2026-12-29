@@ -11,7 +11,6 @@ import appeng.api.storage.MEStorage;
 import com.atir.molecularmanipulator.ae2.StarSignalKey;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -19,11 +18,7 @@ import org.junit.jupiter.api.Test;
 
 class StarSeaCalculationProductionTest {
     static {
-        if (net.neoforged.fml.loading.LoadingModList.get() == null) {
-            net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
+        net.neoforged.testframework.junit.EphemeralTestServerProvider.grabServer();
     }
 
     private static final IActionSource SOURCE = IActionSource.empty();
@@ -385,7 +380,7 @@ class StarSeaCalculationProductionTest {
             var saved = new CompoundTag();
             saved.putDouble("credit", production.energyCredit());
             production = new StarSeaCalculationProduction();
-            production.restoreEnergyCredit(saved.getDouble("credit"));
+            production.restoreEnergyCredit(saved.getDoubleOr("credit", 0D));
         }
     }
 

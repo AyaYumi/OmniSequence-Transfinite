@@ -1,7 +1,5 @@
 package com.atir.molecularmanipulator.block;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,12 +36,12 @@ public final class StarOrreryFoundationBlock extends Block {
     }
 
     @Override
-    public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(FORMED) ? Shapes.empty() : super.getOcclusionShape(state, level, pos);
+    public VoxelShape getOcclusionShape(BlockState state) {
+        return state.getValue(FORMED) ? Shapes.empty() : super.getOcclusionShape(state);
     }
 
     @Override
-    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(FORMED) ? 0 : super.getLightBlock(state, level, pos);
+    public int getLightDampening(BlockState state) {
+        return state.getValue(FORMED) ? 0 : super.getLightDampening(state);
     }
 }

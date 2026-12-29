@@ -27,7 +27,7 @@ import java.util.Map;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Vector3f;
@@ -271,7 +271,7 @@ class OsqRuntimeReadabilityTest {
             prepareRender(center.screen);
             var reclaim = engine.buttons.get("reclaim");
             var effects = engine.buttons.get("effects");
-            var tooltip = reclaim.getTooltip();
+            var tooltip = UiRenderRecorder.tooltip(reclaim);
             engine.menu.formed = engine.menu.canConfigure = false;
             engine.screen.updateBeforeRender();
             assertFalse(reclaim.active);
@@ -283,7 +283,7 @@ class OsqRuntimeReadabilityTest {
             engine.screen.updateBeforeRender();
             assertTrue(reclaim.active && engine.buttons.get("refresh").active);
             assertTrue(effects.active);
-            assertSame(tooltip, reclaim.getTooltip(), "Render-only refresh does not rebuild tooltips");
+            assertSame(tooltip, UiRenderRecorder.tooltip(reclaim), "Render-only refresh does not rebuild tooltips");
 
             var dismantle = center.ui.button("dismantle", 0, 0, Component::empty, () -> {});
             ResponsiveScreenTestFixture.set(center.screen, "dismantleControl", dismantle);
@@ -344,7 +344,7 @@ class OsqRuntimeReadabilityTest {
                         assertTrue(ink.left>=box.x+6.5f&&ink.right<=box.x+box.w-6.5f,sample+" "+ink);
                         assertTrue(upkeep.bottom+3<=box.y,sample+" "+upkeep+" / control y="+box.y);
                         assertTrue(center.screen.screenContent.owns(button),"New controls use the screen's responsive input/render transform");
-                        assertNotNull(button.getTooltip(),"The real upload/migration explanations remain available");
+                        assertNotNull(UiRenderRecorder.tooltip(button),"The real upload/migration explanations remain available");
                         var panel=ui.layout.find("quantum");
                         assertTrue(box.x>=panel.x&&box.x+box.w<=panel.x+panel.w&&box.y+box.h<=panel.y+panel.h,sample);
                         for(var slot:ui.layout.draw)if("slot".equals(slot.kind))
@@ -403,7 +403,7 @@ class OsqRuntimeReadabilityTest {
             var effects=(MachineEffectButton)field(screen,"effectsButton");var reset=ui.layout.findControl("reset");
             assertEquals(reset.y,effects.getY());assertEquals(reset.h,effects.getHeight());
             assertEquals(reset.y+reset.h,effects.getBottom());
-            assertTrue(effects.getRight()+6<=reset.x);assertNotNull(effects.getTooltip());
+            assertTrue(effects.getRight()+6<=reset.x);assertNotNull(UiRenderRecorder.tooltip(effects));
             assertTrue(ui.layout.findControl("c4R").y+20+3<=effects.getY());
             for(int color:new int[]{0,0xFFFFFF,0x010203})for(String state:List.of("normal","hover","disabled")){
                 menu.fieldColor=menu.coreColor=menu.primaryRingColor=menu.secondaryRingColor=menu.latticeColor=color;
@@ -456,7 +456,7 @@ class OsqRuntimeReadabilityTest {
                         int resolved=override<0?global:override;
                         String label=Component.translatable("gui.molecularmanipulator.effects.button",
                                 Component.translatable("gui.molecularmanipulator.effects.level."+resolved)).getString();
-                        assertEquals(label,effects.getMessage().getString());var tooltip=effects.getTooltip();assertNotNull(tooltip);
+                        assertEquals(label,effects.getMessage().getString());var tooltip=UiRenderRecorder.tooltip(effects);assertNotNull(tooltip);
                         for(String state:List.of("normal","hover","focused","disabled")){
                             for(var button:List.of(effects,standard)){
                                 button.active=!state.equals("disabled");button.setFocused(state.equals("focused"));
@@ -474,7 +474,7 @@ class OsqRuntimeReadabilityTest {
                             assertEquals(7.5f/9,ink.scale,.001f);assertEquals(matching.top,ink.top,.001f);
                             assertTrue(ink.left>=effects.getX()+3&&ink.right<=effects.getRight()-3);
                             assertTrue(ink.top>=effects.getY()&&ink.bottom<=effects.getBottom());
-                            assertSame(tooltip,effects.getTooltip(),"The inheritance/Shift explanation must not be replaced");
+                            assertSame(tooltip,UiRenderRecorder.tooltip(effects),"The inheritance/Shift explanation must not be replaced");
                         }
                     }
                     assertTrue(requests.isEmpty(),"Rendering and refreshing must not send effect-setting requests");
@@ -538,7 +538,7 @@ class OsqRuntimeReadabilityTest {
             for(String state:List.of("normal","hover","disabled")){
                 String tint=state.equals("disabled")?"dis":state.equals("hover")?"ink":"white";
                 String sprite=cache.resolve(OsqFonts.resourceGeneration(),original.sprite,null,tint,
-                        id->context.resources.getResource(ResourceLocation.parse(id).withPrefix("textures/gui/sprites/").withSuffix(".png")).isPresent());
+                        id->context.resources.getResource(Identifier.parse(id).withPrefix("textures/gui/sprites/").withSuffix(".png")).isPresent());
                 var icon=com.atir.molecularmanipulator.client.gui.theme.OsqIconInk.center(sprite);
                 float iw=icon.fitWidth(original.w,original.h)*icon.width();
                 float width=OsqFonts.widthF(context.font,Component.translatable(
@@ -575,7 +575,7 @@ class OsqRuntimeReadabilityTest {
                             boolean[] selected={false};
                             var tab=ui.tab(box.id,13,17,()->label,()->selected[0],()->{});
                             assertEquals("PageTab",tab.getClass().getSimpleName());
-                            var render=tab.getClass().getDeclaredMethod("renderWidget",net.minecraft.client.gui.GuiGraphics.class,int.class,int.class,float.class);
+                            var render=tab.getClass().getDeclaredMethod("extractContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,int.class,int.class,float.class);
                             render.setAccessible(true);
                             for(String state:List.of("normal","hover","active","disabled")){
                                 selected[0]=state.equals("active");tab.active=!state.equals("disabled");
@@ -605,14 +605,14 @@ class OsqRuntimeReadabilityTest {
                 buttons.add(ui.tab("tab"+i,0,0,()->Component.literal("Tab"),()->page[0]==index,()->{page[0]=index;presses[0]++;}));
             }
             for(int i=0;i<4;i++){
-                buttons.get(i).onPress();
+                buttons.get(i).onPress(UiRenderRecorder.mouse(0, 0));
                 var surfaces=ui.tabSurfaces();assertEquals(1,surfaces.size());
                 assertSame(ui.layout.findControl("tab"+i).tabSurface,surfaces.get(parent));
                 assertEquals(original,parent.sprite);assertEquals(y,parent.y,"Changing pages cannot move native slot geometry");
                 buttons.get(i).active=false;
                 assertEquals(1,ui.tabSurfaces().size(),"A disabled selected page keeps its connected surface");
                 var g=new InkRecorder(context);
-                var render=buttons.get(i).getClass().getDeclaredMethod("renderWidget",net.minecraft.client.gui.GuiGraphics.class,int.class,int.class,float.class);
+                var render=buttons.get(i).getClass().getDeclaredMethod("extractContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,int.class,int.class,float.class);
                 render.setAccessible(true);render.invoke(buttons.get(i),g,0,0,0f);
                 assertEquals(0,g.rects.size(),"The widget does not paint a second face over slots/items");
                 buttons.get(i).visible=false;assertTrue(ui.tabSurfaces().isEmpty());buttons.get(i).visible=true;
@@ -633,7 +633,7 @@ class OsqRuntimeReadabilityTest {
             engine.visible=e->e.id==null||!e.id.startsWith(recipes[0]?"ov_":"rc_");
             var overview=engine.tab("overview",0,0,()->Component.literal("Overview"),()->!recipes[0],()->{});
             var tree=engine.tab("recipes",0,0,()->Component.literal("Recipes"),()->recipes[0],()->{});
-            var render=overview.getClass().getDeclaredMethod("renderWidget",net.minecraft.client.gui.GuiGraphics.class,int.class,int.class,float.class);
+            var render=overview.getClass().getDeclaredMethod("extractContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,int.class,int.class,float.class);
             render.setAccessible(true);
             for(boolean page:new boolean[]{false,true}){
                 recipes[0]=page;var surfaces=engine.tabSurfaces();assertEquals(1,surfaces.size());
@@ -712,11 +712,11 @@ class OsqRuntimeReadabilityTest {
             var clock=ui.layout.draw.stream().filter(e->e.sprite!=null&&e.sprite.endsWith("/clock_mute_6")).findFirst().orElseThrow();
             var bolt=ui.layout.draw.stream().filter(e->e.sprite!=null&&e.sprite.endsWith("/bolt_mute_6")).findFirst().orElseThrow();
             ui.visible=e->e==timer||e==power;
-            var id=ResourceLocation.parse("molecularmanipulator:research/ae_foundation");
+            var id=Identifier.parse("molecularmanipulator:research/ae_foundation");
             for(int duration:List.of(600,72000))for(int progress:List.of(0,240,duration))for(int cost:List.of(0,256,2048,1000000)){
                 var definition=new com.atir.molecularmanipulator.research.MatterResearchRecipe("research.molecularmanipulator.ae_foundation",
                         List.of(),List.of(),duration,cost,List.of(),List.of(),0,1);
-                var holder=new net.minecraft.world.item.crafting.RecipeHolder<>(id,definition);
+                var holder=new net.minecraft.world.item.crafting.RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id),definition);
                 ResponsiveScreenTestFixture.set(panel,"selectedDefinition",holder);
                 ResponsiveScreenTestFixture.set(panel,"selected",id);
                 var task=new com.google.gson.JsonObject();task.addProperty("progress",progress);
@@ -817,12 +817,12 @@ class OsqRuntimeReadabilityTest {
                 var input=new PointerProbe();panel.add(input);
                 double x=panel.panelX()+20*scale,y=panel.panelY()+30*scale;
                 panel.mouseMoved(x,y);assertEquals(20,input.x,.001);assertEquals(30,input.y,.001);
-                assertTrue(panel.mouseClicked(x,y,0));assertSame(input,panel.getFocused());
-                assertTrue(panel.mouseDragged(x+4*scale,y+2*scale,0,4*scale,2*scale));
+                assertTrue(panel.mouseClicked(UiRenderRecorder.mouse(x, y), false));assertSame(input,panel.getFocused());
+                assertTrue(panel.mouseDragged(UiRenderRecorder.mouse(x+4*scale, y+2*scale),4*scale,2*scale));
                 assertEquals(24,input.x,.001);assertEquals(32,input.y,.001);
                 assertEquals(4,input.dx,.001);assertEquals(2,input.dy,.001);
                 assertTrue(panel.mouseScrolled(x,y,0,-1));assertEquals(-1,input.scroll);
-                assertTrue(panel.mouseReleased(x,y,0));assertEquals(20,input.x,.001);assertEquals(30,input.y,.001);
+                assertTrue(panel.mouseReleased(UiRenderRecorder.mouse(x, y)));assertEquals(20,input.x,.001);assertEquals(30,input.y,.001);
                 assertFalse(panel.isPauseScreen());
             }
         }
@@ -860,7 +860,7 @@ class OsqRuntimeReadabilityTest {
                 for(int row=0;row<5;row++){
                     var entry=new com.atir.molecularmanipulator.menu.BuildingTerminalMenu.Entry(
                             net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD,new net.minecraft.core.BlockPos(-30000000,320,30000000)),
-                            ResourceLocation.withDefaultNamespace("stone"),state);
+                            Identifier.withDefaultNamespace("stone"),state);
                     rows.add(constructor.newInstance(entry,new net.minecraft.world.item.ItemStack(net.minecraft.world.level.block.Blocks.STONE),name,
                             Component.literal("Overworld (-30000000, 320, 30000000)")));
                 }
@@ -1108,7 +1108,7 @@ class OsqRuntimeReadabilityTest {
                             for(var icon:ui.layout.draw.stream().filter(e->e.sprite!=null&&e.sprite.contains("/icons/")&&ui.layout.owns(box,e)).toList()){
                                 String tint=state.equals("disabled")?"dis":state.equals("hover")?"ink":"white";
                                 String sprite=cache.resolve(OsqFonts.resourceGeneration(),icon.sprite,null,tint,
-                                        id->context.resources.getResource(ResourceLocation.parse(id).withPrefix("textures/gui/sprites/").withSuffix(".png")).isPresent());
+                                        id->context.resources.getResource(Identifier.parse(id).withPrefix("textures/gui/sprites/").withSuffix(".png")).isPresent());
                                 var ink=com.atir.molecularmanipulator.client.gui.theme.OsqIconInk.center(sprite);
                                 iconSpan+=ink.fitWidth(icon.w,icon.h)*ink.width()+3;
                             }
@@ -1193,7 +1193,7 @@ class OsqRuntimeReadabilityTest {
                         var g=new InkRecorder(context);renderButtonContents(button,g);
                         var text=g.exact(message.getString());assertEquals(8f/9,text.scale,.001f);
                         assertTrue(text.left>=box.x+2.5f&&text.right<=box.x+box.w-2.5f);
-                        assertSame(tooltip,button.getTooltip(),"The compact caption must not replace the full direction/state/neighbor explanation");
+                        assertSame(tooltip,UiRenderRecorder.tooltip(button),"The compact caption must not replace the full direction/state/neighbor explanation");
                     }
                 }
             }
@@ -1207,11 +1207,11 @@ class OsqRuntimeReadabilityTest {
             assertNull(field(button,"labelTemplate"),"Exercise a live caption without a design-example text entry");
             var g=new InkRecorder(context);renderButtonContents(button,g);
             assertTrue(g.ink.getFirst().text.endsWith("…"));assertEquals(7.5f/9,g.ink.getFirst().scale,.001f);
-            assertNotNull(button.getTooltip());assertEquals(message[0],field(button.getTooltip(),"message"));
-            message[0]=Component.literal("OK");renderButtonContents(button,new InkRecorder(context));assertNull(button.getTooltip());
+            assertNotNull(UiRenderRecorder.tooltip(button));assertEquals(message[0],field(UiRenderRecorder.tooltip(button),"message"));
+            message[0]=Component.literal("OK");renderButtonContents(button,new InkRecorder(context));assertNull(UiRenderRecorder.tooltip(button));
             var explanation=net.minecraft.client.gui.components.Tooltip.create(Component.literal("A dedicated action explanation"));
             button.setTooltip(explanation);message[0]=Component.literal("Another genuinely long custom label 😀");
-            renderButtonContents(button,new InkRecorder(context));assertSame(explanation,button.getTooltip());
+            renderButtonContents(button,new InkRecorder(context));assertSame(explanation,UiRenderRecorder.tooltip(button));
         }
     }
 
@@ -1221,7 +1221,7 @@ class OsqRuntimeReadabilityTest {
                 var ui=new OsqUi(sample.getKey());
                 var hint=Component.translatable("gui.molecularmanipulator.auto_craft_amount_range");
                 var field=ui.field(sample.getValue(),13,17,context.font,hint);
-                var render=field.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class);render.setAccessible(true);
+                var render=field.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphicsExtractor.class);render.setAccessible(true);
                 var g=new InkRecorder(context);render.invoke(field,g);
                 assertEquals(1,g.ink.size());var text=g.ink.getFirst();assertTrue(text.text.endsWith("…"));
                 assertTrue(text.left>=field.getX()-.5f&&text.right<=field.getRight()+.5f,text.toString());
@@ -1293,7 +1293,7 @@ class OsqRuntimeReadabilityTest {
         try(var context=new Context(false,language)){
             var engine=engine(context,true);var screen=engine.screen;var menu=engine.menu;
             assertEquals(1,menu.nodes().size());var node=menu.node(0);
-            assertEquals(ResourceLocation.parse("molecularmanipulator:material"),node.id());
+            assertEquals(Identifier.parse("molecularmanipulator:material"),node.id());
             assertEquals(0,node.index());assertEquals(3,node.requiredLevel());assertEquals(0,node.informationCost());
             assertTrue(node.prerequisites().isEmpty());assertFalse(node.unlocked());
             menu.benefitLevel=3;menu.effectiveEntropy=menu.levelThreshold(3);menu.infoBalance=0;
@@ -1307,7 +1307,7 @@ class OsqRuntimeReadabilityTest {
             var g=new InkRecorder(context);screen.drawFG(g,0,0,-1,-1);
             renderButtonContents(visible.getFirst().getValue(),g);
             var unlock=engine.buttons.get("unlock");
-            var render=unlock.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class,String.class);
+            var render=unlock.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,String.class);
             render.setAccessible(true);render.invoke(unlock,g,"normal");
             String title=Component.translatable(node.title()).getString();assertNotEquals(node.title(),title,"Load the real locale, not raw keys");
             assertEquals(language.equals("zh_cn")?"单方块集成":"Single-Block Integration",title);
@@ -1356,9 +1356,9 @@ class OsqRuntimeReadabilityTest {
                 assertEquals(1,g.ink.size());var title=g.exact(menu.node(7+row).title());
                 assertEquals(7.5f/9,title.scale,.001f);assertFalse(title.text.endsWith("…"));
                 assertTrue(title.left>=button.getX()+4&&title.right<=button.getRight()-4);
-                button.onPress();assertEquals(7+row,field(screen,"selectedNode"));
+                button.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(7+row,field(screen,"selectedNode"));
             }
-            var row=engine.buttons.get("node.0");row.onPress();var original=menu.node(7);
+            var row=engine.buttons.get("node.0");row.onPress(UiRenderRecorder.mouse(0, 0));var original=menu.node(7);
             String title=language.equals("zh_cn")?"重载条目":"Reloaded study";
             var nodes=new ArrayList<>(menu.nodes());nodes.set(7,new Node(7,original.id(),title,original.requiredLevel(),
                     original.informationCost(),original.prerequisites(),"",true));
@@ -1367,7 +1367,7 @@ class OsqRuntimeReadabilityTest {
             assertTrue(screen.children().contains(row));
             var g=new InkRecorder(context);renderButtonContents(row,g);g.exact(title);
             assertTrue(g.ink.stream().noneMatch(i->i.text.equals(original.title())));
-            assertTrue(((Component)field(row.getTooltip(),"message")).getString().contains(title));
+            assertTrue(((Component)field(UiRenderRecorder.tooltip(row),"message")).getString().contains(title));
             assertEquals(original.id(),field(screen,"selectedResearchId"));
             assertFalse(engine.buttons.get("unlock").active,"A custom permanent unlock disables purchase with no legacy bit");
             assertEquals(0,menu.unlockMask);
@@ -1430,10 +1430,10 @@ class OsqRuntimeReadabilityTest {
                     int x=screen.responsiveScreenX(button.getX()+button.getWidth()/2);
                     int y=screen.responsiveScreenY(button.getY()+button.getHeight()/2);
                     assertTrue(button.isMouseOver(screen.logicalMouseX(x),screen.logicalMouseY(y)));
-                    button.onPress();assertEquals(i,field(screen,"selectedNode"));
+                    button.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(i,field(screen,"selectedNode"));
                     var state=OsqUi.SkinButton.class.getDeclaredMethod("status");state.setAccessible(true);
                     for(int j=0;j<5;j++)assertEquals(j==row?"active":"normal",state.invoke(engine.buttons.get("node."+j)));
-                    assertNotNull(button.getTooltip());
+                    assertNotNull(UiRenderRecorder.tooltip(button));
                     assertTrue(engine.buttons.entrySet().stream().filter(e->e.getKey().startsWith("node.")).allMatch(e->e.getValue().visible));
                     assertTrue(engine.buttons.entrySet().stream().filter(e->e.getKey().startsWith("up_level.")).noneMatch(e->e.getValue().visible));
                     var g=new InkRecorder(context);renderButtonContents(button,g);
@@ -1441,7 +1441,7 @@ class OsqRuntimeReadabilityTest {
                     assertEquals(Component.translatable(engine.menu.node(i).title()).getString(),g.ink.getFirst().text);
                     assertEquals(7.5f/9,g.ink.getFirst().scale,.001f);
                 }
-                assertTrue(engine.buttons.get("prerequisites").active);engine.buttons.get("prerequisites").onPress();
+                assertTrue(engine.buttons.get("prerequisites").active);engine.buttons.get("prerequisites").onPress(UiRenderRecorder.mouse(0, 0));
                 int parent=(Integer)field(screen,"selectedNode");assertEquals(10,parent);
                 int row=parent-(Integer)field(screen,"researchScroll");assertTrue(engine.buttons.get("node."+row).visible);
                 if(viewport[1]==240){
@@ -1484,7 +1484,7 @@ class OsqRuntimeReadabilityTest {
                     assertEquals(expected,progress.get(bar).getAsDouble(),.00001);
                 }
                 if(recipes){
-                    engine.buttons.get("node.4").onPress();
+                    engine.buttons.get("node.4").onPress(UiRenderRecorder.mouse(0, 0));
                     assertEquals((double)menu.effectiveEntropy/menu.nodeThreshold(menu.node(4)),
                             progress.get(bar).getAsDouble(),.00001,"Power progress follows the selected recipe requirement");
                 }
@@ -1595,7 +1595,7 @@ class OsqRuntimeReadabilityTest {
     @Test void engineReclaimHasItsOwnReadableActionRowInBothLanguages() throws Exception {
         for(String language:List.of("zh_cn","en_us"))try(var context=new Context(false,language)){
             var engine=engine(context);var screen=engine.screen;var menu=engine.menu;
-            var reclaim=engine.buttons.get("reclaim");assertNotNull(reclaim.getTooltip());
+            var reclaim=engine.buttons.get("reclaim");assertNotNull(UiRenderRecorder.tooltip(reclaim));
             menu.formed=false;menu.networkOnline=false;invoke(screen,"updateControls");
             assertTrue(reclaim.visible&&!reclaim.active,"Incomplete diagnostics cannot reclaim a damaged machine");
             assertFalse(engine.buttons.get("overclock").active);
@@ -1610,7 +1610,7 @@ class OsqRuntimeReadabilityTest {
                     ResponsiveScreenTestFixture.set(button,"isHovered",state.equals("hover"));
                     if(button instanceof OsqUi.SkinButton) renderButtonContents(button,g);
                     else {
-                        var content=button.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class,String.class);
+                        var content=button.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,String.class);
                         content.setAccessible(true);content.invoke(button,g,!button.active?"disabled":state);
                     }
                     var ink=g.exact(button.getMessage().getString());
@@ -1650,16 +1650,16 @@ class OsqRuntimeReadabilityTest {
         try(var context=new Context(false,"en_us")){
             var engine=engine(context);var menu=engine.menu;var screen=engine.screen;var reclaim=engine.buttons.get("reclaim");
             // The headless transport is server-side/no-op. Execute the real registered screen callback.
-            reclaim.onPress();assertEquals(0,field(screen,"pendingVersion"));
+            reclaim.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(0,field(screen,"pendingVersion"));
             assertFalse(menu.reclaimArmed,"The client cannot arm itself or invent a successful package");
             assertFalse(reclaim.active);assertFalse(engine.buttons.get("refresh").active);
-            reclaim.onPress();assertEquals(0,field(screen,"pendingVersion"));
+            reclaim.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(0,field(screen,"pendingVersion"));
             menu.reclaimArmed=true;menu.resultVersion++;screen.containerTick();
             assertTrue(reclaim.active);assertEquals(-1,field(screen,"pendingVersion"));
-            var content=reclaim.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class,String.class);
+            var content=reclaim.getClass().getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,String.class);
             content.setAccessible(true);content.invoke(reclaim,new InkRecorder(context),"normal");
             assertEquals(Component.translatable("gui.molecularmanipulator.star_computation.reclaim_confirm").getString(),reclaim.getMessage().getString());
-            reclaim.onPress();assertEquals(1,field(screen,"pendingVersion"));
+            reclaim.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(1,field(screen,"pendingVersion"));
             menu.reclaimArmed=false;menu.resultVersion++;screen.containerTick();
             menu.canConfigure=false;invoke(screen,"updateControls");assertFalse(reclaim.active);
             ResponsiveScreenTestFixture.set(screen,"recipesPage",true);invoke(screen,"updateControls");
@@ -1701,16 +1701,16 @@ class OsqRuntimeReadabilityTest {
                     menu.formed=true;menu.networkOnline=true;menu.correct=2;
                     menu.structureVersion=com.atir.molecularmanipulator.blockentity.SingularityStructure.LEGACY_VERSION;
                     var cancel=(Button)field(screen,"cancel");var reclaim=(Button)field(screen,"dismantle");
-                    assertNotNull(reclaim.getTooltip());
+                    assertNotNull(UiRenderRecorder.tooltip(reclaim));
                     if(!single&&!collection&&!duplication){
-                        invoke(screen,"updateWidgets");reclaim.onPress();var armed=field(screen,"armedAt");
-                        assertNotEquals(0L,armed);reclaim.onPress();assertEquals(armed,field(screen,"armedAt"));
-                        ResponsiveScreenTestFixture.set(screen,"armedAt",net.minecraft.Util.getMillis()-300);
-                        reclaim.onPress();assertEquals(0L,field(screen,"armedAt"));
+                        invoke(screen,"updateWidgets");reclaim.onPress(UiRenderRecorder.mouse(0, 0));var armed=field(screen,"armedAt");
+                        assertNotEquals(0L,armed);reclaim.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(armed,field(screen,"armedAt"));
+                        ResponsiveScreenTestFixture.set(screen,"armedAt",net.minecraft.util.Util.getMillis()-300);
+                        reclaim.onPress(UiRenderRecorder.mouse(0, 0));assertEquals(0L,field(screen,"armedAt"));
                     }
                     for(boolean pending:new boolean[]{false,true})for(int motionMode:new int[]{0,3}){
                         menu.packageReclaimRequested=pending;menu.motionMode=motionMode;
-                        ResponsiveScreenTestFixture.set(screen,"armedAt",net.minecraft.Util.getMillis());invoke(screen,"updateWidgets");
+                        ResponsiveScreenTestFixture.set(screen,"armedAt",net.minecraft.util.Util.getMillis());invoke(screen,"updateWidgets");
                         assertEquals(!single&&pending,cancel.visible,page+" cancel must be available while docking");
                         assertEquals(!single&&pending,cancel.active&&cancel.visible);
                         if(!single&&!collection&&!duplication)
@@ -1751,7 +1751,7 @@ class OsqRuntimeReadabilityTest {
         nodes.add(new Node(0,material.id(),material.title(),material.requiredLevel(),material.informationCost(),List.of(),"",unlocked));
         for(int index=1;index<count;index++){
             var parent=nodes.getLast();var prerequisites=index>1?List.of(new Prerequisite(parent.id(),parent.title(),unlocked)):List.<Prerequisite>of();
-            nodes.add(new Node(index,ResourceLocation.parse("kubejs:study_"+index),"Study "+index,
+            nodes.add(new Node(index,Identifier.parse("kubejs:study_"+index),"Study "+index,
                     Math.min(9,index+1),index*16L,prerequisites,"",unlocked));
         }
         return new StarResearchMenuNodes(nodes);
@@ -1793,7 +1793,7 @@ class OsqRuntimeReadabilityTest {
     private static void serverTransport(Object menu) throws Exception {
         var player=ResponsiveScreenTestFixture.allocate(net.minecraft.server.level.ServerPlayer.class);
         ResponsiveScreenTestFixture.set(player,"level",ResponsiveScreenTestFixture.allocate(net.minecraft.server.level.ServerLevel.class));
-        ResponsiveScreenTestFixture.set(menu,"playerInventory",new net.minecraft.world.entity.player.Inventory(player));
+        ResponsiveScreenTestFixture.set(menu,"playerInventory",new net.minecraft.world.entity.player.Inventory(player, new net.minecraft.world.entity.EntityEquipment()));
     }
 
     private static Object field(Object target,String name) throws Exception {
@@ -1846,7 +1846,7 @@ class OsqRuntimeReadabilityTest {
         kindMethod.setAccessible(true);stateMethod.setAccessible(true);
         String kind=(String)kindMethod.invoke(button),state=(String)stateMethod.invoke(button);
         var visual=buttonVisual(button);
-        var content=type.getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphics.class,
+        var content=type.getDeclaredMethod("renderContents",net.minecraft.client.gui.GuiGraphicsExtractor.class,
                 String.class,String.class,float.class,visual.getClass());content.setAccessible(true);
         content.invoke(button,g,kind,state,OsqUi.controlCenter(kind,state,button.getHeight(),false),visual);
     }
@@ -1863,12 +1863,12 @@ class OsqRuntimeReadabilityTest {
     private static final class PointerProbe implements net.minecraft.client.gui.components.events.GuiEventListener,
             net.minecraft.client.gui.components.Renderable,net.minecraft.client.gui.narration.NarratableEntry {
         double x,y,dx,dy,scroll;boolean focused;
-        @Override public void render(net.minecraft.client.gui.GuiGraphics g,int x,int y,float partial){}
+        @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor g,int x,int y,float partial){}
         @Override public boolean isMouseOver(double x,double y){return x>=12&&x<42&&y>=22&&y<52;}
         @Override public void mouseMoved(double x,double y){this.x=x;this.y=y;}
-        @Override public boolean mouseClicked(double x,double y,int button){mouseMoved(x,y);return isMouseOver(x,y);}
-        @Override public boolean mouseReleased(double x,double y,int button){mouseMoved(x,y);return true;}
-        @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){mouseMoved(x,y);this.dx=dx;this.dy=dy;return true;}
+        @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) { double x = event.x(), y = event.y(); mouseMoved(x,y);return isMouseOver(x,y);}
+        @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) { double x = event.x(), y = event.y(); mouseMoved(x,y);return true;}
+        @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event,double dx,double dy) { double x = event.x(), y = event.y(); mouseMoved(x,y);this.dx=dx;this.dy=dy;return true;}
         @Override public boolean mouseScrolled(double x,double y,double horizontal,double delta){mouseMoved(x,y);scroll=delta;return true;}
         @Override public void setFocused(boolean focused){this.focused=focused;}
         @Override public boolean isFocused(){return focused;}
@@ -1877,11 +1877,11 @@ class OsqRuntimeReadabilityTest {
     }
 
     private static void invoke(Object target,String method,InkRecorder g) throws Exception {
-        Method m=target.getClass().getDeclaredMethod(method,net.minecraft.client.gui.GuiGraphics.class);
+        Method m=target.getClass().getDeclaredMethod(method,net.minecraft.client.gui.GuiGraphicsExtractor.class);
         m.setAccessible(true);m.invoke(target,g);
     }
 
-    private record Ink(String text,ResourceLocation face,float left,float top,float right,float bottom,float scale){
+    private record Ink(String text,Identifier face,float left,float top,float right,float bottom,float scale){
         float center(){return(top+bottom)/2;}
         boolean overlaps(Ink b){return left<b.right-.1f&&right>b.left+.1f&&top<b.bottom-.1f&&bottom>b.top+.1f;}
     }
@@ -1889,11 +1889,11 @@ class OsqRuntimeReadabilityTest {
     private static final class InkRecorder extends UiRenderRecorder {
         final Context context;final List<Ink> ink=new ArrayList<>();
         InkRecorder(Context context){this.context=context;}
-        @Override public int drawString(Font font,FormattedCharSequence sequence,int x,int y,int color,boolean shadow){
-            var value=new StringBuilder();var faces=new ArrayList<ResourceLocation>();
+        @Override public void text(Font font,FormattedCharSequence sequence,int x,int y,int color,boolean shadow){
+            var value=new StringBuilder();var faces=new ArrayList<Identifier>();
             sequence.accept((index,style,cp)->{
-                assertEquals(VanillaFontTestFixture.DEFAULT_FONT,style.getFont(),"Live UI text must use minecraft:default");
-                value.appendCodePoint(cp);faces.add(style.getFont());return true;
+                assertEquals(VanillaFontTestFixture.DEFAULT_FONT,((net.minecraft.network.chat.FontDescription.Resource)style.getFont()).id(),"Live UI text must use minecraft:default");
+                value.appendCodePoint(cp);faces.add(((net.minecraft.network.chat.FontDescription.Resource)style.getFont()).id());return true;
             });
             float cursor=x,minX=Float.POSITIVE_INFINITY,minY=Float.POSITIVE_INFINITY,maxX=Float.NEGATIVE_INFINITY,maxY=Float.NEGATIVE_INFINITY;
             int index=0;
@@ -1907,10 +1907,10 @@ class OsqRuntimeReadabilityTest {
                 cursor+=info.getAdvance();
             }
             if(Float.isFinite(minX)){
-                var matrix=pose().last().pose();var a=matrix.transformPosition(new Vector3f(minX,minY,0));var b=matrix.transformPosition(new Vector3f(maxX,maxY,0));
+                var matrix=UiRenderRecorder.matrix(this);var a=matrix.transformPosition(new Vector3f(minX,minY,0));var b=matrix.transformPosition(new Vector3f(maxX,maxY,0));
                 ink.add(new Ink(value.toString(),faces.getFirst(),a.x,a.y,b.x,b.y,matrix.m00()));
             }
-            return (int)Math.ceil(cursor);
+
         }
         Ink exact(String text){return ink.stream().filter(i->i.text.equals(text)).findFirst().orElseThrow(()->new AssertionError("Missing exact "+text+" in "+ink));}
         Ink containing(String text){return ink.stream().filter(i->i.text.contains(text)).findFirst().orElseThrow(()->new AssertionError("Missing "+text+" in "+ink));}
@@ -1926,7 +1926,7 @@ class OsqRuntimeReadabilityTest {
             vanilla=new VanillaFontTestFixture(language);
             resources=vanilla.resources;font=vanilla.font;
         }
-        com.mojang.blaze3d.font.GlyphInfo glyph(ResourceLocation face,int cp){return vanilla.glyph(face,cp);}
+        com.mojang.blaze3d.font.GlyphInfo glyph(Identifier face,int cp){return vanilla.glyph(face,cp);}
         @Override public void close() throws Exception {vanilla.close();}
     }
 }
